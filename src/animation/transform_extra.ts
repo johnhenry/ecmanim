@@ -9,6 +9,7 @@
 import { Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import { setRetargetAfterHold } from "./retarget.ts";
 import * as V from "../core/math/vector.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -25,6 +26,11 @@ export class TransformFromCopy extends Transform {
     // Animate the copy so the original is untouched; the copy is introduced.
     super((mobject as any).copy(), target, config);
     this.introducer = true;
+    // The animated copy is taken now; an anchored play() retakes it after
+    // its hold so the copy starts where the original is when the play starts.
+    setRetargetAfterHold(this, () => {
+      this.mobject = (mobject as any).copy();
+    });
   }
 }
 
@@ -75,6 +81,11 @@ export class ApplyFunction extends Transform {
     const target = (mobject as any).copy();
     target.applyFunction(fn);
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.applyFunction(fn);
+      this.target = t;
+    });
   }
 }
 
@@ -85,6 +96,11 @@ export class ApplyPointwiseFunction extends Transform {
     const target = (mobject as any).copy();
     target.applyFunction(fn);
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.applyFunction(fn);
+      this.target = t;
+    });
   }
 }
 
@@ -97,6 +113,11 @@ export class ApplyPointwiseFunctionToCenter extends Transform {
     const newCenter = fn(mobject.getCenter());
     target.moveTo(newCenter);
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.moveTo(fn(mobject.getCenter()));
+      this.target = t;
+    });
   }
 }
 
@@ -111,6 +132,11 @@ export class ApplyMatrix extends Transform {
     const aboutPoint = config.aboutPoint ?? V.ORIGIN;
     target.applyMatrix(matrix, { aboutPoint });
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
+      this.target = t;
+    });
   }
 }
 
@@ -124,6 +150,11 @@ export class ApplyComplexFunction extends Transform {
     const target = (mobject as any).copy();
     target.applyComplexFunction(fn);
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.applyComplexFunction(fn);
+      this.target = t;
+    });
   }
 }
 
@@ -136,6 +167,11 @@ export class ScaleInPlace extends Transform {
     const target = (mobject as any).copy();
     target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
     super(mobject, target, config);
+    setRetargetAfterHold(this, () => {
+      const t = (mobject as any).copy();
+      t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
+      this.target = t;
+    });
   }
 }
 

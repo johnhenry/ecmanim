@@ -9,6 +9,8 @@ import type { AutoMatchingConfig } from "../animation/auto_matching.ts";
 import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
 import { MarkerTable } from "../timeline/markers.ts";
+import { retargetAfterHold } from "../animation/retarget.ts";
+import { enterSceneRun, exitSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 
@@ -757,14 +759,17 @@ export class Scene {
 
     // Marker anchors: `at` (seconds or "beat:12") + `offset` set when the
     // play starts -- the scene holds until then; `until` sets when it ends.
-    // A `.animate` builder captured its target when it was written, before
-    // the hold, so after a hold its target is recomputed from the mobject's
-    // current state: an anchored play is then exactly wait-then-play.
+    // Animations that took their target from a mobject's state when they
+    // were written (a `.animate` builder, also one already built inside an
+    // AnimationGroup / LaggedStart / Succession; ApplyFunction-style
+    // self-transforms) were built before the hold, so after a hold each
+    // re-derives its target from the mobject's current state: the play then
+    // behaves as if every animation passed to it was built when it starts.
     let runTimeOverride = config.runTime;
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
-      if (this.time !== before) for (const a of given) if (a?._isAnimateBuilder) a._retarget?.();
+      if (this.time !== before) for (const a of given) retargetAfterHold(a);
     }
     const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
 
@@ -1042,7 +1047,14 @@ export class Scene {
 
   // Full run: emit an initial frame, then the user's construct().
   async render(): Promise<this> {
-    await this.construct();
+    // A scene run (see "Scene runs" in core/noise.ts): nested in
+    // runConstruct()'s, or on its own when called directly.
+    enterSceneRun();
+    try {
+      await this.construct();
+    } finally {
+      exitSceneRun();
+    }
     this.finalizeSections();
     return this;
   }

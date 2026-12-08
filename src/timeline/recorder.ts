@@ -88,6 +88,20 @@ export interface TimelineDocument {
   layers: TimelineLayer[];
 }
 
+/** Options for {@link TimelineRecorder}. */
+export interface TimelineRecorderOptions {
+  /**
+   * Leave out the frames and segments a backend skipped (`info.skipped`), so
+   * the timeline describes only the frames that reach the output. Use it when
+   * skipped frames are not in the video, as with an animation range
+   * (`fromAnimationNumber`/`uptoAnimationNumber`, CLI `-n`). Times stay
+   * scene-clock seconds; `firstFrameTime`, `frameCount` and `duration` then
+   * describe the emitted frames. Default false: every clock tick is recorded,
+   * skipped or not (a cached segment is skipped but still in the video).
+   */
+  omitSkippedFrames?: boolean;
+}
+
 export interface TimelineBuildOptions {
   generator?: { name: string; version?: string };
   /** Output size in pixels, recorded as `size`. */
@@ -327,9 +341,13 @@ export class TimelineRecorder implements SceneObserver {
   private _frameTimes: number[] = [];
   private _detach: () => void;
   private _orderCounter = 0;
+  // With omitSkippedFrames: scene frame index -> recorded (output) frame index.
+  private _omitSkipped: boolean;
+  private _outIndex = new Map<number, number>();
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, options: TimelineRecorderOptions = {}) {
     this.scene = scene;
+    this._omitSkipped = !!options.omitSkippedFrames;
     this._detach = scene.observe(this);
   }
 
@@ -339,6 +357,7 @@ export class TimelineRecorder implements SceneObserver {
   }
 
   segmentStart(info: SceneSegmentStart): void {
+    if (this._omitSkipped && info.skipped) return;
     const eases: SegRec["eases"] = [];
     const animations: string[] = [];
     for (const a of info.animations) {
@@ -389,27 +408,34 @@ export class TimelineRecorder implements SceneObserver {
   segmentEnd(record: PlayRecord): void {
     const seg = this._segs.find((s) => s.index === record.index);
     if (seg) {
-      const last = this._frameTimes[record.endFrame - 1];
+      const lastFrame = this._omitSkipped ? this._outIndex.get(record.endFrame - 1) : record.endFrame - 1;
+      const last = lastFrame == null ? undefined : this._frameTimes[lastFrame];
       if (typeof last === "number") seg.end = last;
     }
   }
 
   frame(info: SceneFrameInfo): void {
-    this._frameTimes[info.frame] = info.time;
+    if (this._omitSkipped && info.skipped) return;
+    let frame = info.frame;
+    if (this._omitSkipped) {
+      frame = this._frameTimes.length;
+      this._outIndex.set(info.frame, frame);
+    }
+    this._frameTimes[frame] = info.time;
     info.mobjects.forEach((m, idx) => {
       // A clock-driven media layer outside its time range isn't on screen.
       if ((m as any)._isMediaLayer && (m as any).isShowing?.() === false) return;
       let rec = this._layers.get(m);
       if (!rec) {
         rec = {
-          mob: m, order: this._orderCounter++ * 1e4 + idx, firstFrame: info.frame,
+          mob: m, order: this._orderCounter++ * 1e4 + idx, firstFrame: frame,
           zIndex: (m as any).zIndex ?? 0, frames: [], samples: [],
           starts: this._pending.get(m) ?? new Map(), fnTracks: new Map(),
         };
         this._pending.delete(m);
         this._layers.set(m, rec);
       }
-      rec.frames.push(info.frame);
+      rec.frames.push(frame);
       rec.samples.push(sampleLayer(m));
     });
     for (const ft of this.scene.functionTracks) {
@@ -537,8 +563,8 @@ function bakeKeys(keys: TimelineKey[], tol: number): TimelineKey[] {
  * const doc = rec.build();
  * ```
  */
-export function recordTimeline(scene: Scene): TimelineRecorder {
-  return new TimelineRecorder(scene);
+export function recordTimeline(scene: Scene, options: TimelineRecorderOptions = {}): TimelineRecorder {
+  return new TimelineRecorder(scene, options);
 }
 
 /**

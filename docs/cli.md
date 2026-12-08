@@ -51,7 +51,7 @@ default export → the first exported `Scene` subclass found. With `-a` /
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
-|  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); not with `--workers` |
+|  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
 | `-c` | `--config` | file | — | Load a `manim.config.{js,json}` before rendering |
 |  | `--bg` | color | `#000000` | Background color |
 |  | `--renderer` | r | `canvas` | `canvas` (default) \| `webgl` (browser-only; note printed) |

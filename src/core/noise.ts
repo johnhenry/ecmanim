@@ -8,10 +8,54 @@
 // formula is a compatibility contract — changing it would silently re-time
 // every wiggle() animation ever rendered.
 
-/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1). */
+// --- Scene runs ------------------------------------------------------------
+// Seeking, the browser player's scrubbing and a render after a seek all run a
+// scene's construct() again in the same process. A seeded generator that
+// outlives one run -- `const rng = useRandom(7)` at module level, drawn from
+// inside construct() -- would carry on where the previous run stopped, so the
+// second run drew different numbers and its frames didn't match the first.
+// Every mulberry32 generator therefore remembers the state it had when the
+// first scene run that used it began, and goes back to that state the first
+// time a later run draws from it. The first run draws exactly what it always
+// did; every later run draws the same sequence again.
+//
+// Runs that overlap in time (two scenes rendered concurrently, or a run
+// nested in another) count as one run: generators they share continue as
+// before, never rewinding mid-run.
+
+let sceneRunDepth = 0;
+let sceneRunSeq = 0;
+let sceneRunId = 0; // id of the scene run in progress (0: none)
+
+/** @internal Called when a scene run starts (src/scene/orchestrate.ts). */
+export function enterSceneRun(): void {
+  if (sceneRunDepth++ === 0) sceneRunId = ++sceneRunSeq;
+}
+
+/** @internal Called when a scene run ends, normally or by an exception. */
+export function exitSceneRun(): void {
+  if (--sceneRunDepth <= 0) {
+    sceneRunDepth = 0;
+    sceneRunId = 0;
+  }
+}
+
+/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1).
+ *  Repeatable across scene runs: see "Scene runs" above. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
+  // The run that last drew from this generator, and the state the first run
+  // that used it started from (created inside a run: its starting state).
+  let seenRun = sceneRunId;
+  let runStart: number | null = sceneRunId !== 0 ? a : null;
   return function () {
+    if (sceneRunId !== seenRun) {
+      if (sceneRunId !== 0) {
+        if (runStart === null) runStart = a;
+        else a = runStart;
+      }
+      seenRun = sceneRunId;
+    }
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);

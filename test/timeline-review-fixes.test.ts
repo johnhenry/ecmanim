@@ -147,20 +147,8 @@ test("validators: Object.prototype names are not schema properties", async () =>
   }
 });
 
-test("render({ timeline }) with an animation range is refused before anything is written", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ecm-tl-range-"));
-  try {
-    const out = join(dir, "x.mp4");
-    await assert.rejects(
-      render(async (s: Scene) => { s.add(new Circle()); await s.wait(0.2); await s.wait(0.2); },
-        { output: out, timeline: true, fromAnimationNumber: 1, quality: "low", verbose: false } as any),
-      /fromAnimationNumber/,
-    );
-    assert.equal(existsSync(out), false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+// render({ timeline }) with an animation range used to be refused here; it is
+// supported now (test/timeline-range-workers.test.ts covers it).
 
 test("SVG: a media layer outside its time range draws nothing", () => {
   const clip = new MediaLayer(provider(2), { at: 5, height: 2 });

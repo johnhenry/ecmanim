@@ -433,10 +433,6 @@ async function cmdRender(args: any) {
   }
 
   const workers = args.workers ? Number(args.workers) : 0;
-  if (args.timeline && workers > 1) {
-    console.error("--timeline can't be combined with --workers (the parallel render doesn't record a timeline); drop one of them.");
-    process.exit(1);
-  }
 
   for (const { name, target } of targets) {
     const ext = extFor(format);
@@ -461,9 +457,11 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
       });
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
+      if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
       continue;
     }
 

@@ -29,6 +29,48 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `renderTimeline(scene, options)` (Node) writes a scene's timeline JSON
+  without rendering any frames: one run of construct() with drawing off, the
+  same document `render({ timeline: true })` writes.
+- `TimelineRecorder` / `recordTimeline()` take an optional
+  `{ omitSkippedFrames }`, which leaves out segments and frames a backend
+  skipped. Default off (unchanged).
+- `renderParallel()` takes `timeline` (as `render()` does) and returns its path.
+
+### Changed
+
+- `loadMermaid()` / `renderMermaidSvg()`: gitGraph commits without an id get
+  the same id on every load of the same source (they were random per load).
+  Ids still look like `0-1a2b3c4`; give commits an `id:` to pin the label.
+
+### Fixed
+
+- Seeking a scene that draws from a seeded generator created once at module
+  level (`useRandom(7)`, `mulberry32(7)`) gave different frames from
+  `render()`, because the second run of construct() carried on the
+  generator's sequence. Each run of construct() (render, seek, a parallel
+  render's segment discovery and workers) now replays a seeded generator from
+  where the first run used it; the first run draws exactly the numbers it did
+  before. This also makes `renderParallel()`'s sequential fallback match a
+  plain render for a plain construct function, whose discovery pass used to
+  advance the generator. `Math.random()` / `Date.now()` in scene code still
+  can't be replayed.
+- Seeking a scene with a Mermaid gitGraph gave different commit labels from
+  `render()` (see Changed).
+- An anchored play() (`at` / `offset` / `until`) now works out again, after the
+  hold, the target of animations built before the call: `.animate` builders
+  inside `AnimationGroup` / `LaggedStart` / `Succession` / `Repeat` or built
+  with `.build()`, `ApplyFunction`, `ApplyPointwiseFunction`,
+  `ApplyPointwiseFunctionToCenter`, `ApplyMatrix`, `ApplyComplexFunction`,
+  `ScaleInPlace` and `TransformFromCopy`. They used to keep the target they
+  had when built, undoing what updaters did during the hold. Plays without an
+  anchor, and anchored plays with no hold, are unchanged.
+- `render({ timeline })` with an animation range (`fromAnimationNumber` /
+  `uptoAnimationNumber`, CLI `-n`) and CLI `--timeline` with `--workers` were
+  refused; both now write a timeline that matches the video.
+
 ## 0.15.0 — 2026-12-08
 
 ### Added

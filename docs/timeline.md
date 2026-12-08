@@ -52,13 +52,18 @@ class Video extends Scene {
   (pass either `runTime` or `until`, not both).
 - An anchor the clock has already passed throws (it would need time to run
   backwards), naming the marker and the current time.
-- An anchored play() is exactly `wait()` then `play()`: a `mob.animate...`
-  builder passed straight to play() recomputes its target after the hold, so
-  updaters that moved the mobject meanwhile are kept. Animations built before
-  the call (a `Transform` with an explicit target, or builders inside
-  `AnimationGroup` / `LaggedStart` / `Succession`) keep the target they had
-  when they were created; use `await scene.waitUntilMarker(...)` and build
-  them after it if the mobject changes during the hold.
+- An anchored play() is exactly `wait()` then `play()`. Animations whose
+  target is worked out from the mobject's current state are worked out again
+  after the hold, so updaters that moved the mobject meanwhile are kept: a
+  `mob.animate...` builder (passed straight in, built with `.build()`, or
+  inside `AnimationGroup` / `LaggedStart` / `Succession` / `Repeat`),
+  `ApplyFunction`, `ApplyPointwiseFunction`, `ApplyPointwiseFunctionToCenter`,
+  `ApplyMatrix`, `ApplyComplexFunction`, `ScaleInPlace` and
+  `TransformFromCopy`. A `Transform` to an explicit target mobject already
+  uses that mobject as it is when the play() starts. A custom `Animation`
+  subclass that copies state in its constructor keeps what it copied; build it
+  after `await scene.waitUntilMarker(...)` if the mobject changes during the
+  hold.
 - Anchors keep the output on the clock's frame grid: the hold before an
   anchored play() (and a `waitUntilMarker()`) ends at frame `round(t * fps)`
   for the marker's time `t`, and so does a play() with `until`, so frames don't
@@ -85,9 +90,10 @@ the same for any stateful simulation you can sample.
 
 ```ts
 await render(MyScene, { output: "out.mp4", timeline: true });   // also writes out.timeline.json
+await renderTimeline(MyScene, { output: "out.mp4" });           // only out.timeline.json, no video
 ```
 
-CLI: `ecmanim render scene.ts --timeline`. The document is validated before it
+CLI: `ecmanim render scene.ts --timeline` (also with `-n` and `--workers`). The document is validated before it
 is written. It holds the markers, the play()/wait() segments, and one layer per
 top-level mobject (bottom to top) with keyframe tracks for `position`, `width`,
 `height`, `opacity`, `fillColor`, `strokeColor`, `fillOpacity`,
@@ -100,7 +106,8 @@ the fewest keys that reproduce every frame within tolerance. A value that
 changes between segments (set directly, or reset by an animation's begin()) is
 written as two keys with the same `t`: the first is the value at `t`, the
 second the value right after it. `trackValueAt()` evaluates a track;
-`recordTimeline(scene)` records without rendering.
+`recordTimeline(scene)` records a scene you run yourself; pass
+`{ omitSkippedFrames: true }` to leave out segments a backend skipped.
 
 The schema (JSON Schema draft 2020-12, version 0.1.0) lives in
 [`packages/timeline-schema`](../packages/timeline-schema/), a separate package
@@ -136,19 +143,31 @@ pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
   code mid-way); `createFrameSeeker()` keeps a copy of every frame's mobjects in
   memory. Use `keep` to limit which frames are kept.
 - Seeking runs `construct()` again, so a seeked frame matches a `render()` only
-  when construct() draws the same thing every time it runs. A random generator
-  created once at module level (rather than inside construct()) and diagrams
-  from `loadMermaid()` give different frames on a second run in the same
-  process, so seek and render disagree for them.
+  when construct() draws the same thing every time it runs. Seeded generators
+  (`useRandom()`, `mulberry32()`) repeat on every run, even when they are
+  created once at module level, and `loadMermaid()` labels gitGraph commits
+  without an id the same way on every load. `Math.random()`, `Date.now()`, or
+  anything else outside ecmanim that changes between runs can't be replayed:
+  a scene that draws with them gives different frames when seeked. Seed the
+  randomness (`useRandom(seed)`) instead.
 - `renderFrameAt()` with a time past the end of the scene runs construct() a
   second time and copies every frame on that pass (slow on long scenes); clamp
   `t` to the scene's duration when you know it.
 - The timeline describes layers by their transforms, colour, opacity and stroke
   reveal. Shape changes (a Transform morph's points) and 3D camera motion are
   not recorded as tracks yet.
-- `render({ timeline })` is opt-in. It can't be combined with `--workers` or
-  an animation range (`fromAnimationNumber` / `uptoAnimationNumber`, CLI `-n`):
-  both are refused before rendering.
+- `render({ timeline })` is opt-in. With an animation range
+  (`fromAnimationNumber` / `uptoAnimationNumber`, CLI `-n`) the timeline holds
+  only the segments in the range and the frames the video holds; times stay
+  on the scene clock, so `firstFrameTime` is the time of the range's first
+  frame. A scene that draws frames before its first play() (an explicit
+  `emitFrame()`) and is rendered from a later segment has a jump in time after
+  those frames, which `firstFrameTime + i / fps` doesn't describe.
+- `renderParallel({ timeline })` and CLI `--workers` with `--timeline` record
+  the timeline with one extra run of construct() in the main thread, without
+  drawing (`renderTimeline()`); it is the same document a sequential render
+  writes, for the same reason the workers need: construct() must draw the
+  same thing every time it runs.
 - A play() with `runTime: 0` draws a frame at the same clock time as the frame
   before it; a timeline track (or a seek) at that time gives the later one.
 - `MediaLayer` checks its settings when it is created: `rate` must be above 0,
