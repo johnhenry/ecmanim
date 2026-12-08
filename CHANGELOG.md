@@ -29,6 +29,8 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.15.0 — 2026-12-08
+
 ### Added
 
 - Seek to any time: `createFrameSeeker()` and `renderFrameAt()` (Node) return
