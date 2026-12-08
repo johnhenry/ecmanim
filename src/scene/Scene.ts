@@ -696,16 +696,21 @@ export class Scene {
     if (animations.length && looksLikeConfig) {
       config = animations.pop();
     }
-    const anims = animations.flat().filter(Boolean).map((a) =>
-      a && a._isAnimateBuilder ? a.build() : a);
-    if (anims.length === 0) return this;
+    const given = animations.flat().filter(Boolean);
+    if (given.length === 0) return this;
 
     // Marker anchors: `at` (seconds or "beat:12") + `offset` set when the
     // play starts -- the scene holds until then; `until` sets when it ends.
+    // A `.animate` builder captured its target when it was written, before
+    // the hold, so after a hold its target is recomputed from the mobject's
+    // current state: an anchored play is then exactly wait-then-play.
     let runTimeOverride = config.runTime;
     if (config.at != null || config.offset != null || config.until != null) {
+      const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
+      if (this.time !== before) for (const a of given) if (a?._isAnimateBuilder) a._retarget?.();
     }
+    const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
 
     const playIndex = this.playCount++;
 

@@ -202,3 +202,21 @@ test("recorder: an eased move after a hold starts at its own segment", async () 
     assert.ok(Math.abs((trackValueAt(pos, t) as number[])[0] - x) < 1e-3, `x at ${t}`);
   }
 });
+
+// Regression: an anchored play() must behave exactly like wait-then-play. The
+// `.animate` builder used to be built (its target captured) BEFORE the anchor
+// hold, so an updater moving the mobject during the hold was undone.
+test("anchors: play(m.animate..., { at }) equals wait() then play()", async () => {
+  const run = async (anchored: boolean) => {
+    const s = new Scene({ fps: FPS, markers: { cues: [{ name: "go", t: 1 }] } });
+    const d = new Dot();
+    d.addUpdater((m: any, dt: number) => m.shift([dt, 0, 0]));
+    s.add(d);
+    const centers: number[][] = [];
+    s.frameHandler = async () => { centers.push(d.getCenter().map((x: number) => Math.round(x * 1e6) / 1e6)); };
+    if (anchored) await s.play(d.animate.shift([0, 1, 0]), { at: "cue:go", runTime: 0.5 });
+    else { await s.wait(1); await s.play(d.animate.shift([0, 1, 0]), { runTime: 0.5 }); }
+    return centers;
+  };
+  assert.deepEqual(await run(true), await run(false));
+});
