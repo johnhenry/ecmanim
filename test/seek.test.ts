@@ -9,6 +9,7 @@ import { Scene } from "../src/scene/Scene.ts";
 import { ThreeDScene } from "../src/scene/three_d.ts";
 import { Cube } from "../src/mobject/surface.ts";
 import { MovingCameraScene } from "../src/scene/moving_camera_scene.ts";
+import { ZoomedScene } from "../src/scene/zoomed_scene.ts";
 import { Circle, Square, Dot } from "../src/mobject/geometry.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { FadeIn, Create } from "../src/animation/Animation.ts";
@@ -58,6 +59,19 @@ class Orbit3D extends ThreeDScene {
   }
 }
 
+// The zoomed display redraws the region under the zoomed camera's frame,
+// which moves: a seeked frame must use the frame where it was then.
+class ZoomPan extends ZoomedScene {
+  constructor(config: any = {}) { super({ zoomFactor: 0.3, zoomedDisplayHeight: 1.5, zoomedDisplayWidth: 3, ...config }); }
+  async construct() {
+    this.add(new Square({ sideLength: 3, color: "#58C4DD", fillOpacity: 0.6 }), new Dot({ point: [1, 1, 0], color: "#FC6255" }));
+    await this.activateZooming();
+    this.zoomedDisplay.shift([3, -2, 0]);
+    await this.play(this.zoomedCamera.frame.animate.shift([1.5, 1, 0]), { runTime: 0.6 });
+    await this.wait(0.2);
+  }
+}
+
 async function renderedFrames(sceneClass: any): Promise<Buffer[]> {
   const dir = mkdtempSync(join(tmpdir(), "ecmanim-seek-"));
   try {
@@ -69,7 +83,7 @@ async function renderedFrames(sceneClass: any): Promise<Buffer[]> {
   }
 }
 
-for (const [name, sceneClass] of [["play/wait/updater/task/text", Busy], ["moving camera", PanCamera], ["3D camera", Orbit3D]] as const) {
+for (const [name, sceneClass] of [["play/wait/updater/task/text", Busy], ["moving camera", PanCamera], ["zoomed scene", ZoomPan], ["3D camera", Orbit3D]] as const) {
   test(`seek: every seeked frame equals the played-through frame (${name})`, async () => {
     const played = await renderedFrames(sceneClass);
     const seeker = await createFrameSeeker(sceneClass, OPTS);

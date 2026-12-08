@@ -105,7 +105,25 @@ export function snapshotCamera(camera: any): any {
 
 /** Deep-copy the scene's top-level mobjects (draw order preserved). */
 export function snapshotMobjects(mobjects: Mobject[]): Mobject[] {
-  return mobjects.map((m) => m.copy());
+  const copies = mobjects.map((m) => m.copy());
+  // copy() keeps references to other mobjects as they are. A ZoomedScene's
+  // display draws its zoomed camera's frame (`_sourceFrame`), which moves on
+  // later frames: point the copy at the frame's copy in this snapshot.
+  let pairs: Map<Mobject, Mobject> | null = null;
+  const visit = (o: Mobject, c: Mobject) => {
+    if ((o as any)._sourceFrame) {
+      if (!pairs) {
+        pairs = new Map();
+        const walk = (a: Mobject, b: Mobject) => { pairs!.set(a, b); a.submobjects.forEach((s, i) => walk(s, b.submobjects[i])); };
+        mobjects.forEach((m, i) => walk(m, copies[i]));
+      }
+      const src = (o as any)._sourceFrame;
+      (c as any)._sourceFrame = pairs.get(src) ?? src.copy();
+    }
+    o.submobjects.forEach((s, i) => visit(s, c.submobjects[i]));
+  };
+  mobjects.forEach((m, i) => visit(m, copies[i]));
+  return copies;
 }
 
 /** Binary search: index of the last time <= t (clamped to the valid range). */
