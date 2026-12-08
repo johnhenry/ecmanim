@@ -429,6 +429,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Config / caching | `manim.cfg`, partial-movie cache | ✅ `manim.config.{js,json}`, partial-movie cache | layered config, content-hash partials, `--disable_caching`/`--flush_cache` |
 | Render targets | `-ql/-qm/-qh`, mp4/gif/png | ✅ quality presets, mp4/webm/gif/mov/png | **+ browser (Canvas live + WebM), + WebGL (Three.js) GPU backend** |
 | Renderers | Cairo (2D) / OpenGL (GL) | ✅ Canvas-2D (CPU, Node+browser, z-buffer for 3D) + Three.js (WebGL, browser) | same Scene/mobjects drive both |
+| Seek / timeline | — (renders front to back only) | ✅ `createFrameSeeker`, `renderFrameAt`, `play(…, { at: "beat:4" })`, `render({ timeline: true })`, `MediaLayer` | ecmanim-only: any frame without playing the scene, marker-anchored play(), validated timeline JSON (schema in `packages/timeline-schema`), generated clips as timed layers; see [docs/timeline.md](docs/timeline.md) |
 | Plugins | `manim.plugins` entry points | ✅ `use()` + portable JSON manifest + WASM core | manifest loads in ecmanim *and* Python manim; WASM callable from both |
 
 ### Honest divergences
@@ -460,6 +461,14 @@ Deeper module map, rendering pipeline, and registry mechanics:
   and MSAA but the same shading approximation.
 - **`ImageMobject` in 3D** is drawn at its projected bounding box in the CPU
   renderer (not perspective-warped); the WebGL backend places it as a true 3D quad.
+- **Seeking still runs `construct()` once.** `createFrameSeeker()` / `renderFrameAt()` record
+  the scene without rasterizing and then draw the requested frame (byte-identical to a full
+  render), but they can't start imperative scene code mid-way, and the seeker keeps a copy of
+  each kept frame's mobjects in memory.
+- **The timeline JSON is fitted from drawn frames and is opt-in.** `render({ timeline: true })`
+  records transforms, colour, opacity, stroke reveal and media source time per top-level
+  mobject; shape morphs and 3D camera motion aren't tracks yet, and `--workers` renders don't
+  write a timeline. See [docs/timeline.md](docs/timeline.md).
 - **Python side of manifest/WASM needs its own runtimes.** Loading a manifest into
   Python manim requires `manim` installed (`manim-portable-plugins[manim]`), and
   calling the WASM core from Python requires `wasmtime`.

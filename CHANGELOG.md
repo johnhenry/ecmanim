@@ -29,6 +29,32 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- Seek to any time: `createFrameSeeker()` and `renderFrameAt()` (Node) return
+  any frame without rendering the frames before it, byte-identical to the same
+  frame of `render()`; `recordScene()` / `snapshotSceneAt()` are the isomorphic
+  core. `Scene.observe()` reports segment and frame events.
+- Timing markers (`beat:N`, `bar:N`, `section:name`, `word:N`, `cue:name`) via
+  `new Scene({ markers })` or `scene.addMarkers()`, and `play()` anchors
+  `at` / `offset` / `until` that start or end a play() on a marker.
+  `waitUntilMarker()`. A play() without anchors is unchanged.
+- `scene.functionTrack(target, channel, fn)`: a channel driven by a function of
+  scene time each frame; `bakeKeyframes()` turns a sampled function into keys.
+- Timeline recording: `render(..., { timeline: true | path })` and
+  `ecmanim render --timeline` write `<output>.timeline.json` (markers,
+  segments, layers with eased keyframe and function tracks), validated before
+  writing. `recordTimeline()`, `TimelineRecorder`, `trackValueAt()`.
+- Timeline JSON Schema 0.1.0 in a separate package,
+  `packages/timeline-schema` (`@johnhenry/ecmanim-timeline-schema`, not yet
+  published), with a zero-dependency validator and `timeline-validate` CLI.
+  ecmanim bundles the same schema (`TIMELINE_JSON_SCHEMA`,
+  `validateTimeline()`) and adds `ecmanim validate-timeline`.
+- `MediaLayer` and `loadMedia()` (Node): a generated image or video clip as a
+  timed layer whose frame is a function of scene time (seek-safe), started on a
+  marker, with sha256 hash and provenance (prompt, seed, model, licence)
+  recorded as a `media` layer in the timeline.
+
 ## 0.14.2 — 2026-10-29
 
 ### Added
