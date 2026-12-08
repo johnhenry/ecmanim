@@ -157,3 +157,30 @@ test("loadMedia: hashes the file and records provenance (image and video)", asyn
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Regression: a media layer that is off screen when a segment starts must not
+// get a start key there (it used to be keyed from whatever state the layer
+// last had -- stale when the same layer was rendered before).
+test("MediaLayer: no timeline keys before the layer comes on screen", async () => {
+  const clip = new MediaLayer(fakeProvider(), { at: "beat:2", in: 0.5, height: 8 });
+  clip.name = "clip";
+  const make = () => {
+    const scene = new Scene({ fps: FPS, markers: { beats: [0.5, 1] } });
+    scene.frameHandler = async () => {};
+    return scene;
+  };
+  const run = async () => {
+    const scene = make();
+    const rec = recordTimeline(scene);
+    scene.add(clip);
+    await scene.wait(2);
+    return rec.build().layers.find((l) => l.id === "clip")!;
+  };
+  await run(); // leaves the layer showing source time 1.5
+  const layer = await run();
+  assert.equal(layer.timeRange[0], 1);
+  for (const [name, track] of Object.entries(layer.tracks)) {
+    assert.ok(track.keys[0].t >= 1 - 1e-9, `${name} keyed at ${track.keys[0].t}, before the layer is on screen`);
+  }
+  assert.equal(layer.tracks.sourceTime.keys[0].v, 0.5);
+});

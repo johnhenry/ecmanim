@@ -343,19 +343,36 @@ export class TimelineRecorder implements SceneObserver {
       eases, animations, config: info.config ?? {},
     });
     for (const m of this.scene.mobjects) {
+      const sample = this._startSample(m, info.time);
+      if (!sample) continue;
       const rec = this._layers.get(m);
-      if (rec) rec.starts.set(info.index, sampleLayer(m));
-      else this._pendingStart(m, info.index);
+      if (rec) rec.starts.set(info.index, sample);
+      else this._pendingStart(m, info.index, sample);
     }
+  }
+
+  // The state a layer starts a segment in. A clock-driven media layer is
+  // judged at the segment's start time, not by its last tick (which can be
+  // stale, e.g. before the first frame): off screen it gets no start key.
+  private _startSample(m: Mobject, t: number): Record<string, Value> | null {
+    const media: any = m;
+    if (!media._isMediaLayer || typeof media.sourceTimeAtSceneTime !== "function") return sampleLayer(m);
+    const untilT = media.until == null ? null : this.scene.resolveTime(media.until);
+    const st = media.sourceTimeAtSceneTime(t, media.startTime(this.scene), untilT);
+    if (st == null) return null;
+    const sample = sampleLayer(m);
+    if (media.image == null) sample.opacity = round(media.opacity ?? 1); // hidden at its last tick
+    if (media.provider) sample.sourceTime = round(st);
+    return sample;
   }
 
   // A mobject introduced by begin() (FadeIn, Create) gets its alpha-0 state
   // recorded before it has a frame.
   private _pending = new Map<Mobject, Map<number, Record<string, Value>>>();
-  private _pendingStart(m: Mobject, seg: number): void {
+  private _pendingStart(m: Mobject, seg: number, sample: Record<string, Value>): void {
     let mm = this._pending.get(m);
     if (!mm) this._pending.set(m, (mm = new Map()));
-    mm.set(seg, sampleLayer(m));
+    mm.set(seg, sample);
   }
 
   segmentEnd(record: PlayRecord): void {
