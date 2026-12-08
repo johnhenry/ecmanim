@@ -127,7 +127,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": { "const": "keyframes" },
-        "keys": { "type": "array", "items": { "$ref": "#/$defs/key" }, "minItems": 1 }
+        "keys": { "type": "array", "items": { "$ref": "#/$defs/key" }, "minItems": 1, "description": "In time order. Two keys with the same t are a jump: the first is the value at t, the second the value right after it." }
       }
     },
     "functionTrack": {

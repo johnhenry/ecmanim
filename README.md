@@ -469,8 +469,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
   `loadMermaid()` diagrams).
 - **The timeline JSON is fitted from drawn frames and is opt-in.** `render({ timeline: true })`
   records transforms, colour, opacity, stroke reveal and media source time per top-level
-  mobject; shape morphs and 3D camera motion aren't tracks yet, and `--workers` renders don't
-  write a timeline. See [docs/timeline.md](docs/timeline.md).
+  mobject; shape morphs and 3D camera motion aren't tracks yet, and it can't be combined
+  with `--workers` or an animation range (`-n`), which are refused up front. See
+  [docs/timeline.md](docs/timeline.md).
 - **Python side of manifest/WASM needs its own runtimes.** Loading a manifest into
   Python manim requires `manim` installed (`manim-portable-plugins[manim]`), and
   calling the WASM core from Python requires `wasmtime`.

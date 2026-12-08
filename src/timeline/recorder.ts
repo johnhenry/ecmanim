@@ -243,9 +243,11 @@ function compileChannel(
 ): TimelineKey[] {
   const tol = tolFor(ch);
   const keys: TimelineKey[] = [];
-  const push = (t: number, v: Value, ease?: string) => {
+  // Keys at the same time merge, except a jump: `force` adds a second key at
+  // the same t (the first is the value at t, the second the value right after).
+  const push = (t: number, v: Value, ease?: string, force = false) => {
     const last = keys[keys.length - 1];
-    if (last && Math.abs(last.t - t) < 1e-9) { last.v = v; if (ease) last.ease = ease; return; }
+    if (!force && last && Math.abs(last.t - t) < 1e-9) { last.v = v; if (ease) last.ease = ease; return; }
     const k: TimelineKey = { t: round(t), v };
     if (ease && ease !== "linear") k.ease = ease;
     keys.push(k);
@@ -256,13 +258,22 @@ function compileChannel(
     if (pts.length === 0) return;
     const [t0, a] = pts[0];
     const changed = pts.some(([, v]) => cur === undefined || dist(v, cur) > tol);
-    if (!changed) return;
-    // Hold the previous value up to the start of this run.
-    if (cur !== undefined && lastT < t0 - 1e-9) push(t0, cur);
-    // Key the run's start whenever the value jumps or the last key is earlier,
-    // so an eased run starts at t0 rather than at the previous key.
-    const lastKey = keys[keys.length - 1];
-    if (cur === undefined || dist(a, cur) > tol || !lastKey || lastKey.t < t0 - 1e-9) push(t0, a);
+    // An unchanged run still holds the value up to its end.
+    if (!changed) { lastT = pts[pts.length - 1][0]; return; }
+    if (cur !== undefined && dist(a, cur) > tol) {
+      // A jump at t0 (a value set between segments, or begin() resetting it):
+      // the old value holds through t0, the new one starts right after.
+      const lk = keys[keys.length - 1];
+      if (!lk || lk.t < t0 - 1e-9) push(t0, cur);
+      push(t0, a, undefined, true);
+    } else {
+      // Hold the previous value up to the start of this run.
+      if (cur !== undefined && lastT < t0 - 1e-9) push(t0, cur);
+      // Key the run's start when the last key is earlier, so an eased run
+      // starts at t0 rather than at the previous key.
+      const lastKey = keys[keys.length - 1];
+      if (cur === undefined || !lastKey || lastKey.t < t0 - 1e-9) push(t0, a);
+    }
     const [t1, b] = pts[pts.length - 1];
     if (pts.every(([, v]) => dist(v, a) <= tol)) { cur = a; lastT = t1; return; }
     if (pts.length >= 2 && seg && t1 > t0) {
@@ -438,7 +449,7 @@ export class TimelineRecorder implements SceneObserver {
       else {
         const n = (counters.get(ctor) ?? 0) + 1;
         counters.set(ctor, n);
-        id = `${ctor.toLowerCase()}-${n}`;
+        id = `${slug(ctor.toLowerCase())}-${n}`;
       }
       const dup = used.get(id) ?? 0;
       used.set(id, dup + 1);
@@ -556,7 +567,8 @@ const rgbToHex = (v: number[]) => `#${v.map((x) => Math.max(0, Math.min(255, Mat
  * before the first and after the last, segments interpolate linearly unless
  * the arriving key names an `ease` (any ecmanim rate-function name) or the
  * leaving key says `easeOut: "hold"`. Colors (#rrggbb) interpolate per RGB
- * channel. This is the reference reading of a track that the recorder's
+ * channel. Two keys at the same `t` are a jump (the first is the value at `t`).
+ * This is the reference reading of a track that the recorder's
  * compression is checked against.
  */
 export function trackValueAt(track: TimelineTrack, t: number): Value {

@@ -112,6 +112,17 @@ export class MediaLayer extends ImageMobject {
     const iw = provider ? provider.width : media?.width;
     const ih = provider ? provider.height : media?.height;
     super(first, { imageWidth: iw, imageHeight: ih, ...config });
+    // The timeline schema requires these; catch them here rather than when
+    // timeline.json is written at the end of a render.
+    const rate = config.rate ?? 1;
+    if (!(Number.isFinite(rate) && rate > 0)) throw new Error(`MediaLayer: rate must be a number > 0, got ${rate}`);
+    if (config.out != null && config.out < sourceIn) throw new Error(`MediaLayer: out (${config.out}) is before in (${sourceIn})`);
+    const atSeconds = config.at == null ? 0 : typeof config.at === "number" ? config.at : null;
+    if (atSeconds != null && atSeconds + (config.offset ?? 0) < 0) {
+      throw new Error(`MediaLayer: at + offset is ${atSeconds + (config.offset ?? 0)}s, before the start of the scene`);
+    }
+    const seed = (config.source as any)?.provenance?.seed;
+    if (typeof seed === "number" && !Number.isInteger(seed)) throw new Error(`MediaLayer: provenance seed must be an integer or a string, got ${seed}`);
     this.provider = provider;
     this.still = first;
     this.at = config.at ?? 0;
@@ -137,12 +148,14 @@ export class MediaLayer extends ImageMobject {
   startTime(scene?: { resolveTime(ref: TimeRef, offset?: number): number }): number {
     if (typeof this.at === "number") return this.at + this.offset;
     if (!scene) throw new Error(`MediaLayer: at=${JSON.stringify(this.at)} needs a scene to resolve the marker`);
-    return scene.resolveTime(this.at, this.offset);
+    const start = scene.resolveTime(this.at, this.offset);
+    if (start < 0) throw new Error(`MediaLayer: at ${JSON.stringify(this.at)} + offset ${this.offset}s is ${start}s, before the start of the scene`);
+    return start;
   }
 
   /** Length of the source span at the current rate, in composition seconds. */
   get playDuration(): number {
-    return Math.max(0, this.out - this.in) / (this.rate || 1);
+    return Math.max(0, this.out - this.in) / this.rate;
   }
 
   /** Source time (seconds) shown at composition time `t`, or null when the

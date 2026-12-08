@@ -59,6 +59,11 @@ class Video extends Scene {
   `AnimationGroup` / `LaggedStart` / `Succession`) keep the target they had
   when they were created; use `await scene.waitUntilMarker(...)` and build
   them after it if the mobject changes during the hold.
+- Anchors keep the output on the clock's frame grid: the hold before an
+  anchored play() (and a `waitUntilMarker()`) ends at frame `round(t * fps)`
+  for the marker's time `t`, and so does a play() with `until`, so frames don't
+  drift from the music however many anchors a scene has. A hold shorter than
+  half a frame moves the clock without drawing a frame.
 - A play() without `at`/`offset`/`until` behaves exactly as before.
 
 ## Function tracks
@@ -91,8 +96,11 @@ top-level mobject (bottom to top) with keyframe tracks for `position`, `width`,
 Tracks are fitted from what was actually drawn each frame: a segment whose
 values follow one of its animations' rate functions becomes two keys with that
 `ease` (e.g. `smooth`); anything else (updaters, mixed motion) is simplified to
-the fewest keys that reproduce every frame within tolerance. `trackValueAt()`
-evaluates a track; `recordTimeline(scene)` records without rendering.
+the fewest keys that reproduce every frame within tolerance. A value that
+changes between segments (set directly, or reset by an animation's begin()) is
+written as two keys with the same `t`: the first is the value at `t`, the
+second the value right after it. `trackValueAt()` evaluates a track;
+`recordTimeline(scene)` records without rendering.
 
 The schema (JSON Schema draft 2020-12, version 0.1.0) lives in
 [`packages/timeline-schema`](../packages/timeline-schema/), a separate package
@@ -138,6 +146,14 @@ pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
 - The timeline describes layers by their transforms, colour, opacity and stroke
   reveal. Shape changes (a Transform morph's points) and 3D camera motion are
   not recorded as tracks yet.
-- `render({ timeline })` is opt-in, and `--workers` renders don't write one.
+- `render({ timeline })` is opt-in. It can't be combined with `--workers` or
+  an animation range (`fromAnimationNumber` / `uptoAnimationNumber`, CLI `-n`):
+  both are refused before rendering.
+- A play() with `runTime: 0` draws a frame at the same clock time as the frame
+  before it; a timeline track (or a seek) at that time gives the later one.
+- `MediaLayer` checks its settings when it is created: `rate` must be above 0,
+  `out` can't be before `in`, `at + offset` can't be before 0, and a provenance
+  `seed` is an integer or a string. `functionTrack()` channel names start with a
+  letter or `_` and use letters, digits, `_`, `.` and `-`.
 - Video media is decoded into memory up front (as with `loadVideo()`): bound it
   with `fps` and `scale`.

@@ -38,13 +38,16 @@ compatibility rules" section of `AGENTS.md`.
 - Timing markers (`beat:N`, `bar:N`, `section:name`, `word:N`, `cue:name`) via
   `new Scene({ markers })` or `scene.addMarkers()`, and `play()` anchors
   `at` / `offset` / `until` that start or end a play() on a marker.
-  `waitUntilMarker()`. A play() without anchors is unchanged.
+  `waitUntilMarker()`. Anchored holds end on the frame grid
+  (`round(t * fps)`), so output frames don't drift from the music. A play()
+  without anchors is unchanged.
 - `scene.functionTrack(target, channel, fn)`: a channel driven by a function of
   scene time each frame; `bakeKeyframes()` turns a sampled function into keys.
 - Timeline recording: `render(..., { timeline: true | path })` and
   `ecmanim render --timeline` write `<output>.timeline.json` (markers,
   segments, layers with eased keyframe and function tracks), validated before
-  writing. `recordTimeline()`, `TimelineRecorder`, `trackValueAt()`.
+  writing. `recordTimeline()`, `TimelineRecorder`, `trackValueAt()`. Not
+  combinable with `--workers` or an animation range (refused up front).
 - Timeline JSON Schema 0.1.0 in a separate package,
   `packages/timeline-schema` (`@johnhenry/ecmanim-timeline-schema`, not yet
   published), with a zero-dependency validator and `timeline-validate` CLI.

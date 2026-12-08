@@ -278,8 +278,30 @@ export class Scene {
     if (gap < -ANCHOR_TOLERANCE) {
       throw new Error(`waitUntilMarker(${JSON.stringify(at)}): the scene clock is already at ${this.time.toFixed(4)}s, past ${target.toFixed(4)}s`);
     }
-    if (gap > ANCHOR_TOLERANCE) await this.wait(gap);
+    if (gap > ANCHOR_TOLERANCE) await this._holdTo(target);
     return this;
+  }
+
+  // Frame count for the next play()/wait(), set by marker anchors so the
+  // segment ends on the absolute frame grid (frame round(t * fps) for clock
+  // time t) instead of rounding its own length: per-segment rounding would
+  // let output frames drift from the clock (and the music) anchor by anchor.
+  private _anchorFrames: number | null = null;
+
+  // Hold until clock time `target` (> now), ending on the frame grid.
+  private async _holdTo(target: number): Promise<void> {
+    const gap = target - this.time;
+    const frames = Math.round(target * this.fps) - this.frameCount;
+    if (frames >= 1) {
+      this._anchorFrames = frames;
+      await this.wait(gap);
+      return;
+    }
+    // Less than half a frame to go (or the output is already ahead of the
+    // clock): move the clock without drawing a frame.
+    this.updateMobjects(gap);
+    this._tickTasks(gap);
+    this.time += gap;
   }
 
   /**
@@ -295,6 +317,10 @@ export class Scene {
    * ```
    */
   functionTrack(target: Mobject, channel: string, fn: (t: number) => any, options: FunctionTrackOptions = {}): () => void {
+    // The channel names a track in timeline.json, so it follows the schema's track-name rule.
+    if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(channel)) {
+      throw new Error(`functionTrack(): channel ${JSON.stringify(channel)} must start with a letter or _ and use only letters, digits, _ . -`);
+    }
     const apply = options.apply ?? FUNCTION_TRACK_APPLIERS[channel] ?? ((m: any, v: any) => { m[channel] = v; });
     const track: FunctionTrack = { target, channel, fn, apply, ...(options.ref ? { ref: options.ref } : {}) };
     this.functionTracks.push(track);
@@ -338,6 +364,36 @@ export class Scene {
       if ((m as any)._isMediaLayer) (m as any).setSceneTime(this.time, this);
       if (m.submobjects.length) this._driveMediaLayers(m.submobjects);
     }
+  }
+
+  // Segment-hash salt for what the scene clock drives (media layers, function
+  // tracks) over [time, time + duration]: none of it shows in mobject state at
+  // the segment start, so without this the partial-movie cache could replay a
+  // hold over a different part of a clip. "" (no change to the hash) when the
+  // scene has neither.
+  private _clockFingerprint(duration: number): string {
+    const parts: string[] = [];
+    if (mediaClock.count > 0) {
+      const visit = (ms: Mobject[]) => {
+        for (const m of ms as any[]) {
+          if (m._isMediaLayer) {
+            const untilT = m.until == null ? null : typeof m.until === "number" ? m.until : this.resolveTime(m.until);
+            parts.push(`media:${JSON.stringify(m.source)}:${m.in}:${m.out}:${m.rate}:${m.loop}:${m.afterEnd}:${m.startTime(this)}:${untilT}`);
+          }
+          if (m.submobjects?.length) visit(m.submobjects);
+        }
+      };
+      visit(this.mobjects);
+    }
+    for (const ft of this.functionTracks) {
+      const vals: string[] = [];
+      for (let i = 0; i <= 4; i++) {
+        const v = ft.fn(this.time + (duration * i) / 4);
+        vals.push(typeof v?.toHex === "function" ? v.toHex() : JSON.stringify(v));
+      }
+      parts.push(`fn:${ft.channel}:${vals.join(";")}`);
+    }
+    return parts.length ? `clock:${this.time}:${duration}:${parts.join("|")}` : "";
   }
 
   private _notifySegmentStart(info: SceneSegmentStart): void {
@@ -725,12 +781,15 @@ export class Scene {
 
     // Notify a backend that a play() segment is starting (for caching / ranges).
     const startFrame = this.frameCount;
-    const hash = this.hashAnimations(anims, "play");
+    let hash = this.hashAnimations(anims, "play");
+    const clock = this._clockFingerprint(Math.max(...anims.map((a) => a.runTime)));
+    if (clock) hash = fnv1a(`${hash}|${clock}`);
     const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame });
     const skip = !!directive?.skip;
 
     const totalTime = Math.max(...anims.map((a) => a.runTime));
-    const nFrames = Math.max(1, Math.round(totalTime * this.fps));
+    const nFrames = this._anchorFrames ?? Math.max(1, Math.round(totalTime * this.fps));
+    this._anchorFrames = null;
     const dt = totalTime / nFrames;
 
     this.log("play", `play: ${anims.length} animation(s)`, {
@@ -781,13 +840,14 @@ export class Scene {
         `but the scene clock is already at ${this.time.toFixed(4)}s (earlier animations run past it)`,
       );
     }
-    if (gap > ANCHOR_TOLERANCE) await this.wait(gap);
+    if (gap > ANCHOR_TOLERANCE) await this._holdTo(start);
     if (config.until == null) return runTime;
     if (runTime != null) throw new Error("play(): pass either runTime or until, not both");
     const end = this.resolveTime(config.until);
     if (!(end - this.time > ANCHOR_TOLERANCE)) {
       throw new Error(`play(): until ${JSON.stringify(config.until)} (${end.toFixed(4)}s) is not after the start (${this.time.toFixed(4)}s)`);
     }
+    this._anchorFrames = Math.max(1, Math.round(end * this.fps) - this.frameCount);
     return end - this.time;
   }
 
@@ -810,7 +870,8 @@ export class Scene {
 
   // Hold the current frame for `duration` seconds (runs updaters each frame).
   async wait(duration = 1): Promise<this> {
-    const nFrames = Math.max(1, Math.round(duration * this.fps));
+    const nFrames = this._anchorFrames ?? Math.max(1, Math.round(duration * this.fps));
+    this._anchorFrames = null;
     const dt = duration / nFrames;
 
     const playIndex = this.playCount++;
@@ -822,7 +883,8 @@ export class Scene {
     // identically -- later holds replayed the first hold's cached frames
     // within a single render. Include per-leaf position + paint + opacity.
     const fp = this._sceneContentFingerprint();
-    const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}`);
+    const clock = this._clockFingerprint(duration);
+    const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}`);
     const directive = this.onSegment?.({ index: playIndex, kind: "wait", hash, startFrame });
     const skip = !!directive?.skip;
 

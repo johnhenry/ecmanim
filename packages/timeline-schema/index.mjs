@@ -87,13 +87,13 @@ const check = (value, s, path, out) => {
   }
   if (typeOf(value) === "object") {
     for (const key of s.required ?? []) {
-      if (!(key in value)) out.push({ path, message: `missing required property "${key}"` });
+      if (!Object.hasOwn(value, key)) out.push({ path, message: `missing required property "${key}"` });
     }
     for (const key of Object.keys(value)) {
       const p = ptr(path, key);
       if (s.propertyNames) check(key, s.propertyNames, p, out);
       let matched = false;
-      if (s.properties && key in s.properties) { matched = true; check(value[key], s.properties[key], p, out); }
+      if (s.properties && Object.hasOwn(s.properties, key)) { matched = true; check(value[key], s.properties[key], p, out); }
       for (const [pat, ps] of Object.entries(s.patternProperties ?? {})) {
         if (re(pat).test(key)) { matched = true; check(value[key], ps, p, out); }
       }

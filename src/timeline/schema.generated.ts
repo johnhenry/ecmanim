@@ -242,7 +242,8 @@ export const TIMELINE_JSON_SCHEMA: Record<string, any> = {
           "items": {
             "$ref": "#/$defs/key"
           },
-          "minItems": 1
+          "minItems": 1,
+          "description": "In time order. Two keys with the same t are a jump: the first is the value at t, the second the value right after it."
         }
       }
     },

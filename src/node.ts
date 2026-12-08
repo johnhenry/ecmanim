@@ -384,6 +384,11 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
  */
 export async function render(sceneOrConstruct: any, options: RenderOptions = {}) {
   if (!options.timeline) return renderInner(sceneOrConstruct, options);
+  // The timeline describes the whole run; with an animation range the video
+  // holds only part of it, so the two would disagree. Refuse before rendering.
+  if (options.fromAnimationNumber != null || options.uptoAnimationNumber != null) {
+    throw new Error("render(): timeline can't be combined with fromAnimationNumber/uptoAnimationNumber (the video would hold only part of the timeline)");
+  }
   const { TimelineRecorder } = await import("./timeline/recorder.ts");
   const { assertValidTimeline } = await import("./timeline/validate.ts");
   let recorder: InstanceType<typeof TimelineRecorder> | undefined;
