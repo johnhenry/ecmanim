@@ -6,6 +6,7 @@
 //   ecmanim init [file]
 //   ecmanim plugins
 //   ecmanim checkhealth
+//   ecmanim validate-timeline <file.json>...
 //
 // The scene file may either:
 //   (a) export a Scene subclass (default export, or named via [scene]/-a), or
@@ -77,7 +78,7 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "save_sections", "write",
-  "wait", "watch",
+  "wait", "watch", "timeline",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -96,6 +97,7 @@ Usage:
   ecmanim init [file]
   ecmanim plugins
   ecmanim checkhealth
+  ecmanim validate-timeline <file.json>...
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
@@ -111,6 +113,7 @@ Render options:
       --disable_caching      Bypass the partial-movie-file cache
       --flush_cache          Delete the media/partial cache before rendering
       --save_sections        Also write per-section videos + a JSON index
+      --timeline             Also write <output>.timeline.json (validated timeline)
   -c, --config <file>        Load a manim.config.{js,json}
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
@@ -133,6 +136,7 @@ Subcommands:
   init [file]  Scaffold a starter scene file (default: scene.js)
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
+  validate-timeline <file.json>...  Check timeline JSON against the timeline schema
 
 Examples:
   ecmanim render examples/basic.ts BasicScene -q high -o out.mp4
@@ -429,6 +433,10 @@ async function cmdRender(args: any) {
   }
 
   const workers = args.workers ? Number(args.workers) : 0;
+  if (args.timeline && workers > 1) {
+    console.error("--timeline can't be combined with --workers (the parallel render doesn't record a timeline); drop one of them.");
+    process.exit(1);
+  }
 
   for (const { name, target } of targets) {
     const ext = extFor(format);
@@ -473,9 +481,38 @@ async function cmdRender(args: any) {
       uptoAnimationNumber,
       disableCaching,
       saveSections,
+      ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,
     });
   }
+}
+
+async function cmdValidateTimeline(args: any): Promise<boolean> {
+  const files: string[] = args._.slice(1);
+  if (files.length === 0) {
+    console.error("validate-timeline: give one or more timeline JSON files");
+    return false;
+  }
+  const { validateTimeline } = await import(nodePath("../src/timeline/validate.ts"));
+  const { readFileSync } = await import("node:fs");
+  let ok = true;
+  for (const f of files) {
+    let doc: any;
+    try {
+      doc = JSON.parse(readFileSync(f, "utf8"));
+    } catch (e: any) {
+      console.error(`${f}: cannot read JSON: ${e.message}`);
+      ok = false;
+      continue;
+    }
+    const { valid, errors } = validateTimeline(doc);
+    if (valid) console.log(`${f}: valid (schemaVersion ${doc.schemaVersion})`);
+    else {
+      ok = false;
+      for (const e of errors) console.error(`${f}: ${e.path || "(root)"}: ${e.message}`);
+    }
+  }
+  return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -625,6 +662,10 @@ async function main() {
     case "cfg": return cmdCfg(args);
     case "init": return cmdInit(args);
     case "plugins": return cmdPlugins();
+    case "validate-timeline": {
+      const ok = await cmdValidateTimeline(args);
+      process.exit(ok ? 0 : 1);
+    }
     case "checkhealth": {
       const ok = await cmdCheckhealth();
       process.exit(ok ? 0 : 1);

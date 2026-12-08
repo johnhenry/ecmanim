@@ -3,13 +3,14 @@
 
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
+import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
 import { QUALITIES } from "./index.ts";
 import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
@@ -46,6 +47,8 @@ export { probeCDP, connectCDP } from "./renderer/cdp.ts";
 // VideoMobject (Node): ffmpeg-backed frame extraction + decode cache.
 export { loadVideo } from "./video-node.ts";
 export type { LoadVideoOptions } from "./video-node.ts";
+export { loadMedia, hashFile } from "./media-node.ts";
+export type { LoadMediaOptions } from "./media-node.ts";
 export { probeVideo, extractFrames } from "./renderer/ffmpeg.ts";
 export type { ProbeResult } from "./renderer/ffmpeg.ts";
 // Watermark overlay (Phase 5) — also applied automatically via the `watermark` render option.
@@ -97,6 +100,10 @@ export interface RenderOptions {
    *  "js" = first-party ffmpeg-free encoders (src/encoders): gif (gifenc), apng, zip.
    *  "js" + mp4/webm/mov throws. "apng"/"zip" are always JS-encoded. */
   encoder?: "ffmpeg" | "js";
+  /** Also write the run's timeline JSON (validated against the bundled
+   *  timeline schema). `true` writes `<output>.timeline.json`; a string is
+   *  the path. Default off: renders are unchanged. */
+  timeline?: boolean | string;
   [key: string]: any;
 }
 
@@ -114,6 +121,125 @@ async function loadCanvas(): Promise<any> {
   }
 }
 
+/** Options for {@link createFrameSeeker} / {@link renderFrameAt}: render()'s options plus which frames to keep. */
+export interface FrameSeekerOptions extends RenderOptions {
+  /** Frames to keep a snapshot of (default "all"). See recordScene(). */
+  keep?: KeepFrames;
+}
+
+/** Random-access frame renderer over one recorded pass of a scene. */
+export interface FrameSeeker {
+  fps: number;
+  pixelWidth: number;
+  pixelHeight: number;
+  /** Number of frames the scene produces. */
+  readonly frameCount: number;
+  /** Scene duration in seconds (clock time of the last frame). */
+  readonly duration: number;
+  /** The underlying recording (frame times + snapshots). */
+  recording: SceneRecording;
+  /** Index of the frame showing scene time t (last frame at or before t, clamped). */
+  frameIndexAt(t: number): number;
+  /** Draw one frame by index and return it as a PNG buffer. */
+  renderFrame(frame: number): Promise<Buffer>;
+  /** Draw the frame showing scene time t and return it as a PNG buffer. */
+  renderAt(t: number): Promise<Buffer>;
+  /** Draw one frame by index and return raw RGBA bytes (pixelWidth*pixelHeight*4). */
+  renderFrameRGBA(frame: number): Promise<Uint8ClampedArray>;
+}
+
+// Draw a snapshot with the renderer render() would use: point the renderer at
+// the snapshot's frozen camera, then draw its frozen mobjects.
+function drawSnapshot(renderer: CanvasRenderer, snap: SceneSnapshot): void {
+  if (snap.camera) (renderer as any).camera = snap.camera;
+  renderer.renderScene(snap.mobjects);
+}
+
+/**
+ * Seek to any time: run the scene's construct() once with no drawing, then
+ * render any frame on demand, in any order, without replaying the scene.
+ * A seeked frame is byte-identical to the same frame of a render() of the
+ * same scene and options (same resolution, fps, camera, background).
+ *
+ * ```ts
+ * const seeker = await createFrameSeeker(MyScene, { quality: "low" });
+ * writeFileSync("t2.5.png", await seeker.renderAt(2.5));
+ * ```
+ *
+ * Time is the scene clock (the time play()/wait() advance and that
+ * timeline.json keys use): frame i shows `recording.frameTimes[i]`, which is
+ * (i + 1) / fps for a plain scene. Keeps a deep copy of every frame by
+ * default; pass `keep` to bound memory on long scenes.
+ */
+export async function createFrameSeeker(sceneOrConstruct: any, options: FrameSeekerOptions = {}): Promise<FrameSeeker> {
+  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+  const { recordScene } = await import("./scene/seek.ts");
+  const recording = await recordScene(sceneOrConstruct, {
+    keep: options.keep ?? "all",
+    params: prep.resolvedParams,
+    sceneFactory: () => prep.scene,
+  });
+  const { renderer, canvas, ctx, pixelWidth, pixelHeight, fps } = prep;
+  const snapAt = (frame: number): SceneSnapshot => {
+    if (!(frame >= 0 && frame < recording.frameCount)) {
+      throw new RangeError(`createFrameSeeker: frame ${frame} is out of range [0, ${recording.frameCount - 1}]`);
+    }
+    const snap = recording.snapshot(frame);
+    if (!snap) throw new Error(`createFrameSeeker: frame ${frame} was not kept (see the keep option)`);
+    return snap;
+  };
+  return {
+    fps, pixelWidth, pixelHeight, recording,
+    get frameCount() { return recording.frameCount; },
+    get duration() { return recording.duration; },
+    frameIndexAt: (t: number) => recording.frameIndexAt(t),
+    async renderFrame(frame: number) {
+      drawSnapshot(renderer, snapAt(frame));
+      return canvas.toBuffer("image/png");
+    },
+    async renderAt(t: number) {
+      drawSnapshot(renderer, snapAt(recording.frameIndexAt(t)));
+      return canvas.toBuffer("image/png");
+    },
+    async renderFrameRGBA(frame: number) {
+      drawSnapshot(renderer, snapAt(frame));
+      return ctx.getImageData(0, 0, pixelWidth, pixelHeight).data;
+    },
+  };
+}
+
+/**
+ * Render the single frame showing scene time `t` to a PNG, running construct()
+ * only up to that frame and drawing nothing else. Returns the PNG buffer, the
+ * frame index and its exact clock time; writes `options.output` when given.
+ * Byte-identical to that frame of a render() with the same options.
+ */
+export async function renderFrameAt(
+  sceneOrConstruct: any, t: number, options: RenderOptions = {},
+): Promise<{ buffer: Buffer; frame: number; time: number; output?: string; pixelWidth: number; pixelHeight: number; fps: number }> {
+  const { snapshotSceneAt } = await import("./scene/seek.ts");
+  let prep: Awaited<ReturnType<typeof prepareRender>> | null = null;
+  const seekOptions: { sceneFactory: () => Promise<Scene>; params?: Record<string, any> } = {
+    sceneFactory: async () => {
+      prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+      // construct() receives the schema-resolved params, as in render().
+      seekOptions.params = prep.resolvedParams;
+      return prep.scene;
+    },
+  };
+  const snap = await snapshotSceneAt(sceneOrConstruct, t, seekOptions);
+  const p = prep!;
+  drawSnapshot(p.renderer, snap);
+  const buffer = p.canvas.toBuffer("image/png");
+  let output: string | undefined;
+  if (options.output) {
+    output = resolve(options.output);
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, buffer);
+  }
+  return { buffer, frame: snap.frame, time: snap.time, output, pixelWidth: p.pixelWidth, pixelHeight: p.pixelHeight, fps: p.fps };
+}
+
 // Render a single still frame (by frame index or time in seconds) to a PNG.
 //   await renderStill(MyScene, { output: "poster.png", time: 1.5 })
 export async function renderStill(
@@ -128,7 +254,10 @@ export async function renderStill(
 // Render a Scene subclass (or a construct function) to a video file.
 //   await render(MyScene, { output: "out.mp4", quality: "medium" })
 //   await render(async (scene) => { ... }, { output: "out.mp4" })
-export async function render(sceneOrConstruct: any, options: RenderOptions = {}) {
+// Shared setup for render() and the frame seeker: resolve params, size, fps,
+// fonts and camera exactly as render() always has, then build the canvas,
+// renderer and Scene. Returns the resolved values; writes nothing to disk.
+async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {}) {
   const verbose = options.verbose ?? true;
 
   // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
@@ -225,8 +354,6 @@ export async function render(sceneOrConstruct: any, options: RenderOptions = {})
     computeRenderConfigHash({ pixelWidth, pixelHeight, background, fps, transparent, camera }) +
     (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "");
 
-  const outPath = resolve(output);
-  mkdirSync(dirname(outPath), { recursive: true });
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
 
@@ -241,6 +368,72 @@ export async function render(sceneOrConstruct: any, options: RenderOptions = {})
     if (!scene.camera.background) scene.camera.background = background;
     (renderer as any).camera = scene.camera;
   }
+  return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene };
+}
+
+/**
+ * Render a scene to a file. With `options.timeline` set, also records the
+ * run's timeline (markers, segments, per-layer keyframe/function tracks),
+ * validates it against the bundled timeline JSON Schema, and writes it as
+ * JSON (`<output>.timeline.json`, or the path given). The result then carries
+ * `timeline` (the path). Without `timeline`, the render is unchanged.
+ *
+ * @example
+ * await render(MyScene, { output: "out.mp4", timeline: true });
+ * // -> out.mp4 + out.timeline.json
+ */
+export async function render(sceneOrConstruct: any, options: RenderOptions = {}) {
+  if (!options.timeline) return renderInner(sceneOrConstruct, options);
+  // The timeline describes the whole run; with an animation range the video
+  // holds only part of it, so the two would disagree. Refuse before rendering.
+  if (options.fromAnimationNumber != null || options.uptoAnimationNumber != null) {
+    throw new Error("render(): timeline can't be combined with fromAnimationNumber/uptoAnimationNumber (the video would hold only part of the timeline)");
+  }
+  const { TimelineRecorder } = await import("./timeline/recorder.ts");
+  const { assertValidTimeline } = await import("./timeline/validate.ts");
+  let recorder: InstanceType<typeof TimelineRecorder> | undefined;
+  let size: { width: number; height: number } | undefined;
+  let output = options.output ?? "media/scene.mp4";
+  const result: any = await renderInner(sceneOrConstruct, options, (scene, prep) => {
+    recorder = new TimelineRecorder(scene);
+    size = { width: prep.pixelWidth, height: prep.pixelHeight };
+    output = prep.output;
+  });
+  if (!recorder) return result;
+  recorder.detach();
+  const doc = recorder.build({ generator: { name: "ecmanim", version: packageVersion() }, size });
+  assertValidTimeline(doc);
+  const outPath = resolve(output);
+  const timelinePath = typeof options.timeline === "string"
+    ? resolve(options.timeline)
+    : outPath.replace(/\.[^./\\]+$/, "") + ".timeline.json";
+  mkdirSync(dirname(timelinePath), { recursive: true });
+  writeFileSync(timelinePath, JSON.stringify(doc, null, 2) + "\n");
+  if (options.verbose !== false) console.log(`✓ Timeline -> ${timelinePath}`);
+  return { ...result, timeline: timelinePath };
+}
+
+let _pkgVersion: string | undefined;
+function packageVersion(): string | undefined {
+  if (_pkgVersion !== undefined) return _pkgVersion || undefined;
+  try {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    _pkgVersion = typeof pkg.version === "string" ? pkg.version : "";
+  } catch {
+    _pkgVersion = "";
+  }
+  return _pkgVersion || undefined;
+}
+
+async function renderInner(
+  sceneOrConstruct: any,
+  options: RenderOptions = {},
+  onPrepared?: (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void,
+) {
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene } = await prepareRender(sceneOrConstruct, options);
+  onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
+  const outPath = resolve(output);
+  mkdirSync(dirname(outPath), { recursive: true });
 
   // Range filtering (from/upto animation number). When active we mark segments
   // outside the range as skipped so their frames are not emitted, but time still

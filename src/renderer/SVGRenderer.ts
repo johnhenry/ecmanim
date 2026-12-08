@@ -475,6 +475,8 @@ export class SVGRenderer {
   // placeholder <rect> when no data URL is obtainable — never throws.
   drawImage(mob: any): string | null {
     if (!mob.points || !mob.points.length) return null;
+    // A MediaLayer outside its time range has no image: nothing is on screen.
+    if (mob._isMediaLayer && !mob.image) return null;
     const { camera } = this;
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
     for (const p of mob.points) {

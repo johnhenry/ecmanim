@@ -1,0 +1,17 @@
+{
+  "name": "@johnhenry/ecmanim-timeline-schema",
+  "version": "0.1.0",
+  "description": "Versioned JSON Schema for motion timelines (markers, layers, keyframe and function tracks), with a zero-dependency validator and CLI.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": { "types": "./index.d.mts", "default": "./index.mjs" },
+    "./timeline.schema.json": "./timeline.schema.json",
+    "./package.json": "./package.json"
+  },
+  "bin": { "timeline-validate": "./cli.mjs" },
+  "files": ["index.mjs", "index.d.mts", "cli.mjs", "timeline.schema.json", "README.md"],
+  "engines": { "node": ">=18" },
+  "keywords": ["timeline", "json-schema", "motion-graphics", "keyframes", "ecmanim"],
+  "repository": { "type": "git", "url": "git+https://github.com/johnhenry/ecmanim.git", "directory": "packages/timeline-schema" }
+}

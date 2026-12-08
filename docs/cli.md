@@ -9,6 +9,7 @@ ecmanim cfg [--write]
 ecmanim init [file]
 ecmanim plugins
 ecmanim checkhealth
+ecmanim validate-timeline <file.json>...
 ```
 
 Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
@@ -50,6 +51,7 @@ default export → the first exported `Scene` subclass found. With `-a` /
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
+|  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); not with `--workers` |
 | `-c` | `--config` | file | — | Load a `manim.config.{js,json}` before rendering |
 |  | `--bg` | color | `#000000` | Background color |
 |  | `--renderer` | r | `canvas` | `canvas` (default) \| `webgl` (browser-only; note printed) |
@@ -119,6 +121,19 @@ Lists everything currently registered in the shared registry: the installed
 plugins (name + version), then the registered **mobjects**, **animations**,
 **scenes**, **rate functions**, **renderers**, and **colors** with counts. Useful
 for discovering names added by `use()` or `loadManifest()`.
+
+---
+
+## `validate-timeline`
+
+```
+ecmanim validate-timeline out.timeline.json [more.json ...]
+```
+
+Checks timeline documents against the bundled timeline JSON Schema (0.1.x) and
+its extra rules (unique ids, marker references, key order). Exits 1 if any file
+is invalid. The same check ships standalone as `timeline-validate` in
+`packages/timeline-schema`.
 
 ---
 

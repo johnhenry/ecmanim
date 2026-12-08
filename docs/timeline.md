@@ -1,0 +1,159 @@
+# Timeline: seek, markers, keyframe tracks and media layers
+
+These pieces let ecmanim act as one stage of a larger pipeline: other tools can
+ask for any frame without playing the scene, line motion up with audio through
+named markers, read back what happened as a versioned JSON timeline, and bring
+generated images or video clips in as timed layers.
+
+## Seek to any time
+
+```ts
+import { createFrameSeeker, renderFrameAt } from "@johnhenry/ecmanim/node";
+
+// Many frames: one recording pass, then random access.
+const seeker = await createFrameSeeker(MyScene, { quality: "low", fps: 30 });
+const png = await seeker.renderFrame(120);     // by output frame index
+const png2 = await seeker.renderAt(4.25);      // by scene time (seconds)
+const rgba = await seeker.renderFrameRGBA(0);  // raw pixels
+
+// One frame: stops construct() as soon as the frame is reached.
+const { buffer, frame } = await renderFrameAt(MyScene, 4.25, { output: "still.png" });
+```
+
+A seeked frame is byte-identical to the same frame of a full `render()` (tested
+for 2D scenes, a moving camera and a 3D scene). Output frame `i` shows scene
+time `frameTimes[i]` (`(i + 1) / fps` for a scene built from play()/wait()).
+
+The isomorphic core is `recordScene()` / `snapshotSceneAt()` (exported from the
+root), which return deep-copied mobject and camera snapshots any backend can draw.
+
+## Markers and anchored play()
+
+Markers are namespaced ids with a time in seconds: `beat:N`, `bar:N`,
+`section:name`, `word:N`, `cue:name`. Give them to the scene up front (usually
+from audio analysis) or add them as you go:
+
+```ts
+class Video extends Scene {
+  constructor(config = {}) {
+    super({ ...config, markers: { beats: [0.5, 1.0, 1.5], sections: [{ name: "chorus", t: 12 }] } });
+  }
+  async construct() {
+    await this.play(new FadeIn(title), { at: "beat:1" });             // starts on beat 1
+    await this.play(box.animate.shift(RIGHT), { at: "beat:2", until: "beat:3" });
+    await this.play(new Create(ring), { at: { marker: "section:chorus", offset: -0.25 } });
+    await this.waitUntilMarker("section:chorus");
+  }
+}
+```
+
+- `at` starts the play() at the marker; the gap since the last segment becomes
+  an ordinary `wait()`. `offset` shifts it (seconds). `until` sets the end
+  (pass either `runTime` or `until`, not both).
+- An anchor the clock has already passed throws (it would need time to run
+  backwards), naming the marker and the current time.
+- An anchored play() is exactly `wait()` then `play()`: a `mob.animate...`
+  builder passed straight to play() recomputes its target after the hold, so
+  updaters that moved the mobject meanwhile are kept. Animations built before
+  the call (a `Transform` with an explicit target, or builders inside
+  `AnimationGroup` / `LaggedStart` / `Succession`) keep the target they had
+  when they were created; use `await scene.waitUntilMarker(...)` and build
+  them after it if the mobject changes during the hold.
+- Anchors keep the output on the clock's frame grid: the hold before an
+  anchored play() (and a `waitUntilMarker()`) ends at frame `round(t * fps)`
+  for the marker's time `t`, and so does a play() with `until`, so frames don't
+  drift from the music however many anchors a scene has. A hold shorter than
+  half a frame moves the clock without drawing a frame.
+- A play() without `at`/`offset`/`until` behaves exactly as before.
+
+## Function tracks
+
+A track is either keyframes or a function of time. `functionTrack()` sets a
+channel from `fn(t)` on every frame (seek-safe, unlike accumulating updaters):
+
+```ts
+this.functionTrack(dot, "y", (t) => Math.sin(t * Math.PI), { ref: { module: "./motion.ts", export: "bob" } });
+```
+
+Built-in channels: `position`, `x`, `y`, `opacity`, `fillOpacity`,
+`strokeOpacity`, `width`, `height`, `color`; pass `apply` for anything else.
+With a `ref` the timeline records it as a `function` track (plus samples);
+without one it is baked to keyframes. `bakeKeyframes(fn, start, end, fps)` does
+the same for any stateful simulation you can sample.
+
+## The timeline document
+
+```ts
+await render(MyScene, { output: "out.mp4", timeline: true });   // also writes out.timeline.json
+```
+
+CLI: `ecmanim render scene.ts --timeline`. The document is validated before it
+is written. It holds the markers, the play()/wait() segments, and one layer per
+top-level mobject (bottom to top) with keyframe tracks for `position`, `width`,
+`height`, `opacity`, `fillColor`, `strokeColor`, `fillOpacity`,
+`strokeOpacity`, `strokeWidth`, `strokeEnd`, and `sourceTime` for media.
+
+Tracks are fitted from what was actually drawn each frame: a segment whose
+values follow one of its animations' rate functions becomes two keys with that
+`ease` (e.g. `smooth`); anything else (updaters, mixed motion) is simplified to
+the fewest keys that reproduce every frame within tolerance. A value that
+changes between segments (set directly, or reset by an animation's begin()) is
+written as two keys with the same `t`: the first is the value at `t`, the
+second the value right after it. `trackValueAt()` evaluates a track;
+`recordTimeline(scene)` records without rendering.
+
+The schema (JSON Schema draft 2020-12, version 0.1.0) lives in
+[`packages/timeline-schema`](../packages/timeline-schema/), a separate package
+with a zero-dependency validator and a `timeline-validate` CLI. ecmanim bundles
+a copy (`TIMELINE_JSON_SCHEMA`, `validateTimeline()`), kept identical by a test;
+`ecmanim validate-timeline file.json` checks files without the separate package.
+
+## Media layers (generated images and clips)
+
+```ts
+import { loadMedia } from "@johnhenry/ecmanim/node";
+
+const clip = await loadMedia("assets/storm.mp4", {
+  at: "section:chorus", height: 8, fps: 30,
+  in: 1.5, rate: 1, loop: false,               // source in-point, speed, looping
+  provenance: { generator: "video-api", model: "m-2", prompt: "storm over a city", seed: 42, licence: "owned" },
+});
+this.add(clip);
+```
+
+A `MediaLayer` shows source time `in + (t - start) * rate` at scene time `t`,
+so its frame never depends on earlier frames (seeking matches playback). Before
+`at` it is not drawn; past `out` it holds the last frame (`afterEnd: "hide"` to
+remove it); `until` ends it. `loadMedia()` hashes the file (sha256) and the
+timeline records it as a `media` layer with `source` (uri, hash, kind, in/out,
+rate, loop, start marker, provenance) and a `sourceTime` track. In the browser,
+pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
+`new MediaLayer(...)`.
+
+## Limits
+
+- Seeking still runs `construct()` once (ecmanim can't enter imperative scene
+  code mid-way); `createFrameSeeker()` keeps a copy of every frame's mobjects in
+  memory. Use `keep` to limit which frames are kept.
+- Seeking runs `construct()` again, so a seeked frame matches a `render()` only
+  when construct() draws the same thing every time it runs. A random generator
+  created once at module level (rather than inside construct()) and diagrams
+  from `loadMermaid()` give different frames on a second run in the same
+  process, so seek and render disagree for them.
+- `renderFrameAt()` with a time past the end of the scene runs construct() a
+  second time and copies every frame on that pass (slow on long scenes); clamp
+  `t` to the scene's duration when you know it.
+- The timeline describes layers by their transforms, colour, opacity and stroke
+  reveal. Shape changes (a Transform morph's points) and 3D camera motion are
+  not recorded as tracks yet.
+- `render({ timeline })` is opt-in. It can't be combined with `--workers` or
+  an animation range (`fromAnimationNumber` / `uptoAnimationNumber`, CLI `-n`):
+  both are refused before rendering.
+- A play() with `runTime: 0` draws a frame at the same clock time as the frame
+  before it; a timeline track (or a seek) at that time gives the later one.
+- `MediaLayer` checks its settings when it is created: `rate` must be above 0,
+  `out` can't be before `in`, `at + offset` can't be before 0, and a provenance
+  `seed` is an integer or a string. `functionTrack()` channel names start with a
+  letter or `_` and use letters, digits, `_`, `.` and `-`.
+- Video media is decoded into memory up front (as with `loadVideo()`): bound it
+  with `fps` and `scale`.

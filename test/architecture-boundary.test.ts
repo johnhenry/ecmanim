@@ -20,6 +20,7 @@ const NODE_ONLY_ALLOWLIST = new Set([
   "renderer/raw_frames.ts",
   "renderer/fonts-node.ts",
   "video-node.ts",
+  "media-node.ts",
   // The render service is a Node-only subsystem (protocol.ts stays node-free).
   "service/coordinator.ts",
   "service/queue.ts",

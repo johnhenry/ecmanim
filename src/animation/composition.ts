@@ -140,8 +140,11 @@ export type AnimateOptions = AnimationConfig;
 export type AnimateFn<T = any> = (target: T) => unknown;
 
 export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any {
-  const target = mob.copy();
+  let target = mob.copy();
   let cannotPassArgs = false;
+  // Every edit applied to the target, so _retarget() can redo them on a
+  // fresh copy (used by an anchored play(), which holds before it starts).
+  const edits: Array<(t: any) => void> = [];
   const state: any = {
     _isAnimateBuilder: true,
     _mob: mob,
@@ -149,6 +152,14 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
     _config: { rateFunc: smooth, ...config },
     build() {
       return new Transform(mob, target, this._config);
+    },
+    // Recompute the target from the mobject's CURRENT state by replaying the
+    // recorded edits (a play() anchored with at/offset calls this after its
+    // hold, so the target reflects updaters that ran meanwhile).
+    _retarget() {
+      target = mob.copy();
+      state._target = target;
+      for (const edit of edits) edit(target);
     },
   };
   const call = (arg?: AnimateOptions | AnimateFn): any => {
@@ -159,6 +170,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
     }
     cannotPassArgs = true;
     if (typeof arg === "function") {
+      edits.push((t) => arg(t));
       arg(target);
     } else if (arg != null) {
       for (const [k, v] of Object.entries(arg)) if (v !== undefined) state._config[k] = v;
@@ -172,6 +184,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
       if (typeof value === "function") {
         return (...args: any[]) => {
           cannotPassArgs = true;
+          edits.push((t) => t[prop](...args));
           value.apply(target, args);
           return proxy;
         };

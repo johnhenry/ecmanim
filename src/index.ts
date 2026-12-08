@@ -170,11 +170,26 @@ export { CanvasRenderer, Camera } from "./renderer/CanvasRenderer.ts";
 export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.ts";
 export type { SVGRenderOptions } from "./renderer/SVGRenderer.ts";
 export { Scene } from "./scene/Scene.ts";
-export type { TaskHandle } from "./scene/Scene.ts";
+export type { TaskHandle, SceneObserver, SceneSegmentStart, SceneFrameInfo } from "./scene/Scene.ts";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.ts";
 export { CameraFrameTween } from "./scene/moving_camera_scene.ts";
 export type { IncomingContent, ZoomArea } from "./scene/scene_transitions.ts";
 export { isSceneLike, makeScene, runConstruct, sampleSceneAt } from "./scene/orchestrate.ts";
+export { recordScene, snapshotSceneAt, snapshotMobjects, snapshotCamera, frameIndexAtTime } from "./scene/seek.ts";
+export type { SceneSnapshot, SceneRecording, RecordSceneOptions, KeepFrames } from "./scene/seek.ts";
+export type { FunctionTrack, FunctionTrackOptions } from "./scene/Scene.ts";
+export { MarkerTable, markersFromSidecar, isMarkerId, MARKER_NAMESPACES, MARKER_ID_PATTERN } from "./timeline/markers.ts";
+export type { Marker, MarkerSidecar, TimeRef } from "./timeline/markers.ts";
+export { TimelineRecorder, recordTimeline, bakeKeyframes, trackValueAt, TIMELINE_SCHEMA_VERSION } from "./timeline/recorder.ts";
+export type {
+  TimelineDocument, TimelineLayer, TimelineSegment, TimelineTrack, TimelineKeyframesTrack,
+  TimelineFunctionTrack, TimelineKey, TimelineBuildOptions,
+} from "./timeline/recorder.ts";
+export { validateTimeline, assertValidTimeline, timelineVersionSatisfies } from "./timeline/validate.ts";
+export type { TimelineValidationError, TimelineValidationResult } from "./timeline/validate.ts";
+export { TIMELINE_JSON_SCHEMA } from "./timeline/schema.generated.ts";
+export { MediaLayer } from "./mobject/media_layer.ts";
+export type { MediaLayerConfig, MediaSourceInfo, MediaProvenance } from "./mobject/media_layer.ts";
 
 export {
   Animation, Transform, ReplacementTransform,
