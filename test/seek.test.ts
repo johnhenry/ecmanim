@@ -153,3 +153,22 @@ test("seek: observer sees every segment and frame with the scene clock", async (
   assert.deepEqual(segs, [["play", 0, 0.5], ["wait", 0.5, 0.3]]);
   assert.deepEqual(frames, [0, 1, 2, 3, 4, 5, 6, 7]);
 });
+
+// Regression: a scene that never plays or waits still renders one frame (its
+// final state) in render(); the seeker used to report 0 frames and throw.
+test("seek: a scene with no play()/wait() seeks to its one rendered frame", async () => {
+  class Still extends Scene {
+    async construct() {
+      this.add(new Square({ sideLength: 2, color: "#58C4DD", fillOpacity: 0.5 }), new Dot({ point: [1, 1, 0] }));
+    }
+  }
+  const played = await renderedFrames(Still);
+  assert.equal(played.length, 1);
+  const seeker = await createFrameSeeker(Still, OPTS);
+  assert.equal(seeker.frameCount, 1);
+  assert.ok((await seeker.renderAt(0)).equals(played[0]));
+  assert.ok((await seeker.renderAt(5)).equals(played[0]));
+  const one = await renderFrameAt(Still, 2, OPTS);
+  assert.equal(one.frame, 0);
+  assert.ok(one.buffer.equals(played[0]));
+});

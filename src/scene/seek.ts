@@ -181,6 +181,10 @@ export async function recordScene(sceneOrConstruct: any, options: RecordSceneOpt
     if (!(e instanceof RecordingDone)) throw e;
     stoppedEarly = true;
   }
+  // A scene that never emitted a frame (construct() only add()s) still
+  // renders one frame of its final state: render() does this with
+  // emitFrame(), so do the same and keep frame indices aligned.
+  if (!stoppedEarly && frameTimes.length === 0) await scene.emitFrame();
 
   const recording: SceneRecording = {
     fps: scene.fps,
@@ -236,8 +240,13 @@ async function snapshotPass(
     if (!(e instanceof RecordingDone)) throw e;
   }
   if (latest == null && !emitted) {
-    // A scene that never emitted a frame: its initial state is frame 0.
-    latest = { frame: 0, time: scene.time, mobjects: snapshotMobjects(scene.mobjects), camera: snapshotCamera(scene.camera) };
+    // A scene that never emitted a frame renders one frame of its final
+    // state, emitted the way render() emits it (emitFrame() runs the clock
+    // hooks and hands over the backend's draw order).
+    scene.frameHandler = async (mobjects: Mobject[], frame: number, time: number) => {
+      latest = { frame, time, mobjects: snapshotMobjects(mobjects), camera: snapshotCamera(scene.camera) };
+    };
+    await scene.emitFrame();
   }
   return latest;
 }
