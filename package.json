@@ -93,7 +93,8 @@
     "demos:ass": "for f in examples/ass-parity/[0-9]*.ts; do npx tsx \"$f\" || exit 1; done",
     "gallery:build": "node --experimental-strip-types --no-warnings examples/gallery/build.ts",
     "gallery:thumbs": "node --experimental-strip-types --no-warnings examples/gallery/thumbs.ts",
-    "gallery:render-missing": "node --experimental-strip-types --no-warnings examples/gallery/render-missing.ts"
+    "gallery:render-missing": "node --experimental-strip-types --no-warnings examples/gallery/render-missing.ts",
+    "timeline-schema:sync": "node packages/timeline-schema/sync.mjs"
   },
   "keywords": [
     "manim",
