@@ -52,6 +52,13 @@ class Video extends Scene {
   (pass either `runTime` or `until`, not both).
 - An anchor the clock has already passed throws (it would need time to run
   backwards), naming the marker and the current time.
+- An anchored play() is exactly `wait()` then `play()`: a `mob.animate...`
+  builder passed straight to play() recomputes its target after the hold, so
+  updaters that moved the mobject meanwhile are kept. Animations built before
+  the call (a `Transform` with an explicit target, or builders inside
+  `AnimationGroup` / `LaggedStart` / `Succession`) keep the target they had
+  when they were created; use `await scene.waitUntilMarker(...)` and build
+  them after it if the mobject changes during the hold.
 - A play() without `at`/`offset`/`until` behaves exactly as before.
 
 ## Function tracks
@@ -120,6 +127,14 @@ pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
 - Seeking still runs `construct()` once (ecmanim can't enter imperative scene
   code mid-way); `createFrameSeeker()` keeps a copy of every frame's mobjects in
   memory. Use `keep` to limit which frames are kept.
+- Seeking runs `construct()` again, so a seeked frame matches a `render()` only
+  when construct() draws the same thing every time it runs. A random generator
+  created once at module level (rather than inside construct()) and diagrams
+  from `loadMermaid()` give different frames on a second run in the same
+  process, so seek and render disagree for them.
+- `renderFrameAt()` with a time past the end of the scene runs construct() a
+  second time and copies every frame on that pass (slow on long scenes); clamp
+  `t` to the scene's duration when you know it.
 - The timeline describes layers by their transforms, colour, opacity and stroke
   reveal. Shape changes (a Transform morph's points) and 3D camera motion are
   not recorded as tracks yet.

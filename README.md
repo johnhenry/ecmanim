@@ -463,8 +463,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
   renderer (not perspective-warped); the WebGL backend places it as a true 3D quad.
 - **Seeking still runs `construct()` once.** `createFrameSeeker()` / `renderFrameAt()` record
   the scene without rasterizing and then draw the requested frame (byte-identical to a full
-  render), but they can't start imperative scene code mid-way, and the seeker keeps a copy of
-  each kept frame's mobjects in memory.
+  render), but they can't start imperative scene code mid-way, the seeker keeps a copy of
+  each kept frame's mobjects in memory, and a seeked frame only matches when `construct()`
+  draws the same thing on every run (not true of a module-level random generator or of
+  `loadMermaid()` diagrams).
 - **The timeline JSON is fitted from drawn frames and is opt-in.** `render({ timeline: true })`
   records transforms, colour, opacity, stroke reveal and media source time per top-level
   mobject; shape morphs and 3D camera motion aren't tracks yet, and `--workers` renders don't
