@@ -112,5 +112,12 @@ test("CLI: --timeline works with --workers and with -n", { timeout: 120_000 }, a
     const rangeDoc = readJson(join(dir, "n.timeline.json"));
     assert.deepEqual(rangeDoc.segments.map((s: any) => s.index), [1, 2, 3]);
     assert.equal(rangeDoc.frameCount, frameCount(join(dir, "n.mp4")));
+    // -n with --workers: the range is honoured (the parallel path used to
+    // drop it and render the whole scene), and the timeline matches.
+    r = run("-n", "1,3", "--workers", "2", "-o", join(dir, "nw.mp4"));
+    assert.equal(r.status, 0, r.stderr);
+    const nwDoc = readJson(join(dir, "nw.timeline.json"));
+    assert.equal(frameCount(join(dir, "nw.mp4")), frameCount(join(dir, "n.mp4")));
+    assert.deepEqual(nwDoc, rangeDoc);
   });
 });

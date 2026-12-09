@@ -47,7 +47,7 @@ default export → the first exported `Scene` subclass found. With `-a` /
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video) |
 | `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444) |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
-| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty) |
+| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |

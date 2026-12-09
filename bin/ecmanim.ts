@@ -445,8 +445,14 @@ async function cmdRender(args: any) {
     }
 
     // --workers N: segment-parallel render across worker threads. Falls back
-    // to the sequential path automatically when it wouldn't pay off.
-    if (workers > 1) {
+    // to the sequential path automatically when it wouldn't pay off. The
+    // parallel render has no animation range, so -n renders sequentially
+    // (it used to drop -n and render the whole scene).
+    const ranged = fromAnimationNumber != null || uptoAnimationNumber != null;
+    if (workers > 1 && ranged) {
+      console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
+    }
+    if (workers > 1 && !ranged) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), name, {
         outPath: output,

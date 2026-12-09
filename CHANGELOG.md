@@ -74,6 +74,9 @@ compatibility rules" section of `AGENTS.md`.
 - `render({ timeline })` with an animation range (`fromAnimationNumber` /
   `uptoAnimationNumber`, CLI `-n`) and CLI `--timeline` with `--workers` were
   refused; both now write a timeline that matches the video.
+- CLI `-n` with `--workers` rendered the whole scene (the parallel render has
+  no animation range and the range was dropped). `-n` now renders
+  sequentially, with a note that `--workers` is ignored.
 
 ## 0.15.0 — 2026-12-08
 
