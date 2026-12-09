@@ -59,7 +59,7 @@ tick-by-tick with updaters for a "settling" intro.
 ```bash
 ECMANIM_DEMO_QUALITY=low npx tsx examples/d3-parity/NN-name.ts
 ffmpeg -y -loglevel error -i examples/d3-parity/out/NN-name.mp4 \
-  -vf "select='eq(n\,10)+eq(n\,40)+eq(n\,80)'" -vsync 0 /tmp/d3-NN-%d.png
+  -vf "select='eq(n\,10)+eq(n\,40)+eq(n\,80)'" -fps_mode passthrough /tmp/d3-NN-%d.png
 ```
 READ the frames. The picture must match what the D3 original draws (same
 data → same shapes/positions/colors within the documented divergences).

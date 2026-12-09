@@ -6,13 +6,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
-import { encodeFrames, probeVideo } from "../src/renderer/ffmpeg.ts";
+import { encodeFrames, probeVideo, parseFfmpegVersion, versionHasFpsMode, passthroughSyncArgs } from "../src/renderer/ffmpeg.ts";
 import { render, Circle } from "../src/node.ts";
 import { renderParallel, renderSegmentRange } from "../src/node-parallel.ts";
 import { rgbaScene, noPngScene } from "./fixtures/raw-rgba-scene.ts";
 
+// `-fps_mode` before ffmpeg 5.1 was `-vsync`; pick whichever this ffmpeg takes.
+let syncArgs: string[] | undefined;
+function passthrough(): string[] {
+  return (syncArgs ??= passthroughSyncArgs(versionHasFpsMode(parseFfmpegVersion(execFileSync("ffmpeg", ["-version"], { encoding: "utf8" })))));
+}
+
 function decode(path: string): Buffer {
-  return execFileSync("ffmpeg", ["-v", "error", "-i", path, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 10 * 1024 * 1024 });
+  return execFileSync("ffmpeg", ["-v", "error", "-i", path, ...passthrough(), "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 10 * 1024 * 1024 });
 }
 
 function colorTags(path: string) {

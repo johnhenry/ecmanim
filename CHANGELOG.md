@@ -29,6 +29,16 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- Loading a video clip (`loadVideo()`, `loadMedia()`, `extractFrames()`)
+  failed on ffmpeg 9 with "Unrecognized option 'vsync'", because frame
+  extraction passed `-vsync 0`, which ffmpeg 9.0 removed. ecmanim now reads
+  `ffmpeg -version` once per process and passes `-fps_mode passthrough` on
+  ffmpeg 5.1 and later (and on git snapshot builds with no release number),
+  and `-vsync 0` only on older releases. The extracted frames are the same.
+  Tested on ffmpeg 4.4, 5.0, 6.1, 7.1, 8.1 and 9.1.
+
 ## 0.16.0 — 2026-12-08
 
 ### Added
