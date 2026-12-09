@@ -32,6 +32,7 @@ import os from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
+import { inSceneRun } from "./core/noise.ts";
 import { QUALITIES } from "./index.ts";
 import { QUALITY_PRESETS, config as manimConfig } from "./_config.ts";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
@@ -65,6 +66,11 @@ export interface RenderParallelOptions {
   /** Progress at worker-completion granularity (segmentsTotal known upfront
    *  from the discovery manifest). */
   onProgress?: (p: { segmentsDone: number; segmentsTotal: number }) => void;
+  /** Also write the run's timeline JSON, as node.ts render()'s `timeline`:
+   *  `true` writes `<outPath>.timeline.json`; a string is the path. Recorded
+   *  in the main thread by one drawing-free run of construct() (renderTimeline),
+   *  so it is the same document a sequential render writes. Default off. */
+  timeline?: boolean | string;
   [k: string]: any;
 }
 
@@ -174,7 +180,14 @@ function buildScene(target: any, opts: { fps: number; camera: Camera; params?: R
     // Plain construct(scene) function; params ride as the 2nd argument
     // (same contract as orchestrate.ts's runConstruct props).
     const scene = new Scene({ fps, camera, ...(params !== undefined ? { params } : {}) });
-    return { scene, run: async () => { await target(scene, params); scene.finalizeSections(); } };
+    // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+    return {
+      scene,
+      run: async () => {
+        await inSceneRun(() => target(scene, params));
+        scene.finalizeSections();
+      },
+    };
   }
   const scene = new Scene({ fps, camera, ...(params !== undefined ? { params } : {}) });
   return { scene, run: async () => { await scene.render(); } };
@@ -275,7 +288,7 @@ export async function renderParallel(
   sceneModulePath: string,
   sceneExportName: string,
   options: RenderParallelOptions = {},
-): Promise<{ outPath: string; segments: number; workers: number; reused: number }> {
+): Promise<{ outPath: string; segments: number; workers: number; reused: number; timeline?: string }> {
   const verbose = options.verbose ?? false;
   const r = resolveRender(options);
   const workers = Math.max(1, Math.floor(options.workers ?? Math.max(1, os.cpus().length - 2)));
@@ -327,12 +340,14 @@ export async function renderParallel(
       fonts: options.fonts,
       params: options.params,
       onProgress: options.onProgress,
+      ...(options.timeline ? { timeline: options.timeline } : {}),
     });
     return {
       outPath: res.output ?? r.outPath,
       segments: segmentCount,
       workers: 1,
       reused: (res as any).reusedPartials ?? 0,
+      ...((res as any).timeline ? { timeline: (res as any).timeline } : {}),
     };
   }
 
@@ -358,6 +373,8 @@ export async function renderParallel(
     // A live Camera instance can't cross the worker boundary; drop it and let
     // the worker build a fresh Camera from dims/background (parity with node.ts).
     camera: options.camera instanceof Camera ? undefined : options.camera,
+    // The timeline is recorded here in the main thread, not by the workers.
+    timeline: undefined,
   };
 
   const jobs = buckets
@@ -414,7 +431,30 @@ export async function renderParallel(
     console.log(`✓ [parallel] ${segmentCount} segment(s), ${jobs.length} worker(s) -> ${r.outPath} (${totalReused} reused)`);
   }
 
-  return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused };
+  // 5. The timeline, when asked for: one drawing-free run of construct() in
+  //    this thread, with the same size/fps/params as the sequential path.
+  let timeline: string | undefined;
+  if (options.timeline) {
+    const { renderTimeline } = await import("./node.ts");
+    timeline = (await renderTimeline(target, {
+      output: r.outPath,
+      quality: options.quality,
+      format: options.format,
+      fps: options.fps,
+      pixelWidth: options.pixelWidth,
+      pixelHeight: options.pixelHeight,
+      resolution: options.resolution,
+      background: options.background,
+      camera: options.camera,
+      vectorFont: options.vectorFont,
+      fonts: options.fonts,
+      params: options.params,
+      timeline: options.timeline,
+      verbose,
+    })).timeline;
+  }
+
+  return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused, ...(timeline ? { timeline } : {}) };
 }
 
 // ---------------------------------------------------------------------------

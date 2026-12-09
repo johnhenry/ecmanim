@@ -465,12 +465,12 @@ Deeper module map, rendering pipeline, and registry mechanics:
   the scene without rasterizing and then draw the requested frame (byte-identical to a full
   render), but they can't start imperative scene code mid-way, the seeker keeps a copy of
   each kept frame's mobjects in memory, and a seeked frame only matches when `construct()`
-  draws the same thing on every run (not true of a module-level random generator or of
-  `loadMermaid()` diagrams).
+  draws the same thing on every run: seeded generators and `loadMermaid()` repeat, but
+  `Math.random()` / `Date.now()` in scene code can't be replayed.
 - **The timeline JSON is fitted from drawn frames and is opt-in.** `render({ timeline: true })`
   records transforms, colour, opacity, stroke reveal and media source time per top-level
-  mobject; shape morphs and 3D camera motion aren't tracks yet, and it can't be combined
-  with `--workers` or an animation range (`-n`), which are refused up front. See
+  mobject; shape morphs and 3D camera motion aren't tracks yet. With `-n` it covers only
+  the rendered range; with `--workers` it costs one extra drawing-free run. See
   [docs/timeline.md](docs/timeline.md).
 - **Python side of manifest/WASM needs its own runtimes.** Loading a manifest into
   Python manim requires `manim` installed (`manim-portable-plugins[manim]`), and

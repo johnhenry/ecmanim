@@ -433,10 +433,6 @@ async function cmdRender(args: any) {
   }
 
   const workers = args.workers ? Number(args.workers) : 0;
-  if (args.timeline && workers > 1) {
-    console.error("--timeline can't be combined with --workers (the parallel render doesn't record a timeline); drop one of them.");
-    process.exit(1);
-  }
 
   for (const { name, target } of targets) {
     const ext = extFor(format);
@@ -449,8 +445,14 @@ async function cmdRender(args: any) {
     }
 
     // --workers N: segment-parallel render across worker threads. Falls back
-    // to the sequential path automatically when it wouldn't pay off.
-    if (workers > 1) {
+    // to the sequential path automatically when it wouldn't pay off. The
+    // parallel render has no animation range, so -n renders sequentially
+    // (it used to drop -n and render the whole scene).
+    const ranged = fromAnimationNumber != null || uptoAnimationNumber != null;
+    if (workers > 1 && ranged) {
+      console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
+    }
+    if (workers > 1 && !ranged) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), name, {
         outPath: output,
@@ -461,9 +463,11 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
       });
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
+      if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
       continue;
     }
 

@@ -8,16 +8,99 @@
 // formula is a compatibility contract — changing it would silently re-time
 // every wiggle() animation ever rendered.
 
-/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1). */
+// --- Scene runs ------------------------------------------------------------
+// Seeking, the browser player's scrubbing and a render after a seek all run a
+// scene's construct() again in the same process. A seeded generator that
+// outlives one run -- `const rng = useRandom(7)` at module level, drawn from
+// inside construct() -- would carry on where the previous run stopped, so the
+// second run drew different numbers and its frames didn't match the first.
+// Every mulberry32 generator therefore remembers the state it had when the
+// first scene run that used it began, and every later run draws from its own
+// copy of that state. The first run draws exactly what it always did (and
+// draws outside any run carry on from where it left off); every later run
+// draws the same sequence again.
+//
+// Each run keeps its own position in every generator it draws from, so runs
+// that overlap in time -- `Promise.all` over several renderFrameAt() calls --
+// don't advance each other's generators. Where the runtime has
+// AsyncLocalStorage (Node, Deno, Bun) each run is told apart by its async
+// context. Elsewhere (a browser) runs that overlap count as one run, so
+// generators they share carry on rather than rewinding mid-run. A run nested
+// in another (Scene.render() inside runConstruct()) is part of the outer run.
+
+interface SceneRun {
+  id: number;
+  /** This run's position in each generator it draws from as a later run. */
+  states: WeakMap<object, number>;
+}
+
+let sceneRunSeq = 0;
+
+// AsyncLocalStorage when the runtime has it, found without a static import so
+// this module stays isomorphic (browser bundles never see node:async_hooks).
+const runStorage: { getStore(): SceneRun | undefined; run<T>(store: SceneRun, fn: () => T): T } | null = (() => {
+  try {
+    const ALS = (globalThis as any).process?.getBuiltinModule?.("node:async_hooks")?.AsyncLocalStorage;
+    return ALS ? new ALS() : null;
+  } catch {
+    return null;
+  }
+})();
+
+// Fallback (no AsyncLocalStorage): one shared run while any run is active.
+let sharedRunDepth = 0;
+let sharedRun: SceneRun | undefined;
+
+function currentSceneRun(): SceneRun | undefined {
+  return runStorage ? runStorage.getStore() : sharedRun;
+}
+
+/**
+ * @internal Run `fn` as one scene run (src/scene/orchestrate.ts and the other
+ * places that call construct()). Inside a run already, `fn` is part of it.
+ */
+export async function inSceneRun<T>(fn: () => Promise<T>): Promise<T> {
+  if (currentSceneRun()) return await fn();
+  const run: SceneRun = { id: ++sceneRunSeq, states: new WeakMap() };
+  if (runStorage) return await runStorage.run(run, fn);
+  sharedRunDepth++;
+  if (sharedRunDepth === 1) sharedRun = run;
+  try {
+    return await fn();
+  } finally {
+    if (--sharedRunDepth <= 0) {
+      sharedRunDepth = 0;
+      sharedRun = undefined;
+    }
+  }
+}
+
+/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1).
+ *  Repeatable across scene runs: see "Scene runs" above. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  // The first scene run that drew from this generator (or the run it was
+  // created in), and the state that run started from. That run draws from `a`
+  // itself; every other run draws from its own copy, starting at runStart.
+  let firstRun = currentSceneRun()?.id ?? 0;
+  let runStart: number | null = firstRun !== 0 ? a : null;
+  const gen = function (): number {
+    const run = currentSceneRun();
+    if (run && runStart === null) {
+      firstRun = run.id;
+      runStart = a;
+    }
+    const own = !run || run.id === firstRun;
+    let s = own ? a : (run!.states.get(gen) ?? (runStart as number));
+    s |= 0;
+    s = (s + 0x6d2b79f5) | 0;
+    if (own) a = s;
+    else run!.states.set(gen, s);
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  return gen;
 }
 
 /**

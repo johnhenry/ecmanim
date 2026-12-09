@@ -47,11 +47,11 @@ default export → the first exported `Scene` subclass found. With `-a` /
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video) |
 | `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444) |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
-| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty) |
+| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
-|  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); not with `--workers` |
+|  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
 | `-c` | `--config` | file | — | Load a `manim.config.{js,json}` before rendering |
 |  | `--bg` | color | `#000000` | Background color |
 |  | `--renderer` | r | `canvas` | `canvas` (default) \| `webgl` (browser-only; note printed) |

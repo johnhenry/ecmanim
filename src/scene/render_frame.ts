@@ -14,6 +14,7 @@
 // on its own. The node-only orchestration lives in ../node-parallel.ts.
 
 import { Scene } from "./Scene.ts";
+import { inSceneRun } from "../core/noise.ts";
 
 /**
  * One play()/wait() segment, mirroring Scene.PlayRecord. `startFrame`/`endFrame`
@@ -77,7 +78,8 @@ export async function discoverSegments(
   scene.onSegment = () => ({ skip: true });
 
   if (plainConstruct) {
-    await (plainConstruct as any)(scene, params);
+    // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+    await inSceneRun(() => (plainConstruct as any)(scene, params));
     scene.finalizeSections();
   } else {
     await scene.render();

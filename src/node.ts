@@ -378,29 +378,44 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
  * JSON (`<output>.timeline.json`, or the path given). The result then carries
  * `timeline` (the path). Without `timeline`, the render is unchanged.
  *
+ * With an animation range (`fromAnimationNumber`/`uptoAnimationNumber`) the
+ * timeline describes the frames the video holds: segments outside the range
+ * are left out, and `firstFrameTime`/`frameCount`/`duration` are those of the
+ * emitted frames (times stay scene-clock seconds, so they match a full render).
+ *
  * @example
  * await render(MyScene, { output: "out.mp4", timeline: true });
  * // -> out.mp4 + out.timeline.json
  */
 export async function render(sceneOrConstruct: any, options: RenderOptions = {}) {
   if (!options.timeline) return renderInner(sceneOrConstruct, options);
-  // The timeline describes the whole run; with an animation range the video
-  // holds only part of it, so the two would disagree. Refuse before rendering.
-  if (options.fromAnimationNumber != null || options.uptoAnimationNumber != null) {
-    throw new Error("render(): timeline can't be combined with fromAnimationNumber/uptoAnimationNumber (the video would hold only part of the timeline)");
-  }
   const { TimelineRecorder } = await import("./timeline/recorder.ts");
-  const { assertValidTimeline } = await import("./timeline/validate.ts");
+  // With a range, frames of skipped segments are not in the video, so the
+  // timeline leaves them out. (The cached path skips reused segments whose
+  // frames ARE in the video, but it is never used with a range.)
+  const ranged = options.fromAnimationNumber != null || options.uptoAnimationNumber != null;
   let recorder: InstanceType<typeof TimelineRecorder> | undefined;
   let size: { width: number; height: number } | undefined;
   let output = options.output ?? "media/scene.mp4";
   const result: any = await renderInner(sceneOrConstruct, options, (scene, prep) => {
-    recorder = new TimelineRecorder(scene);
+    recorder = new TimelineRecorder(scene, { omitSkippedFrames: ranged });
     size = { width: prep.pixelWidth, height: prep.pixelHeight };
     output = prep.output;
   });
   if (!recorder) return result;
   recorder.detach();
+  const timelinePath = await writeTimelineDoc(recorder, size, output, options);
+  return { ...result, timeline: timelinePath };
+}
+
+// Build, validate and write a recorder's timeline document; returns its path.
+async function writeTimelineDoc(
+  recorder: { build(o: any): any },
+  size: { width: number; height: number } | undefined,
+  output: string,
+  options: RenderOptions,
+): Promise<string> {
+  const { assertValidTimeline } = await import("./timeline/validate.ts");
   const doc = recorder.build({ generator: { name: "ecmanim", version: packageVersion() }, size });
   assertValidTimeline(doc);
   const outPath = resolve(output);
@@ -410,7 +425,42 @@ export async function render(sceneOrConstruct: any, options: RenderOptions = {})
   mkdirSync(dirname(timelinePath), { recursive: true });
   writeFileSync(timelinePath, JSON.stringify(doc, null, 2) + "\n");
   if (options.verbose !== false) console.log(`✓ Timeline -> ${timelinePath}`);
-  return { ...result, timeline: timelinePath };
+  return timelinePath;
+}
+
+/**
+ * Write a scene's timeline JSON without rendering any frames: runs
+ * construct() once with drawing switched off, records the timeline exactly
+ * as `render(scene, { timeline: true })` would, validates it and writes it to
+ * `options.timeline` (a path) or `<output>.timeline.json`. Size and fps come
+ * from the same options as render(). renderParallel() uses this to add a
+ * timeline to a parallel render.
+ *
+ * @example
+ * const { timeline } = await renderTimeline(MyScene, { output: "out.mp4", quality: "low" });
+ * // -> out.timeline.json (no video written)
+ */
+export async function renderTimeline(
+  sceneOrConstruct: any, options: RenderOptions = {},
+): Promise<{ timeline: string; frames: number; fps: number; pixelWidth: number; pixelHeight: number }> {
+  const { TimelineRecorder } = await import("./timeline/recorder.ts");
+  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+  const { scene } = prep;
+  // Every segment is skipped and no frame is drawn; the clock, the animations
+  // and the recorder run exactly as in a render.
+  scene.frameHandler = async () => {};
+  scene.onSegment = () => ({ skip: true });
+  const recorder = new TimelineRecorder(scene);
+  try {
+    await runConstruct(sceneOrConstruct, scene, prep.resolvedParams);
+  } finally {
+    recorder.detach();
+  }
+  const timeline = await writeTimelineDoc(
+    recorder, { width: prep.pixelWidth, height: prep.pixelHeight }, prep.output,
+    { ...options, timeline: options.timeline || true },
+  );
+  return { timeline, frames: scene.frameCount, fps: prep.fps, pixelWidth: prep.pixelWidth, pixelHeight: prep.pixelHeight };
 }
 
 let _pkgVersion: string | undefined;

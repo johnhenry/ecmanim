@@ -183,7 +183,7 @@ export type { Marker, MarkerSidecar, TimeRef } from "./timeline/markers.ts";
 export { TimelineRecorder, recordTimeline, bakeKeyframes, trackValueAt, TIMELINE_SCHEMA_VERSION } from "./timeline/recorder.ts";
 export type {
   TimelineDocument, TimelineLayer, TimelineSegment, TimelineTrack, TimelineKeyframesTrack,
-  TimelineFunctionTrack, TimelineKey, TimelineBuildOptions,
+  TimelineFunctionTrack, TimelineKey, TimelineBuildOptions, TimelineRecorderOptions,
 } from "./timeline/recorder.ts";
 export { validateTimeline, assertValidTimeline, timelineVersionSatisfies } from "./timeline/validate.ts";
 export type { TimelineValidationError, TimelineValidationResult } from "./timeline/validate.ts";

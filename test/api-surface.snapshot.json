@@ -3252,6 +3252,7 @@
         "renderParallel": "function",
         "renderSegmentRange": "function",
         "renderStill": "function",
+        "renderTimeline": "function",
         "reprojectCurve": "function",
         "resolveAspectRatio": "function",
         "resolveConfig": "function",

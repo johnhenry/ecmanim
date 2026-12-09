@@ -4,6 +4,7 @@
 import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
+import { setRetargetAfterHold } from "./retarget.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 // Interpolate a scalar (used for timing math).
@@ -151,7 +152,15 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
     _target: target,
     _config: { rateFunc: smooth, ...config },
     build() {
-      return new Transform(mob, target, this._config);
+      const transform = new Transform(mob, target, this._config);
+      // Built early (inside an AnimationGroup / LaggedStart / Succession,
+      // or ahead of the play() call): an anchored play() re-derives the
+      // target after its hold, the same as for an unbuilt builder.
+      setRetargetAfterHold(transform, () => {
+        state._retarget();
+        transform.target = state._target;
+      });
+      return transform;
     },
     // Recompute the target from the mobject's CURRENT state by replaying the
     // recorded edits (a play() anchored with at/offset calls this after its
