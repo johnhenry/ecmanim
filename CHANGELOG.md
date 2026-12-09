@@ -29,6 +29,8 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.16.1 — 2026-12-09
+
 ### Fixed
 
 - Loading a video clip (`loadVideo()`, `loadMedia()`, `extractFrames()`)
