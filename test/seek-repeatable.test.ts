@@ -93,7 +93,11 @@ test("seed runs: a generator created inside a run and kept repeats from its star
   assert.deepEqual(await runOnce(), first);
 });
 
-test("seed runs: overlapping runs share a generator without rewinding mid-run", async () => {
+test("seed runs: overlapping runs each draw the generator's own sequence", async () => {
+  // Two runs in flight at once (Promise.all over seeks) used to share one
+  // stream, so each saw numbers that depended on how their draws interleaved.
+  // Each run now keeps its own position: the first run that draws is the
+  // generator's first run (its usual sequence), the other repeats it.
   const g = mulberry32(3);
   const reference = mulberry32(3);
   const seq = Array.from({ length: 4 }, () => reference());
@@ -101,10 +105,20 @@ test("seed runs: overlapping runs share a generator without rewinding mid-run", 
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const runA = recordScene(async (s: Scene) => { a.push(g(), g()); await gate; a.push(g()); await s.wait(0.1); }, { fps: FPS });
-  const runB = recordScene(async (s: Scene) => { b.push(g()); release(); await s.wait(0.1); }, { fps: FPS });
+  const runB = recordScene(async (s: Scene) => { b.push(g()); release(); b.push(g(), g()); await s.wait(0.1); }, { fps: FPS });
   await Promise.all([runA, runB]);
-  // One continuous stream, in draw order, as before this change.
-  assert.deepEqual([a[0], a[1], b[0], a[2]], seq);
+  assert.deepEqual(a, seq.slice(0, 3));
+  assert.deepEqual(b, seq.slice(0, 3));
+  // Draws outside any run carry on from where the first run left off.
+  assert.equal(g(), seq[3]);
+});
+
+test("seek: concurrent renderFrameAt() calls on a seeded scene match the played frames", async () => {
+  const played = await renderedFrames(SharedRandomScene);
+  const seeker = await createFrameSeeker(SharedRandomScene, OPTS);
+  const idx = [1, played.length - 1, Math.floor(played.length / 2), 3];
+  const got = await Promise.all(idx.map((i) => renderFrameAt(SharedRandomScene, seeker.recording.frameTimes[i], OPTS)));
+  got.forEach((r, k) => assert.ok(r.buffer.equals(played[idx[k]]), `frame ${idx[k]} differs`));
 });
 
 test("seed runs: construct() that throws still ends its run", async () => {

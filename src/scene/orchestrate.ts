@@ -5,7 +5,7 @@
 // section-based features saw a dangling open section.
 
 import { Scene } from "./Scene.ts";
-import { enterSceneRun, exitSceneRun } from "../core/noise.ts";
+import { inSceneRun } from "../core/noise.ts";
 
 /**
  * Duck-typed replacement for `instanceof Scene`. A scene file can import
@@ -50,17 +50,14 @@ export function makeScene(sceneOrConstruct: any, config: any): Scene {
 export async function runConstruct(sceneOrConstruct: any, scene: Scene, props?: any): Promise<void> {
   // One scene run: seeded generators that outlive it rewind for the next one
   // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
-  enterSceneRun();
-  try {
+  await inSceneRun(async () => {
     if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
       await sceneOrConstruct(scene, props);
       scene.finalizeSections();
     } else {
       await scene.render();
     }
-  } finally {
-    exitSceneRun();
-  }
+  });
 }
 
 // Private sentinel: distinguishes "we deliberately stopped construct() at the

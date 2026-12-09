@@ -32,7 +32,7 @@ import os from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
-import { enterSceneRun, exitSceneRun } from "./core/noise.ts";
+import { inSceneRun } from "./core/noise.ts";
 import { QUALITIES } from "./index.ts";
 import { QUALITY_PRESETS, config as manimConfig } from "./_config.ts";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
@@ -184,8 +184,7 @@ function buildScene(target: any, opts: { fps: number; camera: Camera; params?: R
     return {
       scene,
       run: async () => {
-        enterSceneRun();
-        try { await target(scene, params); } finally { exitSceneRun(); }
+        await inSceneRun(() => target(scene, params));
         scene.finalizeSections();
       },
     };

@@ -10,7 +10,7 @@ import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
 import { MarkerTable } from "../timeline/markers.ts";
 import { retargetAfterHold } from "../animation/retarget.ts";
-import { enterSceneRun, exitSceneRun } from "../core/noise.ts";
+import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 
@@ -1049,12 +1049,7 @@ export class Scene {
   async render(): Promise<this> {
     // A scene run (see "Scene runs" in core/noise.ts): nested in
     // runConstruct()'s, or on its own when called directly.
-    enterSceneRun();
-    try {
-      await this.construct();
-    } finally {
-      exitSceneRun();
-    }
+    await inSceneRun(() => this.construct());
     this.finalizeSections();
     return this;
   }
