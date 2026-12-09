@@ -55,8 +55,10 @@ compatibility rules" section of `AGENTS.md`.
   where the first run used it; the first run draws exactly the numbers it did
   before. This also makes `renderParallel()`'s sequential fallback match a
   plain render for a plain construct function, whose discovery pass used to
-  advance the generator. `Math.random()` / `Date.now()` in scene code still
-  can't be replayed.
+  advance the generator. Runs that overlap in time (`Promise.all` over
+  several `renderFrameAt()` calls) each keep their own place in a shared
+  generator under Node, Deno and Bun; in a browser, overlapping runs share
+  it. `Math.random()` / `Date.now()` in scene code still can't be replayed.
 - Seeking a scene with a Mermaid gitGraph gave different commit labels from
   `render()` (see Changed).
 - An anchored play() (`at` / `offset` / `until`) now works out again, after the
@@ -64,7 +66,9 @@ compatibility rules" section of `AGENTS.md`.
   inside `AnimationGroup` / `LaggedStart` / `Succession` / `Repeat` or built
   with `.build()`, `ApplyFunction`, `ApplyPointwiseFunction`,
   `ApplyPointwiseFunctionToCenter`, `ApplyMatrix`, `ApplyComplexFunction`,
-  `ScaleInPlace` and `TransformFromCopy`. They used to keep the target they
+  `ScaleInPlace`, `TransformFromCopy`, and the grow/shrink point of
+  `GrowFromCenter`, `GrowFromEdge`, `SpinInFromNothing` and `ShrinkToCenter`.
+  They used to keep the target they
   had when built, undoing what updaters did during the hold. Plays without an
   anchor, and anchored plays with no hold, are unchanged.
 - `render({ timeline })` with an animation range (`fromAnimationNumber` /

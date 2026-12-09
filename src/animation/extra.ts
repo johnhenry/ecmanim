@@ -5,6 +5,7 @@
 // mobject's points from that recorded state in interpolateMobject(alpha).
 
 import { Animation } from "./Animation.ts";
+import { setRetargetAfterHold } from "./retarget.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
@@ -172,6 +173,9 @@ export class GrowFromPoint extends Animation {
 export class GrowFromCenter extends GrowFromPoint {
   constructor(mobject: any, config: ExtraConfig = {}) {
     super(mobject, mobject.getCenter(), config);
+    // The grow point is the center when the animation is built; an anchored
+    // play() retakes it after its hold, where the mobject is then.
+    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
   }
 }
 
@@ -179,6 +183,7 @@ export class GrowFromCenter extends GrowFromPoint {
 export class GrowFromEdge extends GrowFromPoint {
   constructor(mobject: any, edge: any, config: ExtraConfig = {}) {
     super(mobject, mobject.getBoundaryPoint(edge), config);
+    setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); });
   }
 }
 
@@ -210,6 +215,7 @@ export class ShrinkToCenter extends Animation {
   constructor(mobject: any, config: ExtraConfig = {}) {
     super(mobject, { ...config, remover: true });
     this.point = mobject.getCenter();
+    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
   }
 
   setup(): void {

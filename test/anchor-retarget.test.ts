@@ -13,6 +13,7 @@ import { Repeat } from "../src/animation/repeat.ts";
 import {
   ApplyFunction, ApplyMatrix, ApplyPointwiseFunctionToCenter, ScaleInPlace, TransformFromCopy,
 } from "../src/animation/transform_extra.ts";
+import { GrowFromCenter, GrowFromEdge, ShrinkToCenter, SpinInFromNothing } from "../src/animation/extra.ts";
 
 const FPS = 30;
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -111,4 +112,11 @@ test("un-anchored play keeps a prebuilt group's target (unchanged behaviour)", a
   d2.shift([2, 0, 0]);
   await s2.play(group2, { at: "cue:now", runTime: 0.5 });   // no hold: nothing re-derived
   assert.deepEqual(d2.getCenter().map(r6), [0, 1, 0]);
+});
+
+test("anchored play: GrowFromCenter / GrowFromEdge / ShrinkToCenter / SpinInFromNothing take their point at play time", async () => {
+  // These take the point they grow from / shrink to from the mobject when
+  // built; after the hold it has moved, so they used to grow towards the old spot.
+  await compare(([a, b]) => new AnimationGroup([new GrowFromCenter(a), new GrowFromEdge(b, [0, 1, 0])]));
+  await compare(([a, b]) => new AnimationGroup([new ShrinkToCenter(a), new SpinInFromNothing(b)]));
 });
