@@ -70,7 +70,7 @@ MC scenes are 1920×1080 PIXELS, center origin, **y-down**. ecmanim world is
 ```bash
 ECMANIM_DEMO_QUALITY=low npx tsx examples/motion-canvas-parity/NN-name.ts
 ffmpeg -y -loglevel error -i examples/motion-canvas-parity/out/NN-name.mp4 \
-  -vf "select='eq(n\,10)+eq(n\,40)+eq(n\,80)'" -vsync 0 /tmp/frames-NN-%d.png
+  -vf "select='eq(n\,10)+eq(n\,40)+eq(n\,80)'" -fps_mode passthrough /tmp/frames-NN-%d.png
 ```
 READ the extracted frames and confirm the picture matches what the MC
 original would show (shapes, colors, positions, motion phase). A black or

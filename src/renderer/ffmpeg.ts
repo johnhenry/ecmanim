@@ -195,6 +195,53 @@ export async function remuxCopy(src: string, outPath: string, verbose: boolean):
   if (!ok) await runFfmpeg(["-y", "-i", src, outPath], verbose, true);
 }
 
+// --- ffmpeg version compatibility ---
+
+// Parse the [major, minor] release from `ffmpeg -version`'s first line, e.g.
+// "ffmpeg version 9.1 Copyright", "ffmpeg version 6.1.1-3ubuntu5",
+// "ffmpeg version n7.1", "ffmpeg version 7.0.2-static". Returns null for
+// builds that carry no release number (git snapshots such as
+// "ffmpeg version N-118000-g…" or "ffmpeg version 2025-01-01-git-…").
+export function parseFfmpegVersion(versionText: string): [number, number] | null {
+  const m = /ffmpeg version n?(\d+)\.(\d+)/.exec(versionText);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+// Whether an ffmpeg of this version takes `-fps_mode` (added in 5.1). A null
+// version (git snapshot) counts as modern: snapshots old enough to lack it
+// predate 2022, while ffmpeg 9.0 and later no longer accept `-vsync`.
+export function versionHasFpsMode(version: [number, number] | null): boolean {
+  if (version == null) return true;
+  const [major, minor] = version;
+  return major > 5 || (major === 5 && minor >= 1);
+}
+
+// The output option that passes frames through with no duplication or drop:
+// `-fps_mode passthrough` on ffmpeg >= 5.1, `-vsync 0` on older ones.
+export function passthroughSyncArgs(hasFpsMode: boolean): string[] {
+  return hasFpsMode ? ["-fps_mode", "passthrough"] : ["-vsync", "0"];
+}
+
+// Probe `ffmpeg -version` once per process. If the probe itself fails we
+// assume a modern ffmpeg; the real command then reports the actual problem.
+let _fpsModeProbe: Promise<boolean> | null = null;
+export function ffmpegHasFpsMode(): Promise<boolean> {
+  if (_fpsModeProbe) return _fpsModeProbe;
+  _fpsModeProbe = new Promise<boolean>((res) => {
+    let out = "";
+    let ff;
+    try {
+      ff = spawn("ffmpeg", ["-hide_banner", "-version"], { stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      return res(true);
+    }
+    ff.stdout.on("data", (d) => (out += d));
+    ff.on("error", () => res(true));
+    ff.on("close", () => res(versionHasFpsMode(parseFfmpegVersion(out))));
+  });
+  return _fpsModeProbe;
+}
+
 // --- Video input probing / frame extraction (for VideoMobject; see video-node.ts) ---
 
 // Metadata about a source clip, as returned by ffprobe.
@@ -292,8 +339,12 @@ export async function extractFrames(
     args.push("-t", String(dur));
   }
   args.push("-vf", filters.join(","));
-  // Deterministic PNGs (no timestamps embedded) so content hashing is stable.
-  args.push("-vsync", "0", "-frame_pts", "0");
+  // Pass the fps filter's frames straight through to the image2 muxer (no
+  // dup/drop) and number files by output order, not pts, so content hashing
+  // is stable. The pass-through flag is spelled differently across ffmpeg
+  // versions (`-vsync 0` before 5.1, `-fps_mode passthrough` from 5.1; ffmpeg
+  // 9 rejects `-vsync`), so pick the one this ffmpeg understands.
+  args.push(...passthroughSyncArgs(await ffmpegHasFpsMode()), "-frame_pts", "0");
   const pattern = join(dir, "frame_%06d.png");
   args.push(pattern);
 
