@@ -1,0 +1,469 @@
+// Motion checks between keyframes (#206, epic #200).
+//
+// End-of-play checks miss a collision that begins and ends during a transition.
+// `inspectMotion` runs a scene without drawing, measures the live scene at
+// chosen frames (an observer after updaters, camera effects, function tracks
+// and any placement hook, so it sees what would be drawn), runs the layout
+// checks on every sample and adds temporal checks over the per-object
+// positions: `jitter`, `abrupt-move` and `side-flip`. Problems are aggregated
+// across samples with their first, last and worst occurrence and the IDs
+// involved.
+//
+// Sampling cannot prove clearance unless every rendered frame was checked,
+// and even then only the rendered frames are proven, not the time between
+// them: the report's `proof` says which case applies. Scoped exemptions
+// (id, check, time window, reason) separate planned overlaps from passes and
+// are reported under `suppressed`. Inspection is read-only: it holds frozen
+// measurements, never copies of or writes to the scene.
+
+import type { Mobject } from "../mobject/Mobject.ts";
+import { VGroup } from "../mobject/VMobject.ts";
+import { Rectangle } from "../mobject/geometry.ts";
+import { Scene } from "../scene/Scene.ts";
+import type { SceneFrameInfo } from "../scene/Scene.ts";
+import { recordScene } from "../scene/seek.ts";
+import type { CoordinateSpace, Rect } from "./geometry.ts";
+import { SPACES, freezeDeep, rectCenter } from "./geometry.ts";
+import { runChecks, snapshotFrame } from "./inspect.ts";
+import type { FrameSnapshot, InspectCheck, InspectOptions, InspectProblem, InspectReport, InspectSeverity, SkippedItem } from "./inspect.ts";
+
+export type MotionCheck = InspectCheck | "jitter" | "abrupt-move" | "side-flip";
+
+export type MotionSampling =
+  /** Every frame in the range. */
+  | { mode: "exact" }
+  /** Every `stride`-th frame (the first and last frame of the range are always included). */
+  | { mode: "stride"; stride: number }
+  /** About one frame per `seconds`. */
+  | { mode: "interval"; seconds: number }
+  /** The first frame at or after each listed time. */
+  | { mode: "times"; times: ReadonlyArray<number> };
+
+export interface MotionExemption {
+  /** Checks exempted (default: all). */
+  checks?: ReadonlyArray<MotionCheck>;
+  /** Exempt only findings whose objects are all in this list (default: any). */
+  ids?: ReadonlyArray<string>;
+  /** Scene-time window, inclusive (default: the whole range). */
+  from?: number;
+  to?: number;
+  reason: string;
+}
+
+export interface MotionThresholds {
+  /** A jump between consecutive frames larger than this fraction of the visible frame width is `abrupt-move`. Default 0.3. */
+  abruptMove?: number;
+  /** Per-frame movement above this fraction of the visible frame height counts toward `jitter`. Default 0.005. */
+  jitterAmplitude?: number;
+  /** Consecutive direction reversals that make jitter. Default 3. */
+  jitterReversals?: number;
+  /** Side changes between two nearby objects that make `side-flip`. Default 2. */
+  sideFlips?: number;
+  /** Objects closer than this (scene units of an 8-high frame, scaled with the frame) are "nearby" for `side-flip`. Default 1. */
+  proximity?: number;
+}
+
+export interface MotionOptions extends InspectOptions {
+  /** Frames per second when the scene is built from a class or function (default 30). */
+  fps?: number;
+  params?: Record<string, any>;
+  /** Build the Scene to drive (see `recordScene`). */
+  sceneFactory?: () => Scene | Promise<Scene>;
+  /** Scene-time window to inspect (default: the whole scene). */
+  range?: { from?: number; to?: number };
+  /** Default `{ mode: "exact" }`. */
+  sampling?: MotionSampling;
+  exempt?: ReadonlyArray<MotionExemption>;
+  thresholds?: MotionThresholds;
+}
+
+/** One place and time a problem was seen. */
+export interface MotionOccurrence {
+  time: number;
+  frame: number;
+  /** Camera-space rects involved at that sample. */
+  bounds: Rect[];
+  /** How bad it was (overlap fraction, distance past the edge, jump as a frame fraction, ...). */
+  magnitude: number;
+}
+
+export interface MotionProblem {
+  key: string;
+  check: MotionCheck;
+  severity: InspectSeverity;
+  message: string;
+  objects: Array<{ id: string; name: string; source: string | null }>;
+  first: MotionOccurrence;
+  last: MotionOccurrence;
+  worst: MotionOccurrence;
+  /** Number of samples showing the problem. */
+  samples: number;
+  /** Separate runs of consecutive offending samples. */
+  occurrences: number;
+  /** The problem began after the first sample and ended before the last: the endpoints are clean. */
+  transient: boolean;
+  threshold: number;
+  evidence: Record<string, number | string | boolean | null>;
+}
+
+export interface MotionReport {
+  version: 1;
+  space: CoordinateSpace;
+  fps: number;
+  sampling: MotionSampling;
+  /** First and last sampled time. */
+  range: { from: number; to: number } | null;
+  /** The frames that were measured. */
+  samples: Array<{ frame: number; time: number }>;
+  /** Frames the scene produced inside the range, measured or not. */
+  framesInRange: number;
+  problems: MotionProblem[];
+  /** Findings removed by an exemption or an intentional-overlap setting, counted by samples. */
+  suppressed: Array<{ key: string; check: MotionCheck; reason: string; samples: number; objects: string[] }>;
+  /** Checks that are not implemented at all. */
+  skipped: Array<{ check: InspectCheck; reason: string }>;
+  /** Items or per-item checks that could not be evaluated on some samples. */
+  skippedItems: Array<SkippedItem & { samples: number }>;
+  notes: string[];
+  proof: {
+    /** Every frame in the range was measured. */
+    everyFrame: boolean;
+    /** Every frame was measured and none showed a problem. Frames between samples are never proven. */
+    clearanceProven: boolean;
+    note: string;
+  };
+  ok: boolean;
+  counts: { error: number; warning: number; note: number };
+}
+
+const camSpace = (): CoordinateSpace => {
+  const c = SPACES.camera;
+  return { name: c.name, units: c.units, origin: c.origin, yAxis: c.yAxis };
+};
+const EPS = 1e-9;
+
+class StopMotion extends Error {}
+
+interface Sample { frame: number; time: number; snap: FrameSnapshot; report: InspectReport }
+
+// --- aggregation -------------------------------------------------------------
+
+class Aggregator {
+  private map = new Map<string, MotionProblem & { _lastIdx: number }>();
+  private lastIndex: number;
+  constructor(lastIndex: number) { this.lastIndex = lastIndex; }
+  add(p: {
+    key: string; check: MotionCheck; severity: InspectSeverity; message: string;
+    objects: MotionProblem["objects"]; threshold: number; evidence: MotionProblem["evidence"];
+  }, idx: number, occ: MotionOccurrence): void {
+    const cur = this.map.get(p.key);
+    if (!cur) {
+      this.map.set(p.key, { ...p, first: occ, last: occ, worst: occ, samples: 1, occurrences: 1, transient: false, _lastIdx: idx });
+      return;
+    }
+    cur.last = occ;
+    cur.samples++;
+    if (idx !== cur._lastIdx + 1 && idx !== cur._lastIdx) cur.occurrences++;
+    cur._lastIdx = idx;
+    if (occ.magnitude > cur.worst.magnitude) { cur.worst = occ; cur.evidence = p.evidence; cur.message = p.message; }
+  }
+  firstIdx = new Map<string, number>();
+  result(sampleIndexOf: (frame: number) => number): MotionProblem[] {
+    const out: MotionProblem[] = [];
+    for (const { _lastIdx, ...p } of this.map.values()) {
+      const a = sampleIndexOf(p.first.frame), b = sampleIndexOf(p.last.frame);
+      out.push({ ...p, transient: a > 0 && b < this.lastIndex });
+      void _lastIdx;
+    }
+    return out;
+  }
+}
+
+const exempted = (ex: ReadonlyArray<MotionExemption> | undefined, check: MotionCheck, ids: string[], time: number): string | null => {
+  for (const e of ex ?? []) {
+    if (e.checks && !e.checks.includes(check)) continue;
+    if (e.ids && !ids.every((i) => e.ids!.includes(i))) continue;
+    if (e.from != null && time < e.from - EPS) continue;
+    if (e.to != null && time > e.to + EPS) continue;
+    return e.reason;
+  }
+  return null;
+};
+
+const magnitudeOf = (p: InspectProblem): number => {
+  const e = p.evidence;
+  if (p.check === "text-overlap") return Number(e.fractionOfSmaller ?? 0);
+  if (p.check === "cut" || p.check === "off-screen") return Number(e.pastEdge ?? 0);
+  if (p.check === "small-text") return p.threshold - Number(e.emPx1080 ?? p.threshold);
+  return 0;
+};
+
+/**
+ * Aggregate measured samples into a motion report. Pure: use it to analyse
+ * snapshots you took yourself (the samples need consecutive `frame` numbers for
+ * the jump and jitter checks).
+ */
+export function analyzeMotion(
+  samplesIn: ReadonlyArray<{ frame: number; time: number; snapshot: FrameSnapshot }>,
+  opts: MotionOptions & { fps: number; framesInRange?: number },
+): MotionReport {
+  const sampling: MotionSampling = opts.sampling ?? { mode: "exact" };
+  const samples: Sample[] = samplesIn.map((s) => ({ frame: s.frame, time: s.time, snap: s.snapshot, report: runChecks(s.snapshot, opts) }));
+  const n = samples.length;
+  const framesInRange = opts.framesInRange ?? n;
+  const notes: string[] = [];
+  const agg = new Aggregator(n - 1);
+  const suppressedMap = new Map<string, { key: string; check: MotionCheck; reason: string; samples: number; objects: string[] }>();
+  const suppress = (key: string, check: MotionCheck, reason: string, objects: string[]) => {
+    const k = `${key}|${reason}`;
+    const e = suppressedMap.get(k);
+    if (e) e.samples++; else suppressedMap.set(k, { key, check, reason, samples: 1, objects });
+  };
+  const skippedMap = new Map<string, SkippedItem & { samples: number }>();
+  const idxOfFrame = new Map(samples.map((s, i) => [s.frame, i]));
+
+  // 1. The layout checks, sample by sample.
+  samples.forEach((s, i) => {
+    for (const p of s.report.problems) {
+      const ids = p.objects.map((o) => o.id).sort();
+      const why = exempted(opts.exempt, p.check, ids, s.time);
+      if (why) { suppress(p.key, p.check, why, ids); continue; }
+      agg.add(
+        { key: p.key, check: p.check, severity: p.severity, message: p.message, objects: p.objects, threshold: p.threshold, evidence: p.evidence },
+        i, { time: s.time, frame: s.frame, bounds: [...p.bounds], magnitude: magnitudeOf(p) },
+      );
+    }
+    for (const sp of s.report.suppressed) suppress(sp.key, sp.check, sp.reason, sp.objects);
+    for (const k of s.report.skippedItems) {
+      const kk = `${k.id}|${k.check}|${k.reason}`;
+      const e = skippedMap.get(kk);
+      if (e) e.samples++; else skippedMap.set(kk, { ...k, samples: 1 });
+    }
+  });
+
+  // 2. Temporal checks over per-object positions.
+  const th = { abruptMove: 0.3, jitterAmplitude: 0.005, jitterReversals: 3, sideFlips: 2, proximity: 1, ...(opts.thresholds ?? {}) };
+  type Pt = { idx: number; frame: number; time: number; rect: Rect; name: string; source: string | null };
+  const series = new Map<string, Pt[]>();
+  samples.forEach((s, idx) => {
+    for (const it of s.snap.items) {
+      if (!it.rect.ok) continue;
+      let a = series.get(it.id);
+      if (!a) series.set(it.id, a = []);
+      a.push({ idx, frame: s.frame, time: s.time, rect: it.rect.rect, name: it.name, source: it.source });
+    }
+  });
+  const consecutive = (a: Pt, b: Pt) => b.frame === a.frame + 1 && b.idx === a.idx + 1;
+  const strideOne = n >= 2 && samples.every((s, i) => i === 0 || s.frame === samples[i - 1].frame + 1);
+  if (n >= 2 && !strideOne) {
+    notes.push("abrupt-move and jitter need consecutive frames: not evaluated for this sampling (use sampling mode `exact` to check them)");
+  }
+  const obj = (id: string, p: Pt) => ({ id, name: p.name, source: p.source });
+  const heightOf = (i: number) => samples[i].snap.frame.height;
+  const widthOf = (i: number) => samples[i].snap.frame.width;
+
+  for (const [id, pts] of series) {
+    if (!strideOne) break;
+    // abrupt jumps
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k];
+      if (!consecutive(a, b)) continue;
+      const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
+      const dist = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+      const frac = dist / widthOf(b.idx);
+      if (frac <= th.abruptMove) continue;
+      const why = exempted(opts.exempt, "abrupt-move", [id], b.time);
+      const key = `abrupt-move:${id}`;
+      if (why) { suppress(key, "abrupt-move", why, [id]); continue; }
+      agg.add({
+        key, check: "abrupt-move", severity: "warning", objects: [obj(id, b)], threshold: th.abruptMove,
+        message: `${b.name} jumps ${(100 * frac).toFixed(0)}% of the frame width between consecutive frames`,
+        evidence: { jumpFraction: frac, distance: dist },
+      }, b.idx, { time: b.time, frame: b.frame, bounds: [a.rect, b.rect], magnitude: frac });
+    }
+    // jitter: consecutive reversals of per-frame motion above the amplitude
+    let run = 0, prevD: { x: number; y: number } | null = null, prevPt: Pt | null = null;
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k];
+      if (!consecutive(a, b)) { run = 0; prevD = null; continue; }
+      const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
+      const d = { x: cb.x - ca.x, y: cb.y - ca.y };
+      const amp = Math.hypot(d.x, d.y);
+      const min = th.jitterAmplitude * heightOf(b.idx);
+      if (amp > min && prevD && Math.hypot(prevD.x, prevD.y) > min && d.x * prevD.x + d.y * prevD.y < 0) {
+        run++;
+        if (run >= th.jitterReversals) {
+          const why = exempted(opts.exempt, "jitter", [id], b.time);
+          const key = `jitter:${id}`;
+          if (why) suppress(key, "jitter", why, [id]);
+          else agg.add({
+            key, check: "jitter", severity: "warning", objects: [obj(id, b)], threshold: th.jitterAmplitude,
+            message: `${b.name} reverses direction on ${run} consecutive frames (${amp.toFixed(3)} per frame)`,
+            evidence: { reversals: run, amplitude: amp },
+          }, b.idx, { time: b.time, frame: b.frame, bounds: [prevPt!.rect, b.rect], magnitude: amp });
+        }
+      } else if (amp <= min || !prevD || Math.hypot(prevD.x, prevD.y) <= min) run = 0;
+      else run = 0;
+      prevD = amp > min ? d : null;
+      prevPt = b;
+    }
+  }
+
+  // alternating sides between nearby pairs
+  const ids = [...series.keys()];
+  if (ids.length > 60) notes.push("side-flip skipped: more than 60 measured objects");
+  else {
+    for (let x = 0; x < ids.length; x++) {
+      for (let y = x + 1; y < ids.length; y++) {
+        const A = series.get(ids[x])!, B = series.get(ids[y])!;
+        const byIdx = new Map(B.map((p) => [p.idx, p]));
+        let prevSide: string | null = null, flips = 0, firstFlip: Pt | null = null, lastFlip: Pt | null = null, firstB: Pt | null = null;
+        const flipEvents: Array<{ a: Pt; b: Pt; side: string }> = [];
+        for (const a of A) {
+          const b = byIdx.get(a.idx);
+          if (!b) continue;
+          const scale = samples[a.idx].snap.frame.height / 8;
+          const gapX = Math.max(0, Math.max(a.rect.x, b.rect.x) - Math.min(a.rect.x + a.rect.width, b.rect.x + b.rect.width));
+          const gapY = Math.max(0, Math.max(a.rect.y, b.rect.y) - Math.min(a.rect.y + a.rect.height, b.rect.y + b.rect.height));
+          if (Math.hypot(gapX, gapY) > th.proximity * scale) continue;
+          const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
+          const nx = (cb.x - ca.x) / ((a.rect.width + b.rect.width) / 2 || 1), ny = (cb.y - ca.y) / ((a.rect.height + b.rect.height) / 2 || 1);
+          const side = Math.abs(nx) >= Math.abs(ny) ? (nx < 0 ? "left" : "right") : (ny < 0 ? "below" : "above");
+          if (prevSide && side !== prevSide) { flips++; flipEvents.push({ a, b, side }); if (!firstFlip) { firstFlip = a; firstB = b; } lastFlip = a; }
+          prevSide = side;
+        }
+        void firstB; void lastFlip; void firstFlip;
+        if (flips < th.sideFlips) continue;
+        const pair = [ids[x], ids[y]].sort();
+        const key = `side-flip:${pair.join("+")}`;
+        const last = flipEvents[flipEvents.length - 1];
+        const why = exempted(opts.exempt, "side-flip", pair, last.a.time);
+        if (why) { suppress(key, "side-flip", why, pair); continue; }
+        flipEvents.forEach((ev, q) => agg.add({
+          key, check: "side-flip", severity: "warning", threshold: th.sideFlips,
+          objects: [obj(ids[x], ev.a), obj(ids[y], ev.b)],
+          message: `${ev.b.name} alternates sides of ${ev.a.name} (${flips} changes)`,
+          evidence: { sideChanges: flips, side: ev.side },
+        }, ev.a.idx, { time: ev.a.time, frame: ev.a.frame, bounds: [ev.a.rect, ev.b.rect], magnitude: q + 1 }));
+      }
+    }
+  }
+
+  const problems = agg.result((f) => idxOfFrame.get(f) ?? -1).sort((a, b) => a.first.time - b.first.time || (a.key < b.key ? -1 : 1));
+  const counts = { error: 0, warning: 0, note: 0 };
+  for (const p of problems) counts[p.severity]++;
+  const everyFrame = n > 0 && n === framesInRange && strideOne;
+  const ok = counts.error === 0;
+  const clearanceProven = everyFrame && problems.length === 0;
+  notes.push(...new Set(samples.flatMap((s) => s.report.notes)));
+  return freezeDeep({
+    version: 1 as const,
+    space: camSpace(),
+    fps: opts.fps,
+    sampling,
+    range: n ? { from: samples[0].time, to: samples[n - 1].time } : null,
+    samples: samples.map((s) => ({ frame: s.frame, time: s.time })),
+    framesInRange,
+    problems,
+    suppressed: [...suppressedMap.values()],
+    skipped: n ? [...samples[0].report.skipped] : [],
+    skippedItems: [...skippedMap.values()],
+    notes,
+    proof: {
+      everyFrame, clearanceProven,
+      note: everyFrame
+        ? "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+        : `Measured ${n} of ${framesInRange} frames: sampling cannot prove clearance, because a problem shorter than the gap between samples can be missed.`,
+    },
+    ok, counts,
+  });
+}
+
+/**
+ * Run a scene without drawing and check its motion. Measures the live scene at
+ * the sampled frames, so object IDs are stable across samples. Pass a Scene
+ * subclass, a construct function, or `sceneFactory`.
+ */
+export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions = {}): Promise<MotionReport> {
+  const sampling: MotionSampling = opts.sampling ?? { mode: "exact" };
+  if (sampling.mode === "stride" && !(sampling.stride >= 1)) throw new RangeError("inspectMotion: stride must be >= 1");
+  if (sampling.mode === "interval" && !(sampling.seconds > 0)) throw new RangeError("inspectMotion: interval must be > 0");
+  const from = opts.range?.from ?? 0;
+  const to = opts.range?.to ?? Infinity;
+  const taken: Array<{ frame: number; time: number; snapshot: FrameSnapshot }> = [];
+  let framesInRange = 0;
+  let fps = opts.fps ?? 30;
+  let scene!: Scene;
+  let lastInfo: { frame: number; time: number } | null = null;
+  let lastTaken = -1;
+  let nextInterval = from;
+  const pending = sampling.mode === "times" ? [...sampling.times].sort((a, b) => a - b) : [];
+
+  const measure = (frame: number, time: number, mobjects: Mobject[]): void => {
+    taken.push({
+      frame, time,
+      snapshot: snapshotFrame(mobjects, { ...opts, camera: opts.camera ?? (scene.camera as any), time, frameIndex: frame }),
+    });
+    lastTaken = frame;
+  };
+
+  const onFrame = (info: SceneFrameInfo): void => {
+    const t = info.time;
+    if (t > to + EPS) throw new StopMotion();
+    if (t < from - EPS) return;
+    framesInRange++;
+    lastInfo = { frame: info.frame, time: t };
+    let take = false;
+    const isLast = Number.isFinite(to) && t + 1 / fps > to + EPS;
+    switch (sampling.mode) {
+      case "exact": take = true; break;
+      case "stride": take = (framesInRange - 1) % Math.floor(sampling.stride) === 0 || isLast; break;
+      case "interval": if (t >= nextInterval - EPS || isLast) { take = true; while (nextInterval <= t + EPS) nextInterval += sampling.seconds; } break;
+      case "times": if (pending.length && t >= pending[0] - EPS) { take = true; while (pending.length && t >= pending[0] - EPS) pending.shift(); } break;
+    }
+    if (take) measure(info.frame, t, info.mobjects);
+    if (sampling.mode === "times" && pending.length === 0) throw new StopMotion();
+    if (isLast && sampling.mode !== "times") throw new StopMotion();
+  };
+
+  try {
+    await recordScene(sceneOrConstruct, {
+      fps: opts.fps, params: opts.params, keep: () => false,
+      ...(opts.sceneFactory ? { sceneFactory: opts.sceneFactory } : {}),
+      onScene: (s) => {
+        scene = s;
+        fps = s.fps;
+        // Last in line: sees the frame after updaters, tracks and placement hooks, never edits it.
+        s.observe({ priority: 1000, frame: onFrame });
+      },
+    });
+  } catch (e) {
+    if (!(e instanceof StopMotion)) throw e;
+  }
+  // The scene ended without an explicit end of range: take its final frame if it was skipped.
+  if (lastInfo && lastTaken !== (lastInfo as { frame: number }).frame && sampling.mode !== "times" && !Number.isFinite(to)) {
+    const li = lastInfo as { frame: number; time: number };
+    measure(li.frame, li.time, scene.mobjects);
+  }
+  return analyzeMotion(taken, { ...opts, fps, framesInRange });
+}
+
+/**
+ * Diagnostic overlay for a report: a red outline for the bounds of each
+ * problem at its `first`, `last` or `worst` occurrence, as an ordinary VGroup in
+ * camera-space coordinates (they equal world coordinates while the camera is
+ * unmoved). It is a separate object: inspection never adds it to a scene.
+ */
+export function motionOverlay(report: Pick<MotionReport, "problems">, opts: { at?: "first" | "last" | "worst"; color?: string; strokeWidth?: number } = {}): VGroup {
+  const at = opts.at ?? "worst";
+  const g = new VGroup();
+  for (const p of report.problems) {
+    for (const r of p[at].bounds) {
+      if (!(r.width > 0 && r.height > 0)) continue;
+      const rect = new Rectangle({ width: r.width, height: r.height, color: opts.color ?? "#FF3B30", strokeWidth: opts.strokeWidth ?? 3, fillOpacity: 0 });
+      rect.moveTo([r.x + r.width / 2, r.y + r.height / 2, 0]);
+      g.add(rect);
+    }
+  }
+  return g;
+}
