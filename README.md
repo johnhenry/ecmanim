@@ -434,8 +434,8 @@ Deeper module map, rendering pipeline, and registry mechanics:
 
 ### Honest divergences
 
-- **Measurement (epic #200) is not complete.** `measureText` covers `Text` / `MarkupText` / `RasterText`
-  only (no `Paragraph`, `Code` or `MathTex`), has no browser painted-pixel comparison yet, and raster
+- **Measurement (epic #200) is not complete.** `measureText` covers `Text` / `MarkupText` / `RasterText`,
+  `Paragraph`, `Code` and `MathTex` (outline ink only), has no browser painted-pixel comparison yet, and raster
   fallback text reports estimates as provisional. `inspectFrame` implements `cut`, `off-screen`,
   `text-overlap` and `small-text`; `crossing` and `covered` are listed as skipped. See
   [docs/measurement.md](docs/measurement.md).

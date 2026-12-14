@@ -147,6 +147,24 @@ export type _CameraMethods = Expect<
   Camera extends { toPixel(p: number[]): [number, number] } ? true : false
 >;
 
+// --- measurement geometry contract (./measure, epic #200) -----------------------
+// Structural types shared with Constrain and Window Algebra; the shape is the contract.
+import type { Point, Size, Rect, Insets, CoordinateSpace, RectResult } from "../../src/measure/index.ts";
+export type _Point = Expect<IsEqual<Point, { x: number; y: number }>>;
+export type _Size = Expect<IsEqual<Size, { width: number; height: number }>>;
+export type _Rect = Expect<Pinned<Rect, "x" | "y" | "width" | "height", { x: number; y: number; width: number; height: number }>>;
+export type _RectIsPointAndSize = Expect<Rect extends Point & Size ? true : false>;
+export type _RectGeneric = Expect<Pinned<Rect<string>, "x" | "y" | "width" | "height", { x: string; y: string; width: string; height: string }>>;
+export type _Insets = Expect<IsEqual<Insets, { top: number; right: number; bottom: number; left: number }>>;
+export type _CoordinateSpace = Expect<Pinned<
+  CoordinateSpace, "name" | "units" | "origin" | "yAxis",
+  { name: string; units: string; origin: "top-left" | "center" | (string & {}); yAxis: "down" | "up" }
+>>;
+export type _RectResult = Expect<IsEqual<
+  RectResult,
+  { ok: true; rect: Rect } | { ok: false; reason: string; detail?: string; message?: string }
+>>;
+
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops
 // erroring, `@ts-expect-error` itself fails the build.

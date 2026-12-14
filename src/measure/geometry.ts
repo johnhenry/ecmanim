@@ -1,20 +1,34 @@
 // Shared geometry vocabulary for measurement, inspection and placement
-// (epic #200). Structural types only: Point/Size/Rect/Insets have the same
-// shape as the types published by johnhenry/constrain and
-// johnhenry/window-algebra, so other packages can consume ecmanim output with
-// no shared dependency. This module is pure and isomorphic.
+// (epic #200). Structural types only: Point/Size/Rect/Insets (and
+// CoordinateSpace and the result shape) have the same shape as the types
+// published by johnhenry/constrain and johnhenry/window-algebra, so other
+// packages can consume ecmanim output with no shared dependency. This module
+// is pure and isomorphic.
 //
 // A bare Rect says nothing about WHERE its numbers live, so every measurement
-// ecmanim returns also carries a `Stamp` naming the space, units, origin, axis
-// direction, anchor and time. Never compare or combine rects whose stamps
-// differ without converting (see spaces.ts).
+// ecmanim returns also carries a `Stamp` whose `space` is a `CoordinateSpace`
+// (name, units, origin, y axis), plus anchor and time. Never compare or
+// combine rects whose spaces differ without converting (see spaces.ts).
 //
-// Conventions (recorded on johnhenry/ecmanim#200):
-//   * A Rect's `x`/`y` is its MINIMUM corner in the rect's own space axes,
-//     `width`/`height` are >= 0. In a Y-up space (world, camera, local) `y` is
-//     the BOTTOM edge; in a Y-down space (output pixels) `y` is the TOP edge.
+// Contract (agreed on johnhenry/ecmanim#200, shared with Constrain and Window
+// Algebra):
+//   * RECT RULE: a Rect's `x`/`y` is its MINIMUM-COORDINATE corner in the
+//     rect's own space, `width`/`height` are >= 0. In a Y-up space (local,
+//     world, camera) that is the BOTTOM-left corner; in a Y-down space (frame
+//     pixels) it is the TOP-left corner.
+//   * SPACES: ecmanim keeps `local`, `world` and `camera`, and calls its
+//     render-pixel space `frame`. Window Algebra's shared plane is `desktop`
+//     (it renamed its own `world`) and Constrain layouts are `container`; the
+//     names never mean different things across the three libraries.
+//   * RESULTS that may lack geometry are
+//     `{ ok: true, rect, ... } | { ok: false, reason, detail?, message? }`;
+//     `reason` is the stable fine-grained machine code (there is no `code`
+//     field anywhere). A valid degenerate result (a zero-area point) stays ok.
 //   * Scene (world) space is centered and Y-up, in scene units (default frame
-//     14.222 x 8). Output space is top-left, Y-down, in pixels.
+//     14.222 x 8). Camera space is the CURRENT visible frame: centered, Y-up,
+//     in scene units of what the camera sees now, so camera zoom and a
+//     MovingCamera frame zoom behave identically. Frame space is top-left,
+//     Y-down, in pixels.
 //   * Convert to a top-left, Y-down rectangle (the Constrain/Window Algebra
 //     convention) with `toTopLeftYDown(rect, frame)`.
 
@@ -30,7 +44,7 @@ export interface Size<T = number> {
   height: T;
 }
 
-/** A rectangle: minimum corner plus size (see the module header for axes). */
+/** A rectangle: minimum-coordinate corner plus size (see the module header). */
 export interface Rect<T = number> extends Point<T>, Size<T> {}
 
 /** Per-side insets. Positive values shrink a region (or push content inward). */
@@ -41,13 +55,49 @@ export interface Insets<T = number> {
   left: T;
 }
 
-/** Named coordinate spaces ecmanim converts between (see spaces.ts). */
-export type SpaceName = "local" | "world" | "camera" | "output";
+/**
+ * Structural description of a coordinate space; the same label is exported by
+ * Constrain and Window Algebra. A measurement's stamp carries one as `space`.
+ */
+export interface CoordinateSpace {
+  name: string;
+  units: string;
+  /** `top-left`, `center`, or another named origin such as `anchor`. */
+  origin: "top-left" | "center" | (string & {});
+  yAxis: "down" | "up";
+}
 
-/** Full description of a coordinate space's conventions. */
-export interface SpaceDescriptor {
+/**
+ * A rectangle that may be unavailable: `{ ok: true, rect }` or
+ * `{ ok: false, reason, detail? }` with a stable machine-readable `reason`.
+ */
+export type RectResult =
+  | { ok: true; rect: Rect }
+  | { ok: false; reason: string; detail?: string; message?: string };
+
+/** `{ ok: true, rect }`. */
+export function rectOk(rect: Rect): RectResult { return { ok: true, rect }; }
+/** `{ ok: false, reason, detail? }`. */
+export function rectFail(reason: string, detail?: string, message?: string): RectResult {
+  const r: { ok: false; reason: string; detail?: string; message?: string } = { ok: false, reason };
+  if (detail !== undefined) r.detail = detail;
+  if (message !== undefined) r.message = message;
+  return r;
+}
+/** The rect of an ok result, else null. */
+export function rectValue(r: RectResult | null | undefined): Rect | null { return r && r.ok ? r.rect : null; }
+/** Wrap a nullable rect, using `reason` when it is null. */
+export function rectResult(rect: Rect | null, reason: string, detail?: string): RectResult {
+  return rect ? rectOk(rect) : rectFail(reason, detail);
+}
+
+/** Named coordinate spaces ecmanim converts between (see spaces.ts). */
+export type SpaceName = "local" | "world" | "camera" | "frame";
+
+/** Full description of one of ecmanim's coordinate spaces. */
+export interface SpaceDescriptor extends CoordinateSpace {
   name: SpaceName;
-  /** `scene` units (frame is 14.222 x 8 by default) or output `px`. */
+  /** `scene` units or frame `px`. */
   units: "scene" | "px";
   /** Where (0, 0) is. `anchor` is the object's own anchor (local space only). */
   origin: "center" | "top-left" | "anchor";
@@ -63,15 +113,15 @@ export const SPACES: Readonly<Record<SpaceName, SpaceDescriptor>> = Object.freez
   } as SpaceDescriptor),
   world: Object.freeze({
     name: "world", units: "scene", origin: "center", yAxis: "up",
-    description: "Scene plane: origin at the scene origin, +x right, +y up, z toward the viewer. Measured at z = 0 unless a depth is stated.",
+    description: "Scene plane: origin at the scene origin, +x right, +y up, z toward the viewer. Measured at z = 0 unless a depth is stated. (Window Algebra's shared plane is called `desktop`.)",
   } as SpaceDescriptor),
   camera: Object.freeze({
     name: "camera", units: "scene", origin: "center", yAxis: "up",
-    description: "What the viewer sees: centered on the view, +y up, in base-frame scene units (pan, zoom, roll and perspective applied).",
+    description: "What the viewer sees RIGHT NOW: centered on the visible frame, +y up, in scene units of the current visible frame (camera zoom and MovingCamera frame zoom both change the extent; pan, roll and perspective are applied).",
   } as SpaceDescriptor),
-  output: Object.freeze({
-    name: "output", units: "px", origin: "top-left", yAxis: "down",
-    description: "Rendered pixels: origin at the top-left corner, +y down. Fractional values are preserved (no rounding).",
+  frame: Object.freeze({
+    name: "frame", units: "px", origin: "top-left", yAxis: "down",
+    description: "Rendered frame pixels: origin at the top-left corner, +y down. Fractional values are preserved (no rounding).",
   } as SpaceDescriptor),
 });
 
@@ -82,23 +132,20 @@ export type AnchorName =
   | "start" | "end" | "centroid" | "baseline-start" | "none";
 
 /**
- * Everything needed to interpret a number: space, units, origin, axis
- * direction, anchor and sample time. Attach it to any geometry you hand to
- * another system.
+ * Everything needed to interpret a number: the coordinate space (name, units,
+ * origin, axis direction), anchor and sample time. Attach it to any geometry
+ * you hand to another system.
  */
 export interface Stamp {
   /** Stable object ID (same object -> same ID across samples). */
   id: string;
-  space: SpaceName;
-  units: "scene" | "px";
-  origin: "center" | "top-left" | "anchor";
-  yAxis: "up" | "down";
+  space: CoordinateSpace;
   /** Which anchor a point refers to (`none` for pure rectangles). */
   anchor: AnchorName;
   /** Scene time in seconds at sampling, or null when sampled outside a scene. */
   time: number | null;
-  /** Frame index at sampling, when known. */
-  frame: number | null;
+  /** Rendered frame index at sampling, when known. */
+  frameIndex: number | null;
 }
 
 /** An immutable value plus the stamp that says what its numbers mean. */
@@ -110,18 +157,15 @@ export interface Measured<T> extends Stamp {
 export function makeStamp(
   id: string,
   space: SpaceName,
-  extra: { anchor?: AnchorName; time?: number | null; frame?: number | null } = {},
+  extra: { anchor?: AnchorName; time?: number | null; frameIndex?: number | null } = {},
 ): Stamp {
   const s = SPACES[space];
   return {
     id,
-    space,
-    units: s.units,
-    origin: s.origin,
-    yAxis: s.yAxis,
+    space: { name: s.name, units: s.units, origin: s.origin, yAxis: s.yAxis },
     anchor: extra.anchor ?? "none",
     time: extra.time ?? null,
-    frame: extra.frame ?? null,
+    frameIndex: extra.frameIndex ?? null,
   };
 }
 
@@ -271,7 +315,11 @@ export function pointToTopLeftYDown(p: Point, frame: Rect): Point {
   return { x: p.x - frame.x, y: frame.y + frame.height - p.y };
 }
 
-/** Stable ID for a mobject: `name#numericId`. Same object -> same ID forever. */
-export function mobjectId(mob: { id?: number; name?: string }): string {
-  return `${mob.name ?? "Mobject"}#${mob.id ?? 0}`;
+/**
+ * Stable ID for a mobject: `ClassName#numericId`. Built from the class name
+ * and the mobject's own numeric ID, never from the mutable `name` property, so
+ * renaming an object cannot change its ID.
+ */
+export function mobjectId(mob: { id?: number; constructor?: { name?: string } }): string {
+  return `${mob.constructor?.name ?? "Mobject"}#${mob.id ?? 0}`;
 }

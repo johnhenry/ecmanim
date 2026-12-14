@@ -5,9 +5,11 @@ import { CanvasRenderer, Camera } from "../src/renderer/CanvasRenderer.ts";
 import { getDefaultFont, setDefaultFontSync, registerNodeFontAutoLoader } from "../src/mobject/vectorized_text.ts";
 import { resolveFontPath, loadVectorFont } from "../src/node.ts";
 import { Circle } from "../src/mobject/geometry.ts";
+import type { RectResult } from "../src/measure/index.ts";
 import { measureText, textMeasurementKey, isTextMeasurementStale, getFontReadiness } from "../src/measure/index.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
 
+const R = (r: RectResult) => { assert.ok(r.ok, "expected a rect"); return (r as { rect: any }).rect; };
 const fontPath = resolveFontPath();
 const haveFont = !!fontPath;
 if (haveFont) await loadVectorFont();
@@ -19,28 +21,28 @@ test("measureText rejects non-text", () => {
 
 test("vector text: line count, baselines, ascent/descent, cap height, layout vs ink", { skip: !haveFont }, () => {
   const t = new Text("Hello\nWorld gy", { fontSize: 0.5 });
-  const m = measureText(t, { time: 1.5, frame: 45 });
+  const m = measureText(t, { time: 1.5, frameIndex: 45 });
   assert.equal(m.provisional, false);
   assert.deepEqual(m.provisionalReasons, []);
   assert.equal(m.source, "vector-glyphs");
   assert.equal(m.lineCount, 2);
   assert.equal(m.lines.length, 2);
   assert.equal(m.stamp.time, 1.5);
-  assert.equal(m.stamp.frame, 45);
-  assert.equal(m.stamp.yAxis, "up");
-  assert.equal(m.stamp.space, "world");
+  assert.equal(m.stamp.frameIndex, 45);
+  assert.equal(m.stamp.space.yAxis, "up");
+  assert.equal(m.stamp.space.name, "world");
   // baselines go down the page by exactly the line advance
   assert.ok(Math.abs((m.lines[0].baseline! - m.lines[1].baseline!) - 0.5 * 1.2) < 1e-9);
   assert.ok(m.ascent! > 0 && m.descent! > 0 && m.capHeight! > 0);
   assert.ok(m.capHeight! < m.ascent!);
   // ink of "Hello" sits above its baseline; descender line ("gy") dips below its baseline
-  assert.ok(m.lines[0].ink!.y >= m.lines[0].baseline! - 0.02, "round glyphs overshoot the baseline slightly");
-  assert.ok(m.lines[1].ink!.y < m.lines[1].baseline! - 1e-3);
+  assert.ok(R(m.lines[0].ink).y >= m.lines[0].baseline! - 0.02, "round glyphs overshoot the baseline slightly");
+  assert.ok(R(m.lines[1].ink).y < m.lines[1].baseline! - 1e-3);
   // layout box contains the ink of every line
   for (const l of m.lines) {
-    assert.ok(l.ink!.x >= l.layout!.x - 0.2 && l.ink!.x + l.ink!.width <= l.layout!.x + l.layout!.width + 0.2);
+    assert.ok(R(l.ink).x >= R(l.layout).x - 0.2 && R(l.ink).x + R(l.ink).width <= R(l.layout).x + R(l.layout).width + 0.2);
   }
-  assert.ok(m.layout!.height > m.ink!.height - 1e-9 || m.layout!.width > 0);
+  assert.ok(R(m.layout).height > R(m.ink).height - 1e-9 || R(m.layout).width > 0);
   assert.equal(m.quality.baselines, "measured");
   assert.equal(m.font.state, "ready");
   assert.ok(m.font.unitsPerEm! > 0);
@@ -102,16 +104,16 @@ test("wrap width produces more lines, which a remeasure reports", { skip: !haveF
   const wrapped = measureText(new Text(long, { fontSize: 0.5, width: 4 }));
   assert.equal(wide.lineCount, 1);
   assert.ok(wrapped.lineCount > 1);
-  assert.ok(wrapped.layout!.width <= 4 + 1e-6);
+  assert.ok(R(wrapped.layout).width <= 4 + 1e-6);
 });
 
 test("mixed scripts, numbers and markup are measured without error", { skip: !haveFont }, () => {
   for (const s of ["Latin 123 ΑΒΓ Привет", "日本語 text", "مرحبا", "é combining"]) {
     const m = measureText(new Text(s, { fontSize: 0.4 }));
-    assert.ok(m.layout!.width > 0, s);
+    assert.ok(R(m.layout).width > 0, s);
   }
   const mk = measureText(new MarkupText("<b>bold</b> and <i>italic</i>", { fontSize: 0.4 }));
-  assert.ok(mk.lineCount >= 1 && mk.layout!.width > 0);
+  assert.ok(mk.lineCount >= 1 && R(mk.layout).width > 0);
 });
 
 test("font failure: raster fallback is explicitly provisional with missing metrics", () => {
@@ -166,7 +168,7 @@ test("measured ink matches painted pixels", { skip: !haveFont || !canvasMod }, (
   }
   assert.ok(maxX > minX, "something was painted");
   const ppu = H / 8;
-  const ink = m.ink!;
+  const ink = R(m.ink);
   const exp = {
     minX: (ink.x / (8 * W / H) + 0.5) * W, maxX: ((ink.x + ink.width) / (8 * W / H) + 0.5) * W,
     minY: (0.5 - (ink.y + ink.height) / 8) * H, maxY: (0.5 - ink.y / 8) * H,

@@ -3,7 +3,7 @@
 // Run: node examples/measure-labels.ts
 
 import { Text, loadVectorFont } from "../src/node.ts";
-import { inspectFrame, snapshotFrame, runChecks, reinspect, measureText, mobjectId } from "../src/index.ts";
+import { inspectFrame, snapshotFrame, runChecks, reinspect, measureText, mobjectId } from "../src/measure/index.ts";
 
 await loadVectorFont();
 const labels = [

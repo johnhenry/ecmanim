@@ -23,7 +23,7 @@ test("clustered labels overlap before correction and not after a proposed correc
   assert.equal(before.ok, false);
   assert.equal(overlaps[0].time, 2);
   assert.equal(overlaps[0].frame, 60);
-  assert.equal(overlaps[0].space, "camera");
+  assert.equal(overlaps[0].space.name, "camera");
 
   const pointsBefore = JSON.stringify([a.points, b.points, c.points]);
   const after = reinspect(snap, [
@@ -84,7 +84,8 @@ test("report is versioned JSON with stable IDs, space, time, skipped checks and 
   const r = inspectFrame([t], { time: 1, locations: { [mobjectId(t)]: "scene.ts:42" } });
   const round = JSON.parse(JSON.stringify(r));
   assert.equal(round.version, 1);
-  assert.equal(round.space, "camera");
+  assert.equal(round.space.name, "camera");
+  assert.equal(round.space.yAxis, "up");
   assert.equal(round.problems[0].objects[0].source, "scene.ts:42");
   assert.equal(round.problems[0].key, `small-text:${mobjectId(t)}`);
   assert.deepEqual(round.skipped.map((s: any) => s.check).sort(), ["covered", "crossing"]);
@@ -116,6 +117,6 @@ test("geometry helpers: union, intersect, inset by physical side, contains, corn
   assert.equal(rectContains(a, { x: 0, y: 0, width: 2, height: 2 }), true);
   assert.deepEqual(rectCenter(a), { x: 1, y: 1 });
   assert.equal(rectCorners(a).length, 4);
-  const s = makeStamp("x", "output", { time: 3 });
-  assert.equal(s.yAxis, "down"); assert.equal(s.origin, "top-left"); assert.equal(s.time, 3);
+  const s = makeStamp("x", "frame", { time: 3 });
+  assert.equal(s.space.name, "frame"); assert.equal(s.space.yAxis, "down"); assert.equal(s.space.origin, "top-left"); assert.equal(s.time, 3);
 });
