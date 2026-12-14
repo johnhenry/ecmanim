@@ -11,7 +11,7 @@ import {
 } from "../src/authoring/character_explainer.ts";
 import { runQualityGates } from "../src/authoring/quality.ts";
 import { getFormat, runFormat } from "../src/authoring/formats.ts";
-import { manimRenderProvider } from "../src/authoring/showrunner.ts";
+import { manimRenderProvider } from "../src/authoring/title-card.ts";
 import { readFileSync } from "node:fs";
 import { SkeletonModel } from "../src/mobject/skeleton_model.ts";
 

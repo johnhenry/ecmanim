@@ -1,5 +1,5 @@
 // Mesh3D: the GPU tier for imported meshes (Tier B of the mesh-import plan,
-// see ~/.claude/plans/let-s-create-a-plan-cozy-wind.md). Unlike Polyhedron
+// see the mesh-import plan). Unlike Polyhedron
 // (Tier A -- one VMobject per face, transforms mutate real per-point data,
 // fine for hundreds of faces), Mesh3D stores raw {vertexCoords, facesList}
 // once and accumulates shift()/scale()/rotate() into a single 4x4 transform

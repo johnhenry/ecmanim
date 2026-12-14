@@ -68,7 +68,8 @@ The shared authoring loop and the `ecmanim-authoring-pipeline` skill's
 plan/quality-gate/Format-lifecycle design were informed by a survey of
 existing LLM-driven animation tooling: Manim-specific agent frameworks
 (render-in-the-loop self-correction, code-writer/code-reviewer splits,
-vision-in-the-loop escalation), `scrollmark/showrunner`'s
+vision-in-the-loop escalation), a prompt-to-video
+pipeline's
 plan → generateAssets → compose → revise Format contract and provider
 abstraction, and `OpenMontage`'s layered tools/skills/knowledge-pack
 architecture and pre/post-render validation gates. ecmanim's own

@@ -1,4 +1,4 @@
-// Pluggable "formats" (scrollmark/showrunner-style Format lifecycle) + a provider
+// Pluggable "formats" (Format lifecycle) + a provider
 // abstraction (llm / tts / render). A Format turns a topic/params into a plan,
 // optionally generates assets, and composes an output; `revise` feeds feedback
 // back into the plan. Providers are swappable backends the format calls.
