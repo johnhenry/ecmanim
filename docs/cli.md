@@ -31,8 +31,8 @@ reported by the object's own name and the `file:line` of the play()/wait() that
 showed it. By default it samples the settled state at the end of every play and
 wait; `-t` lists scene times (`end` is the last frame) and stops after the last
 one; `--every-frame` checks all frames and adds jitter, abrupt-move and side-flip.
-Exit status is 0 when clean, 1 when a problem at or above `--fail-on` (default
-`error`) remains, 2 when the scene could not be run. See
+The state after the last statement is always checked too. Exit status is 0 when clean, 1 when a problem at or above `--fail-on` (default
+`error`) remains, 2 when the scene could not be run or the request was empty (`-t` past the end, an empty range, an unknown scene, `--fps 0`). See
 [measurement.md](measurement.md#ecmanim-inspect). `ecmanim plan --sources` adds
 `source` and `animations` to each plan segment.
 

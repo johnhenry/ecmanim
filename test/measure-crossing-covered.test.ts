@@ -4,6 +4,7 @@ import { Text } from "../src/mobject/text/Text.ts";
 import { Line, Rectangle, Circle } from "../src/mobject/geometry.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
 import { NumberPlane } from "../src/mobject/coordinate_systems.ts";
+import { BackgroundRectangle } from "../src/mobject/shape_matchers.ts";
 import { loadVectorFont } from "../src/node.ts";
 import {
   inspectFrame, snapshotFrame, runChecks, reinspect, mobjectId, clipSegmentToRect, pointInSubpathsEvenOdd,
@@ -122,4 +123,53 @@ test("snapshot stays JSON-serialisable and frozen with shapes", () => {
   const snap = snapshotFrame([lbl(), new Circle()]);
   assert.ok(Object.isFrozen(snap));
   assert.doesNotThrow(() => JSON.stringify(snap));
+});
+
+// --- review fixes ------------------------------------------------------------------------------------
+
+test("draw order follows zIndex, as the renderer sorts it (both directions)", () => {
+  // A cover with a LOW zIndex is drawn first (a backdrop) even though it is added after the text...
+  const t1 = lbl();
+  const back = new Rectangle({ width: 5, height: 2, fillColor: "#00ff00", fillOpacity: 1 });
+  back.zIndex = -5;
+  assert.equal(inspectFrame([t1, back]).problems.filter((p) => p.check === "covered").length, 0, "low zIndex: drawn before the text");
+  // ...and one with a HIGH zIndex covers the text even though it is listed first.
+  const t2 = lbl();
+  const front = new Rectangle({ width: 5, height: 2, fillColor: "#00ff00", fillOpacity: 1 });
+  front.zIndex = 5;
+  assert.equal(inspectFrame([front, t2]).problems.filter((p) => p.check === "covered").length, 1, "high zIndex: drawn after the text");
+  // the same for a line: a high-zIndex line is over the text, and a low-zIndex opaque fill does not hide it
+  const line = new Line([-3, 0, 0], [3, 0, 0]);
+  const hider = new Rectangle({ width: 4, height: 1.5, fillColor: "#000000", fillOpacity: 1 });
+  hider.zIndex = -1;
+  assert.equal(inspectFrame([line, hider, lbl()]).problems.filter((p) => p.check === "crossing").length, 1, "a fill drawn first does not hide the line");
+});
+
+test("a NumberPlane subclass is still a grid (by class, not constructor name)", () => {
+  class MyPlane extends NumberPlane {}
+  const r = inspectFrame([new MyPlane(), lbl()]);
+  assert.equal(r.problems.filter((p) => p.check === "crossing").length, 0);
+  assert.ok(r.notes.some((n) => /grid/.test(n)));
+  // a custom grid marks itself
+  const g: any = new VGroup(new Line([-3, 0, 0], [3, 0, 0]));
+  g._isGrid = true;
+  assert.equal(inspectFrame([g, lbl()]).problems.filter((p) => p.check === "crossing").length, 0);
+});
+
+test("the grid note counts distinct paths, not text x path pairs", () => {
+  const plane = new NumberPlane();
+  const one = inspectFrame([plane, lbl()]).notes.find((n) => /grid/.test(n))!;
+  const two = inspectFrame([plane, lbl(), new Text("Other", { fontSize: 0.6 }).shift([0, 2, 0])]).notes.find((n) => /grid/.test(n))!;
+  assert.equal(one.match(/\d+/)![0], two.match(/\d+/)![0]);
+});
+
+test("a BackgroundRectangle hides the line under it by role, whatever its fill opacity", () => {
+  const t = lbl();
+  const line = new Line([-3, 0, 0], [3, 0, 0]);
+  const bg = new BackgroundRectangle(t, { buff: 0.3 });
+  bg.fillOpacity = 0.5; // translucent: below any opacity threshold
+  assert.equal(inspectFrame([line, bg, t]).problems.filter((p) => p.check === "crossing").length, 0);
+  // an ordinary translucent rectangle is not a backdrop
+  const plain = new Rectangle({ width: 4, height: 1.5, fillColor: "#000000", fillOpacity: 0.5 });
+  assert.equal(inspectFrame([new Line([-3, 0, 0], [3, 0, 0]), plain, lbl()]).problems.filter((p) => p.check === "crossing").length, 1);
 });

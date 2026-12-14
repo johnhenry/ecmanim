@@ -1,0 +1,138 @@
+{
+  "_comment": "Structural inspection fixtures for other libraries (constrain#32). Rects: min corner, Y up, camera space (centered), scene units. Regenerate: ECMANIM_UPDATE_FIXTURES=1 node --test test/inspect-shared-fixtures.test.ts",
+  "version": 1,
+  "space": {
+    "name": "camera",
+    "units": "scene",
+    "origin": "center",
+    "yAxis": "up"
+  },
+  "cases": [
+    {
+      "name": "clean",
+      "description": "a label with a line well above it",
+      "items": [
+        {
+          "name": "label",
+          "order": 0,
+          "rect": {
+            "x": -1.784,
+            "y": -0.312,
+            "width": 3.569,
+            "height": 0.624
+          }
+        },
+        {
+          "name": "rule",
+          "order": 8,
+          "rect": {
+            "x": -2.015,
+            "y": 1.485,
+            "width": 4.03,
+            "height": 0.03
+          }
+        }
+      ],
+      "problems": []
+    },
+    {
+      "name": "crossing",
+      "description": "a line through the label's ink",
+      "items": [
+        {
+          "name": "label",
+          "order": 0,
+          "rect": {
+            "x": -1.784,
+            "y": -0.312,
+            "width": 3.569,
+            "height": 0.624
+          }
+        },
+        {
+          "name": "strike",
+          "order": 8,
+          "rect": {
+            "x": -2.015,
+            "y": -0.015,
+            "width": 4.03,
+            "height": 0.03
+          }
+        }
+      ],
+      "problems": [
+        {
+          "check": "crossing",
+          "severity": "error",
+          "objects": [
+            "label",
+            "strike"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "covered",
+      "description": "an opaque rectangle drawn after the label",
+      "items": [
+        {
+          "name": "label",
+          "order": 0,
+          "rect": {
+            "x": -1.784,
+            "y": -0.312,
+            "width": 3.569,
+            "height": 0.624
+          }
+        },
+        {
+          "name": "cover",
+          "order": 8,
+          "rect": {
+            "x": -2.515,
+            "y": -1.015,
+            "width": 5.03,
+            "height": 2.03
+          }
+        }
+      ],
+      "problems": [
+        {
+          "check": "covered",
+          "severity": "error",
+          "objects": [
+            "cover",
+            "label"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "backdrop",
+      "description": "the same rectangle drawn BEFORE the label is a backdrop, not a problem",
+      "items": [
+        {
+          "name": "label",
+          "order": 1,
+          "rect": {
+            "x": -1.784,
+            "y": -0.312,
+            "width": 3.569,
+            "height": 0.624
+          }
+        },
+        {
+          "name": "cover",
+          "order": 0,
+          "rect": {
+            "x": -2.515,
+            "y": -1.015,
+            "width": 5.03,
+            "height": 2.03
+          }
+        }
+      ],
+      "problems": []
+    }
+  ]
+}

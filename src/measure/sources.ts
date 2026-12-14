@@ -17,7 +17,11 @@ import type { Mobject } from "../mobject/Mobject.ts";
 import type { Scene } from "../scene/Scene.ts";
 import { mobjectId } from "./geometry.ts";
 
-const OWN_DIR = new URL(".", import.meta.url).href.replace(/^file:\/\//, "").replace(/measure\/$/, "");
+const OWN_DIR = (() => {
+  // Percent-decoded, so a checkout under a path with spaces or non-ASCII characters still matches stack paths.
+  const p = new URL(".", import.meta.url).pathname;
+  try { return decodeURIComponent(p).replace(/measure\/$/, ""); } catch { return p.replace(/measure\/$/, ""); }
+})();
 
 const INTERNAL = (path: string): boolean =>
   path.startsWith(OWN_DIR) ||

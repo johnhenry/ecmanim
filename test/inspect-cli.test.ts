@@ -85,3 +85,52 @@ test("toPlanIR: sources off leaves segments byte-identical; on adds file:line an
   assert.match(on.segments[1].animations![0], /^Create\(Line#\d+\)$/);
   assert.deepEqual(on.segments[on.segments.length - 1].animations, [], "a wait has no animations");
 });
+
+// --- review fixes: the default run must not pass a scene it never looked at ------------------------
+
+test("CLI: a scene with only add() is inspected (the final state is always a sample)", () => {
+  const r = run(fx("add-only.ts"), "AddOnly", "--json");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const rep = JSON.parse(r.stdout);
+  assert.ok(rep.samples.length >= 1);
+  assert.ok(rep.problems.some((p: any) => p.check === "crossing"));
+});
+
+test("CLI: add(cover) after the final play() is reported", () => {
+  const r = run(fx("add-after-play.ts"), "AddAfterPlay", "--json");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const rep = JSON.parse(r.stdout);
+  assert.ok(rep.problems.some((p: any) => p.check === "covered"), "the cover added after the last play");
+  assert.ok(rep.samples.some((s: any) => s.final), "the sample is marked as the final state");
+});
+
+test("CLI: -t beyond the scene's duration exits 2 with a message", () => {
+  const r = run(fx("clean.ts"), "Clean", "-t", "100");
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /beyond the end of the scene/);
+});
+
+test("CLI: an empty range exits 2", () => {
+  assert.equal(run(fx("clean.ts"), "Clean", "-t", "0.1", "--to", "0.05").status, 2);
+  const r = run(fx("clean.ts"), "Clean", "--from", "5", "--to", "1");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /empty range/);
+  // a range entirely after the scene ends has no frames either
+  assert.equal(run(fx("clean.ts"), "Clean", "--from", "500", "--to", "600").status, 2);
+});
+
+test("CLI: unknown scene name, --fps 0 and -t with --every-frame exit 2", () => {
+  const u = run(fx("clean.ts"), "Nope");
+  assert.equal(u.status, 2);
+  assert.match(u.stderr, /No scene named Nope/);
+  assert.equal(run(fx("clean.ts"), "Clean", "--fps", "0").status, 2);
+  const m = run(fx("clean.ts"), "Clean", "-t", "0.1", "--every-frame");
+  assert.equal(m.status, 2);
+  assert.match(m.stderr, /cannot be combined/);
+});
+
+test("segments mode: the frame index and the time of a sample agree", async () => {
+  const { inspectMotion } = await import("../src/measure/index.ts");
+  const rep = await inspectMotion(Problems, { fps: 30, sampling: { mode: "segments" } });
+  for (const s of rep.samples) if (!s.final) assert.ok(Math.abs(s.time - (s.frame + 1) / 30) < 1e-6, `frame ${s.frame} at ${s.time}s (the exact-mode convention is (frame + 1) / fps)`);
+});

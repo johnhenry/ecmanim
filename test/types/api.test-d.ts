@@ -192,7 +192,7 @@ export type _ReflowKinds = Expect<IsEqual<
 export type _MotionModes = Expect<IsEqual<MotionSampling["mode"], "exact" | "stride" | "interval" | "times" | "segments">>;
 
 // --- inspection completion (./measure, #172 #206) ------------------------------------
-import type { InspectCheck, InspectItem, ShapePath, SampleSpec, CapturedSegment, SourceCapture } from "../../src/measure/index.ts";
+import type { InspectCheck, InspectItem, ShapePath, SampleSpec, CapturedSegment, SourceCapture, MotionReport } from "../../src/measure/index.ts";
 export type _InspectChecks = Expect<IsEqual<InspectCheck, "cut" | "off-screen" | "text-overlap" | "small-text" | "crossing" | "covered">>;
 export type _InspectItemShape = Expect<Pinned<InspectItem, "order" | "shape", { order: number; shape: { paths: ShapePath[]; complete: boolean } | null }>>;
 export type _ShapePath = Expect<Pinned<
@@ -205,6 +205,11 @@ export type _CapturedSegment = Expect<Pinned<
   { index: number; kind: "play" | "wait"; source: string | null; animations: string[] }
 >>;
 export type _SourceCapture = Expect<Pinned<SourceCapture, "locations" | "segments" | "detach", { readonly locations: Map<string, string>; readonly segments: CapturedSegment[]; detach(): void }>>;
+
+export type _MotionReportEnd = Expect<Pinned<
+  MotionReport, "sceneDuration" | "unreached" | "samples",
+  { sceneDuration: number | null; unreached: number[]; samples: Array<{ frame: number; time: number; final?: true }> }
+>>;
 
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops

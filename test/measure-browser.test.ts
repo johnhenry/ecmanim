@@ -12,6 +12,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { Text, MarkupText } from "../src/mobject/text/Text.ts";
 import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
@@ -31,15 +32,17 @@ const CASES: Array<{ name: string; text: string; kind: "text" | "markup" | "math
   { name: "markup", text: "<b>Bold</b> and <i>italic</i> 42", kind: "markup", fontSize: 0.45, shift: [0.2, -2] },
 ];
 
-const fontPath = resolveFontPath();
+const PIN = JSON.parse(readFileSync(new URL("./fixtures/measure-browser-font.json", import.meta.url), "utf8"));
+// The pinned font is found by its own name (or ECMANIM_PINNED_FONT=<path>), never as "whatever the machine's default sans is".
+const fontPath: string | null = process.env.ECMANIM_PINNED_FONT || resolveFontPath(PIN.family);
 const canvasMod = await loadNapiCanvas();
 const requireBrowser = process.env.ECMANIM_REQUIRE_BROWSER === "1";
 
 let browser: BrowserHandle | null = null;
 let server: StaticServer | null = null;
 let skipReason: string | false = false;
-if (!fontPath) skipReason = "no pinned vector font found on this machine (fc-match / system fonts)";
-else if (!/DejaVuSans\.ttf$/.test(fontPath)) skipReason = `the pinned font is DejaVu Sans; this machine resolved ${fontPath}`;
+if (!fontPath) skipReason = `the pinned font (${PIN.family}) was not found: install it or set ECMANIM_PINNED_FONT=<path to ${PIN.file}>`;
+else if (!fontPath.endsWith(PIN.file)) skipReason = `looked up "${PIN.family}" but got ${fontPath}, not ${PIN.file}: set ECMANIM_PINNED_FONT=<path to ${PIN.file}>`;
 else if (!canvasMod) skipReason = "@napi-rs/canvas is not available";
 else {
   browser = await launchBrowser();
@@ -51,6 +54,15 @@ if (skipReason) {
 }
 
 const fontBytes = fontPath ? readFileSync(fontPath) : null;
+if (!skipReason && fontBytes) {
+  const sha = createHash("sha256").update(fontBytes).digest("hex");
+  const opentypeMod: any = await import("opentype.js");
+  const ot = opentypeMod.default ?? opentypeMod;
+  const parsed = ot.parse(fontBytes.buffer.slice(fontBytes.byteOffset, fontBytes.byteOffset + fontBytes.byteLength));
+  const rev = parsed.tables?.head?.fontRevision;
+  if (rev !== PIN.fontRevision) skipReason = `the pinned font is ${PIN.family} ${PIN.fontRevision}; ${fontPath} is revision ${rev}`;
+  else console.log(`# measure-browser: font ${fontPath} revision ${rev} sha256 ${sha}${sha === PIN.sha256 ? "" : ` (pinned build is ${PIN.sha256})`}`);
+}
 
 before(async () => {
   if (skipReason) return;

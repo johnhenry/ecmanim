@@ -133,6 +133,19 @@ compatibility rules" section of `AGENTS.md`.
 - `setDefaultFont()` failed in a browser that resolves `opentype.js` to its ESM
   build ("Cannot read properties of undefined (reading 'parse')"): that build has
   no default export. It now accepts either shape.
+- `ecmanim inspect` and `inspectMotion` always measure the state after the last
+  statement of the scene, so a scene with only `add()` or an `add()` after the
+  final `play()` is inspected (the report's `samples` mark it `final`). A `-t`
+  beyond the scene's duration (`unreached` in the report), an empty `--from/--to`
+  range or a range outside the scene exits 2 instead of passing; an unknown scene
+  name, `--fps 0` and `-t` with `--every-frame` also exit 2. (#172)
+- Inspection draw order follows the renderer (`zIndex`, then depth under a 3D
+  camera, then pre-order); grid paths are recognised by class (`NumberPlane` and
+  `PolarPlane` subclasses) or a `_isGrid` marker rather than the constructor
+  name; `BackgroundRectangle` (or `_isBackdrop`) hides lines under it whatever
+  its fill opacity; the grid note counts distinct paths. (#172)
+- Source locations still match ecmanim's own frames when the checkout path has
+  spaces or other percent-encoded characters. (#172)
 
 ## 0.16.1 — 2026-12-09
 

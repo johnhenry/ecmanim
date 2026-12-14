@@ -26,6 +26,8 @@
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Text, RasterText } from "../mobject/text/Text.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
+import { NumberPlane, PolarPlane } from "../mobject/coordinate_systems.ts";
+import { BackgroundRectangle } from "../mobject/shape_matchers.ts";
 import type { CoordinateSpace, Point, Rect, RectResult, Stamp } from "./geometry.ts";
 import {
   SPACES, freezeDeep, makeStamp, mobjectId, overlapArea, rectArea, rectFail, rectIsEmpty, rectOk, rectValue,
@@ -228,16 +230,29 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
     return { rect: rectOk({ x: tl.x, y: br.y, width: br.x - tl.x, height: tl.y - br.y }), complete: p.complete };
   };
 
-  // Draw order: one pre-order counter over the whole frame, so text and shapes compare.
+  // Draw order, the renderer's own: ascending inherited zIndex, then painter's depth under a 3D camera, then
+  // pre-order (CanvasRenderer.renderMobjects). Later paints on top. One rank over the whole frame, so text and shapes compare.
   const orderOf = new Map<Mobject, number>();
   {
-    let n = 0;
-    const walk = (m: Mobject) => {
+    const projDepth = typeof (camera as any)?.projectionDepth === "function" ? (camera as any).projectionDepth.bind(camera) : null;
+    const flat: Array<{ m: Mobject; z: number; depth: number; seq: number }> = [];
+    const walk = (m: any, inheritedZ: number) => {
       if (orderOf.has(m)) return;
-      orderOf.set(m, n++);
-      for (const c of m.submobjects) walk(c);
+      orderOf.set(m, -1);
+      const z = m.zIndex ?? inheritedZ;
+      let depth = 0;
+      const pts: number[][] | undefined = m.points;
+      if (projDepth && pts && pts.length) {
+        const c = [0, 0, 0];
+        for (const p of pts) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2] || 0; }
+        depth = projDepth([c[0] / pts.length, c[1] / pts.length, c[2] / pts.length]);
+      }
+      flat.push({ m, z, depth, seq: flat.length });
+      for (const c of m.submobjects) walk(c, z);
     };
-    for (const m of mobjects) walk(m);
+    for (const m of mobjects) walk(m, 0);
+    flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
+    flat.forEach((f, i) => orderOf.set(f.m, i));
   }
 
   /** Painted paths of a non-text object, flattened into camera space. */
@@ -250,7 +265,10 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
       seen.add(node);
       if (isTextual(node) || node._isImage) return; // measured separately / no path
       const f = fixed || !!node._fixedInFrame;
-      const g = grid || /^(NumberPlane|ComplexPlane|PolarPlane)$/.test(node.constructor?.name ?? "") || /grid/i.test(String(node.name ?? ""));
+      // By class (so a subclass and a minified build both count), a `_isGrid` marker for your own grids, or a name with "grid".
+      const g = grid || node instanceof NumberPlane || node instanceof PolarPlane || node._isGrid === true || /grid/i.test(String(node.name ?? ""));
+      // A backdrop (BackgroundRectangle, or anything with `_isBackdrop`) hides what is under it whatever its fill opacity.
+      const backdrop = node instanceof BackgroundRectangle || node._isBackdrop === true;
       const op = node.opacity ?? 1;
       const pts: number[][] | undefined = node.points;
       if (pts && pts.length > 0 && typeof node.getSubpaths === "function" && op > 0) {
@@ -282,7 +300,7 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
             }
             flush();
           }
-          paths.push({ order: orderOf.get(node) ?? 0, stroke, fill, fillOpaque: fill && fillA >= 0.95, grid: g, subpaths });
+          paths.push({ order: orderOf.get(node) ?? 0, stroke, fill, fillOpaque: fill && (fillA >= 0.95 || backdrop), grid: g, subpaths });
         }
       }
       for (const c of node.submobjects ?? []) visit(c, f, g);
@@ -502,7 +520,7 @@ export function runChecks(snap: FrameSnapshot, opts: InspectOptions = {}): Inspe
   });
   const crossTol = (opts.crossingTolerance ?? 0.02) * (f.height / DEFAULT_FRAME_HEIGHT);
   const coverFrac = opts.coveredFraction ?? 0.3;
-  let gridIgnored = 0;
+  const gridIgnored = new Set<object>(); // distinct paths, not text x path pairs
   const N = 7;
   for (const t of texts) {
     const tr = (t.textRect as { rect: Rect }).rect;
@@ -513,7 +531,7 @@ export function runChecks(snap: FrameSnapshot, opts: InspectOptions = {}): Inspe
         let crossed = 0, segs = 0, hidden = 0;
         for (const path of s.shape!.paths) {
           if (!path.stroke) continue;
-          if (path.grid) { gridIgnored++; continue; }
+          if (path.grid) { gridIgnored.add(path); continue; }
           for (const sp of path.subpaths) {
             for (let i = 0; i + 1 < sp.length; i++) {
               const a = sp[i], b = sp[i + 1];
@@ -574,7 +592,7 @@ export function runChecks(snap: FrameSnapshot, opts: InspectOptions = {}): Inspe
       });
     }
   }
-  if (gridIgnored > 0) notes.push(`crossing: ${gridIgnored} grid path(s) ignored (NumberPlane and similar)`);
+  if (gridIgnored.size > 0) notes.push(`crossing: ${gridIgnored.size} grid path(s) ignored (NumberPlane and similar)`);
 
   const counts = { error: 0, warning: 0, note: 0 };
   for (const p of problems) counts[p.severity]++;

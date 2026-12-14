@@ -397,6 +397,10 @@ async function cmdInspect(): Promise<number> {
     return Number.isFinite(n) ? n : NaN;
   };
   for (const k of ["from", "to", "fps", "min-text-px"]) if (Number.isNaN(num(k))) return fail(`--${k} needs a number`);
+  if (flag["fps"] !== undefined && !(num("fps")! > 0)) return fail("--fps must be greater than 0");
+  if (flag["from"] !== undefined && num("from")! < 0) return fail("--from must be 0 or more");
+  if (num("from") !== undefined && num("to") !== undefined && !(num("from")! <= num("to")!)) return fail(`empty range: --from ${num("from")} is after --to ${num("to")}`);
+  if (flag["every-frame"] && flag["times"] !== undefined) return fail("-t and --every-frame cannot be combined: -t picks the times, --every-frame measures every frame");
   const failOn = (flag["fail-on"] as string | undefined) ?? "error";
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
 
@@ -413,6 +417,10 @@ async function cmdInspect(): Promise<number> {
   let mod: any;
   try { mod = await import(pathToFileURL(resolve(file)).href); } catch (e: any) { return fail(`Could not load ${file}: ${e?.message ?? e}`); }
   const sceneName = (flag["scene"] as string | undefined) ?? pos[1];
+  if (sceneName && !isSceneLike(mod[sceneName])) {
+    const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
+    return fail(`No scene named ${sceneName} in ${file}` + (names.length ? ` (found: ${names.join(", ")})` : ""));
+  }
   const target = (sceneName && mod[sceneName]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
   if (!target) return fail("No scene found in " + file);
   let report: any;
@@ -423,6 +431,11 @@ async function cmdInspect(): Promise<number> {
       ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
     });
   } catch (e: any) { return fail(`Inspection failed: ${e?.message ?? e}`); }
+  if (report.unreached?.length) {
+    const d = report.sceneDuration;
+    return fail(`-t ${report.unreached.join(",")} ${d != null ? `is beyond the end of the scene (${d.toFixed(3)} s)` : "was not reached before --to"}: nothing was inspected there`);
+  }
+  if (!report.samples.length) return fail("No frames were inspected: the range is outside the scene's duration" + (report.sceneDuration != null ? ` (${report.sceneDuration.toFixed(3)} s)` : ""));
   const text = flag["json"] ? JSON.stringify(report, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
   if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
   else console.log(text);

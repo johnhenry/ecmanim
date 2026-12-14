@@ -226,17 +226,23 @@ text's ink box (Liang-Barsky over the flattened curve; each Bezier is sampled at
 8 steps). The box is shrunk by `crossingTolerance` (default 0.02, units of an
 8-high frame, scaled like `cutTolerance`) so an underline or a frame that only
 touches the ink is clean. Paths inside a `NumberPlane`, `ComplexPlane`,
-`PolarPlane` or an object whose `name` contains "grid" are ignored (the report's
-`notes` count them), and so is any stretch of line that lies under a LATER opaque
-fill (a backdrop between the line and the text): it is not visible. Severity is
+`PolarPlane` (or a subclass: matched by class, not by constructor name), an
+object with `_isGrid = true` or one whose `name` contains "grid" are ignored (the
+report's `notes` count the distinct paths), and so is any stretch of line that lies
+under a LATER opaque fill (a backdrop between the line and the text): it is not
+visible. A fill counts as opaque from alpha 0.95, and a backdrop by ROLE
+(`BackgroundRectangle`, or an object with `_isBackdrop = true`) counts whatever its
+alpha, so the default 0.75 `BackgroundRectangle` hides the line under it. Severity is
 `error`; evidence has `crossedLength`, `segments`, `hiddenSegments`.
 
 **`covered`.** A later opaque fill (fill alpha at least 0.95, drawn after the text
 in one frame-wide pre-order) covers more than `coveredFraction` (default 0.3) of a
 text's 7x7 sample points, even-odd per fill. Drawn before the text it is a
-backdrop and never counts. Translucent fills do not hide text. The problem lists
-the text first and then the covering objects. Draw order is the family pre-order
-of `scene.mobjects`; z-index tricks outside it (3D depth sorting) are not modelled.
+backdrop and never counts. Translucent fills do not hide text (a role backdrop is
+the exception, as above). The problem lists
+the text first and then the covering objects. Draw order is the renderer's: ascending
+inherited `zIndex`, then painter's depth under a 3D camera (centroid of the points),
+then the family pre-order. Depth sorting beyond that centroid is not modelled.
 
 Both checks need the frame's shapes, which the snapshot now carries (`items[].shape`,
 camera-space polylines; `items[].order`). Shapes the camera cannot fully project
@@ -255,11 +261,19 @@ problem, repeated findings folded into first/last/worst, naming objects by
 play()/wait() that first showed them. Default sampling is the settled state at the
 end of every play and wait (`{ mode: "segments" }`); `-t` takes scene times and
 `end` for the last frame and stops after the last requested time; `--every-frame`
-checks every frame and adds the temporal checks. `--json` prints the versioned
+checks every frame and adds the temporal checks (it cannot be combined with `-t`).
+The state after the scene's last statement is always one more sample (marked `final`
+in `samples`), so `add()`-only scenes and objects added after the last play() are
+inspected. A time past the end of the scene (`unreached`), an empty range, a range
+outside the scene, an unknown scene name and `--fps 0` all exit 2. `--json` prints the versioned
 `MotionReport`. Exit status: 0 clean (or only problems below `--fail-on`), 1 when
 a problem at or above the level remains, 2 when the scene could not be run or the
 flags were wrong. `formatInspectReport`, `parseTimes` and `inspectExitCode` are
 the same logic as functions.
+
+Structural fixtures for other libraries (Constrain's #32) live in
+`test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object
+name and the problems ecmanim reports. `test/inspect-shared-fixtures.test.ts` pins it.
 
 Source locations come from `Error().stack` at each segment start (`captureSources`).
 They name the author's play() or wait() call, not the line that constructed an

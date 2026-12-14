@@ -102,7 +102,8 @@ test("inspection state does not leak into rendering: frames are identical with a
     const out: string[] = [];
     const wrapped = () => {
       const s = fixture(30).factory();
-      s.observe({ priority: 2000, frame: (info) => { out.push(`${info.frame}:${JSON.stringify(info.mobjects.map((m: any) => m.getAllPoints()))}`); } });
+      s.observe({ priority: 2000, frame: (info) => { const walk = (m: any): any => ({ p: m.getAllPoints?.() ?? m.points, o: m.opacity, f: m.fillOpacity, s: m.strokeOpacity, w: m.strokeWidth, c: m.color, fc: m.fillColor, sc: m.strokeColor, z: m.zIndex, t: m.text, k: (m.submobjects ?? []).map(walk) });
+        out.push(`${info.frame}:${JSON.stringify(info.mobjects.map(walk))}`); } });
       return s;
     };
     if (inspect) await inspectMotion(null, { sceneFactory: wrapped });
