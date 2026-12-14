@@ -5,7 +5,7 @@ name: Real constrain solver
 # dependency of ecmanim: it is checked out beside it and loaded through ECMANIM_CONSTRAIN_SOLVER, as on a developer machine.
 #
 # Triggers: manually (workflow_dispatch), nightly, or on a pull request carrying the `real-constrain` label.
-# Needs a repository secret CONSTRAIN_READ_TOKEN: a token that can read johnhenry/constrain (it is a private repository).
+# johnhenry/constrain is public, so no token is needed to check it out.
 # Pixel goldens are rendered with DejaVu Sans from the runner's fonts-dejavu-core; if that package's version differs from
 # the one the sheets were recorded with, a golden diff here is a font difference, not a solver difference (the numeric
 # tests are the claim; see docs/measurement.md, "Scenario comparisons").
@@ -29,21 +29,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # constrain requires Node >= 26; ecmanim runs on it too.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
       - name: Check out constrain at the recorded commit
-        env:
-          GH_TOKEN: ${{ secrets.CONSTRAIN_READ_TOKEN }}
         run: |
           set -euo pipefail
           commit=$(node -p "require('./docs/fixtures/measure-compare/results.json').solvers.constrain.commit")
           echo "recorded constrain commit: $commit"
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/johnhenry/constrain.git" "$RUNNER_TEMP/constrain"
+          git clone https://github.com/johnhenry/constrain.git "$RUNNER_TEMP/constrain"
           git -C "$RUNNER_TEMP/constrain" checkout "$commit"
           (cd "$RUNNER_TEMP/constrain" && npm ci)
           echo "ECMANIM_CONSTRAIN_SOLVER=$RUNNER_TEMP/constrain/tooling/ecmanim-solver.mjs:solve" >> "$GITHUB_ENV"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
 
       - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core ffmpeg
 
