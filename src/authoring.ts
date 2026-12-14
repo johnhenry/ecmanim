@@ -19,8 +19,8 @@ export {
 } from "./authoring/formats.ts";
 export type { Provider, ProviderKind, ProviderSet, Format, FormatContext, FormatResult } from "./authoring/formats.ts";
 
-export { manimRenderProvider, titleCardFormat } from "./authoring/showrunner.ts";
-export type { TitleCardPlan } from "./authoring/showrunner.ts";
+export { manimRenderProvider, titleCardFormat } from "./authoring/title-card.ts";
+export type { TitleCardPlan } from "./authoring/title-card.ts";
 
 export {
   characterExplainerFormat, ollamaLLMProvider, validateCharacterPlan, buildFallbackPlan, buildPlanPrompt, parseModelJSON,

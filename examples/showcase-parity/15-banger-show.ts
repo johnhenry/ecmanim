@@ -6,7 +6,7 @@
 // ParticleSystem is canvas-tier, so the GL cut uses sphere shockwaves for
 // the kick hits instead (documented fallback per the plan).
 //
-// Requires: `npm run build` + a CDP Chrome (gl-chrome on :9222).
+// Requires: `npm run build` + a CDP Chrome (on :9222).
 // Set ECMANIM_DEMO_SKIP_GL=1 to skip.
 
 import { execFileSync } from "node:child_process";

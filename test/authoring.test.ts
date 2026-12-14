@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { toPlanIR } from "../src/authoring/plan.ts";
 import { slideshowRisk, checkDeliveryPromise, runQualityGates } from "../src/authoring/quality.ts";
 import { registerFormat, registerProvider, runFormat, getFormat, listProviders } from "../src/authoring/formats.ts";
-import { titleCardFormat, manimRenderProvider } from "../src/authoring/showrunner.ts";
+import { titleCardFormat, manimRenderProvider } from "../src/authoring/title-card.ts";
 import { Scene, Circle, FadeIn } from "../src/index.ts";
 
 test("toPlanIR dry-runs a scene into segments + chapters + quality (no render)", async () => {
@@ -59,7 +59,7 @@ test("Format lifecycle: plan → generateAssets → compose, requiredProviders e
   await assert.rejects(() => runFormat("fake", {}), /requires a render provider/);
 });
 
-test("showrunner: titleCardFormat + manim render provider registered", async () => {
+test("title-card: titleCardFormat + manim render provider registered", async () => {
   assert.ok(getFormat("title-card"));
   assert.ok(listProviders("render").some((p) => p.name === "ecmanim"));
   // Run the format with a FAKE render provider (no real render) to check plan/compose.

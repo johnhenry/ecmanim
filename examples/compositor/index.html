@@ -1933,8 +1933,8 @@ function renderVideoSection(obj) {
 
 // ---------------------------------------------------------------------------
 // Mesh3D layer: imports a .obj/.stl file into a Polyhedron (ecmanim's CPU/
-// "Tier A" mesh-import path -- see ~/.claude/plans/let-s-create-a-plan-cozy-
-// wind.md). Deliberately NOT the GPU Mesh3D/loadMesh3D tier: the compositor's
+// "Tier A" mesh-import path -- see the mesh-import
+// plan). Deliberately NOT the GPU Mesh3D/loadMesh3D tier: the compositor's
 // live preview only ever uses CanvasRenderer, which has no CPU rendering
 // path for that tier by design (see src/mobject/mesh3d.ts) -- a mesh
 // imported that way would simply never appear on screen here. buildMobject()

@@ -1,6 +1,6 @@
 ---
 name: ecmanim-authoring-pipeline
-description: Covers ecmanim's own prompt-to-video layer, the "ecmanim/authoring" subpath — plan-IR generation via toPlanIR() (a dry-run that harvests scene structure without rendering), the ecmanim plan CLI, quality gates (runQualityGates, slideshowRisk, checkDeliveryPromise), the Format lifecycle (plan → generateAssets → compose → revise) with swappable llm/tts/render providers (registerFormat/registerProvider), and the four built-in formats (explainer, chart-reveal, quote-card, title-card). Use this skill when turning a topic/brief/outline into a finished video without hand-writing Scene code, when wiring ecmanim as the render backend for an external prompt-to-video or scrollmark/showrunner-style pipeline, or when checking a plan/render for slideshow risk or a broken delivery promise before declaring it done.
+description: Covers ecmanim's own prompt-to-video layer, the "ecmanim/authoring" subpath — plan-IR generation via toPlanIR() (a dry-run that harvests scene structure without rendering), the ecmanim plan CLI, quality gates (runQualityGates, slideshowRisk, checkDeliveryPromise), the Format lifecycle (plan → generateAssets → compose → revise) with swappable llm/tts/render providers (registerFormat/registerProvider), and the four built-in formats (explainer, chart-reveal, quote-card, title-card). Use this skill when turning a topic/brief/outline into a finished video without hand-writing Scene code, when wiring ecmanim as the render backend for an external prompt-to-video pipeline, or when checking a plan/render for slideshow risk or a broken delivery promise before declaring it done.
 metadata:
   tags: ecmanim, authoring, prompt-to-video, plan-ir, quality-gates, formats, providers
 ---
@@ -13,7 +13,7 @@ apply here too. This skill covers one specific package: `ecmanim/authoring`,
 a subpath entry kept out of the lean core `ecmanim` import so it's opt-in.
 
 `ecmanim/authoring` is ecmanim's *native* answer to external prompt-to-video
-pipelines (scrollmark/showrunner, OpenMontage, etc.) — instead of gluing an
+pipelines (OpenMontage and similar) — instead of gluing an
 LLM outliner to a separate renderer, it implements the same plan → assets →
 compose → revise shape as a real, in-repo API, with ecmanim itself as the
 render backend. This is the highest-leverage skill in the set: it is the
@@ -150,7 +150,7 @@ defaults, so every `runFormat` call must supply what it needs.
 `"ecmanim"`) wraps `render()` from `ecmanim/node`: `invoke({ scene, options })`
 calls `render(scene, options)` where `scene` is a construct function or Scene
 class. Because the `render` provider is just this narrow interface, **any**
-external tool — a scrollmark/showrunner-style outline-to-video pipeline, a
+external tool — an outline-to-video pipeline, a
 custom agent loop, a batch job — can register its own `Format`s and reuse
 `manimRenderProvider` as the actual renderer, or supply its own `render`
 provider if it wants ecmanim's Format layer to drive a different backend.
@@ -161,7 +161,7 @@ pipelines": swap the provider, keep the lifecycle.
 
 All four are registered automatically on import of `ecmanim/authoring`
 (`explainerFormat`, `chartRevealFormat`, `quoteCardFormat` from
-`formats_builtin.ts`; `titleCardFormat` from `showrunner.ts`). Each requires
+`formats_builtin.ts`; `titleCardFormat` from `title-card.ts`). Each requires
 only a `render` provider — pass `manimRenderProvider` unless you have your own.
 
 | format | params (`ctx.params`) | output |

@@ -19,7 +19,7 @@ export interface StylePreset {
   pacing?: number;
 }
 
-/** Seven presets in the spirit of scrollmark/showrunner's style system. */
+/** Seven presets as a style system. */
 export const STYLE_PRESETS: Record<string, StylePreset> = {
   "3b1b-dark": {
     name: "3b1b-dark",

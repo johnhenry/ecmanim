@@ -207,13 +207,6 @@ If no CDP endpoint is reachable, `renderGL` throws with an actionable message
 (and the default CPU `render(...)` needs none). `probeCDP(cdpUrl)` is exported
 from `ecmanim/node` for a graceful check.
 
-> **Shared-machine coordination (trycooy).** On this workstation the CDP Chrome
-> (`gl-chrome.service`, port 9222) is a single instance shared by concurrent
-> agent sessions. Before driving it (via `renderGL`, `agent-browser`, or the
-> node-gl e2e tests), create `~/gpu.lock` and remove it when done — if it already
-> exists, another session holds the GPU, so wait rather than retry. See the
-> "GPU/Chrome lock convention" note in the system `CLAUDE.md`.
-
 ### Determinism
 
 GPU output varies by driver/rasterizer, so `renderGL` output is **not** fed into

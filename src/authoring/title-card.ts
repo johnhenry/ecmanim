@@ -1,5 +1,5 @@
 // A ecmanim `render` provider + a minimal example Format, so ecmanim can act as
-// the renderer for prompt→video pipelines (scrollmark/showrunner-style). The
+// the renderer for prompt→video pipelines. The
 // render provider takes a scene "spec" (a construct function or Scene class) and
 // renders it; the example titleCard format plans a title/bullets from a topic and
 // composes them into a rendered clip.

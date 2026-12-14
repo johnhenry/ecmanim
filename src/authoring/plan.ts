@@ -1,6 +1,6 @@
 // Plan IR + dry-run: harvest a scene's structure (segments, sections, duration)
 // WITHOUT rendering, into an inspectable JSON "plan" — the separation of planning
-// from rendering that scrollmark/showrunner and OpenMontage use. Also runs the
+// from rendering that OpenMontage and similar pipelines use. Also runs the
 // quality gates over the plan. Node-oriented (constructs the scene).
 
 import { runQualityGates } from "./quality.ts";

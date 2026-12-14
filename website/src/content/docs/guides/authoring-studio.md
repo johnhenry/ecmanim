@@ -33,7 +33,7 @@ mostly stills fails). `toPlanIR` runs these automatically.
 A `Format` runs `plan → generateAssets → compose` (with an optional `revise`
 feedback step) against swappable `llm`/`tts`/`render` providers. The `render`
 provider is backed by ecmanim, so ecmanim can be the renderer for
-scrollmark/showrunner-style pipelines. Register your own with `registerFormat`
+external prompt-to-video pipelines. Register your own with `registerFormat`
 / `registerProvider`.
 
 Four formats ship built in. All of them run with **zero network access** — an

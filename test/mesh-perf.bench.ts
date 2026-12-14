@@ -7,8 +7,8 @@
 // Produces a go/no-go DECISION for whether the CPU/Polyhedron tier (one
 // PolyhedronFace VMobject per triangle, walked individually every frame) is
 // good enough for the initial mesh-import release, or whether the GPU
-// Mesh3D+ThreeRenderer tier needs to be pulled forward. See the "Phase 2"
-// section of ~/.claude/plans/let-s-create-a-plan-cozy-wind.md.
+// Mesh3D+ThreeRenderer tier needs to be pulled forward.
+// See the "Phase 2" section of the mesh-import plan.
 //
 // Real-time ThreeRenderer GPU timing isn't meaningfully measurable here --
 // that needs an actual WebGL context (the project's existing headless-Chrome

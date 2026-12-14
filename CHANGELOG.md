@@ -2432,7 +2432,7 @@ authoring/orchestration layer and a live-preview Studio.
 - **Format lifecycle** (`Format` = `plan`/`generateAssets`/`compose`/`revise`) +
   **provider abstraction** (`llm`/`tts`/`render`), and a **ecmanim render
   provider** + example `title-card` format — so ecmanim can back prompt→video
-  pipelines (scrollmark/showrunner-style).
+  pipelines.
 
 ### `ecmanim/studio`
 - **Live-preview dev server** (`startStudio`): serves your Scene in a
@@ -2529,7 +2529,7 @@ runs with the no-key `silent` provider) + docs.
 ## 1.7.0 — adoption phase 1: pure primitives
 
 First phase of the tool-survey adoption program (Manim / Remotion / GSAP / Motion
-Canvas / showrunner / …). Small, dependency-free, isomorphic wins:
+Canvas / …). Small, dependency-free, isomorphic wins:
 
 - **AE-style expression helpers** (`wiggle`, `remap`, `ramp`, `valueAtTime`,
   `compose`, `mulberry32`): pure, deterministic (order-independent) drivers for
