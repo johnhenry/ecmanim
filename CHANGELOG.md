@@ -38,8 +38,9 @@ compatibility rules" section of `AGENTS.md`.
   anchor and time.
   - Geometry contract shared with Constrain and Window Algebra: structural
     `Point`, `Size`, `Rect` (min-coordinate corner), `Insets`,
-    `CoordinateSpace` and `{ ok, rect } | { ok: false, reason, detail? }`
-    results; render pixels are the `frame` space; camera space is the current
+    `CoordinateSpace` and `{ ok, rect } | { ok: false, reason, category, detail? }`
+    results, where `category` is the closed set `invalid | missing | conflict | failed`
+    (`REASON_CATEGORY`, `categoryOf`, table in `docs/measurement.md`); render pixels are the `frame` space; camera space is the current
     visible frame; `SPACES`, `toTopLeftYDown`, `fromTopLeftYDown`, rectangle
     helpers. Everything except `measureText`, `measureBounds` and
     `inspectScene` is on the new `@johnhenry/ecmanim/measure` subpath.
@@ -71,6 +72,46 @@ compatibility rules" section of `AGENTS.md`.
   - Measurement syncs the camera like the renderer (`syncCamera`, a detached
     copy), mirrors the renderer's fixed-in-frame rule, and `frameSpecOf` reads
     safe-area frame sizes from the camera.
+- Measured placement, text reflow and motion checks (epic #200; see
+  `docs/measurement.md`, example `examples/measure-placement.ts`). All are
+  solver-free: nothing imports Constrain. They are on
+  `@johnhenry/ecmanim/measure` only, not the root export, until the API
+  settles. Every failure is `{ ok: false, reason, category, detail?, message? }`:
+  plans, applications, hook results and reflow results (a discriminated union).
+  - `planPlacement` / `applyPlacement` / `stackingSolver` /
+    `attachPlacementHook`: measure, propose, validate (diagnostics before any
+    mutation), then apply all-or-nothing. The solver is a plain function over
+    the structural `Rect` contract; a built-in ordered-stacking solver is the
+    default. The hook runs after updaters, camera effects and function tracks
+    and before recorders and drawing, with pause/resume, freeze/unfreeze,
+    detach, last-valid retention on failure, and targets that may be added,
+    removed, replaced or reparented. The frame order is interpolate, updaters,
+    camera effects, tracks, hook, `after-placement` updaters, recorders; the hook
+    settles again after each `play()` finishes. A solver's own `category` and
+    structured `detail` are kept; unmeasurable targets and obstacles drop out with
+    a note; `applyPlacement` also rejects a plan whose obstacles moved; retention
+    is in world space; a throwing solver, `targets()` or `onResult` is reported
+    as a `failed` result and never aborts the render. (#207)
+  - `reflowText` / `buildReflowedText`: author-ordered wrap, line spacing,
+    grow, shrink within a minimum size, ellipsize, hide and reject, with
+    remeasurement, bounded iterations, cycle and no-progress detection, the
+    selected fallback and the information lost. `shrink` needs an explicit
+    minimum size, CJK text wraps between characters, and the ellipsize search
+    remembers its measurements. (#205)
+  - `inspectMotion` / `analyzeMotion` / `motionOverlay`: per-frame (or strided,
+    interval, timed) inspection of a scene's motion that reports transient
+    overlaps and clipping with first, last and worst times and IDs, plus
+    `jitter`, `abrupt-move` and `side-flip`, scoped exemptions and an explicit
+    statement of what sampling cannot prove. Temporal thresholds are per second,
+    so 15, 30 and 60 fps agree; a smooth pass is not a `side-flip`; an
+    `AbortSignal` cancels a run. (#206)
+  - `SceneObserver.priority` (optional, default 0) orders observers; with none
+    set the order is unchanged. New optional `SceneObserver` fields:
+    `editsGeometry`, `fingerprint()` (salts the partial-movie segment hash) and
+    `settled()`. `addUpdater(fn, { stage: "after-placement" })` runs an updater
+    after placement. Camera effects are now evaluated on skipped frames when an
+    observer is attached, so a placement hook measures through the same camera
+    as a sequential render.
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
 

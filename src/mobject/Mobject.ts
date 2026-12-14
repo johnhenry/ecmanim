@@ -23,6 +23,13 @@ export interface MobjectConfig {
 /** An updater callback invoked each frame with the mobject and a time delta. */
 export type Updater = (mob: Mobject, dt: number) => void;
 
+/**
+ * Updaters registered with `{ stage: "after-placement" }` (see
+ * `Mobject.addUpdater`); the scene only walks the family for them while this
+ * count is non-zero, so scenes that never use the stage pay nothing.
+ */
+export const afterPlacementClock = { count: 0 };
+
 /** An axis-aligned bounding box in world space. */
 export interface BoundingBox {
   min: number[];
@@ -450,8 +457,17 @@ export class Mobject {
    * deliberately NOT done here for performance (see the play()-hash fix in
    * hashAnimations() for the same tradeoff reasoning).
    */
-  addUpdater(fn: Updater, config?: { hashExtra?: () => string }): this {
+  addUpdater(fn: Updater, config?: { hashExtra?: () => string; stage?: "update" | "after-placement" }): this {
     if (config?.hashExtra) (fn as any).hashExtra = config.hashExtra;
+    // `stage: "after-placement"` runs the updater after the placement hook
+    // (see `attachPlacementHook`), so it reads placed geometry (a leader line
+    // that must follow a placed label, an `alwaysRedraw` that depends on one).
+    // The default is the ordinary stage, before camera effects, tracks and
+    // the placement hook, exactly as before.
+    if (config?.stage === "after-placement") {
+      (fn as any).stage = "after-placement";
+      afterPlacementClock.count++;
+    }
     this.updaters.push(fn);
     return this;
   }
@@ -464,8 +480,16 @@ export class Mobject {
 
   update(dt: number): this {
     if (this.updatingSuspended) return this;
-    for (const fn of this.updaters) fn(this, dt);
+    for (const fn of this.updaters) if ((fn as any).stage !== "after-placement") fn(this, dt);
     for (const m of this.submobjects) m.update(dt);
+    return this;
+  }
+
+  /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
+  updateAfterPlacement(dt: number): this {
+    if (this.updatingSuspended) return this;
+    for (const fn of this.updaters) if ((fn as any).stage === "after-placement") fn(this, dt);
+    for (const m of this.submobjects) m.updateAfterPlacement(dt);
     return this;
   }
 

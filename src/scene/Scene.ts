@@ -2,7 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
-import { Mobject, Group } from "../mobject/Mobject.ts";
+import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../animation/auto_matching.ts";
@@ -154,11 +154,41 @@ export interface SceneFrameInfo {
 }
 
 /**
- * A read-only listener on the scene clock, attached with Scene.observe().
- * Used by seek recording (src/scene/seek.ts) and the timeline recorder
- * (src/timeline/recorder.ts). Observers must not mutate scene state.
+ * A listener on the scene clock, attached with Scene.observe(). Used by seek
+ * recording (src/scene/seek.ts) and the timeline recorder
+ * (src/timeline/recorder.ts). Observers are read-only, with ONE documented
+ * exception: the placement stage. An observer may write geometry only when it
+ * runs in that stage, that is, when it sets a negative `priority` and
+ * `editsGeometry: true` (what `attachPlacementHook` does). The frame is then
+ * evaluated in this order: updaters, camera effects, function tracks,
+ * placement-stage observers (priority < 0), `stage: "after-placement"`
+ * updaters, then every other observer (recorders, inspectors) and drawing.
  */
 export interface SceneObserver {
+  /**
+   * Order among observers for the per-frame hook: lower runs first, ties keep
+   * attach order. Default 0. Negative priorities form the placement stage
+   * (see the interface comment): they run before the `after-placement`
+   * updaters and before every observer with priority >= 0, so recorders
+   * attached earlier still see their result.
+   */
+  priority?: number;
+  /** True for a placement-stage observer that writes geometry. Such an observer defeats the repeated-hold-frame shortcut. */
+  editsGeometry?: boolean;
+  /**
+   * Contribution to the partial-movie segment hash: anything that changes what
+   * this observer writes (solver identity, options, state) must change this
+   * string, or a cached segment can replay stale frames. Observers that write
+   * nothing return nothing.
+   */
+  fingerprint?(): string;
+  /**
+   * Called once after a play() segment's animations have finished (their final
+   * state assigned), before the next segment. A placement-stage observer
+   * re-places here, so the state the scene is left in between play() calls is
+   * the placed state, not the raw animation end state.
+   */
+  settled?(info: SceneFrameInfo): void;
   segmentStart?(info: SceneSegmentStart): void;
   frame?(info: SceneFrameInfo): void;
   segmentEnd?(record: PlayRecord): void;
@@ -289,6 +319,7 @@ export class Scene {
   // time t) instead of rounding its own length: per-segment rounding would
   // let output frames drift from the clock (and the music) anchor by anchor.
   private _anchorFrames: number | null = null;
+  private _frameDt = 0;
 
   // Hold until clock time `target` (> now), ending on the frame grid.
   private async _holdTo(target: number): Promise<void> {
@@ -334,14 +365,19 @@ export class Scene {
   }
 
   /**
-   * Attach a read-only observer to the scene clock: it is told when each
+   * Attach an observer to the scene clock (read-only, except a placement-stage
+   * observer: see {@link SceneObserver}): it is told when each
    * play()/wait() segment starts and ends, and once per frame (drawn or
    * skipped) just before the frame is handed to the backend. Returns a
    * function that detaches it. With no observer attached the frame loop is
    * unchanged.
    */
   observe(observer: SceneObserver): () => void {
-    this._observers.push(observer);
+    // Stable insert by priority (default 0): with no priorities this is a push.
+    const pr = observer.priority ?? 0;
+    let at = this._observers.length;
+    while (at > 0 && (this._observers[at - 1].priority ?? 0) > pr) at--;
+    this._observers.splice(at, 0, observer);
     return () => {
       const i = this._observers.indexOf(observer);
       if (i >= 0) this._observers.splice(i, 1);
@@ -350,14 +386,39 @@ export class Scene {
 
   // Per-frame clock hook: runs right before a frame is drawn (from emitFrame)
   // or counted (skipped segments). A no-op unless something is attached.
+  // Order: function tracks, placement-stage observers (priority < 0),
+  // `after-placement` updaters, then the remaining observers.
   protected _clockTick(skipped: boolean): void {
     if (mediaClock.count > 0) this._driveMediaLayers(this.mobjects);
     if (this.functionTracks.length > 0) {
       for (const ft of this.functionTracks) ft.apply(ft.target, ft.fn(this.time));
     }
-    if (this._observers.length === 0) return;
+    if (this._observers.length === 0 && afterPlacementClock.count === 0) return;
+    // A skipped frame is not drawn, so emitFrame never set the camera effects
+    // for it; a placement hook measures through the camera, so do it here.
+    if (skipped && this._observers.length > 0) this.camera?.setEffectTime?.(this.time);
     const info: SceneFrameInfo = { frame: this.frameCount, time: this.time, mobjects: this.mobjects, skipped };
-    for (const o of this._observers.slice()) o.frame?.(info);
+    this._runObservers(info, (o) => o.frame?.(info), this._frameDt);
+  }
+
+  // Run `call` on every observer in priority order, with the `after-placement`
+  // updaters between the negative-priority (placement) observers and the rest.
+  private _runObservers(info: SceneFrameInfo, call: (o: SceneObserver) => void, dt: number): void {
+    const list = this._observers.slice();
+    let i = 0;
+    for (; i < list.length && (list[i].priority ?? 0) < 0; i++) call(list[i]);
+    if (afterPlacementClock.count > 0) for (const m of this.mobjects) m.updateAfterPlacement(dt);
+    for (; i < list.length; i++) call(list[i]);
+    void info;
+  }
+
+  // After a play() segment's animations finish: let placement-stage observers
+  // re-place, and refresh `after-placement` updaters, so the scene is not left
+  // in the raw animation end state between segments.
+  private _settle(): void {
+    if (this._observers.length === 0 && afterPlacementClock.count === 0) return;
+    const info: SceneFrameInfo = { frame: this.frameCount, time: this.time, mobjects: this.mobjects, skipped: false };
+    this._runObservers(info, (o) => o.settled?.(info), 0);
   }
 
   // Clock-driven layers (MediaLayer) show the frame for the scene time.
@@ -386,6 +447,12 @@ export class Scene {
         }
       };
       visit(this.mobjects);
+    }
+    // Observers that write geometry (a placement hook) are part of what the
+    // frames depend on: their fingerprint salts the hash.
+    for (const o of this._observers) {
+      const f = o.fingerprint?.();
+      if (f) parts.push(`observer:${f}`);
     }
     for (const ft of this.functionTracks) {
       const vals: string[] = [];
@@ -728,6 +795,7 @@ export class Scene {
   }
 
   updateMobjects(dt: number): void {
+    this._frameDt = dt;
     for (const m of this.mobjects) m.update(dt);
   }
 
@@ -831,6 +899,7 @@ export class Scene {
       // ReplacementTransform introduces its target explicitly.
       if (a.introduced) this.add(a.introduced);
     }
+    this._settle();
     return this;
   }
 
@@ -863,7 +932,7 @@ export class Scene {
   private canRepeatWaitFrame(): boolean {
     if (!this.frameHandler.repeat || this.emitFrame !== Scene.prototype.emitFrame ||
         this.updateMobjects !== Scene.prototype.updateMobjects || this._tasks.some(t => !t.done) ||
-        this.functionTracks.length > 0) return false;
+        this.functionTracks.length > 0 || this._observers.some((o) => o.editsGeometry)) return false;
     const camera = this.camera;
     if (camera && (Object.getPrototypeOf(camera) !== Camera.prototype || camera.frame ||
         camera.effects?.length || camera.frameEffects?.length ||

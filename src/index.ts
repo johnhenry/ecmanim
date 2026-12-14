@@ -454,3 +454,5 @@ export { measureBounds } from "./measure/bounds.ts";
 export type { BoundsReport } from "./measure/bounds.ts";
 export { inspectScene } from "./measure/inspect.ts";
 export type { InspectReport } from "./measure/inspect.ts";
+// Placement (planPlacement, applyPlacement, attachPlacementHook), text reflow (reflowText) and motion
+// checks (inspectMotion) are on `@johnhenry/ecmanim/measure` only until their API settles.

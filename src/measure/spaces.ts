@@ -25,8 +25,8 @@
 // and camera-frame animation have run, before drawing, camera = `syncCamera(cam)`.
 // Camera effects (shake etc.) are whatever `setEffectTime` last evaluated.
 
-import type { CoordinateSpace, Point, Rect, SpaceName } from "./geometry.ts";
-import { SPACES, rectCorners, rectFromPoints } from "./geometry.ts";
+import type { CoordinateSpace, Failure, FailureCategory, Point, Rect, SpaceName } from "./geometry.ts";
+import { SPACES, categoryOf, rectCorners, rectFromPoints } from "./geometry.ts";
 
 /** The camera surface this module needs (satisfied by `Camera` and `ThreeDCamera`). */
 export interface CameraLike {
@@ -117,7 +117,7 @@ export function cameraIsMoved(c: CameraLike): boolean {
 /** Result of projecting a point forward. */
 export type ProjectResult =
   | { ok: true; point: Point; depth: number | null }
-  | { ok: false; reason: "behind-camera" | "near-plane" | "non-finite"; detail?: string; message?: string; point: Point | null; depth: number | null };
+  | { ok: false; reason: "behind-camera" | "near-plane" | "non-finite"; category: FailureCategory; detail?: string; message?: string; point: Point | null; depth: number | null };
 
 export type UnprojectFailure =
   | "no-plane-given" | "plane-edge-on" | "plane-not-reached"
@@ -129,6 +129,7 @@ export type UnprojectResult =
   | {
     ok: false;
     reason: UnprojectFailure;
+    category: FailureCategory;
     detail?: string;
     message?: string;
     /** Every world point that projects to the input, when it is a ray (`no-plane-given`, `plane-edge-on`). */
@@ -161,11 +162,11 @@ export type RectConversion =
     /** The space `rect` and `quad` are in. */
     space: CoordinateSpace;
   }
-  | { ok: false; reason: string; detail?: string; message?: string };
+  | Failure;
 
 export type PointConversion =
   | { ok: true; point: Point }
-  | { ok: false; reason: string; detail?: string; message?: string };
+  | Failure;
 
 const EPS = 1e-9;
 
@@ -228,16 +229,16 @@ export class SpaceConverter {
       depth = c.projectionDepth!(v);
       const f = c.focalDistance ?? 20;
       const denom = f - depth;
-      if (!Number.isFinite(denom)) return { ok: false, reason: "non-finite", point: null, depth };
+      if (!Number.isFinite(denom)) return { ok: false, reason: "non-finite", category: categoryOf("non-finite"), point: null, depth };
       if (denom <= 0) {
-        return { ok: false, reason: "behind-camera", detail: `perspective denominator ${denom.toFixed(4)} <= 0`, point: this.safePoint(v), depth };
+        return { ok: false, reason: "behind-camera", category: categoryOf("behind-camera"), detail: `perspective denominator ${denom.toFixed(4)} <= 0`, point: this.safePoint(v), depth };
       }
       if (denom < this.nearPlane) {
-        return { ok: false, reason: "near-plane", detail: `perspective denominator ${denom.toFixed(6)} < ${this.nearPlane}`, point: this.safePoint(v), depth };
+        return { ok: false, reason: "near-plane", category: categoryOf("near-plane"), detail: `perspective denominator ${denom.toFixed(6)} < ${this.nearPlane}`, point: this.safePoint(v), depth };
       }
     }
     const [x, y] = this.pixelOf(v);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: "non-finite", point: null, depth };
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: "non-finite", category: categoryOf("non-finite"), point: null, depth };
     return { ok: true, point: { x, y }, depth };
   }
 
@@ -256,10 +257,10 @@ export class SpaceConverter {
    * `singular-camera`, `behind-camera`, `non-finite`, `did-not-converge`, `no-depth-support`.
    */
   frameToWorld(px: Point, target: { z?: number; depth?: number } = {}): UnprojectResult {
-    if (!Number.isFinite(px.x) || !Number.isFinite(px.y)) return { ok: false, reason: "non-finite" };
+    if (!Number.isFinite(px.x) || !Number.isFinite(px.y)) return { ok: false, reason: "non-finite", category: categoryOf("non-finite") };
     if (!this.threeD) {
-      if (target.depth != null) return { ok: false, reason: "no-depth-support", detail: "a 2D camera has no depth; pass a plane z" };
-      return this.solvePlane(px, 2, target.z ?? 0) ?? { ok: false, reason: "singular-camera" };
+      if (target.depth != null) return { ok: false, reason: "no-depth-support", category: categoryOf("no-depth-support"), detail: "a 2D camera has no depth; pass a plane z" };
+      return this.solvePlane(px, 2, target.z ?? 0) ?? { ok: false, reason: "singular-camera", category: categoryOf("singular-camera") };
     }
     if (target.depth != null) return this.solveDepth(px, target.depth);
     if (target.z != null) {
@@ -270,9 +271,9 @@ export class SpaceConverter {
       }
       if (this.planeIsEdgeOn(2, target.z)) {
         const r = this.ray(px);
-        return { ok: false, reason: "plane-edge-on", detail: "the view direction lies in this plane", ...(r.ok ? {} : r.ray ? { ray: r.ray } : {}) };
+        return { ok: false, reason: "plane-edge-on", category: categoryOf("plane-edge-on"), detail: "the view direction lies in this plane", ...(r.ok ? {} : r.ray ? { ray: r.ray } : {}) };
       }
-      return { ok: false, reason: "plane-not-reached", detail: "the view ray meets this plane behind the camera (or the pixel is above the horizon)" };
+      return { ok: false, reason: "plane-not-reached", category: categoryOf("plane-not-reached"), detail: "the view ray meets this plane behind the camera (or the pixel is above the horizon)" };
     }
     return this.ray(px);
   }
@@ -282,7 +283,7 @@ export class SpaceConverter {
     const f = this.camera.focalDistance ?? 20;
     const denom = f - this.camera.projectionDepth!(sol.point);
     if (!(denom > this.nearPlane)) {
-      return { ok: false, reason: "plane-not-reached", detail: `the plane is met behind the camera (perspective denominator ${denom.toFixed(4)})` };
+      return { ok: false, reason: "plane-not-reached", category: categoryOf("plane-not-reached"), detail: `the plane is met behind the camera (perspective denominator ${denom.toFixed(4)})` };
     }
     return sol;
   }
@@ -364,10 +365,10 @@ export class SpaceConverter {
         const d0 = c.projectionDepth!(o);
         const d1 = c.projectionDepth!([o[0] + dir[0], o[1] + dir[1], o[2] + dir[2]]);
         if (d1 < d0) dir = [-dir[0], -dir[1], -dir[2]];
-        return { ok: false, reason: "no-plane-given", detail: "pass a world plane { z } or a camera { depth } to get a point", ray: { origin: o, direction: dir } };
+        return { ok: false, reason: "no-plane-given", category: categoryOf("no-plane-given"), detail: "pass a world plane { z } or a camera { depth } to get a point", ray: { origin: o, direction: dir } };
       }
     }
-    return { ok: false, reason: "singular-camera" };
+    return { ok: false, reason: "singular-camera", category: categoryOf("singular-camera") };
   }
 
   private solveDepth(px: Point, depth: number): UnprojectResult {
@@ -375,13 +376,13 @@ export class SpaceConverter {
     if (r.ok || !r.ray) return r;
     const c = this.camera;
     const f = c.focalDistance ?? 20;
-    if (depth >= f) return { ok: false, reason: "behind-camera", detail: `depth ${depth} is at or beyond the focal distance ${f}` };
+    if (depth >= f) return { ok: false, reason: "behind-camera", category: categoryOf("behind-camera"), detail: `depth ${depth} is at or beyond the focal distance ${f}` };
     const { origin, direction } = r.ray;
     // Camera depth is affine along the ray.
     const d0 = c.projectionDepth!(origin);
     const p1: [number, number, number] = [origin[0] + direction[0], origin[1] + direction[1], origin[2] + direction[2]];
     const slope = c.projectionDepth!(p1) - d0;
-    if (Math.abs(slope) < EPS) return { ok: false, reason: "plane-edge-on", detail: "the view ray never changes depth", ray: r.ray };
+    if (Math.abs(slope) < EPS) return { ok: false, reason: "plane-edge-on", category: categoryOf("plane-edge-on"), detail: "the view ray never changes depth", ray: r.ray };
     const t = (depth - d0) / slope;
     const pt: [number, number, number] = [origin[0] + direction[0] * t, origin[1] + direction[1] * t, origin[2] + direction[2] * t];
     const back = this.pixelOf(pt);
@@ -476,13 +477,13 @@ export class SpaceConverter {
       return { ok: true, rect: { ...rect }, quad, exact: true, space: spaceOf(to) };
     }
     if ((from === "local" || to === "local") && !opts.localOrigin) {
-      return { ok: false, reason: "local-origin-required", detail: "local space needs a localOrigin (world point of the local origin)" };
+      return { ok: false, reason: "local-origin-required", category: categoryOf("local-origin-required"), detail: "local space needs a localOrigin (world point of the local origin)" };
     }
     const z = opts.z ?? 0;
     const out: Point[] = [];
     for (const corner of rectCorners(rect)) {
       const r = this.convertPoint(corner, from, to, { z, localOrigin: opts.localOrigin });
-      if (!r.ok) return { ok: false, reason: r.reason, ...(r.detail ? { detail: r.detail } : {}) };
+      if (!r.ok) return { ok: false, reason: r.reason, category: categoryOf(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
       out.push(r.point);
     }
     const envelope = rectFromPoints(out)!;
@@ -513,24 +514,24 @@ export class SpaceConverter {
     let world: Point;
     if (from === "world") world = p;
     else if (from === "local") {
-      if (!opts.localOrigin) return { ok: false, reason: "local-origin-required", detail: "local space needs a localOrigin" };
+      if (!opts.localOrigin) return { ok: false, reason: "local-origin-required", category: categoryOf("local-origin-required"), detail: "local space needs a localOrigin" };
       world = this.localToWorld(p, opts.localOrigin);
     } else {
       const px = from === "camera" ? this.cameraToFrame(p) : p;
       const u = this.frameToWorld(px, opts.depth != null ? { depth: opts.depth } : { z });
       if (!u.ok) {
-        return { ok: false, reason: u.reason, detail: u.reason === "no-plane-given" ? "no unique world point: pass a plane z or a camera depth" : u.detail };
+        return { ok: false, reason: u.reason, category: categoryOf(u.reason), detail: u.reason === "no-plane-given" ? "no unique world point: pass a plane z or a camera depth" : u.detail };
       }
       world = { x: u.point[0], y: u.point[1] };
       if (opts.depth != null) z = u.point[2]; // keep the solved z: reprojecting at z = 0 would drift
     }
     if (to === "world") return { ok: true, point: world };
     if (to === "local") {
-      if (!opts.localOrigin) return { ok: false, reason: "local-origin-required", detail: "local space needs a localOrigin" };
+      if (!opts.localOrigin) return { ok: false, reason: "local-origin-required", category: categoryOf("local-origin-required"), detail: "local space needs a localOrigin" };
       return { ok: true, point: this.worldToLocal(world, opts.localOrigin) };
     }
     const r = this.worldToFrame([world.x, world.y, z]);
-    if (!r.ok) return { ok: false, reason: r.reason, ...(r.detail ? { detail: r.detail } : {}) };
+    if (!r.ok) return { ok: false, reason: r.reason, category: categoryOf(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
     return { ok: true, point: to === "camera" ? this.frameToCamera(r.point) : r.point };
   }
 }

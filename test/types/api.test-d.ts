@@ -149,7 +149,7 @@ export type _CameraMethods = Expect<
 
 // --- measurement geometry contract (./measure, epic #200) -----------------------
 // Structural types shared with Constrain and Window Algebra; the shape is the contract.
-import type { Point, Size, Rect, Insets, CoordinateSpace, RectResult } from "../../src/measure/index.ts";
+import type { Point, Size, Rect, Insets, CoordinateSpace, RectResult, Failure, FailureCategory } from "../../src/measure/index.ts";
 export type _Point = Expect<IsEqual<Point, { x: number; y: number }>>;
 export type _Size = Expect<IsEqual<Size, { width: number; height: number }>>;
 export type _Rect = Expect<Pinned<Rect, "x" | "y" | "width" | "height", { x: number; y: number; width: number; height: number }>>;
@@ -162,8 +162,33 @@ export type _CoordinateSpace = Expect<Pinned<
 >>;
 export type _RectResult = Expect<IsEqual<
   RectResult,
-  { ok: true; rect: Rect } | { ok: false; reason: string; detail?: string; message?: string }
+  { ok: true; rect: Rect } | { ok: false; reason: string; category: FailureCategory; detail?: string; message?: string }
 >>;
+// The unreleased #210 failure shape gained the shared `category` (epic #200 review decision; nothing was published).
+export type _FailureCategory = Expect<IsEqual<FailureCategory, "invalid" | "missing" | "conflict" | "failed">>;
+export type _Failure = Expect<IsEqual<Failure, { ok: false; reason: string; category: FailureCategory; detail?: string; message?: string }>>;
+
+// --- placement / reflow / motion (./measure, epic #200 #207 #205 #206) ----------------
+import type { PlacementProposal, PlacementProblem, PlacementSolver, PlacementDiagnostic, ReflowResult, ReflowStrategy, MotionSampling } from "../../src/measure/index.ts";
+export type _PlacementProposal = Expect<IsEqual<
+  PlacementProposal,
+  { ok: true; placements: ReadonlyArray<{ id: string; rect: Rect }> } | { ok: false; reason: string; category?: FailureCategory; detail?: unknown; message?: string }
+>>;
+export type _PlacementSolver = Expect<IsEqual<PlacementSolver, ((problem: PlacementProblem) => PlacementProposal) & { fingerprint?: string | (() => string) }>>;
+export type _PlacementDiagnostic = Expect<Pinned<
+  PlacementDiagnostic, "severity" | "reason" | "category" | "ids",
+  { severity: "error" | "warning" | "note"; reason: PlacementDiagnostic["reason"]; category: FailureCategory; ids: string[] }
+>>;
+export type _ReflowFailure = Expect<Extract<ReflowResult, { ok: false }>["category"] extends FailureCategory ? true : false>;
+export type _PlacementProblemKeys = Expect<Pinned<
+  PlacementProblem, "version" | "frame" | "safe" | "items",
+  { version: 1; frame: Rect; safe: Rect | null; items: Array<{ id: string; name: string; rect: Rect; movable: boolean }> }
+>>;
+export type _ReflowKinds = Expect<IsEqual<
+  ReflowStrategy["kind"],
+  "wrap" | "line-spacing" | "tracking" | "grow" | "shrink" | "ellipsize" | "hide" | "reject"
+>>;
+export type _MotionModes = Expect<IsEqual<MotionSampling["mode"], "exact" | "stride" | "interval" | "times">>;
 
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops
