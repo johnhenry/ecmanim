@@ -126,15 +126,15 @@ Painted-output comparison: `test/measure-text-metrics.test.ts` compares measured
 ink with pixels painted in Node. `test/measure-browser.test.ts` does it in real
 Chromium too (the repo's own sources served unbundled to a page, painted into a
 `<canvas>`, one pinned system font) for multiline text, numbers, mixed Latin,
-Cyrillic and Greek, and markup, and checks that Node and the browser measure the
+Cyrillic and Greek, and markup (MathTex outline ink is compared against Node
+paint only: in a browser MathJax is fetched from a CDN, so it is not run there), and checks that Node and the browser measure the
 same ink to 1e-6 and paint it within 3 px. Raster fallback text is checked to be
 `provisional` and the right order of magnitude; the browser's own font stack is
 not pinned, so no tighter claim is made. It uses `playwright-core` (a pinned
 devDependency that downloads no browser) and skips with the reason printed when no
 Chromium launches (`ECMANIM_CHROME` or a Playwright cache build is used); the CI
 `browser-measure` job sets `ECMANIM_REQUIRE_BROWSER=1` so a missing browser fails
-there. Not compared: MathTex outlines (no font baseline exists) and text under a
-3D camera. Text that must fit a budget is repaired
+there. Not compared: MathTex in the browser and text under a 3D camera. Text that must fit a budget is repaired
 with `reflowText` (below).
 
 ## Bounds and anchors (#202)

@@ -13,6 +13,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Text, MarkupText } from "../src/mobject/text/Text.ts";
+import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { setDefaultFontSync } from "../src/mobject/vectorized_text.ts";
 import { resolveFontPath } from "../src/node.ts";
@@ -22,10 +23,11 @@ import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 import type { BrowserHandle, StaticServer } from "./_browser_util.ts";
 
 const W = 960, H = 540, FRAME_H = 8;
-const CASES: Array<{ name: string; text: string; kind: "text" | "markup"; fontSize: number; shift: [number, number] }> = [
+const CASES: Array<{ name: string; text: string; kind: "text" | "markup" | "math"; fontSize: number; shift: [number, number] }> = [
   { name: "multiline", text: "Painted\nRight gjy 123", kind: "text", fontSize: 0.6, shift: [0.5, 0.3] },
   { name: "numbers", text: "0123456789 3.14159 -42%", kind: "text", fontSize: 0.5, shift: [-1, -1] },
   { name: "mixed-scripts", text: "Hello Привет Γειά café", kind: "text", fontSize: 0.5, shift: [0, 1.2] },
+  { name: "math", text: "\\frac{a}{b} + x^2 = \\sqrt{2}", kind: "math", fontSize: 0.6, shift: [-1.5, 0.2] },
   { name: "markup", text: "<b>Bold</b> and <i>italic</i> 42", kind: "markup", fontSize: 0.45, shift: [0.2, -2] },
 ];
 
@@ -79,7 +81,8 @@ function paintedBounds(data: Uint8ClampedArray | Buffer): Px | null {
   return maxX < 0 ? null : { minX, minY, maxX: maxX + 1, maxY: maxY + 1 };
 }
 const build = (c: (typeof CASES)[number]) => {
-  const t: any = c.kind === "markup" ? new MarkupText(c.text, { fontSize: c.fontSize }) : new Text(c.text, { fontSize: c.fontSize });
+  const t: any = c.kind === "markup" ? new MarkupText(c.text, { fontSize: c.fontSize })
+    : c.kind === "math" ? new MathTex(c.text, { fontSize: c.fontSize }) : new Text(c.text, { fontSize: c.fontSize });
   t.shift([c.shift[0], c.shift[1], 0]);
   t.setColor?.("#ffffff");
   t.setStyle?.({ fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0, strokeOpacity: 0 });
@@ -93,6 +96,7 @@ async function nodeRun() {
   font._rawFontBytes = buf;
   setDefaultFontSync(font);
   const out: Record<string, any> = {};
+  await initMathTex();
   for (const c of CASES) {
     const t = build(c);
     const m: any = measureText(t);
@@ -115,6 +119,7 @@ async function browserRun(): Promise<Record<string, any>> {
   page.on("pageerror", (e: any) => errors.push(e.message));
   try {
     await page.goto(server!.url + "/");
+    // MathTex needs MathJax, which the browser fetches from a CDN: it is compared in Node only.
     const result = await page.evaluate(async ({ cases, W, H, FRAME_H }: any) => {
       const lib: any = await import("/src/index.ts");
       const me: any = await import("/src/measure/index.ts");
@@ -123,7 +128,8 @@ async function browserRun(): Promise<Record<string, any>> {
       const canvas = document.getElementById("c") as HTMLCanvasElement;
       const ctx = canvas.getContext("2d")!;
       for (const c of cases) {
-        const t: any = c.kind === "markup" ? new lib.MarkupText(c.text, { fontSize: c.fontSize }) : new lib.Text(c.text, { fontSize: c.fontSize });
+        const t: any = c.kind === "markup" ? new lib.MarkupText(c.text, { fontSize: c.fontSize })
+          : c.kind === "math" ? new lib.MathTex(c.text, { fontSize: c.fontSize }) : new lib.Text(c.text, { fontSize: c.fontSize });
         t.shift([c.shift[0], c.shift[1], 0]);
         t.setColor?.("#ffffff");
         t.setStyle?.({ fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0, strokeOpacity: 0 });
@@ -158,7 +164,7 @@ async function browserRun(): Promise<Record<string, any>> {
         layout: rm.layout.ok ? rm.layout.rect : null, painted: c2 < 0 ? null : { minX: a, minY: b, maxX: c2 + 1, maxY: d + 1 },
       };
       return out;
-    }, { cases: CASES, W, H, FRAME_H });
+    }, { cases: CASES.filter((c) => c.kind !== "math"), W, H, FRAME_H });
     assert.deepEqual(errors, [], "no page errors");
     return result;
   } finally { await page.close(); }
@@ -179,6 +185,13 @@ test("measured ink matches painted pixels in Node and in Chromium, and the two b
   const web = await browserRun();
   for (const c of CASES) {
     const n = node[c.name], w = web[c.name];
+    if (c.kind === "math") {
+      // MathTex: outlines only, no font baseline, so the report is provisional; its ink still matches the paint.
+      assert.equal(n.provisional, true, "MathTex is provisional (no typographic metrics)");
+      assertInk(`node/${c.name}`, n.ink, n.painted);
+      assert.equal(w, undefined, "not run in the browser (MathJax comes from a CDN there)");
+      continue;
+    }
     assert.equal(n.provisional, false, `${c.name}: Node measurement is not provisional`);
     assert.equal(w.provisional, false, `${c.name}: browser measurement is not provisional`);
     assert.equal(n.source, "vector-glyphs");
@@ -199,7 +212,7 @@ test("measured ink matches painted pixels in Node and in Chromium, and the two b
 
 test("repeated reads in the browser are identical", { skip: skipReason }, async () => {
   const a = await browserRun(), b = await browserRun();
-  for (const c of CASES) assert.deepEqual(a[c.name].ink, b[c.name].ink);
+  for (const c of CASES.filter((k) => k.kind !== "math")) assert.deepEqual(a[c.name].ink, b[c.name].ink);
 });
 
 test("raster fallback text is reported provisional, and its estimate is the right order of magnitude in the browser", { skip: skipReason }, async () => {
