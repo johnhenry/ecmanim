@@ -18,7 +18,8 @@ import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { setDefaultFontSync } from "../src/mobject/vectorized_text.ts";
 import { resolveFontPath } from "../src/node.ts";
-import { measureText } from "../src/measure/index.ts";
+import { measureText, measureBounds } from "../src/measure/index.ts";
+import { ThreeDCamera } from "../src/scene/three_d.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
 import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 import type { BrowserHandle, StaticServer } from "./_browser_util.ts";
@@ -34,6 +35,13 @@ const CASES: Array<{ name: string; text: string; kind: "text" | "markup" | "math
 
 const PIN = JSON.parse(readFileSync(new URL("./fixtures/measure-browser-font.json", import.meta.url), "utf8"));
 // The pinned font is found by its own name (or ECMANIM_PINNED_FONT=<path>), never as "whatever the machine's default sans is".
+/** 3D cameras for the text-under-a-camera comparison: tilted, rotated and zoomed (3D zoom > 1 zooms in). */
+const CAMERAS_3D: Array<{ name: string; config: Record<string, unknown> }> = [
+  { name: "tilt", config: { phi: 0.5 } },
+  { name: "orbit", config: { phi: 0.9, theta: -Math.PI / 2 + 0.4 } },
+  { name: "zoom-pan", config: { zoom: 1.6, frameCenter: [1, 0.5, 0] } },
+];
+
 const fontPath: string | null = process.env.ECMANIM_PINNED_FONT || resolveFontPath(PIN.family);
 const canvasMod = await loadNapiCanvas();
 const requireBrowser = process.env.ECMANIM_REQUIRE_BROWSER === "1";
@@ -122,6 +130,18 @@ async function nodeRun() {
       painted: paintedBounds(ctx.getImageData(0, 0, W, H).data),
     };
   }
+  // Text under a 3D camera (tilted and zoomed): the projected footprint versus the painted pixels.
+  for (const cfg of CAMERAS_3D) {
+    const t3: any = new Text("Depth 123 gy", { fontSize: 0.6 });
+    t3.shift([0.5, 0.3, 0]); t3.setColor("#ffffff");
+    t3.setStyle({ fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0, strokeOpacity: 0 });
+    const cam3: any = new ThreeDCamera({ pixelWidth: W, pixelHeight: H, frameHeight: FRAME_H, background: "#000000", ...cfg.config });
+    const canvas = canvasMod.createCanvas(W, H);
+    const ctx = canvas.getContext("2d");
+    new CanvasRenderer(ctx as any, cam3, { createCanvas: (w: number, h: number) => canvasMod.createCanvas(w, h) }).renderScene([t3]);
+    const pr: any = measureBounds(t3, { camera: cam3 }).projected;
+    out[`3d:${cfg.name}`] = { envelope: pr.ok ? pr.envelope : null, painted: paintedBounds(ctx.getImageData(0, 0, W, H).data) };
+  }
   return out;
 }
 
@@ -133,7 +153,7 @@ async function browserRun(): Promise<Record<string, any>> {
   try {
     await page.goto(server!.url + "/");
     // MathTex needs MathJax, which the browser fetches from a CDN: it is compared in Node only.
-    const result = await page.evaluate(async ({ cases, W, H, FRAME_H }: any) => {
+    const result = await page.evaluate(async ({ cases, cameras3d, W, H, FRAME_H }: any) => {
       const lib: any = await import("/src/index.ts");
       const me: any = await import("/src/measure/index.ts");
       await lib.setDefaultFont("/font.ttf");
@@ -160,6 +180,23 @@ async function browserRun(): Promise<Record<string, any>> {
           painted: maxX < 0 ? null : { minX, minY, maxX: maxX + 1, maxY: maxY + 1 },
         };
       }
+      // Text under a 3D camera, painted by the browser's rasteriser.
+      for (const cfg of cameras3d) {
+        ctx.clearRect(0, 0, W, H);
+        const t3: any = new lib.Text("Depth 123 gy", { fontSize: 0.6 });
+        t3.shift([0.5, 0.3, 0]); t3.setColor("#ffffff");
+        t3.setStyle({ fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0, strokeOpacity: 0 });
+        const cam3: any = new lib.ThreeDCamera({ pixelWidth: W, pixelHeight: H, frameHeight: FRAME_H, background: "#000000", ...cfg.config });
+        const mk3 = (w: number, h: number) => { const k = document.createElement("canvas"); k.width = w; k.height = h; return k; };
+        new lib.CanvasRenderer(ctx, cam3, { createCanvas: mk3 }).renderScene([t3]);
+        const d3 = ctx.getImageData(0, 0, W, H).data;
+        let a3 = W, b3 = H, c3 = -1, e3 = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (d3[(y * W + x) * 4] > 100) { if (x < a3) a3 = x; if (x > c3) c3 = x; if (y < b3) b3 = y; if (y > e3) e3 = y; }
+        }
+        const pr: any = me.measureBounds(t3, { camera: cam3 }).projected;
+        out[`3d:${cfg.name}`] = { envelope: pr.ok ? pr.envelope : null, painted: c3 < 0 ? null : { minX: a3, minY: b3, maxX: c3 + 1, maxY: e3 + 1 } };
+      }
       // Raster fallback text: the estimate versus what the browser's own font stack paints.
       ctx.clearRect(0, 0, W, H);
       const rt: any = new lib.RasterText("Raster fallback 123", { fontSize: 0.6 });
@@ -177,7 +214,7 @@ async function browserRun(): Promise<Record<string, any>> {
         layout: rm.layout.ok ? rm.layout.rect : null, painted: c2 < 0 ? null : { minX: a, minY: b, maxX: c2 + 1, maxY: d + 1 },
       };
       return out;
-    }, { cases: CASES.filter((c) => c.kind !== "math"), W, H, FRAME_H });
+    }, { cases: CASES.filter((c) => c.kind !== "math"), cameras3d: CAMERAS_3D, W, H, FRAME_H });
     assert.deepEqual(errors, [], "no page errors");
     return result;
   } finally { await page.close(); }
@@ -239,4 +276,83 @@ test("raster fallback text is reported provisional, and its estimate is the righ
   // An estimate, not a promise: it must not be wildly off, and the report says it is provisional.
   assert.ok(paintedW > 0.4 * estW && paintedW < 2.0 * estW, `width: painted ${paintedW}px vs estimate ${estW}px`);
   assert.ok(paintedH > 0.2 * estH && paintedH < 2.0 * estH, `height: painted ${paintedH}px vs estimate ${estH}px`);
+});
+
+/** Pixel bounds of the projected envelope, as `Px`. */
+const envToPx = (e: { x: number; y: number; width: number; height: number }): Px => ({ minX: e.x, minY: e.y, maxX: e.x + e.width, maxY: e.y + e.height });
+function assertEnvelope(label: string, env: any, painted: Px | null) {
+  assert.ok(env, `${label}: the footprint projects`);
+  assert.ok(painted, `${label}: something was painted`);
+  const e = envToPx(env);
+  for (const k of ["minX", "maxX", "minY", "maxY"] as const) assert.ok(Math.abs(painted![k] - e[k]) <= TOL, `${label} ${k} ${painted![k]} vs ${e[k]}`);
+}
+
+test("text under a 3D camera: the projected footprint matches painted pixels in Node and in Chromium", { skip: skipReason }, async () => {
+  const node = await nodeRun();
+  const web = await browserRun();
+  for (const c of CAMERAS_3D) {
+    const k = `3d:${c.name}`;
+    assertEnvelope(`node/${k}`, node[k].envelope, node[k].painted);
+    assertEnvelope(`browser/${k}`, web[k].envelope, web[k].painted);
+    // measurement does not depend on the backend: the same projection in both
+    for (const f of ["x", "y", "width", "height"]) assert.ok(Math.abs(node[k].envelope[f] - web[k].envelope[f]) < 1e-6, `${k}.${f}`);
+  }
+});
+
+/** Font-load failure in the browser: before any font, after a failed load, after a good load. Runs in a fresh page. */
+async function browserFontFailureRun(): Promise<Record<string, any>> {
+  const page = await (browser as any).browser.newPage({ viewport: { width: W, height: H } });
+  const errors: string[] = [];
+  page.on("pageerror", (e: any) => errors.push(e.message));
+  try {
+    await page.goto(server!.url + "/");
+    const result = await page.evaluate(async ({ W, H, FRAME_H }: any) => {
+      const lib: any = await import("/src/index.ts");
+      const me: any = await import("/src/measure/index.ts");
+      const canvas = document.getElementById("c") as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d")!;
+      const mk = (w: number, h: number) => { const k = document.createElement("canvas"); k.width = w; k.height = h; return k; };
+      const probe = () => {
+        ctx.clearRect(0, 0, W, H);
+        const t: any = new lib.Text("Fallback 123 gy", { fontSize: 0.6 });
+        t.setColor("#ffffff");
+        t.setStyle({ fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0, strokeOpacity: 0 });
+        const m: any = me.measureText(t);
+        const camera = new lib.Camera({ pixelWidth: W, pixelHeight: H, frameHeight: FRAME_H, background: "#000000" });
+        new lib.CanvasRenderer(ctx, camera, { createCanvas: mk }).renderScene([t]);
+        const data = ctx.getImageData(0, 0, W, H).data;
+        let minX = W, minY = H, maxX = -1, maxY = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (data[(y * W + x) * 4] > 100) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+        }
+        return {
+          provisional: m.provisional, reasons: m.provisionalReasons, source: m.source, state: me.getFontReadiness().state,
+          ink: m.ink.ok ? m.ink.rect : null, layout: m.layout.ok ? m.layout.rect : null,
+          painted: maxX < 0 ? null : { minX, minY, maxX: maxX + 1, maxY: maxY + 1 },
+        };
+      };
+      const out: Record<string, any> = {};
+      out.before = probe();
+      try { await lib.setDefaultFont("/missing-font.ttf"); out.failed = "resolved"; } catch (e: any) { out.failed = String(e?.message ?? e).slice(0, 120); }
+      out.afterFailure = probe();
+      await lib.setDefaultFont("/font.ttf");
+      out.afterLoad = probe();
+      return out;
+    }, { W, H, FRAME_H });
+    assert.deepEqual(errors, [], "no uncaught page errors");
+    return result;
+  } finally { await page.close(); }
+}
+
+test("browser font-load failure: no font and a failed load stay provisional and honest; a later good load measures the painted ink", { skip: skipReason }, async () => {
+  const r = await browserFontFailureRun();
+  for (const k of ["before", "afterFailure"] as const) {
+    assert.equal(r[k].provisional, true, `${k}: provisional`);
+    assert.ok(r[k].reasons.includes("no-vector-font"), `${k}: says why (${r[k].reasons})`);
+    assert.ok(r[k].painted, `${k}: the raster fallback still paints something`);
+  }
+  assert.notEqual(r.failed, "resolved", "a font that cannot be loaded rejects instead of resolving with a broken font");
+  assert.equal(r.afterLoad.provisional, false, "a good load makes the measurement exact again");
+  assert.equal(r.afterLoad.source, "vector-glyphs");
+  assertInk("browser/afterLoad", r.afterLoad.ink, r.afterLoad.painted);
 });

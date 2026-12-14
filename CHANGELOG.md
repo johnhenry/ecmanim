@@ -124,12 +124,50 @@ compatibility rules" section of `AGENTS.md`.
   `times` with `end`; crossing and occlusion over time. (#172, #206)
 - A real-browser painted-pixel comparison of measured text ink
   (`test/measure-browser.test.ts`, `playwright-core` devDependency, CI job
-  `browser-measure`). (#201)
+  `browser-measure`), including text under tilted, rotated and zoomed 3D cameras
+  and the browser font-load failure cases (no font, a failed load, a later good
+  load). (#201)
+- Native versus constrained placement fixtures (`examples/measure-compare/`,
+  `test/measure-compare.test.ts`; epic #200, #209 partial): three clustered chart
+  labels measured with a resolved font and placed natively, by ordered stacking,
+  by an injected constrain-shaped solver and by hand, with leader lines, pin /
+  contradictory pin / recovery, an overwide title that needs an explicit wrap,
+  and recorded (illustrative) numbers. New `adaptTopLeftSolver`, `TopLeftSolver`,
+  `TopLeftProblem`, `TopLeftItem`, `ConstrainedRules`, `TopLeftRules` on
+  `@johnhenry/ecmanim/measure`; the real Constrain adapter is not required and
+  not included.
+- Studio placement corrections (`createCorrectionSession`,
+  `renderCorrectionPanel` on `@johnhenry/ecmanim/studio`; #208): diagnostic
+  detail, proposed-versus-authored overlay with toggles, accept / accept all
+  compatible / dismiss / pin / exclude / reset / undo / redo that never overwrite
+  authored geometry, stale-proposal invalidation, optional provider, reinspection
+  after accept, code and patch export, key bindings and a DOM panel. The panel is
+  mounted by `startStudio({ corrections: true, correctionProvider })` (and
+  `mountCorrectionPanel` on `@johnhenry/ecmanim/studio`) with pin / exclude, overlay
+  toggles and a detail view; the overlay is drawn on the frame through the player's
+  camera (`Player.liveMobjects`, `rerenderCurrentFrame(extra)`), so it is right under
+  a panned or zoomed camera, as is `motionOverlay(report, { camera })`.
+  `reset` keeps later hand edits and is undoable; `undo`/`redo`/`reset` refuse
+  (`stale-history`) when their objects were replaced or edited. New failure reasons
+  `no-provider` (failed), `stale-proposal`, `stale-history`, `unknown-target`,
+  `nothing-to-accept|reset|undo|redo` (missing) and `no-compatible-proposal`
+  (conflict). (#208)
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
 
 ### Fixed
 
+- Text glyphs with non-finite outline points (#214): opentype.js `toPathData`
+  rounds through `"e+3"` string arithmetic, which is NaN for a coordinate within
+  float noise of an integer, as pen-x accumulation produces with Noto Sans digits
+  ("QNaN-6.400"). The glyph and the rest of the line were then dropped from paint
+  while `measureText` still covered all of it. Glyph path data now falls back to
+  a serialisation of the path commands when the library's own output has a
+  non-finite token (unchanged otherwise), and `measureText` reports
+  `non-finite-geometry` as a provisional reason if any glyph still holds one.
+- `adaptTopLeftSolver`'s cache fingerprint includes the wrapped solver and the
+  rules function (and its default id now matches the documentation); a pin or
+  anchor for an unknown object fails with `unknown-target`.
 - `setDefaultFont()` failed in a browser that resolves `opentype.js` to its ESM
   build ("Cannot read properties of undefined (reading 'parse')"): that build has
   no default export. It now accepts either shape.

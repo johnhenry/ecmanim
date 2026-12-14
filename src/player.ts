@@ -277,9 +277,15 @@ export class Player {
    * a re-record. No-op headless (no display canvas) or before any frame has
    * been recorded.
    */
-  rerenderCurrentFrame(): void {
+  rerenderCurrentFrame(extra: any[] = []): void {
     if (!this._liveRenderer || !this._lastMobjects) return;
-    this._liveRenderer.renderScene(this._lastMobjects);
+    // `extra` (a Studio diagnostic overlay) is drawn on top, through the same camera, and is not kept.
+    this._liveRenderer.renderScene(extra.length ? [...this._lastMobjects, ...extra] : this._lastMobjects);
+  }
+
+  /** The live mobjects of the last recorded frame (what `rerenderCurrentFrame()` draws), or null before a recording. */
+  get liveMobjects(): any[] | null {
+    return this._lastMobjects;
   }
 
   /**

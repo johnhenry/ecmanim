@@ -116,8 +116,9 @@ jobs:
 
   browser-measure:
     # Painted-pixel comparison of measured text ink in real Chromium (#201,
-    # test/measure-browser.test.ts). The main gate skips that test with a printed
-    # reason when no browser launches; here a missing browser is a failure.
+    # test/measure-browser.test.ts) and the Studio correction panel (#208,
+    # test/studio-corrections-browser.test.ts). The main gate skips those tests with a
+    # printed reason when no browser launches; here a missing browser is a failure.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -135,10 +136,10 @@ jobs:
       - name: Install Chromium
         run: npx playwright-core install --with-deps chromium
 
-      - name: Measured ink vs painted pixels (Node and Chromium)
+      - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
         env:
           ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts
+        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts
 
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1

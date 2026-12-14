@@ -312,3 +312,92 @@ class MyScene extends MovingCameraScene {
 a different concept from the interactive camera's `camera.zoom` multiplier
 (`attachInteractiveCamera` above), which instead scales the projection at
 render time without touching the frame mobject. Don't conflate the two.
+
+## Placement corrections (`createCorrectionSession`, #208)
+
+`@johnhenry/ecmanim/studio` gets a headless session that turns an inspection
+report into reversible fixes without losing authored geometry. A DOM panel
+(`renderCorrectionPanel(session, document)`), the key map and
+`mountCorrectionPanel` (Studio) are thin layers on it.
+
+```js
+import { createCorrectionSession } from "@johnhenry/ecmanim/studio";
+import { stackingSolver } from "@johnhenry/ecmanim/measure";
+const s = createCorrectionSession({ mobjects: scene.mobjects, camera, provider: stackingSolver({ gap: 0.2 }), safeArea });
+s.select(s.diagnostics[0].key);   // bounds, anchors, source, time, policies, the proposal for it
+s.overlay();                      // authored (grey) versus proposed (green) outlines and arrows, a VGroup you add yourself
+s.accept();                       // explicit; records the authored position; re-inspects
+s.undo(); s.redo(); s.reset();
+console.log(s.exportCode());      // beta.shift([0, 0.5, 0]);
+```
+
+* **In the Studio dev server.** `startStudio({ ..., corrections: true,
+  correctionProvider: "lib/solver.js#solver" })` mounts the panel under the player:
+  the diagnostic list, a detail view (bounds, anchors, source, time, thresholds,
+  safe area, suppressions, whether a provider is installed), the proposed positions,
+  pin / exclude buttons for each movable object, overlay checkboxes (authored,
+  proposed, arrows), and Accept, Accept all compatible, Dismiss, Undo, Redo, Reset
+  and Refresh. A failed action shows its `reason` and `category`. The overlay is drawn
+  on the frame itself (`player.rerenderCurrentFrame([overlay])`) through the player's
+  camera. `correctionProvider` is a module (relative to `root`) exporting a
+  `PlacementSolver`, as `module.js#exportName` (default export without `#`); leave it
+  out and the panel only inspects. The panel works on the live frame the player is
+  showing (the end of the scene); it does not rewrite the recorded frames, so carry an
+  accepted move back to the scene with `exportCode()`. It is remounted on every
+  `ready` event (a file save), so pins and exclusions do not survive a reload.
+  `mountCorrectionPanel({ player, container, provider })` is the same thing for your
+  own page. Tested in real Chromium (`test/studio-corrections-browser.test.ts`).
+* **Previews are side-effect free.** Proposals come from `planPlacement`;
+  selecting, previewing and `overlay()` never write the scene and consume no mobject
+  IDs (the overlay's objects carry negative IDs of their own).
+* **The overlay is in the right space.** Measurements are in camera space; the
+  outlines are converted to world space through the session's `camera`, so they land
+  on the right pixels under a panned, zoomed or rolled camera. `motionOverlay(report,
+  { camera })` does the same for motion reports.
+* **Authored geometry is kept.** The first time an object is accepted its
+  authored centre is recorded and never overwritten; `undo` and `redo` restore exact
+  point snapshots (not "move back"), so authored values return bit for bit. Nothing is
+  written except by `accept`, `acceptAllCompatible`, `undo`, `redo` and `reset`.
+  `reset` returns accepted objects to their authored positions, KEEPS any hand edit
+  made since (the object ends at its authored position plus the nudge), and is one
+  undoable step.
+* **Actions.** `pin` / `unpin` (a pinned object is an obstacle, never moved),
+  `exclude` / `reinclude` (all four return `unknown-target`, category `missing`, for an
+  ID that is not in the scene), `accept(ids?)` (re-plans for just those objects, so a
+  subset is validated), `acceptAllCompatible()`, `dismiss`, `reset`, `undo`/`redo`. In
+  a `crossing` or `covered` diagnostic only the text is movable; the shape is authored
+  geometry.
+* **`acceptAllCompatible` is greedy, not a maximum.** If every proposal together is
+  rejected, objects are tried in report order and each is kept when the set so far
+  plus it still yields a valid plan; the rest are `skipped`. A different order could
+  keep a different, even larger, set.
+* **Stale proposals.** A fingerprint of every object's identity, position, geometry
+  (a hash of its points), style and every text's measurement key (content, font,
+  size) is taken at each `refresh()`. After an edit, a font change or a reshaped or
+  restyled shape `stale` is true and `accept` fails with `stale-proposal` until
+  `refresh()`. `undo`, `redo` and `reset` fail with `stale-history` (category
+  `missing`) when the objects they would restore were replaced or removed from the
+  scene, and `undo`/`redo` also when an object was edited since (undoing would discard
+  the edit; `reset` keeps it).
+* **Failure categories** come from the shared table (`REASON_CATEGORY`), so
+  `categoryOf(reason)` always agrees: `no-provider` is `failed`; `stale-proposal`,
+  `stale-history`, `unknown-target` and `nothing-to-*` are `missing`;
+  `no-compatible-proposal` is `conflict`. A provider's own `category` is kept.
+* **Provider is optional.** Without one the session inspects, selects, navigates
+  and dismisses; `accept` returns `no-provider`. Any `PlacementSolver` works,
+  including an `adaptTopLeftSolver` one.
+* **After accepting**, the report is re-run; diagnostics that were open and still
+  are come back as `unresolved` (the panel marks them), and `unresolvedAfter`
+  shows what a plan would leave.
+* **Export.** `exportCode()` writes `name.shift([...])` only for an object with a
+  unique, valid-identifier `name` (the authored position is in a comment); an object
+  with no name, a name shared with another object, or a name that is not an
+  identifier becomes a comment carrying its ID and the shift, never a statement that
+  could move the wrong thing. `exportPatch()` is authored versus current centres.
+* **Keys** (`handleKey`): `ArrowDown`/`j`, `ArrowUp`/`k` navigate (wrapping), `a`
+  accept, `A` accept all compatible, `d` dismiss, `p` pin/unpin, `e`
+  exclude/reinclude, `z`/Ctrl+Z (or Cmd+Z) undo, `Z`/`y`/Ctrl+Shift+Z redo, `r`
+  reset. Other chords with Ctrl, Meta or Alt (Ctrl+R, Cmd+A, ...) are ignored, so the
+  browser keeps them.
+* **Not built:** the #173 contact-sheet pairing (before/after sheets).
+

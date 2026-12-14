@@ -18,7 +18,6 @@
 
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
-import { Rectangle } from "../mobject/geometry.ts";
 import { Scene } from "../scene/Scene.ts";
 import type { SceneFrameInfo } from "../scene/Scene.ts";
 import { recordScene } from "../scene/seek.ts";
@@ -26,6 +25,8 @@ import type { CoordinateSpace, Rect } from "./geometry.ts";
 import { SPACES, freezeDeep, rectCenter } from "./geometry.ts";
 import { runChecks, snapshotFrame } from "./inspect.ts";
 import { captureSources } from "./sources.ts";
+import { outlineRect } from "./overlay_util.ts";
+import type { CameraLike } from "./spaces.ts";
 import type { CapturedSegment, SourceCapture } from "./sources.ts";
 import type { FrameSnapshot, InspectCheck, InspectOptions, InspectProblem, InspectReport, InspectSeverity, SkippedItem } from "./inspect.ts";
 
@@ -535,19 +536,21 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
 
 /**
  * Diagnostic overlay for a report: a red outline for the bounds of each
- * problem at its `first`, `last` or `worst` occurrence, as an ordinary VGroup in
- * camera-space coordinates (they equal world coordinates while the camera is
- * unmoved). It is a separate object: inspection never adds it to a scene.
+ * problem at its `first`, `last` or `worst` occurrence, as an ordinary VGroup.
+ * Report bounds are in camera space; the outlines are placed in world space
+ * through `camera` (the camera they will be drawn with, as it was when the
+ * sample was taken), so they land on the right pixels under a panned, zoomed or
+ * rolled camera. Without a camera the default one is assumed, where the two
+ * spaces coincide. It is a separate object: inspection never adds it to a scene.
  */
-export function motionOverlay(report: Pick<MotionReport, "problems">, opts: { at?: "first" | "last" | "worst"; color?: string; strokeWidth?: number } = {}): VGroup {
+export function motionOverlay(report: Pick<MotionReport, "problems">, opts: { at?: "first" | "last" | "worst"; color?: string; strokeWidth?: number; camera?: CameraLike | null } = {}): VGroup {
   const at = opts.at ?? "worst";
   const g = new VGroup();
   for (const p of report.problems) {
     for (const r of p[at].bounds) {
       if (!(r.width > 0 && r.height > 0)) continue;
-      const rect = new Rectangle({ width: r.width, height: r.height, color: opts.color ?? "#FF3B30", strokeWidth: opts.strokeWidth ?? 3, fillOpacity: 0 });
-      rect.moveTo([r.x + r.width / 2, r.y + r.height / 2, 0]);
-      g.add(rect);
+      const o = outlineRect(r, opts.camera, { color: opts.color ?? "#FF3B30", strokeWidth: opts.strokeWidth ?? 3 });
+      if (o) g.add(o);
     }
   }
   return g;

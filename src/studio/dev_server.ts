@@ -31,10 +31,22 @@ export interface StudioOptions {
    *  player; edits re-render via parameter-only re-render, not a full file
    *  reload (default false). */
   props?: boolean;
+  /**
+   * Mount the placement-correction panel (#208) next to the player: diagnostics from `inspectFrame` over the
+   * displayed frame, a detail view, pin/exclude, accept/undo/redo/reset, and the proposed-versus-authored overlay
+   * drawn on the frame. Inspection works with no provider. Default false.
+   */
+  corrections?: boolean;
+  /**
+   * A browser-importable module (relative to `root`) that exports a placement solver, as `module.js#exportName`
+   * (default export when there is no `#`). With it the panel can propose and accept corrections; without it the
+   * panel only inspects.
+   */
+  correctionProvider?: string;
 }
 
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
-export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean }): string {
+export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
 <script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"}}</script></head>
@@ -43,6 +55,7 @@ export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: 
 <manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
+${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}
 <script type="module">
   import { defineManimPlayer } from "@johnhenry/ecmanim/browser";
   defineManimPlayer();
@@ -155,6 +168,25 @@ ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;marg
       propsPanel.appendChild(label);
     }
   });` : ""}
+  ${opts.corrections ? `
+  const correctionsHost = document.getElementById("corrections");
+  let mountedCorrections = null;
+  el.addEventListener("ready", async () => {
+    mountedCorrections?.dispose();
+    mountedCorrections = null;
+    const player = el.player;
+    if (!player?.liveMobjects) return;
+    const { mountCorrectionPanel } = await import("@johnhenry/ecmanim/studio");
+    let provider = null;
+    ${opts.correctionProviderUrl ? `try {
+      const pm = await import(${JSON.stringify(opts.correctionProviderUrl)} + "?t=" + Date.now());
+      const p = ${opts.correctionProviderExport ? `pm[${JSON.stringify(opts.correctionProviderExport)}]` : "pm.default"};
+      provider = typeof p === "function" ? p : null;
+      if (!provider) correctionsHost.textContent = "correction provider module has no solver export";
+    } catch (e) { correctionsHost.textContent = "correction provider failed to load: " + e.message; }` : ""}
+    mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider });
+    window.__ecmanimCorrections = mountedCorrections;
+  });` : ""}
   async function load() {
     try {
       const mod = await import("${opts.sceneModuleUrl}?t=" + Date.now()); // cache-bust
@@ -192,6 +224,9 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const interactive = options.interactive ?? false;
   const waveform = options.waveform ?? false;
   const props = options.props ?? false;
+  const corrections = options.corrections ?? false;
+  const [providerModule, providerExport] = (options.correctionProvider ?? "").split("#");
+  const providerUrl = providerModule ? "/" + path.relative(root, path.resolve(root, providerModule)).split(path.sep).join("/") : undefined;
   const sceneUrlPath = "/" + path.relative(root, path.resolve(root, options.sceneModule)).split(path.sep).join("/");
 
   const clients: any[] = [];
@@ -200,7 +235,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const server = http.createServer((req: any, res: any) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (url === "/" || url === "/index.html") {
-      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props });
+      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
       res.writeHead(200, { "content-type": "text/html" });
       res.end(html);
       return;
