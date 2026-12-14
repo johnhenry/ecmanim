@@ -61,9 +61,9 @@ is `conflict`. `categoryOf(reason)` returns `failed` for a code not in the table
 | `category` | `reason` |
 |---|---|
 | `invalid` | `non-finite`, `malformed-proposal`, `duplicate-id`, `size-changed`, `nested-targets`, `invalid-budget`, `min-font-size-required`, `local-origin-required`, `no-plane-given`, `no-depth-support`, `no-camera` |
-| `missing` | `unknown-id`, `target-not-in-scene`, `stale-measurement`, `not-specified` |
-| `conflict` | `solver-failed`, `plan-rejected`, `overlap`, `outside-frame`, `outside-safe-area`, `fixed-item-moved`, `reentrant`, `off-screen`, `behind-camera`, `near-plane`, `plane-not-reached`, `plane-edge-on`, `no-strategy-fit`, `rejected`, `iteration-limit`, `not-optional` |
-| `failed` | `solver-threw`, `apply-failed`, `unprojectable`, `unmeasurable`, `hook-threw`, `on-result-threw`, `restore-failed`, `proposal-uncloneable`, `validation-failed`, `nothing-painted`, `singular-camera`, `did-not-converge`, `no-glyph-outlines`, `no-lines`, `blank-line`, `no-geometry`, `not-painted`, `empty`, `transparent`, `no-paint`, `zero-size`, `unsupported` |
+| `missing` | `unknown-id`, `target-not-in-scene`, `stale-measurement`, `not-specified`, `unknown-target`, `stale-proposal`, `stale-history`, `nothing-to-accept`, `nothing-to-reset`, `nothing-to-undo`, `nothing-to-redo` |
+| `conflict` | `solver-failed`, `plan-rejected`, `overlap`, `outside-frame`, `outside-safe-area`, `fixed-item-moved`, `reentrant`, `off-screen`, `behind-camera`, `near-plane`, `plane-not-reached`, `plane-edge-on`, `no-strategy-fit`, `rejected`, `iteration-limit`, `not-optional`, `no-compatible-proposal` |
+| `failed` | `solver-threw`, `apply-failed`, `unprojectable`, `unmeasurable`, `hook-threw`, `on-result-threw`, `restore-failed`, `proposal-uncloneable`, `validation-failed`, `no-provider`, `nothing-painted`, `singular-camera`, `did-not-converge`, `no-glyph-outlines`, `no-lines`, `blank-line`, `no-geometry`, `not-painted`, `empty`, `transparent`, `no-paint`, `zero-size`, `unsupported` |
 * **Space names.** ecmanim keeps `local`, `world` and `camera`, and calls its
   render-pixel space **`frame`** (it was `output`). Window Algebra renamed its
   shared plane from `world` to `desktop`, so `world` always means ecmanim's
@@ -106,7 +106,7 @@ shaping state. Anything that is an estimate says so:
 
 * `provisional` plus `provisionalReasons` (`no-vector-font`,
   `shaping-backend-differs`, `non-uniform-scale`,
-  `geometry-edited-after-layout`, `missing-glyphs`) and a per-metric
+  `geometry-edited-after-layout`, `missing-glyphs`, `non-finite-geometry`) and a per-metric
   `quality` of `measured | scaled | estimated | unavailable`.
 * `textMeasurementKey(text)` / `isTextMeasurementStale(metrics, text)` detect
   content, font, size, weight, slant, line spacing, wrap width, ligature,
@@ -489,9 +489,11 @@ DejaVu Sans). Run `node examples/measure-compare/run.ts` for the table;
 checks them (within 1e-3, only when the resolved font is DejaVu Sans) and
 the behaviour below.
 
-* **Source, font, renderer, resolution, seed** are in the fixture's
-  `environment` (Canvas-2D via `@napi-rs/canvas`, 960x540, seed 209; nothing is
-  random).
+* **Source, font, renderer, resolution** are in the fixture's `environment`
+  (Canvas-2D via `@napi-rs/canvas`, 960x540). The font is found BY NAME
+  (`DejaVu Sans`, or `ECMANIM_PINNED_FONT=<path to DejaVuSans.ttf>`), never as the
+  machine's default sans, and its revision and sha256 are recorded there. There is no
+  seed: nothing is random.
 * **Strategies.** *native*: each label sits right of its endpoint, centred on
   it, and nothing corrects it (3 overlapping pairs). *stacking*: the built-in
   `stackingSolver` in endpoint order. *constrained*: an injected solver through
@@ -505,12 +507,21 @@ the behaviour below.
   with `toTopLeftYDown` using the visible frame, converts the answer back with
   `fromTopLeftYDown`, and converts `rules` (`gap`, `pins` as camera-space min
   corners, `anchors`) too. Failures keep their own `reason`, `category` and
-  `detail`. `TopLeftSolver` / `TopLeftProblem` are the types.
+  `detail`. A pin or anchor for an object that is not in the problem fails with
+  `unknown-target` (category `missing`) without calling the solver.
+  `TopLeftSolver` / `TopLeftProblem` are the types. The adapter's cache
+  `fingerprint` includes the adapter's id (default `top-left-adapter`), the wrapped
+  solver's identity (its own `fingerprint`, else its source text) and the rules (their
+  value, or a rules function's source text), so a different solver or edited rules
+  never reuse a cached plan.
 * **The solver here is fake.** `fake-constrain-solver.ts` is a small
   deterministic minimum-displacement spreader with the same shape. The real
   adapter (johnhenry/constrain#30) does not exist yet. To use it, export a
   `TopLeftSolver` and point the fixture's `constrained` field, or
-  `ECMANIM_CONSTRAIN_SOLVER=<module>:<export>`, at it; nothing else changes. Its
+  `ECMANIM_CONSTRAIN_SOLVER=<module>[:<export>]`, at it (the module is a package
+  specifier, a `file:` URL or a path relative to the working directory; the export,
+  default `solve`, is what follows the last colon when it is an identifier, so Windows
+  paths work); nothing else changes. Its
   numbers must not be read as Constrain's.
 * **Pin, conflict, recovery.** Pinning one label keeps it where it is and the
   others move around it. A second pin asking for the same space is rejected

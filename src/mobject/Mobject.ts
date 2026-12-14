@@ -11,6 +11,16 @@ import type { Vec3, ColorLike } from "../core/types.ts";
 
 let _idCounter = 0;
 
+/**
+ * Run `fn` and give back the mobject IDs it consumed, so scratch geometry (a diagnostic overlay, a preview) does not
+ * shift the IDs of the objects the author creates next. Anything `fn` builds must not be added to a scene: its IDs
+ * will be handed out again. Internal: not exported from the package entry points.
+ */
+export function preserveMobjectIds<T>(fn: () => T): T {
+  const saved = _idCounter;
+  try { return fn(); } finally { _idCounter = saved; }
+}
+
 /** Base configuration accepted by every Mobject constructor. */
 export interface MobjectConfig {
   name?: string;

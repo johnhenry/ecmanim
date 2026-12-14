@@ -213,13 +213,23 @@ export type _MotionReportEnd = Expect<Pinned<
 
 // --- comparison adapter and Studio corrections (#209, #208) ---------------------------
 import type { TopLeftProblem, TopLeftSolver, TopLeftItem, ConstrainedRules } from "../../src/measure/index.ts";
-import type { CorrectionSession, ProposalView } from "../../src/studio.ts";
+import type { CorrectionSession, ProposalView, CorrectionPanel, CorrectionActionResult, MountedCorrections, CorrectionFailure, DiagnosticDetail } from "../../src/studio.ts";
 export type _TopLeftItem = Expect<Pinned<TopLeftItem, "id" | "rect" | "movable", { id: string; rect: Rect; movable: boolean }>>;
 export type _TopLeftProblem = Expect<Pinned<TopLeftProblem, "version" | "container" | "safe", { version: 1; container: Size; safe: Rect | null }>>;
 export type _TopLeftSolverOk = Expect<ReturnType<TopLeftSolver> extends { ok: boolean } ? true : false>;
 export type _ConstrainedRules = Expect<Pinned<ConstrainedRules, "gap" | "pins" | "anchors", { gap?: number; pins?: Record<string, Point>; anchors?: Record<string, Point> }>>;
 export type _ProposalView = Expect<Pinned<ProposalView, "id" | "name" | "from" | "to" | "delta", { id: string; name: string; from: Rect; to: Rect; delta: { dx: number; dy: number } }>>;
 export type _SessionActions = Expect<Pinned<CorrectionSession, "canUndo" | "canRedo" | "stale" | "provider", { readonly canUndo: boolean; readonly canRedo: boolean; readonly stale: boolean; readonly provider: boolean }>>;
+
+export type _SessionDetail = Expect<Pinned<CorrectionSession, "detail" | "pin" | "unpin" | "exclude" | "reinclude", {
+  readonly detail: DiagnosticDetail | null;
+  pin(id: string): CorrectionActionResult; unpin(id: string): CorrectionActionResult;
+  exclude(id: string): CorrectionActionResult; reinclude(id: string): CorrectionActionResult;
+}>>;
+export type _ActionResult = Expect<IsEqual<CorrectionActionResult, { ok: true } | CorrectionFailure>>;
+export type _CorrectionPanel = Expect<Pinned<CorrectionPanel, "root" | "render" | "overlayOptions", { root: any; render(): void; readonly overlayOptions: { authored: boolean; proposed: boolean; arrows: boolean } }>>;
+export type _Mounted = Expect<Pinned<MountedCorrections, "session" | "panel" | "redraw" | "dispose", { session: CorrectionSession; panel: CorrectionPanel; redraw(): void; dispose(): void }>>;
+export type _TopLeftSolverFingerprint = Expect<TopLeftSolver extends { fingerprint?: string | (() => string) } ? true : false>;
 
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops

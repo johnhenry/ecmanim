@@ -99,16 +99,18 @@ export const REASON_CATEGORY: Readonly<Record<string, FailureCategory>> = Object
   "local-origin-required": "invalid", "no-plane-given": "invalid", "no-depth-support": "invalid", "no-camera": "invalid",
   // missing: unknown, removed, stale or unspecified references
   "unknown-id": "missing", "target-not-in-scene": "missing", "stale-measurement": "missing", "not-specified": "missing",
+  "unknown-target": "missing", "stale-proposal": "missing", "stale-history": "missing",
+  "nothing-to-accept": "missing", "nothing-to-reset": "missing", "nothing-to-undo": "missing", "nothing-to-redo": "missing",
   // conflict: refused by rules, limits or the scene; infeasible; overlap
   "solver-failed": "conflict", "plan-rejected": "conflict", "overlap": "conflict", "outside-frame": "conflict",
   "outside-safe-area": "conflict", "fixed-item-moved": "conflict", "reentrant": "conflict",
   "off-screen": "conflict", "behind-camera": "conflict", "near-plane": "conflict", "plane-not-reached": "conflict",
   "plane-edge-on": "conflict", "no-strategy-fit": "conflict", "rejected": "conflict", "iteration-limit": "conflict",
-  "not-optional": "conflict",
+  "not-optional": "conflict", "no-compatible-proposal": "conflict",
   // failed: something threw or a dependency was unavailable
   "solver-threw": "failed", "apply-failed": "failed", "unprojectable": "failed", "unmeasurable": "failed",
   "hook-threw": "failed", "on-result-threw": "failed", "restore-failed": "failed", "proposal-uncloneable": "failed",
-  "validation-failed": "failed", "nothing-painted": "failed", "singular-camera": "failed", "did-not-converge": "failed",
+  "validation-failed": "failed", "no-provider": "failed", "nothing-painted": "failed", "singular-camera": "failed", "did-not-converge": "failed",
   "no-glyph-outlines": "failed", "no-lines": "failed", "blank-line": "failed", "no-geometry": "failed", "not-painted": "failed",
   "empty": "failed", "transparent": "failed", "no-paint": "failed", "zero-size": "failed", "unsupported": "failed",
 });

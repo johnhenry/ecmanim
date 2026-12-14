@@ -179,3 +179,31 @@ test("startStudio({ host: '0.0.0.0' }) reports every reachable address (loopback
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("startStudio({ corrections }) mounts the placement-correction panel in the served harness; off by default", async () => {
+  const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = await import("node:fs");
+  const os = await import("node:os"); const path = await import("node:path");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "mjs-studio-corr-"));
+  writeFileSync(path.join(dir, "scene.js"), "export default class {}\n");
+  mkdirSync(path.join(dir, "lib"));
+  writeFileSync(path.join(dir, "lib", "solver.js"), "export const solver = () => ({ ok: false, reason: 'x' });\n");
+  const plain = await startStudio({ sceneModule: "scene.js", root: dir, port: 0 });
+  const on = await startStudio({ sceneModule: "scene.js", root: dir, port: 0, corrections: true, correctionProvider: "lib/solver.js#solver" });
+  const noProvider = await startStudio({ sceneModule: "scene.js", root: dir, port: 0, corrections: true });
+  try {
+    const off = await fetch(plain.url).then((r) => r.text());
+    assert.ok(!/mountCorrectionPanel|id="corrections"/.test(off), "no panel unless asked for");
+    const html = await fetch(on.url).then((r) => r.text());
+    assert.match(html, /id="corrections"/);
+    assert.match(html, /mountCorrectionPanel\(\{ player, container: correctionsHost, doc: document, provider \}\)/);
+    assert.match(html, /import\("\/lib\/solver\.js" \+ "\?t=" \+ Date\.now\(\)\)/, "the provider module is imported (cache-busted) from the root");
+    assert.match(html, /pm\["solver"\]/, "and its named export is the solver");
+    const bare = await fetch(noProvider.url).then((r) => r.text());
+    assert.match(bare, /id="corrections"/);
+    assert.ok(!/correction provider failed/.test(bare), "without a provider module nothing is imported");
+    assert.match(bare, /provider = null/);
+  } finally {
+    plain.close(); on.close(); noProvider.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

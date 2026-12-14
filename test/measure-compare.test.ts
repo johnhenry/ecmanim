@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import { adaptTopLeftSolver, toTopLeftYDown, planPlacement } from "../src/measure/index.ts";
 import type { TopLeftProblem, TopLeftSolver } from "../src/measure/index.ts";
 import { Text } from "../src/mobject/text/Text.ts";
-import { loadVectorFont } from "../src/node.ts";
-import { loadFixture, runChartComparison, runPinScenario, runTitleScenario, fontIsPinned } from "../examples/measure-compare/run.ts";
+import { loadFixture, runChartComparison, runPinScenario, runTitleScenario, fontIsPinned, loadPinnedFont, parseSolverSpec, resolveSolverModule, loadConstrainedSolver } from "../examples/measure-compare/run.ts";
 import { solve as fake } from "../examples/measure-compare/fake-constrain-solver.ts";
 
-await loadVectorFont();
+await loadPinnedFont();
 const fx = loadFixture();
 const pinned = fontIsPinned();
 
@@ -135,4 +134,81 @@ test("the fake solver reports conflicts instead of guessing", () => {
   assert.equal(ok.ok, true);
   const [pa, pb] = ok.placements;
   assert.ok(pb.rect.y - (pa.rect.y + pa.rect.height) >= 0.1 - 1e-9 || pa.rect.y - (pb.rect.y + pb.rect.height) >= 0.1 - 1e-9);
+});
+
+// --- review fixes -------------------------------------------------------------------------------------------------
+
+const keep: TopLeftSolver = (p) => ({ ok: true, placements: p.items.map((i) => ({ id: i.id, rect: i.rect })) });
+const shiftDown: TopLeftSolver = (p) => ({ ok: true, placements: p.items.map((i) => ({ id: i.id, rect: { ...i.rect, y: i.rect.y + 1 } })) });
+const fp = (s: any) => String(typeof s.fingerprint === "function" ? s.fingerprint() : s.fingerprint);
+
+test("adapter fingerprint includes the wrapped solver and the rules function, not just the adapter's name", () => {
+  const a = adaptTopLeftSolver(keep, { fingerprint: "same" });
+  const b = adaptTopLeftSolver(shiftDown, { fingerprint: "same" });
+  assert.notEqual(fp(a), fp(b), "a different solver under the same adapter id is a different cache key");
+  assert.equal(fp(adaptTopLeftSolver(keep, { fingerprint: "same" })), fp(a), "the same solver and rules agree");
+  const named: TopLeftSolver = Object.assign((p: TopLeftProblem) => keep(p), { fingerprint: "v1" });
+  const renamed: TopLeftSolver = Object.assign((p: TopLeftProblem) => keep(p), { fingerprint: "v2" });
+  assert.notEqual(fp(adaptTopLeftSolver(named)), fp(adaptTopLeftSolver(renamed)), "a solver's own fingerprint is used");
+  const r1 = adaptTopLeftSolver(keep, { rules: () => ({ gap: 0.1 }) });
+  const r2 = adaptTopLeftSolver(keep, { rules: () => ({ gap: 0.9 }) });
+  assert.notEqual(fp(r1), fp(r2), "a rules function's source is part of the key");
+  assert.notEqual(fp(adaptTopLeftSolver(keep, { rules: { gap: 0.1 } })), fp(adaptTopLeftSolver(keep, { rules: { gap: 0.2 } })));
+  assert.match(fp(adaptTopLeftSolver(keep)), /top-left-adapter/, "the documented default id");
+});
+
+test("a changed solver is not served from a placement cache keyed by the adapter's id", () => {
+  const a = new Text("Alpha", { fontSize: 0.5 });
+  const p1 = planPlacement([a], { solver: adaptTopLeftSolver(keep) });
+  const p2 = planPlacement([a], { solver: adaptTopLeftSolver(shiftDown) });
+  assert.ok(p1.ok && p2.ok);
+  assert.notEqual(JSON.stringify((p1 as any).accepted), JSON.stringify((p2 as any).accepted));
+});
+
+test("a pin or anchor for an object that is not in the problem is unknown-target (missing), not silently placed", () => {
+  const a = new Text("Alpha", { fontSize: 0.5 });
+  let called = false;
+  const solver = adaptTopLeftSolver((p) => { called = true; return keep(p); }, { rules: { pins: { "Text#99999": { x: 0, y: 0 } } } });
+  const plan = planPlacement([a], { solver }) as any;
+  assert.equal(plan.ok, false);
+  assert.equal(plan.category, "missing");
+  const d = plan.diagnostics.find((x: any) => x.reason === "solver-failed");
+  assert.equal(d.solverReason, "unknown-target", "the adapter's own reason is kept");
+  assert.deepEqual(d.detail.ids, ["Text#99999"]);
+  assert.equal(called, false, "the solver never ran");
+  const anchor = adaptTopLeftSolver(keep, { rules: { anchors: { "Nope#1": { x: 0, y: 0 } } } });
+  const ap = planPlacement([a], { solver: anchor }) as any;
+  assert.equal(ap.diagnostics.find((x: any) => x.reason === "solver-failed").solverReason, "unknown-target");
+});
+
+test("ECMANIM_CONSTRAIN_SOLVER accepts package specifiers, file URLs and Windows paths", async () => {
+  assert.deepEqual(parseSolverSpec("./my.js:solve"), { module: "./my.js", export: "solve" });
+  assert.deepEqual(parseSolverSpec("./my.js"), { module: "./my.js" });
+  assert.deepEqual(parseSolverSpec("@scope/pkg/solver.js:pick"), { module: "@scope/pkg/solver.js", export: "pick" });
+  assert.deepEqual(parseSolverSpec("pkg"), { module: "pkg" });
+  assert.deepEqual(parseSolverSpec("C:\\solvers\\mine.js"), { module: "C:\\solvers\\mine.js" }, "a drive colon is not an export separator");
+  assert.deepEqual(parseSolverSpec("C:\\solvers\\mine.js:solve"), { module: "C:\\solvers\\mine.js", export: "solve" });
+  assert.deepEqual(parseSolverSpec("C:/x/mine.js:solve"), { module: "C:/x/mine.js", export: "solve" });
+  assert.deepEqual(parseSolverSpec("file:///tmp/solver.js"), { module: "file:///tmp/solver.js" }, "a URL scheme is not an export");
+  assert.deepEqual(parseSolverSpec("file:///tmp/solver.js:solve"), { module: "file:///tmp/solver.js", export: "solve" });
+  assert.equal(resolveSolverModule("file:///tmp/s.js", "/x"), "file:///tmp/s.js");
+  assert.equal(resolveSolverModule("./s.js", "/x/y"), "file:///x/y/s.js");
+  assert.match(resolveSolverModule("opentype.js", "/x"), /^file:.*opentype/, "a package specifier resolves through the module system");
+  // end to end through the env var, by file URL
+  const url = new URL("../examples/measure-compare/fake-constrain-solver.ts", import.meta.url).href;
+  const prev = process.env.ECMANIM_CONSTRAIN_SOLVER;
+  try {
+    process.env.ECMANIM_CONSTRAIN_SOLVER = `${url}:solve`;
+    assert.equal(typeof (await loadConstrainedSolver(fx)), "function");
+    process.env.ECMANIM_CONSTRAIN_SOLVER = `${url}:nope`;
+    await assert.rejects(() => loadConstrainedSolver(fx), /no function export "nope"/);
+  } finally { if (prev === undefined) delete process.env.ECMANIM_CONSTRAIN_SOLVER; else process.env.ECMANIM_CONSTRAIN_SOLVER = prev; }
+});
+
+test("the fixture pins the font by name and records its revision and hash", () => {
+  const f = fx.environment.font;
+  assert.deepEqual([f.family, f.file], ["DejaVu Sans", "DejaVuSans.ttf"]);
+  assert.match(f.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(typeof f.fontRevision, "number");
+  assert.equal("seed" in fx.environment, false, "there is no seed: nothing is random");
 });

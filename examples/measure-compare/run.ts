@@ -6,10 +6,11 @@
 // chart-endpoints.json under `recorded` and labelled illustrative there.
 // Run `node examples/measure-compare/run.ts` to print the table.
 
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Text, Scene, Line, Camera, CanvasRenderer, loadVectorFont, resolveFontPath } from "../../src/node.ts";
+import { setDefaultFontSync } from "../../src/mobject/vectorized_text.ts";
 import {
   planPlacement, applyPlacement, attachPlacementHook, stackingSolver, adaptTopLeftSolver, reflowText, buildReflowedText,
   inspectFrame, measureBounds, mobjectId,
@@ -20,12 +21,66 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_PATH = resolve(HERE, "chart-endpoints.json");
 export const loadFixture = (path = FIXTURE_PATH): any => JSON.parse(readFileSync(path, "utf8"));
 
-/** The injected solver: the fixture's `constrained` module, or ECMANIM_CONSTRAIN_SOLVER=<module>:<export> (the real adapter later). */
+/**
+ * Split `<module>[:<export>]`. The export is what follows the LAST colon, and only when it is a plain identifier, so a
+ * Windows path (`C:\\solvers\\mine.js`, `C:/x/mine.js:solve`), a `file:` URL and a scoped package
+ * (`@scope/pkg/solver.js:solve`) all survive.
+ */
+export function parseSolverSpec(spec: string): { module: string; export?: string } {
+  const i = spec.lastIndexOf(":");
+  if (i > 0) {
+    const after = spec.slice(i + 1), before = spec.slice(0, i);
+    const driveOnly = /^[A-Za-z]$/.test(before); // `C:foo` is a drive-relative path, not module `C` export `foo`
+    if (/^[A-Za-z_$][\w$]*$/.test(after) && !driveOnly && !/^(file|node|https?|data)$/i.test(before)) return { module: before, export: after };
+  }
+  return { module: spec };
+}
+
+/** A module specifier to import: a package specifier resolves through the module system, a path against `base`. */
+export function resolveSolverModule(mod: string, base: string): string {
+  if (/^(file|node|data|https?):/i.test(mod)) return mod;
+  const isPath = mod.startsWith(".") || mod.startsWith("/") || isAbsolute(mod) || /^[A-Za-z]:[\\/]/.test(mod);
+  if (isPath) return pathToFileURL(resolve(base, mod)).href;
+  return import.meta.resolve(mod); // a package specifier: resolved from this file, like any import
+}
+
+/**
+ * The injected solver: the fixture's `constrained` module (relative to this directory), or
+ * ECMANIM_CONSTRAIN_SOLVER=<module>[:<export>] where the module is a package specifier, a `file:` URL or a path
+ * (relative to the working directory) and the export defaults to `solve` (the real adapter later).
+ */
 export async function loadConstrainedSolver(fx: any): Promise<TopLeftSolver> {
   const env = process.env.ECMANIM_CONSTRAIN_SOLVER;
-  const [mod, exp] = env ? env.split(":") : [fx.constrained.module, fx.constrained.export];
-  const m = await import(pathToFileURL(resolve(HERE, mod)).href);
-  return m[exp ?? "solve"];
+  const spec = env ? parseSolverSpec(env) : { module: fx.constrained.module, export: fx.constrained.export };
+  const url = resolveSolverModule(spec.module, env ? process.cwd() : HERE);
+  const m = await import(url);
+  const fn = m[spec.export ?? "solve"];
+  if (typeof fn !== "function") throw new Error(`ECMANIM_CONSTRAIN_SOLVER: ${url} has no function export "${spec.export ?? "solve"}"`);
+  return fn;
+}
+
+/**
+ * The pinned font, found by name ("DejaVu Sans") or ECMANIM_PINNED_FONT=<path to DejaVuSans.ttf>, never as whatever
+ * the machine's default sans happens to be. Null when it is not installed.
+ */
+export function pinnedFontPath(fx: any = loadFixture()): string | null {
+  const want: string = fx.environment.font.file;
+  const env = process.env.ECMANIM_PINNED_FONT;
+  const p = env && existsSync(env) ? env : resolveFontPath(fx.environment.font.family);
+  return p && p.endsWith(want) ? p : null;
+}
+
+/** Load the pinned font as the default font, or the machine's default sans when it is not installed (see `fontIsPinned`). */
+export async function loadPinnedFont(fx: any = loadFixture()): Promise<void> {
+  const p = pinnedFontPath(fx);
+  if (!p) { await loadVectorFont(); return; }
+  const opentype: any = await import("opentype.js");
+  const ot = opentype.default ?? opentype;
+  const b = readFileSync(p);
+  const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  const font: any = ot.parse(buf);
+  font._rawFontBytes = buf;
+  setDefaultFontSync(font);
 }
 
 const R = (b: ReturnType<typeof measureBounds>): Rect => (b.collision as any).rect as Rect;
@@ -127,7 +182,7 @@ export interface ComparisonResult {
 }
 
 export async function runChartComparison(fx = loadFixture(), constrained?: TopLeftSolver): Promise<ComparisonResult> {
-  await loadVectorFont();
+  await loadPinnedFont(fx);
   const solve = constrained ?? await loadConstrainedSolver(fx);
   const native = await runStrategy(fx, null);
   const stacking = await runStrategy(fx, (chart) => {
@@ -171,7 +226,7 @@ export interface PinResult {
 
 /** Pin one label, then add a contradictory second pin: the plan is rejected and the previous valid placement is kept; removing it recovers. */
 export async function runPinScenario(fx = loadFixture(), constrained?: TopLeftSolver): Promise<PinResult> {
-  await loadVectorFont();
+  await loadPinnedFont(fx);
   const solve = constrained ?? await loadConstrainedSolver(fx);
   const chart = buildChart(fx);
   const idOf = (sid: string) => chart.ids[fx.dataset.series.findIndex((s: any) => s.id === sid)];
@@ -221,7 +276,7 @@ export interface TitleResult {
 
 /** An overwide title that translation cannot fix: explicit wrap request, remeasure, rebuild, verify the pixels. */
 export async function runTitleScenario(fx = loadFixture(), constrained?: TopLeftSolver): Promise<TitleResult> {
-  await loadVectorFont();
+  await loadPinnedFont(fx);
   const solve = constrained ?? await loadConstrainedSolver(fx);
   const t = fx.title;
   const safe = fx.rules.safe as Rect;
@@ -270,7 +325,8 @@ export async function paintBounds(m: any): Promise<{ minX: number; maxX: number;
   return maxX < 0 ? null : { minX, maxX: maxX + 1, minY, maxY: maxY + 1 };
 }
 
-export const fontIsPinned = (): boolean => /DejaVuSans\.ttf$/.test(resolveFontPath() ?? "");
+/** True when the pinned font (DejaVu Sans, by name or ECMANIM_PINNED_FONT) is what the numbers are computed with. */
+export const fontIsPinned = (): boolean => pinnedFontPath() !== null;
 
 /** The numbers worth recording (rounded; no timings, which vary). */
 export async function recordNumbers(fx = loadFixture()): Promise<any> {
@@ -289,7 +345,7 @@ export async function recordNumbers(fx = loadFixture()): Promise<any> {
   const title = await runTitleScenario(fx);
   return {
     label: "illustrative",
-    font: "DejaVuSans.ttf",
+    font: loadFixture().environment.font.file,
     chart,
     pins: { pinned: pin.pinned, conflict: { ok: pin.conflict.ok, outcome: pin.conflict.outcome, category: pin.conflict.category }, recovered: pin.recovered },
     title: {

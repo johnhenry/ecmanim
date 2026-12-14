@@ -3556,6 +3556,7 @@
         "frameToPixel": "function",
         "ikHandles": "function",
         "motionPathSegments": "function",
+        "mountCorrectionPanel": "function",
         "onionFrames": "function",
         "onionOffsets": "function",
         "onionTimes": "function",

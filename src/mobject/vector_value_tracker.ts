@@ -6,6 +6,7 @@
 import { VMobject, VGroup } from "./VMobject.ts";
 import { Color } from "../core/color.ts";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.ts";
+import { glyphPathData } from "./text_shaping.ts";
 import { getDefaultFont } from "./vectorized_text.ts";
 import type { ColorLike } from "../core/types.ts";
 
@@ -92,7 +93,7 @@ export class VectorDecimalNumber extends VGroup {
     for (const ch of Array.from(text)) {
       const glyph = font.charToGlyph(ch);
       const gp = glyph.getPath(x, 0, px); // y-down, baseline at 0
-      const d = gp.toPathData(3);
+      const d = glyphPathData(gp);
       const mob = new VMobject();
       if (d && d.length) {
         const subs = parsePathToSubpaths(d);

@@ -39,7 +39,9 @@ export type ProvisionalReason =
   /** A render-time font fallback cannot be ruled out: the font object has no glyph for some character. */
   | "missing-glyphs"
   /** The content has no font baseline / ascent here (TeX outlines): only the outline ink is measured. */
-  | "no-typographic-metrics";
+  | "no-typographic-metrics"
+  /** A glyph outline holds a NaN or infinite point, so it cannot be painted whole: the measured ink may cover more than is drawn (#214). */
+  | "non-finite-geometry";
 
 export interface FontReadiness {
   /** `ready`: a vector font shaped this text. `unavailable`: raster fallback is in use. */
@@ -363,14 +365,17 @@ function measureSingle(text: Text | RasterText, opts: MeasureTextOptions): TextM
   const lineInk: Extents[] = lineTexts.map(() => new Extents());
   const chars: any[] = t.chars?.submobjects ?? [];
   let missing = false;
+  let nonFinite = false;
   chars.forEach((g, i) => {
     const src = t._charSource?.[i] ?? 0;
     let li = lineStart.length - 1;
     while (li > 0 && src < lineStart[li]) li--;
+    if (g.points?.some?.((p: number[]) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2] ?? 0))) nonFinite = true;
     if (g.points?.length > 1 || (g.points?.length === 1)) lineInk[li].merge(glyphExtents(g));
     else if (/\S/.test(t._plainText?.[src] ?? " ")) missing = true; // visible char with no outline
   });
   if (missing) reasons.push("missing-glyphs");
+  if (nonFinite) reasons.push("non-finite-geometry");
 
   const px = UNITS_PER_WORLD;
   const lines: TextLineMetrics[] = lineTexts.map((s, i) => {

@@ -3,15 +3,20 @@
   "status": "illustrative",
   "note": "Illustrative, not a benchmark: three hand-made series and a fake constrain-shaped solver. Numbers depend on the pinned font and are recorded to show the method, not to rank solvers.",
   "environment": {
-    "font": "DejaVuSans.ttf (system font, resolved by name)",
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
     "renderer": "Canvas-2D via @napi-rs/canvas (Node)",
     "resolution": [
       960,
       540
     ],
     "frameHeight": 8,
-    "seed": 209,
-    "randomness": "none: every step is deterministic"
+    "randomness": "none: every step is deterministic (there is no seed)"
   },
   "dataset": {
     "unit": "%",

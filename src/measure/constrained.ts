@@ -15,7 +15,7 @@
 // not know is simply passed along.
 
 import type { FailureCategory, Point, Rect, Size } from "./geometry.ts";
-import { fromTopLeftYDown, pointToTopLeftYDown, toTopLeftYDown } from "./geometry.ts";
+import { categoryOf, fromTopLeftYDown, pointToTopLeftYDown, toTopLeftYDown } from "./geometry.ts";
 import type { PlacementProblem, PlacementProposal, PlacementSolver } from "./placement.ts";
 
 export interface TopLeftItem {
@@ -57,14 +57,21 @@ export interface TopLeftProblem {
   rules: TopLeftRules;
 }
 
-export type TopLeftSolver = (problem: TopLeftProblem) => {
+export type TopLeftSolver = ((problem: TopLeftProblem) => {
   ok: true; placements: ReadonlyArray<{ id: string; rect: Rect }>;
-} | { ok: false; reason: string; category?: FailureCategory; detail?: unknown; message?: string };
+} | { ok: false; reason: string; category?: FailureCategory; detail?: unknown; message?: string }) & {
+  /** The solver's identity (and options) for cache keys. Without one the adapter uses the solver's source text. */
+  fingerprint?: string | (() => string);
+};
 
 export interface AdaptOptions {
   /** Rules, or a function of the camera-space problem (read at every solve, so pins can change between frames). */
   rules?: ConstrainedRules | ((problem: PlacementProblem) => ConstrainedRules);
-  /** Identifies the solver and its options in cache keys. Default: `top-left-adapter`. */
+  /**
+   * Names this adapter in cache keys. Default: `top-left-adapter`. The key always includes the wrapped solver's
+   * own identity (its `fingerprint`, else its source text) and the rules (their value, or a rules function's
+   * source text), so swapping the solver or editing the rules cannot reuse a stale cached plan.
+   */
   fingerprint?: string;
 }
 
@@ -77,11 +84,19 @@ export function adaptTopLeftSolver(solve: TopLeftSolver, opts: AdaptOptions = {}
     const r = rulesFor(problem);
     const { gap, pins, anchors, ...rest } = r;
     const byId = new Map(problem.items.map((i) => [i.id, i]));
+    // A rule for an object that is not in the problem is a mistake in the rules, not something to guess around.
+    const unknown = [...Object.keys(pins ?? {}), ...Object.keys(anchors ?? {})].filter((id) => !byId.has(id));
+    if (unknown.length) {
+      return {
+        ok: false, reason: "unknown-target", category: categoryOf("unknown-target"), detail: { ids: [...new Set(unknown)] },
+        message: `rules name ${[...new Set(unknown)].join(", ")}, which ${unknown.length === 1 ? "is" : "are"} not in the placement problem`,
+      } as PlacementProposal;
+    }
     const tlPins: Record<string, Point> = {};
     for (const [id, p] of Object.entries(pins ?? {})) {
       const it = byId.get(id);
       // A pin is a min corner in camera space; its top-left needs the item's height.
-      const h = it ? it.rect.height : 0;
+      const h = it!.rect.height;
       tlPins[id] = pointToTopLeftYDown({ x: p.x, y: p.y + h }, f);
     }
     const tlAnchors: Record<string, Point> = {};
@@ -97,6 +112,13 @@ export function adaptTopLeftSolver(solve: TopLeftSolver, opts: AdaptOptions = {}
     if (!out || out.ok !== true) return out as PlacementProposal;
     return { ok: true, placements: out.placements.map((p) => ({ id: p.id, rect: fromTopLeftYDown(p.rect, f) })) };
   };
-  solver.fingerprint = () => JSON.stringify({ adapter: "top-left", id: opts.fingerprint ?? "anonymous", rules: opts.rules === undefined ? null : typeof opts.rules === "function" ? "fn" : opts.rules });
+  const identity = (s: TopLeftSolver): string => {
+    const f = s.fingerprint;
+    return typeof f === "function" ? f() : typeof f === "string" ? f : `fn:${Function.prototype.toString.call(s)}`;
+  };
+  solver.fingerprint = () => JSON.stringify({
+    adapter: "top-left", id: opts.fingerprint ?? "top-left-adapter", solver: identity(solve),
+    rules: opts.rules === undefined ? null : typeof opts.rules === "function" ? `fn:${Function.prototype.toString.call(opts.rules)}` : opts.rules,
+  });
   return solver;
 }
