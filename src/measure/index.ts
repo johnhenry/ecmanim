@@ -6,3 +6,4 @@ export * from "./bounds.ts";
 export * from "./spaces.ts";
 export * from "./safe_areas.ts";
 export * from "./inspect.ts";
+export * from "./placement.ts";

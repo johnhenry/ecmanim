@@ -159,6 +159,13 @@ export interface SceneFrameInfo {
  * (src/timeline/recorder.ts). Observers must not mutate scene state.
  */
 export interface SceneObserver {
+  /**
+   * Order among observers for the per-frame hook: lower runs first, ties keep
+   * attach order. Default 0. A hook that edits geometry before the frame is
+   * recorded or drawn (see `attachPlacementHook`) uses a negative priority so
+   * recorders attached earlier still see its result.
+   */
+  priority?: number;
   segmentStart?(info: SceneSegmentStart): void;
   frame?(info: SceneFrameInfo): void;
   segmentEnd?(record: PlayRecord): void;
@@ -341,7 +348,11 @@ export class Scene {
    * unchanged.
    */
   observe(observer: SceneObserver): () => void {
-    this._observers.push(observer);
+    // Stable insert by priority (default 0): with no priorities this is a push.
+    const pr = observer.priority ?? 0;
+    let at = this._observers.length;
+    while (at > 0 && (this._observers[at - 1].priority ?? 0) > pr) at--;
+    this._observers.splice(at, 0, observer);
     return () => {
       const i = this._observers.indexOf(observer);
       if (i >= 0) this._observers.splice(i, 1);
