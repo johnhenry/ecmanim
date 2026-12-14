@@ -112,8 +112,27 @@ compatibility rules" section of `AGENTS.md`.
     after placement. Camera effects are now evaluated on skipped frames when an
     observer is attached, so a placement hook measures through the same camera
     as a sequential render.
+- Inspection, completed (epic #200): `crossing` (a stroked path through a text's
+  ink box) and `covered` (a later opaque fill over more than 30% of a text's 7x7
+  sample points) join the layout checks, with grid-line and hidden-under-backdrop
+  rules, suppression, `reinspect` and motion support; `ecmanim inspect` (JSON or
+  human output, exit status 0/1/2, `-t 1.5,8,end`, `--every-frame`); `file:line`
+  capture of the authoring play()/wait() (`captureSources`, `callerLocation`,
+  `describeAnimation`), `inspectMotion({ sources })` and
+  `toPlanIR(..., { sources: true })` (segments gain `source` and `animations`;
+  off by default, so plans are unchanged); `MotionSampling` modes `segments` and
+  `times` with `end`; crossing and occlusion over time. (#172, #206)
+- A real-browser painted-pixel comparison of measured text ink
+  (`test/measure-browser.test.ts`, `playwright-core` devDependency, CI job
+  `browser-measure`). (#201)
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
+
+### Fixed
+
+- `setDefaultFont()` failed in a browser that resolves `opentype.js` to its ESM
+  build ("Cannot read properties of undefined (reading 'parse')"): that build has
+  no default export. It now accepts either shape.
 
 ## 0.16.1 — 2026-12-09
 

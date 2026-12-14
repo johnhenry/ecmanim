@@ -188,7 +188,23 @@ export type _ReflowKinds = Expect<IsEqual<
   ReflowStrategy["kind"],
   "wrap" | "line-spacing" | "tracking" | "grow" | "shrink" | "ellipsize" | "hide" | "reject"
 >>;
-export type _MotionModes = Expect<IsEqual<MotionSampling["mode"], "exact" | "stride" | "interval" | "times">>;
+// `segments` was added in the same unreleased series (#206 completion); MotionSampling has never shipped.
+export type _MotionModes = Expect<IsEqual<MotionSampling["mode"], "exact" | "stride" | "interval" | "times" | "segments">>;
+
+// --- inspection completion (./measure, #172 #206) ------------------------------------
+import type { InspectCheck, InspectItem, ShapePath, SampleSpec, CapturedSegment, SourceCapture } from "../../src/measure/index.ts";
+export type _InspectChecks = Expect<IsEqual<InspectCheck, "cut" | "off-screen" | "text-overlap" | "small-text" | "crossing" | "covered">>;
+export type _InspectItemShape = Expect<Pinned<InspectItem, "order" | "shape", { order: number; shape: { paths: ShapePath[]; complete: boolean } | null }>>;
+export type _ShapePath = Expect<Pinned<
+  ShapePath, "order" | "stroke" | "fill" | "fillOpaque" | "grid" | "subpaths",
+  { order: number; stroke: boolean; fill: boolean; fillOpaque: boolean; grid: boolean; subpaths: Point[][] }
+>>;
+export type _SampleSpec = Expect<IsEqual<SampleSpec["mode"], "segments" | "exact" | "times">>;
+export type _CapturedSegment = Expect<Pinned<
+  CapturedSegment, "index" | "kind" | "source" | "animations",
+  { index: number; kind: "play" | "wait"; source: string | null; animations: string[] }
+>>;
+export type _SourceCapture = Expect<Pinned<SourceCapture, "locations" | "segments" | "detach", { readonly locations: Map<string, string>; readonly segments: CapturedSegment[]; detach(): void }>>;
 
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops

@@ -78,7 +78,7 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "save_sections", "write",
-  "wait", "watch", "timeline",
+  "wait", "watch", "timeline", "sources",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -93,6 +93,7 @@ Usage:
   ecmanim worker --coordinator <url> --project <dir>
   ecmanim submit <scene> [--coordinator <url>] [options]
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
+  ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
   ecmanim cfg [--write]
   ecmanim init [file]
   ecmanim plugins
@@ -130,6 +131,19 @@ Render service:
           [--params-file <path>] [--webhook <url>] [--priority <n>]
           [--wait] [--download <path>] [-q --quality, -f --format, --fps ...]
   jobs    [--coordinator <url>] [--status <state>] [--watch]
+
+Inspect (layout checks without rendering):
+  inspect <file> [scene]     Run the scene with no encoding and check what is on screen:
+                             cut, off-screen, text-overlap, small-text, crossing, covered
+  -t, --times <list>         Sample at these scene times, e.g. 1.5,8,end (default: the end of every play/wait)
+      --every-frame          Check every frame (exact, slow; also reports jitter, abrupt moves, side flips)
+      --from <s> --to <s>    Limit to a scene-time window
+      --fps <n>              Frames per second (default 30)
+      --min-text-px <n>      small-text threshold in px at 1080p (default 20)
+      --fail-on <level>      error (default) | warning | note: lowest severity that exits 1
+      --json                 Print the versioned JSON report instead of text
+      --output <file>        Write the report there instead of stdout
+                             Exit status: 0 clean, 1 problems, 2 could not run
 
 Subcommands:
   cfg          Print the resolved default config (--write to save manim.config.json)
@@ -352,10 +366,67 @@ async function cmdPlan(args: any) {
   const target = (sceneName && mod[sceneName]) || mod.default ||
     Object.values(mod).find((v: any) => isSceneLike(v));
   if (!target) { console.error("No scene found in " + file); process.exit(1); }
-  const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName });
+  const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }
   else console.log(json);
+}
+
+// `ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--json]` — run a scene with no
+// encoding and report layout problems by object name and file:line (#172).
+async function cmdInspect(): Promise<number> {
+  // -t means "transparent" to the shared parser; this command reads its own flags.
+  const argv = process.argv.slice(3);
+  const pos: string[] = [];
+  const flag: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"];
+    const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
+    if (VALUE.includes(name)) {
+      flag[name] = argv[++i] ?? "";
+    } else if (a.startsWith("--")) flag[a.slice(2)] = true;
+    else pos.push(a);
+  }
+  const fail = (m: string): number => { console.error(m); return 2; };
+  const file = pos[0];
+  if (!file || !existsSync(resolve(file))) return fail(`Scene file not found: ${file}`);
+  const num = (k: string, d?: number): number | undefined => {
+    if (flag[k] === undefined) return d;
+    const n = Number(flag[k]);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  for (const k of ["from", "to", "fps", "min-text-px"]) if (Number.isNaN(num(k))) return fail(`--${k} needs a number`);
+  const failOn = (flag["fail-on"] as string | undefined) ?? "error";
+  if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
+
+  const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
+  const measure: any = await import(nodePath("../src/measure/index.ts"));
+  await import(nodePath("../src/node.ts")); // registers the system-font auto-loader
+  let sampling: any = { mode: "segments" };
+  if (flag["every-frame"]) sampling = { mode: "exact" };
+  if (typeof flag["times"] === "string") {
+    const t = measure.parseTimes(flag["times"]);
+    if (!t.ok) return fail(`-t: ${t.reason}`);
+    sampling = t.value;
+  }
+  let mod: any;
+  try { mod = await import(pathToFileURL(resolve(file)).href); } catch (e: any) { return fail(`Could not load ${file}: ${e?.message ?? e}`); }
+  const sceneName = (flag["scene"] as string | undefined) ?? pos[1];
+  const target = (sceneName && mod[sceneName]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
+  if (!target) return fail("No scene found in " + file);
+  let report: any;
+  try {
+    report = await measure.inspectMotion(target, {
+      fps: num("fps", 30), sampling,
+      range: { from: num("from"), to: num("to") },
+      ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
+    });
+  } catch (e: any) { return fail(`Inspection failed: ${e?.message ?? e}`); }
+  const text = flag["json"] ? JSON.stringify(report, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
+  if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
+  else console.log(text);
+  return measure.inspectExitCode(report, failOn);
 }
 
 async function cmdRender(args: any) {
@@ -663,6 +734,7 @@ async function main() {
     case "submit": return cmdSubmit(args);
     case "jobs": return cmdJobs(args);
     case "plan": return cmdPlan(args);
+    case "inspect": process.exit(await cmdInspect());
     case "cfg": return cmdCfg(args);
     case "init": return cmdInit(args);
     case "plugins": return cmdPlugins();

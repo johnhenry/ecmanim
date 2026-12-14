@@ -25,6 +25,8 @@ import { recordScene } from "../scene/seek.ts";
 import type { CoordinateSpace, Rect } from "./geometry.ts";
 import { SPACES, freezeDeep, rectCenter } from "./geometry.ts";
 import { runChecks, snapshotFrame } from "./inspect.ts";
+import { captureSources } from "./sources.ts";
+import type { CapturedSegment, SourceCapture } from "./sources.ts";
 import type { FrameSnapshot, InspectCheck, InspectOptions, InspectProblem, InspectReport, InspectSeverity, SkippedItem } from "./inspect.ts";
 
 export type MotionCheck = InspectCheck | "jitter" | "abrupt-move" | "side-flip";
@@ -36,8 +38,10 @@ export type MotionSampling =
   | { mode: "stride"; stride: number }
   /** About one frame per `seconds`. */
   | { mode: "interval"; seconds: number }
-  /** The first frame at or after each listed time. */
-  | { mode: "times"; times: ReadonlyArray<number> };
+  /** The first frame at or after each listed time. `end: true` also measures the scene's final frame and runs to the end. */
+  | { mode: "times"; times: ReadonlyArray<number>; end?: boolean }
+  /** The last frame of every play() and wait() segment (the settled state between calls). */
+  | { mode: "segments" };
 
 export interface MotionExemption {
   /** Checks exempted (default: all). */
@@ -86,6 +90,12 @@ export interface MotionOptions extends InspectOptions {
   sampling?: MotionSampling;
   exempt?: ReadonlyArray<MotionExemption>;
   thresholds?: MotionThresholds;
+  /**
+   * Record the `file:line` of each play()/wait() call and credit objects to the
+   * play that first showed them (see `captureSources`). Default true; ignored when
+   * `locations` is given.
+   */
+  sources?: boolean;
 }
 
 /** One place and time a problem was seen. */
@@ -136,6 +146,8 @@ export interface MotionReport {
   /** Items or per-item checks that could not be evaluated on some samples. */
   skippedItems: Array<SkippedItem & { samples: number }>;
   notes: string[];
+  /** play()/wait() segments with their authoring `file:line` and animation descriptions (when `sources` is on). */
+  segments?: CapturedSegment[];
   proof: {
     /** Every frame in the range was measured. */
     everyFrame: boolean;
@@ -208,6 +220,8 @@ const magnitudeOf = (p: InspectProblem): number => {
   const e = p.evidence;
   if (p.check === "text-overlap") return Number(e.fractionOfSmaller ?? 0);
   if (p.check === "cut" || p.check === "off-screen") return Number(e.pastEdge ?? 0);
+  if (p.check === "crossing") return Number(e.crossedLength ?? 0);
+  if (p.check === "covered") return Number(e.coveredFraction ?? 0);
   if (p.check === "small-text") return p.threshold - Number(e.emPx1080 ?? p.threshold);
   return 0;
 };
@@ -219,7 +233,7 @@ const magnitudeOf = (p: InspectProblem): number => {
  */
 export function analyzeMotion(
   samplesIn: ReadonlyArray<{ frame: number; time: number; snapshot: FrameSnapshot }>,
-  opts: MotionOptions & { fps: number; framesInRange?: number },
+  opts: MotionOptions & { fps: number; framesInRange?: number; segments?: CapturedSegment[] },
 ): MotionReport {
   const sampling: MotionSampling = opts.sampling ?? { mode: "exact" };
   const samples: Sample[] = samplesIn.map((s) => ({ frame: s.frame, time: s.time, snap: s.snapshot, report: runChecks(s.snapshot, opts) }));
@@ -389,6 +403,7 @@ export function analyzeMotion(
     skipped: n ? [...samples[0].report.skipped] : [],
     skippedItems: [...skippedMap.values()],
     notes,
+    ...(opts.segments ? { segments: opts.segments } : {}),
     proof: {
       everyFrame, clearanceProven,
       note: everyFrame
@@ -419,13 +434,27 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
   let lastTaken = -1;
   let nextInterval = from;
   const pending = sampling.mode === "times" ? [...sampling.times].sort((a, b) => a - b) : [];
+  const runToEnd = sampling.mode === "times" && !!sampling.end;
+  let capture: SourceCapture | null = null;
 
   const measure = (frame: number, time: number, mobjects: Mobject[]): void => {
+    if (taken.length && taken[taken.length - 1].frame === frame) return; // already measured this frame
     taken.push({
       frame, time,
-      snapshot: snapshotFrame(mobjects, { ...opts, camera: opts.camera ?? (scene.camera as any), time, frameIndex: frame }),
+      snapshot: snapshotFrame(mobjects, {
+        ...opts, camera: opts.camera ?? (scene.camera as any), time, frameIndex: frame,
+        ...(capture && !opts.locations ? { locations: (capture as SourceCapture).locations } : {}),
+      }),
     });
     lastTaken = frame;
+  };
+
+  const onSegmentEnd = (rec: { startFrame: number; endFrame: number }): void => {
+    if (sampling.mode !== "segments") return;
+    if (rec.endFrame <= rec.startFrame) return;
+    const t = scene.time;
+    if (t < from - EPS || t > to + EPS) return;
+    measure(rec.endFrame - 1, t, scene.mobjects);
   };
 
   const onFrame = (info: SceneFrameInfo): void => {
@@ -439,15 +468,16 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
     // The next frame is one real frame spacing away (anchored segments can stretch it), not a nominal 1/fps.
     const spacing = prevTime != null && t > prevTime ? t - prevTime : 1 / fps;
     prevTime = t;
-    const isLast = Number.isFinite(to) && t + spacing > to + EPS;
+    const isLast = Number.isFinite(to) && t + spacing > to + EPS && sampling.mode !== "segments";
     switch (sampling.mode) {
       case "exact": take = true; break;
       case "stride": take = (framesInRange - 1) % Math.floor(sampling.stride) === 0 || isLast; break;
       case "interval": if (t >= nextInterval - EPS || isLast) { take = true; while (nextInterval <= t + EPS) nextInterval += sampling.seconds; } break;
+      case "segments": break; // measured at each segment's end, below
       case "times": if (pending.length && t >= pending[0] - EPS) { take = true; while (pending.length && t >= pending[0] - EPS) pending.shift(); } break;
     }
     if (take) measure(info.frame, t, info.mobjects);
-    if (sampling.mode === "times" && pending.length === 0) throw new StopMotion();
+    if (sampling.mode === "times" && pending.length === 0 && !runToEnd) throw new StopMotion();
     if (isLast && sampling.mode !== "times") throw new StopMotion();
   };
 
@@ -459,7 +489,8 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
         scene = s;
         fps = s.fps;
         // Last in line: sees the frame after updaters, tracks and placement hooks, never edits it.
-        s.observe({ priority: 1000, frame: onFrame });
+        if (opts.sources !== false && !opts.locations) capture = captureSources(s, { ids: opts.ids });
+        s.observe({ priority: 1000, frame: onFrame, segmentEnd: onSegmentEnd });
       },
     });
   } catch (e) {
@@ -471,11 +502,11 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
     if (!(e instanceof StopMotion)) throw e;
   }
   // The scene ended without an explicit end of range: take its final frame if it was skipped.
-  if (lastInfo && lastTaken !== (lastInfo as { frame: number }).frame && sampling.mode !== "times" && !Number.isFinite(to)) {
+  if (lastInfo && lastTaken !== (lastInfo as { frame: number }).frame && (sampling.mode !== "times" || runToEnd) && sampling.mode !== "segments" && !Number.isFinite(to)) {
     const li = lastInfo as { frame: number; time: number };
     measure(li.frame, li.time, scene.mobjects);
   }
-  return analyzeMotion(taken, { ...opts, fps, framesInRange });
+  return analyzeMotion(taken, { ...opts, fps, framesInRange, ...(capture ? { segments: (capture as SourceCapture).segments } : {}) });
 }
 
 /**

@@ -5,6 +5,7 @@ The `ecmanim` command (`bin/ecmanim.ts`) is a JavaScript port of manim's
 
 ```
 ecmanim render <file> [scene] [options]
+ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json]
 ecmanim cfg [--write]
 ecmanim init [file]
 ecmanim plugins
@@ -13,6 +14,27 @@ ecmanim validate-timeline <file.json>...
 ```
 
 Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
+
+---
+
+## `inspect`
+
+```
+ecmanim inspect <file> [scene] [-t 1.5,8,end] [--every-frame] [--json] [--output <file>]
+                [--from <s>] [--to <s>] [--fps <n>] [--min-text-px <n>]
+                [--fail-on error|warning|note]
+```
+
+Runs a scene without encoding and checks what is on screen for layout problems:
+`cut`, `off-screen`, `text-overlap`, `small-text`, `crossing` and `covered`, each
+reported by the object's own name and the `file:line` of the play()/wait() that
+showed it. By default it samples the settled state at the end of every play and
+wait; `-t` lists scene times (`end` is the last frame) and stops after the last
+one; `--every-frame` checks all frames and adds jitter, abrupt-move and side-flip.
+Exit status is 0 when clean, 1 when a problem at or above `--fail-on` (default
+`error`) remains, 2 when the scene could not be run. See
+[measurement.md](measurement.md#ecmanim-inspect). `ecmanim plan --sources` adds
+`source` and `animations` to each plan segment.
 
 ---
 

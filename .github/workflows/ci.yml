@@ -114,5 +114,31 @@ jobs:
           path: test/golden/parity/${{ matrix.suite }}/*.actual.png
           if-no-files-found: ignore
 
+  browser-measure:
+    # Painted-pixel comparison of measured text ink in real Chromium (#201,
+    # test/measure-browser.test.ts). The main gate skips that test with a printed
+    # reason when no browser launches; here a missing browser is a failure.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Measured ink vs painted pixels (Node and Chromium)
+        env:
+          ECMANIM_REQUIRE_BROWSER: "1"
+        run: node --test test/measure-browser.test.ts
+
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1

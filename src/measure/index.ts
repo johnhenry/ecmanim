@@ -9,3 +9,6 @@ export * from "./inspect.ts";
 export * from "./placement.ts";
 export * from "./reflow.ts";
 export * from "./motion.ts";
+export * from "./overlaps.ts";
+export * from "./sources.ts";
+export * from "./report_text.ts";
