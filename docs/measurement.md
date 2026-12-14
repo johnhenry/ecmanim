@@ -601,28 +601,28 @@ solves; `ms/solve` is machine-specific (below).
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | math-annotations | native | 51/60 | 8/8 | 16 | 18.9 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 |  | stacking | 0/60 | 0/8 | 0 | 18.9 | 3.42 | 0.40 | 1.03 | 0 | 16/60 | 0.03 |
-|  | constrained | 0/60 | 0/8 | 0 | 18.9 | 0.67 | 0.20 | 0.84 | 0 | 0/60 | 30.11 |
-|  | manual | 2/60 | 2/8 | 0 | 18.9 | 7.42 | 0.65 | 4.61 | 10 | 52/60 | 0.02 |
+|  | constrained | 0/60 | 0/8 | 0 | 18.9 | 0.67 | 0.20 | 0.84 | 0 | 0/60 | 23.92 |
+|  | manual | 2/60 | 2/8 | 0 | 18.9 | 7.42 | 0.65 | 4.61 | 10 | 52/60 | 0.01 |
 | dashboard-numbers | native | 16/64 | 0/8 | 0 | 40.5 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 8/64 | 0/8 | 0 | 40.5 | 2.80 | 0.11 | 1.42 | 0 | 8/64 | 0.05 |
-|  | constrained | 0/64 | 0/8 | 0 | 40.5 | 3.29 | 0.01 | 0.09 | 0 | 0/64 | 37.83 |
-|  | manual | 16/64 | 0/8 | 0 | 40.5 | 0.70 | 0.02 | 0.50 | 0 | 32/64 | 0.01 |
+|  | stacking | 8/64 | 0/8 | 0 | 40.5 | 2.80 | 0.11 | 1.42 | 0 | 8/64 | 0.06 |
+|  | constrained | 0/64 | 0/8 | 0 | 40.5 | 3.29 | 0.01 | 0.09 | 0 | 0/64 | 32.43 |
+|  | manual | 16/64 | 0/8 | 0 | 40.5 | 0.70 | 0.02 | 0.50 | 0 | 32/64 | 0.02 |
 | multilingual-titles | native | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.05 |
-|  | constrained | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 7.55 |
+|  | stacking | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.04 |
+|  | constrained | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 5.89 |
 |  | manual | 0/46 | 0/7 | 46 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.02 |
 |  | reflow | 0/46 | 0/7 | 0 | 30.38 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 | animated-network | native | 23/60 | 4/8 | 0 | 24.3 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 0/60 | 0/8 | 0 | 24.3 | 16.26 | 0.87 | 0.83 | 1 | 0/60 | 0.05 |
-|  | constrained | 0/60 | 0/8 | 0 | 24.3 | 0.82 | 0.38 | 0.78 | 0 | 0/60 | 71.84 |
-|  | manual | 2/60 | 2/8 | 0 | 24.3 | 7.53 | 0.84 | 5.08 | 17 | 34/60 | 0.02 |
+|  | stacking | 0/60 | 0/8 | 0 | 24.3 | 16.26 | 0.87 | 0.83 | 1 | 0/60 | 0.04 |
+|  | constrained | 0/60 | 0/8 | 0 | 24.3 | 0.82 | 0.38 | 0.78 | 0 | 0/60 | 52.65 |
+|  | manual | 2/60 | 2/8 | 0 | 24.3 | 7.53 | 0.84 | 5.08 | 17 | 34/60 | 0.01 |
 | captioned-explainer | native | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.04 |
-|  | constrained | 0/60 | 0/8 | 0 | 20.25 | 1.34 | 0.14 | 1.67 | 0 | 0/60 | 52.38 |
+|  | stacking | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.03 |
+|  | constrained | 0/60 | 0/8 | 0 | 20.25 | 1.34 | 0.14 | 1.67 | 0 | 0/60 | 33.99 |
 |  | manual | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.01 |
 | impossible-layout | native | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.04 |
-|  | constrained | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 94.89 |
+|  | stacking | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.05 |
+|  | constrained | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 81.07 |
 |  | manual | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.01 |
 
 Steady motion and scene edits are separated in `results.json` (`steady`, `edit` and
@@ -635,9 +635,9 @@ Timings and memory are recorded with the machine that produced them
 (`Intel(R) N150`, 4 cores, Node v26.12.1, `@napi-rs/canvas` 0.1.100) and
 labelled so in `results.json`; no test asserts a timing. On that machine the fake and
 built-in strategies solve in well under a millisecond per frame, while the real constrain
-solver takes 8 to 95 ms per solve depending on the scenario (it builds and solves a model each
-time), which dominates the run (in the 4 s network scene about 4.3 s of 4.7 s wall time, against
-0.33 s for stacking and 0.09 s for native). Peak heap above the starting heap is recorded per run but is noisy
+solver takes 6 to 81 ms per solve depending on the scenario (it builds and solves a model each
+time), which dominates the run (in the 4 s network scene about 3.2 s of 3.5 s wall time, against
+0.21 s for stacking and 0.05 s for native; one run each, so expect run-to-run variation). Peak heap above the starting heap is recorded per run but is noisy
 without forced garbage collection; it is `null` in a browser, where `process.memoryUsage`
 does not exist. Package overhead is bytes only: ecmanim's measure module is
 245 KB of TypeScript (80 KB gzipped;
@@ -646,6 +646,15 @@ adapter's own files add 214 KB (75 KB gzipped) plus kiwi
 46 KB (10 KB gzipped). Constrain is **not** a dependency of ecmanim in any
 field of `package.json` (a test checks it): it is loaded from `ECMANIM_CONSTRAIN_SOLVER`
 (a package specifier, a `file:` URL or a path), and tests that need it skip without it.
+
+### Authoring changes
+
+`results.json` records, per scenario and strategy, what each asks of the author
+(`scenarios.<id>.authoring`; canonical snippets, not a measurement of a real project):
+native adds nothing; stacking is one `attachPlacementHook` call; constrained is two lines (wrap
+the solver, attach the hook) and stays correct when content changes; manual is a table of
+hand-tuned numbers (two per label, plus a font size for the titles) that has to be re-tuned
+whenever text, anchors or an edit change what overlaps; reflow is two calls and a budget.
 
 ### What the numbers say, and where native wins
 

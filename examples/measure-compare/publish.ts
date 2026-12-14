@@ -24,7 +24,7 @@ import {
   runChartComparison, runPinScenario, runTitleScenario,
 } from "./run.ts";
 import { solve as fakeSolver } from "./fake-constrain-solver.ts";
-import { SCENARIOS, runScenario, runAllStrategies, scenarioStrategies } from "./scenarios.ts";
+import { SCENARIOS, runScenario, runAllStrategies, scenarioStrategies, authoringChange } from "./scenarios.ts";
 import type { ScenarioDef, StrategyName, RunEnv, ScenarioRun } from "./scenarios.ts";
 import type { TopLeftSolver } from "../../src/measure/index.ts";
 
@@ -335,7 +335,7 @@ export async function publish(opts: { only?: string; media?: boolean } = {}): Pr
     thresholds: { legiblePx: 14, editWindowSeconds: 0.5, note: "legibility is the em height in pixels at 960x540; a fixture threshold, not a standard" },
     packageOverhead: packageOverhead(),
     solvers: { fake: { package: "examples/measure-compare/fake-constrain-solver.ts", note: "a stand-in, not constrain" }, constrain: constrainInfo ?? prev.solvers?.constrain ?? null },
-    scenarios: Object.fromEntries(SCENARIOS.map((d) => [d.id, { title: d.title, summary: d.summary, duration: d.duration, fps: d.fps, strategies: scenarioStrategies(d), edits: d.events.filter((e) => e.kind === "edit").map((e) => ({ at: e.at, label: e.label })), impossible: !!d.impossible }])),
+    scenarios: Object.fromEntries(SCENARIOS.map((d) => [d.id, { title: d.title, summary: d.summary, duration: d.duration, fps: d.fps, strategies: scenarioStrategies(d), authoring: Object.fromEntries(scenarioStrategies(d).map((st) => [st, authoringChange(d, st)])), edits: d.events.filter((e) => e.kind === "edit").map((e) => ({ at: e.at, label: e.label })), impossible: !!d.impossible }])),
     fake: await recordSolver(fakeSolver as TopLeftSolver, opts.only),
     constrain: prev.constrain ?? null,
     chartEndpoints: { fake: await recordChart(fakeSolver as TopLeftSolver), constrain: prev.chartEndpoints?.constrain ?? null },

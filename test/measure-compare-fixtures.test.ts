@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { solve as fake } from "../examples/measure-compare/fake-constrain-solver.ts";
 import { loadFixture, loadPinnedFont, fontIsPinned, loadConstrainedSolver } from "../examples/measure-compare/run.ts";
-import { SCENARIOS, runAllStrategies, runScenario, scenarioStrategies, summarize, BASE_STRATEGIES, LEGIBLE_PX } from "../examples/measure-compare/scenarios.ts";
+import { SCENARIOS, authoringChange, runAllStrategies, runScenario, scenarioStrategies, summarize, BASE_STRATEGIES, LEGIBLE_PX } from "../examples/measure-compare/scenarios.ts";
 import type { ScenarioRun } from "../examples/measure-compare/scenarios.ts";
 import { OUT_DIR, RESULTS_PATH, STILL_TILE, recordChart, captureTiles, averageHash, hamming, scenarioSourceSha, packageOverhead } from "../examples/measure-compare/publish.ts";
 import { decodePNG, diffRGBA, loadNapiCanvas } from "./_snapshot_util.ts";
@@ -215,4 +215,17 @@ test("the original chart-endpoint, pin and overwide-title fixtures are recorded 
   assert.equal(results.chartEndpoints.constrain.pins.conflict.outcome, "retained", "the real solver rejects the contradictory pin and the previous placement is kept");
   assert.equal(results.chartEndpoints.constrain.pins.recovered, "applied");
   if (hasReal) assert.deepEqual(await recordChart(await loadConstrainedSolver(fx)), results.chartEndpoints.constrain);
+});
+
+test("authoring changes are recorded per strategy: native adds nothing, manual adds numbers that must be redone on an edit", () => {
+  for (const def of SCENARIOS) {
+    const rec = results.scenarios[def.id].authoring;
+    assert.deepEqual(Object.keys(rec).sort(), [...scenarioStrategies(def)].sort());
+    for (const s of scenarioStrategies(def)) assert.deepEqual(rec[s], JSON.parse(JSON.stringify(authoringChange(def, s))), `${def.id}/${s}`);
+    assert.equal(rec.native.lines, 0);
+    assert.ok(rec.stacking.lines >= 1 && rec.constrained.lines >= rec.stacking.lines);
+    assert.equal(rec.manual.redoOnEdit, true);
+    assert.equal(rec.constrained.redoOnEdit, false);
+    assert.ok(rec.manual.handAuthoredNumbers >= 2 * Object.keys(def.manual).length);
+  }
 });

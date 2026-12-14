@@ -578,3 +578,41 @@ export async function runAllStrategies(def: ScenarioDef, env: RunEnv, strategies
   for (const s of strategies) metrics[s] = summarize(runs[s]!, native);
   return { scenario: def.id, runs, metrics };
 }
+
+// --- authoring cost ---------------------------------------------------------------------------------------------------
+
+const SNIPPETS: Record<StrategyName, string[]> = {
+  native: [],
+  stacking: [
+    'attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });',
+  ],
+  constrained: [
+    'const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });',
+    'attachPlacementHook(scene, { targets: labels, safeArea, solver });',
+  ],
+  manual: [
+    'const offsets = { /* one [dx, dy] per label, tuned by eye */ };',
+    'labels.forEach((l) => l.shift(offsets[l.name]));',
+  ],
+  reflow: [
+    'const r = reflowText({ text, config }, { maxWidth, maxHeight }, [{ kind: "wrap" }, { kind: "shrink" }]);',
+    'const title = buildReflowedText(r);',
+  ],
+};
+
+export interface AuthoringChange {
+  /** Lines of code the author adds to a native scene to get this strategy (a canonical snippet, not a measurement of a real project). */
+  lines: number;
+  /** Numbers the author must choose and maintain by hand (manual offsets, a hand-picked font size). */
+  handAuthoredNumbers: number;
+  /** Does the author's work have to be redone when content changes (text, anchors, an edit)? */
+  redoOnEdit: boolean;
+  snippet: string[];
+}
+
+/** What a strategy asks of the author, against the native scene. Counted from the canonical snippets above. */
+export function authoringChange(def: ScenarioDef, strategy: StrategyName): AuthoringChange {
+  const snippet = SNIPPETS[strategy];
+  const manualNumbers = strategy === "manual" ? Object.keys(def.manual).length * 2 + (def.manualFontSize ? 1 : 0) : 0;
+  return { lines: snippet.length, handAuthoredNumbers: manualNumbers, redoOnEdit: strategy === "manual", snippet };
+}

@@ -3,11 +3,11 @@
   "status": "illustrative",
   "source": {
     "file": "examples/measure-compare/scenarios.ts",
-    "sha256": "0c96529ee0d05bc751d40af1860071d459a3a3682c0148df7f9eb7a894ace200"
+    "sha256": "e7838bbf87301f6e104da522174766fe7ef157e5f6912c85ceaeab119382f5e2"
   },
   "environment": {
     "label": "machine-specific: timings and memory below were measured on this machine and will differ on another",
-    "recordedAt": "2026-12-14T07:11:52.053Z",
+    "recordedAt": "2026-12-14T07:16:20.936Z",
     "node": "v26.12.1",
     "platform": "linux 6.12.93",
     "arch": "x64",
@@ -15,7 +15,7 @@
     "cpuCount": 4,
     "totalMemGB": 31.1,
     "canvas": "0.1.100",
-    "ecmanimCommit": "50beca6"
+    "ecmanimCommit": "c3ccf99"
   },
   "font": {
     "family": "DejaVu Sans",
@@ -83,6 +83,40 @@
         "constrained",
         "manual"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 8,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        }
+      },
       "edits": [
         {
           "at": 2,
@@ -102,6 +136,40 @@
         "constrained",
         "manual"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 8,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        }
+      },
       "edits": [
         {
           "at": 2,
@@ -122,6 +190,49 @@
         "manual",
         "reflow"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 1,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        },
+        "reflow": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const r = reflowText({ text, config }, { maxWidth, maxHeight }, [{ kind: \"wrap\" }, { kind: \"shrink\" }]);",
+            "const title = buildReflowedText(r);"
+          ]
+        }
+      },
       "edits": [
         {
           "at": 1.5,
@@ -141,6 +252,40 @@
         "constrained",
         "manual"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 14,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        }
+      },
       "edits": [
         {
           "at": 2,
@@ -160,6 +305,40 @@
         "constrained",
         "manual"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 6,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        }
+      },
       "edits": [
         {
           "at": 2,
@@ -179,6 +358,40 @@
         "constrained",
         "manual"
       ],
+      "authoring": {
+        "native": {
+          "lines": 0,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": []
+        },
+        "stacking": {
+          "lines": 1,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver: stackingSolver({ axis, gap }) });"
+          ]
+        },
+        "constrained": {
+          "lines": 2,
+          "handAuthoredNumbers": 0,
+          "redoOnEdit": false,
+          "snippet": [
+            "const solver = adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap } });",
+            "attachPlacementHook(scene, { targets: labels, safeArea, solver });"
+          ]
+        },
+        "manual": {
+          "lines": 2,
+          "handAuthoredNumbers": 10,
+          "redoOnEdit": true,
+          "snippet": [
+            "const offsets = { /* one [dx, dy] per label, tuned by eye */ };",
+            "labels.forEach((l) => l.shift(offsets[l.name]));"
+          ]
+        }
+      },
       "edits": [],
       "impossible": true
     }
@@ -263,7 +476,7 @@
           "solveCalls": 0,
           "msPerSolve": 0,
           "wallMs": 207,
-          "peakHeapMB": 32.7
+          "peakHeapMB": 30.5
         }
       },
       "stacking": {
@@ -345,11 +558,11 @@
           }
         },
         "timing": {
-          "solveMs": 3.7,
+          "solveMs": 3.1,
           "solveCalls": 60,
-          "msPerSolve": 0.062,
-          "wallMs": 337,
-          "peakHeapMB": 4.1
+          "msPerSolve": 0.051,
+          "wallMs": 363,
+          "peakHeapMB": 32.1
         }
       },
       "constrained": {
@@ -428,11 +641,11 @@
           }
         },
         "timing": {
-          "solveMs": 7.1,
+          "solveMs": 6.5,
           "solveCalls": 60,
-          "msPerSolve": 0.119,
-          "wallMs": 287,
-          "peakHeapMB": 23.9
+          "msPerSolve": 0.109,
+          "wallMs": 308,
+          "peakHeapMB": 58.4
         }
       },
       "manual": {
@@ -515,11 +728,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.3,
+          "solveMs": 1.2,
           "solveCalls": 60,
-          "msPerSolve": 0.021,
-          "wallMs": 293,
-          "peakHeapMB": 29.3
+          "msPerSolve": 0.02,
+          "wallMs": 356,
+          "peakHeapMB": 41.9
         }
       }
     },
@@ -601,8 +814,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 121,
-          "peakHeapMB": 19.5
+          "wallMs": 151,
+          "peakHeapMB": 4.4
         }
       },
       "stacking": {
@@ -684,11 +897,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.7,
+          "solveMs": 4.3,
           "solveCalls": 64,
-          "msPerSolve": 0.042,
-          "wallMs": 280,
-          "peakHeapMB": 23.6
+          "msPerSolve": 0.067,
+          "wallMs": 415,
+          "peakHeapMB": 38.7
         }
       },
       "constrained": {
@@ -767,11 +980,11 @@
           }
         },
         "timing": {
-          "solveMs": 4.8,
+          "solveMs": 7,
           "solveCalls": 64,
-          "msPerSolve": 0.076,
-          "wallMs": 227,
-          "peakHeapMB": 12.6
+          "msPerSolve": 0.109,
+          "wallMs": 406,
+          "peakHeapMB": 50.8
         }
       },
       "manual": {
@@ -853,11 +1066,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.5,
+          "solveMs": 1.2,
           "solveCalls": 64,
-          "msPerSolve": 0.008,
-          "wallMs": 197,
-          "peakHeapMB": 27.8
+          "msPerSolve": 0.018,
+          "wallMs": 352,
+          "peakHeapMB": 14.3
         }
       }
     },
@@ -939,8 +1152,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 235,
-          "peakHeapMB": 30.2
+          "wallMs": 386,
+          "peakHeapMB": 16.9
         }
       },
       "stacking": {
@@ -1021,11 +1234,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.7,
+          "solveMs": 2.5,
           "solveCalls": 46,
-          "msPerSolve": 0.036,
-          "wallMs": 815,
-          "peakHeapMB": 36.6
+          "msPerSolve": 0.055,
+          "wallMs": 1401,
+          "peakHeapMB": 158.9
         }
       },
       "constrained": {
@@ -1106,11 +1319,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.4,
+          "solveMs": 4.7,
           "solveCalls": 46,
-          "msPerSolve": 0.052,
-          "wallMs": 881,
-          "peakHeapMB": 18.8
+          "msPerSolve": 0.102,
+          "wallMs": 1434,
+          "peakHeapMB": 103.9
         }
       },
       "manual": {
@@ -1193,9 +1406,9 @@
         "timing": {
           "solveMs": 0.8,
           "solveCalls": 46,
-          "msPerSolve": 0.018,
-          "wallMs": 1008,
-          "peakHeapMB": 37.1
+          "msPerSolve": 0.017,
+          "wallMs": 1155,
+          "peakHeapMB": 78
         }
       },
       "reflow": {
@@ -1275,8 +1488,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 347,
-          "peakHeapMB": 12.5
+          "wallMs": 350,
+          "peakHeapMB": 28.9
         }
       }
     },
@@ -1358,8 +1571,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 63,
-          "peakHeapMB": 12.6
+          "wallMs": 59,
+          "peakHeapMB": 27.7
         }
       },
       "stacking": {
@@ -1438,11 +1651,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.1,
+          "solveMs": 2.2,
           "solveCalls": 60,
-          "msPerSolve": 0.035,
-          "wallMs": 215,
-          "peakHeapMB": 25.5
+          "msPerSolve": 0.037,
+          "wallMs": 254,
+          "peakHeapMB": 17.3
         }
       },
       "constrained": {
@@ -1521,11 +1734,11 @@
           }
         },
         "timing": {
-          "solveMs": 3.9,
+          "solveMs": 5.7,
           "solveCalls": 60,
-          "msPerSolve": 0.065,
-          "wallMs": 189,
-          "peakHeapMB": 24.6
+          "msPerSolve": 0.095,
+          "wallMs": 251,
+          "peakHeapMB": 58.7
         }
       },
       "manual": {
@@ -1607,11 +1820,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.7,
+          "solveMs": 0.9,
           "solveCalls": 60,
-          "msPerSolve": 0.011,
-          "wallMs": 181,
-          "peakHeapMB": 23.7
+          "msPerSolve": 0.015,
+          "wallMs": 255,
+          "peakHeapMB": 60.6
         }
       }
     },
@@ -1693,8 +1906,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 128,
-          "peakHeapMB": 30.4
+          "wallMs": 137,
+          "peakHeapMB": 5.9
         }
       },
       "stacking": {
@@ -1776,11 +1989,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.7,
+          "solveMs": 2.3,
           "solveCalls": 60,
-          "msPerSolve": 0.028,
-          "wallMs": 352,
-          "peakHeapMB": 1
+          "msPerSolve": 0.039,
+          "wallMs": 578,
+          "peakHeapMB": 74.8
         }
       },
       "constrained": {
@@ -1862,11 +2075,11 @@
           }
         },
         "timing": {
-          "solveMs": 4.4,
+          "solveMs": 8.5,
           "solveCalls": 60,
-          "msPerSolve": 0.073,
-          "wallMs": 335,
-          "peakHeapMB": 10.5
+          "msPerSolve": 0.142,
+          "wallMs": 752,
+          "peakHeapMB": 82.2
         }
       },
       "manual": {
@@ -1948,11 +2161,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.6,
+          "solveMs": 1,
           "solveCalls": 60,
-          "msPerSolve": 0.01,
-          "wallMs": 281,
-          "peakHeapMB": 1.9
+          "msPerSolve": 0.016,
+          "wallMs": 539,
+          "peakHeapMB": 102.3
         }
       }
     },
@@ -2034,8 +2247,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 9,
-          "peakHeapMB": 18.7
+          "wallMs": 19,
+          "peakHeapMB": 0
         }
       },
       "stacking": {
@@ -2116,11 +2329,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.4,
+          "solveMs": 0.8,
           "solveCalls": 15,
-          "msPerSolve": 0.024,
-          "wallMs": 37,
-          "peakHeapMB": 3.6
+          "msPerSolve": 0.05,
+          "wallMs": 73,
+          "peakHeapMB": 22.7
         }
       },
       "constrained": {
@@ -2201,11 +2414,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.2,
+          "solveMs": 1.6,
           "solveCalls": 15,
-          "msPerSolve": 0.081,
-          "wallMs": 49,
-          "peakHeapMB": 0
+          "msPerSolve": 0.105,
+          "wallMs": 71,
+          "peakHeapMB": 28.7
         }
       },
       "manual": {
@@ -2286,10 +2499,10 @@
           }
         },
         "timing": {
-          "solveMs": 0.2,
+          "solveMs": 0.3,
           "solveCalls": 15,
-          "msPerSolve": 0.016,
-          "wallMs": 47,
+          "msPerSolve": 0.022,
+          "wallMs": 108,
           "peakHeapMB": 28.8
         }
       }
@@ -2374,8 +2587,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 62,
-          "peakHeapMB": 11.5
+          "wallMs": 56,
+          "peakHeapMB": 1
         }
       },
       "stacking": {
@@ -2460,8 +2673,8 @@
           "solveMs": 1.5,
           "solveCalls": 60,
           "msPerSolve": 0.025,
-          "wallMs": 229,
-          "peakHeapMB": 26.1
+          "wallMs": 230,
+          "peakHeapMB": 60.3
         }
       },
       "constrained": {
@@ -2540,11 +2753,11 @@
           }
         },
         "timing": {
-          "solveMs": 1181.6,
+          "solveMs": 1435.3,
           "solveCalls": 60,
-          "msPerSolve": 19.693,
-          "wallMs": 1465,
-          "peakHeapMB": 15.4
+          "msPerSolve": 23.921,
+          "wallMs": 1801,
+          "peakHeapMB": 37.2
         }
       },
       "manual": {
@@ -2627,11 +2840,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.5,
+          "solveMs": 0.9,
           "solveCalls": 60,
-          "msPerSolve": 0.008,
-          "wallMs": 200,
-          "peakHeapMB": 29.3
+          "msPerSolve": 0.015,
+          "wallMs": 437,
+          "peakHeapMB": 49.8
         }
       }
     },
@@ -2713,8 +2926,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 65,
-          "peakHeapMB": 22.6
+          "wallMs": 168,
+          "peakHeapMB": 19.7
         }
       },
       "stacking": {
@@ -2796,11 +3009,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.6,
+          "solveMs": 4.1,
           "solveCalls": 64,
-          "msPerSolve": 0.025,
-          "wallMs": 172,
-          "peakHeapMB": 30.2
+          "msPerSolve": 0.064,
+          "wallMs": 382,
+          "peakHeapMB": 55.5
         }
       },
       "constrained": {
@@ -2879,11 +3092,11 @@
           }
         },
         "timing": {
-          "solveMs": 1489.2,
+          "solveMs": 2075.4,
           "solveCalls": 64,
-          "msPerSolve": 23.269,
-          "wallMs": 1743,
-          "peakHeapMB": 19.2
+          "msPerSolve": 32.428,
+          "wallMs": 2416,
+          "peakHeapMB": 52.5
         }
       },
       "manual": {
@@ -2965,11 +3178,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.6,
+          "solveMs": 1,
           "solveCalls": 64,
-          "msPerSolve": 0.009,
-          "wallMs": 202,
-          "peakHeapMB": 6
+          "msPerSolve": 0.016,
+          "wallMs": 327,
+          "peakHeapMB": 32.9
         }
       }
     },
@@ -3051,8 +3264,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 205,
-          "peakHeapMB": 10.4
+          "wallMs": 265,
+          "peakHeapMB": 7.6
         }
       },
       "stacking": {
@@ -3136,8 +3349,8 @@
           "solveMs": 1.9,
           "solveCalls": 46,
           "msPerSolve": 0.041,
-          "wallMs": 880,
-          "peakHeapMB": 16
+          "wallMs": 1043,
+          "peakHeapMB": 75.3
         }
       },
       "constrained": {
@@ -3218,11 +3431,11 @@
           }
         },
         "timing": {
-          "solveMs": 230.8,
+          "solveMs": 270.9,
           "solveCalls": 46,
-          "msPerSolve": 5.017,
-          "wallMs": 1134,
-          "peakHeapMB": 33.1
+          "msPerSolve": 5.889,
+          "wallMs": 1424,
+          "peakHeapMB": 51.1
         }
       },
       "manual": {
@@ -3303,11 +3516,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.6,
+          "solveMs": 0.7,
           "solveCalls": 46,
-          "msPerSolve": 0.012,
-          "wallMs": 992,
-          "peakHeapMB": 5.1
+          "msPerSolve": 0.016,
+          "wallMs": 1208,
+          "peakHeapMB": 86.5
         }
       },
       "reflow": {
@@ -3387,8 +3600,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 336,
-          "peakHeapMB": 21.2
+          "wallMs": 377,
+          "peakHeapMB": 28.5
         }
       }
     },
@@ -3470,8 +3683,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 43,
-          "peakHeapMB": 20.6
+          "wallMs": 50,
+          "peakHeapMB": 28.7
         }
       },
       "stacking": {
@@ -3550,11 +3763,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.4,
+          "solveMs": 2.1,
           "solveCalls": 60,
-          "msPerSolve": 0.041,
-          "wallMs": 232,
-          "peakHeapMB": 2.1
+          "msPerSolve": 0.036,
+          "wallMs": 210,
+          "peakHeapMB": 41.6
         }
       },
       "constrained": {
@@ -3633,11 +3846,11 @@
           }
         },
         "timing": {
-          "solveMs": 2488.8,
+          "solveMs": 3159.1,
           "solveCalls": 60,
-          "msPerSolve": 41.481,
-          "wallMs": 2707,
-          "peakHeapMB": 6.4
+          "msPerSolve": 52.652,
+          "wallMs": 3467,
+          "peakHeapMB": 52.3
         }
       },
       "manual": {
@@ -3719,11 +3932,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.6,
+          "solveMs": 0.7,
           "solveCalls": 60,
-          "msPerSolve": 0.011,
-          "wallMs": 193,
-          "peakHeapMB": 7.8
+          "msPerSolve": 0.012,
+          "wallMs": 260,
+          "peakHeapMB": 25.1
         }
       }
     },
@@ -3806,7 +4019,7 @@
           "solveCalls": 0,
           "msPerSolve": 0,
           "wallMs": 64,
-          "peakHeapMB": 13.7
+          "peakHeapMB": 21.9
         }
       },
       "stacking": {
@@ -3888,11 +4101,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.6,
+          "solveMs": 1.9,
           "solveCalls": 60,
-          "msPerSolve": 0.027,
-          "wallMs": 299,
-          "peakHeapMB": 2.6
+          "msPerSolve": 0.031,
+          "wallMs": 358,
+          "peakHeapMB": 86.6
         }
       },
       "constrained": {
@@ -3971,11 +4184,11 @@
           }
         },
         "timing": {
-          "solveMs": 1862.1,
+          "solveMs": 2039.3,
           "solveCalls": 60,
-          "msPerSolve": 31.036,
-          "wallMs": 2241,
-          "peakHeapMB": 31.1
+          "msPerSolve": 33.989,
+          "wallMs": 2487,
+          "peakHeapMB": 99.9
         }
       },
       "manual": {
@@ -4057,11 +4270,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.3,
+          "solveMs": 0.5,
           "solveCalls": 60,
-          "msPerSolve": 0.006,
-          "wallMs": 280,
-          "peakHeapMB": 29.5
+          "msPerSolve": 0.009,
+          "wallMs": 410,
+          "peakHeapMB": 67.5
         }
       }
     },
@@ -4143,8 +4356,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 8,
-          "peakHeapMB": 18.6
+          "wallMs": 16,
+          "peakHeapMB": 0
         }
       },
       "stacking": {
@@ -4225,11 +4438,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.4,
+          "solveMs": 0.7,
           "solveCalls": 15,
-          "msPerSolve": 0.029,
-          "wallMs": 38,
-          "peakHeapMB": 3.9
+          "msPerSolve": 0.049,
+          "wallMs": 70,
+          "peakHeapMB": 22.5
         }
       },
       "constrained": {
@@ -4310,11 +4523,11 @@
           }
         },
         "timing": {
-          "solveMs": 756.2,
+          "solveMs": 1216,
           "solveCalls": 15,
-          "msPerSolve": 50.414,
-          "wallMs": 797,
-          "peakHeapMB": 4.1
+          "msPerSolve": 81.068,
+          "wallMs": 1280,
+          "peakHeapMB": 30.3
         }
       },
       "manual": {
@@ -4395,11 +4608,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.1,
+          "solveMs": 0.2,
           "solveCalls": 15,
-          "msPerSolve": 0.006,
-          "wallMs": 41,
-          "peakHeapMB": 9.9
+          "msPerSolve": 0.011,
+          "wallMs": 59,
+          "peakHeapMB": 22.2
         }
       }
     }
@@ -4518,5 +4731,5 @@
       }
     }
   },
-  "recordedInMs": 64075
+  "recordedInMs": 71195
 }
