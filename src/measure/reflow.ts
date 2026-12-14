@@ -11,10 +11,15 @@
 // Nothing happens unless the author lists it: no silent shrinking or
 // truncation. Tracking is not a `Text` feature, so a `tracking` step reports
 // `unsupported` instead of pretending.
+//
+// The budget is fitted against the INK of the text (the painted glyph
+// outlines), not the collision footprint placement uses: a readability budget
+// is about glyphs. See docs/measurement.md ("Ink or footprint").
 
 import { Text } from "../mobject/text/Text.ts";
 import type { TextConfig } from "../mobject/text/Text.ts";
-import { freezeDeep, rectValue, unionRects } from "./geometry.ts";
+import type { FailureCategory } from "./geometry.ts";
+import { categoryOf, freezeDeep, rectValue, unionRects } from "./geometry.ts";
 import { measureText } from "./text_metrics.ts";
 
 /** Authored content, kept apart from any arrangement of it. */
@@ -43,7 +48,7 @@ export type ReflowStrategy =
   | { kind: "tracking" }
   /** Let the container grow up to these limits; reports the size needed. */
   | { kind: "grow"; maxWidth?: number; maxHeight?: number }
-  /** Shrink the font by `factor` (default 0.9) per step, never below `minFontSize` (default: the budget's). */
+  /** Shrink the font by `factor` (default 0.9) per step, never below `minFontSize` (default: the budget's; one of the two is required, there is no implicit floor). */
   | { kind: "shrink"; minFontSize?: number; factor?: number }
   /** Cut the content at a word (or grapheme) boundary and add an ellipsis. */
   | { kind: "ellipsize"; maxLines?: number }
@@ -91,19 +96,15 @@ export interface ReflowLoss {
   hidden: boolean;
 }
 
-export interface ReflowResult {
+/** The fields every result has. */
+export interface ReflowBody {
   version: 1;
-  ok: boolean;
-  /** `authored` (fit as written), `adjusted`, `hidden`, or `rejected`. */
-  outcome: "authored" | "adjusted" | "hidden" | "rejected";
   /** The strategy that made it fit; null when authored or failed. */
   selected: { kind: ReflowStrategy["kind"]; index: number } | null;
-  /** Why it failed: `no-strategy-fit`, `rejected`, `iteration-limit`. */
-  reason?: string;
   stopped: "fit" | "exhausted" | "iteration-limit" | "cycle" | "no-progress";
   /** The authored content, untouched. */
   original: { text: string; config: TextConfig; optional: boolean };
-  /** The content to display (differs from the original when ellipsized). */
+  /** The content to display (differs from the original when ellipsized, or when CJK text was given explicit line breaks). */
   text: string;
   /** The effective configuration (the authored one on failure). */
   config: TextConfig & { fontSize: number; lineSpacing: number };
@@ -118,6 +119,20 @@ export interface ReflowResult {
   budget: ReflowBudget;
 }
 
+export type ReflowFailureReason = "no-strategy-fit" | "rejected" | "iteration-limit" | "invalid-budget" | "min-font-size-required";
+
+/**
+ * A result is a discriminated union on `ok`: success is `authored` (fit as
+ * written), `adjusted` or `hidden`; failure is `rejected` with the `reason` and
+ * `category` of the shared failure contract (docs/measurement.md).
+ */
+export type ReflowResult = ReflowBody & (
+  | { ok: true; outcome: "authored" | "adjusted" | "hidden" }
+  | { ok: false; outcome: "rejected"; reason: ReflowFailureReason; category: FailureCategory; detail?: unknown; message?: string }
+);
+
+type ReflowVariant = ReflowResult extends infer R ? R extends ReflowBody & infer V ? V : never : never;
+
 interface State { content: string; fontSize: number; lineSpacing: number; width: number | undefined }
 
 const EPS = 1e-9;
@@ -127,6 +142,34 @@ const DEFAULT_LINE_SPACING = 1.2;
 function graphemes(s: string): string[] {
   const Seg = (Intl as any).Segmenter;
   return Seg ? Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(s), (x: any) => x.segment) : Array.from(s);
+}
+
+const CJK = /[\u2E80-\u9FFF\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]|[\u{20000}-\u{2FFFF}]/u;
+const isCjk = (g: string) => CJK.test(g);
+
+/**
+ * Break each paragraph into lines of at most `perLine` characters at break
+ * opportunities: whitespace, or either side of a CJK character. No kinsoku
+ * rules (closing punctuation can begin a line).
+ */
+function breakLines(content: string, perLine: number): string {
+  return content.split("\n").map((par) => {
+    const gs = graphemes(par);
+    const lines: string[] = [];
+    let start = 0;
+    while (gs.length - start > perLine) {
+      let cut = start + perLine;
+      let k = cut;
+      while (k > start + 1 && !(/\s/.test(gs[k - 1]) || /\s/.test(gs[k]) || isCjk(gs[k - 1]) || isCjk(gs[k]))) k--;
+      if (k <= start + 1) k = cut;
+      lines.push(gs.slice(start, k).join("").replace(/\s+$/, ""));
+      start = k;
+      while (start < gs.length && /\s/.test(gs[start])) start++;
+      cut = start;
+    }
+    lines.push(gs.slice(start).join(""));
+    return lines.join("\n");
+  }).join("\n");
 }
 
 /** Build the candidate `Text` for a state (the measurement and the displayed text use the same function). */
@@ -153,6 +196,7 @@ const same = (a: ReflowMeasure | null, b: ReflowMeasure | null) =>
  */
 export function reflowText(source: ReflowSource, budget: ReflowBudget, strategies: ReadonlyArray<ReflowStrategy>, opts: ReflowOptions = {}): ReflowResult {
   const maxIter = opts.maxIterations ?? 60;
+  const posFinite = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
   const baseConfig: TextConfig = { ...(source.config ?? {}) };
   const authored: State = {
     content: source.text,
@@ -162,6 +206,7 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
   };
   const steps: ReflowStep[] = [];
   const visited = new Set<string>();
+  const measuredByKey = new Map<string, ReflowMeasure>();
   let iterations = 0;
   let limitHit = false;
   let cur: State = { ...authored };
@@ -181,21 +226,23 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
     iterations++;
     visited.add(k);
     const m = measureState(baseConfig, st);
+    measuredByKey.set(k, m);
     const fit = fits(m, limits?.w, limits?.h);
     steps.push({ index, strategy, applied: true, fits: fit, measured: m, params, progress: !same(m, curMeasure) });
     return { m, fit };
   };
 
-  const finish = (r: Omit<ReflowResult, "version" | "original" | "budget" | "steps" | "iterations">): ReflowResult =>
+  const finish = (r: Omit<ReflowBody, "version" | "original" | "budget" | "steps" | "iterations"> & ReflowVariant): ReflowResult =>
     freezeDeep({
       version: 1 as const,
       original: { text: source.text, config: { ...baseConfig }, optional: !!source.optional },
       budget: { ...budget }, steps, iterations, ...r,
-    });
+    }) as ReflowResult;
   const loss = (st: State, hidden = false): ReflowLoss => {
-    const removed = st.content === authored.content || hidden ? "" : authored.content.startsWith(st.content.replace(/…$/, "")) ? authored.content.slice(st.content.replace(/…$/, "").length) : "";
+    const removed = st.content === authored.content || hidden ? "" : /…$/.test(st.content) && authored.content.startsWith(st.content.replace(/…$/, "")) ? authored.content.slice(st.content.replace(/…$/, "").length) : "";
     return {
-      truncated: !hidden && st.content !== authored.content,
+      // Inserted line breaks (CJK wrapping) are arrangement, not loss.
+      truncated: !hidden && st.content.replace(/\s+/g, "") !== authored.content.replace(/\s+/g, ""),
       removedChars: Array.from(removed).length,
       removedText: removed,
       shrunkFrom: st.fontSize < authored.fontSize - EPS ? authored.fontSize : null,
@@ -209,6 +256,15 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
       text: st.content, config: cfgOf(st), hidden: false, measured: m, container: extra.container ?? null, loss: loss(st),
     });
 
+  // Author errors are loud: a bad budget, or a shrink with no explicit floor, is rejected before anything is measured.
+  const invalid = (reason: "invalid-budget" | "min-font-size-required", message: string): ReflowResult => finish({
+    ok: false, outcome: "rejected", selected: null, reason, category: categoryOf(reason), message, stopped: "exhausted",
+    text: source.text, config: cfgOf(authored), hidden: false, measured: null, container: null, loss: loss(authored),
+  });
+  if (!posFinite(budget.maxWidth) || (budget.maxHeight != null && !posFinite(budget.maxHeight)) || (budget.minFontSize != null && !posFinite(budget.minFontSize))) {
+    return invalid("invalid-budget", "maxWidth, maxHeight and minFontSize must be positive finite numbers");
+  }
+
   // 0. As authored.
   const first = attempt(-1, "authored", cur, { fontSize: cur.fontSize, lineSpacing: cur.lineSpacing, width: cur.width ?? null });
   if (first) {
@@ -220,8 +276,9 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
     const wrapish = steps.filter((s) => s.applied && s.index >= 0);
     const stopped = limitHit ? "iteration-limit" : stoppedHint ?? (wrapish.length > 0 && wrapish.every((s) => s.progress === false) ? "no-progress"
       : steps.length > 0 && steps[steps.length - 1].reason === "cycle" ? "cycle" : "exhausted");
+    const why = (limitHit ? "iteration-limit" : reason) as ReflowFailureReason;
     return finish({
-      ok: false, outcome: "rejected", selected: null, reason: limitHit ? "iteration-limit" : reason, stopped,
+      ok: false, outcome: "rejected", selected: null, reason: why, category: categoryOf(why), stopped,
       text: source.text, config: cfgOf(authored), hidden: false, measured: authoredMeasure, container: null, loss: loss(authored),
     });
   };
@@ -232,8 +289,26 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
     switch (s.kind) {
       case "wrap": {
         const next = { ...cur, width: s.width ?? budget.maxWidth };
-        const r = attempt(i, "wrap", next, { width: next.width ?? null, fontSize: next.fontSize });
+        const lim = next.width ?? budget.maxWidth;
+        let r = attempt(i, "wrap", next, { width: next.width ?? null, fontSize: next.fontSize });
         if (r) { cur = next; if (r.fit) return success(cur, r.m, "wrap", i); curMeasure = r.m; }
+        // `Text` breaks lines at spaces only. CJK text has break opportunities between characters, so
+        // when the wrap above left a line too wide, insert explicit line breaks (the original is untouched).
+        if (r && r.m.width > lim + EPS && CJK.test(cur.content)) {
+          // Average advance per character from the authored, unwrapped line (the wrapped width above only measures a run).
+          const longestAuthored = Math.max(...authored.content.split("\n").map((l) => graphemes(l).length), 1);
+          const avg = (authoredMeasure ? authoredMeasure.width : r.m.width) / longestAuthored;
+          let perLine = Math.max(1, Math.floor(lim / Math.max(avg, 1e-6)));
+          while (perLine >= 1 && !limitHit) {
+            const st = { ...cur, content: breakLines(cur.content, perLine) };
+            const rr = attempt(i, "wrap", st, { width: st.width ?? null, chars: perLine, fontSize: st.fontSize });
+            if (!rr) { perLine--; continue; }
+            r = rr; cur = st; curMeasure = rr.m;
+            if (rr.fit) return success(cur, rr.m, "wrap", i);
+            if (rr.m.width <= lim + EPS) break; // wide enough now; the height is for the next strategy
+            perLine--;
+          }
+        }
         break;
       }
       case "line-spacing": {
@@ -264,7 +339,11 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
         break;
       }
       case "shrink": {
-        const floor = s.minFontSize ?? budget.minFontSize ?? cur.fontSize * 0.5;
+        // No implicit floor: a readable minimum is the author's decision (#205).
+        if (s.minFontSize == null && budget.minFontSize == null) {
+          return invalid("min-font-size-required", "a shrink step needs an explicit minimum readable size: set minFontSize on the step or on the budget");
+        }
+        const floor = (s.minFontSize ?? budget.minFontSize)!;
         const factor = s.factor ?? 0.9;
         if (cur.fontSize <= floor + EPS) { steps.push({ index: i, strategy: "shrink", applied: false, fits: null, measured: null, params: { fontSize: cur.fontSize }, reason: "at-limit" }); break; }
         let size = cur.fontSize;
@@ -292,8 +371,13 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
         while (lo <= hi && !limitHit) {
           const mid = (lo + hi) >> 1;
           const st = candidate(mid);
-          const r = attempt(i, "ellipsize", st, { chars: mid, fontSize: st.fontSize });
-          if (!r) { lo = mid + 1; continue; } // cycle: skip this length
+          // Different lengths often give the same cut (the cut backs up to a word boundary). A repeated
+          // candidate is judged by its remembered measurement; it is never assumed to fit.
+          const seen = measuredByKey.get(key(st));
+          let r: { m: ReflowMeasure; fit: boolean } | null;
+          if (seen) r = { m: seen, fit: fits(seen) };
+          else r = attempt(i, "ellipsize", st, { chars: mid, fontSize: st.fontSize });
+          if (!r) { if (limitHit) break; hi = mid - 1; continue; }
           if (okFit(r)) { best = { st, m: r.m }; lo = mid + 1; } else hi = mid - 1;
         }
         if (best) { cur = best.st; return success(cur, best.m, "ellipsize", i); }

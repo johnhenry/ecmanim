@@ -163,10 +163,12 @@ test("long words, CJK, RTL, mixed sizes, numbers and paragraph breaks terminate 
     // Information loss is explicit whenever the text differs from the original.
     if (r.ok && r.text !== source.text.replace(/\s+/g, " ") && !r.config.width) assert.equal(r.loss.truncated, true, name);
   }
-  // CJK has no spaces, so wrapping cannot help; the result says so instead of pretending.
-  const cjk = reflowText(cases[1][1], { maxWidth: 5, maxHeight: 2.2 }, [{ kind: "wrap" }]);
+  // CJK has no spaces: wrapping breaks between characters, and a height budget that is too small still rejects.
+  const cjk = reflowText(cases[1][1], { maxWidth: 5, maxHeight: 0.5 }, [{ kind: "wrap" }]);
   assert.equal(cjk.ok, false);
-  assert.ok(cjk.steps.find((s) => s.strategy === "wrap")!.progress === false);
+  assert.ok(cjk.steps.filter((s) => s.strategy === "wrap").length > 1, "character-level breaks were tried");
+  const roomy = reflowText(cases[1][1], { maxWidth: 5, maxHeight: 6 }, [{ kind: "wrap" }]);
+  assert.equal(roomy.ok, true);
 });
 
 test("provisional measurements are reported in the result", () => {

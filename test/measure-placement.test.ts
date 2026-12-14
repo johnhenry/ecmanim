@@ -196,11 +196,13 @@ test("a target and its descendant cannot both be targets (one write per grouped 
   assert.ok(plan.diagnostics.some((d) => d.reason === "nested-targets"));
 });
 
-test("unmeasurable targets are diagnosed, not guessed", () => {
+test("unmeasurable targets are reported as a note and left out, never guessed", () => {
   const hidden = new Text("hidden", { fontSize: 0.5 }); hidden.setOpacity(0);
   const plan = planPlacement([hidden, ...labels()], { solver: stackingSolver() });
-  assert.ok(plan.diagnostics.some((d) => d.reason === "unmeasurable" && d.ids[0] === mobjectId(hidden)));
-  assert.equal(plan.ok, false);
+  const d = plan.diagnostics.find((x) => x.reason === "unmeasurable" && x.ids[0] === mobjectId(hidden))!;
+  assert.equal(d.severity, "note");
+  assert.equal(plan.ok, true, "the measurable targets are still placed");
+  assert.ok(!plan.accepted.some((a) => a.id === mobjectId(hidden)), "the unmeasurable one is not moved");
 });
 
 test("placement under a zoomed camera moves objects by the visible amount", () => {

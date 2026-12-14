@@ -21,8 +21,9 @@
 // pixels times the world size of one pixel of the CURRENT visible frame.
 
 import type { Mobject } from "../mobject/Mobject.ts";
-import type { AnchorName, CoordinateSpace, Point, Rect, RectResult, Stamp } from "./geometry.ts";
+import type { AnchorName, CoordinateSpace, FailureCategory, Point, Rect, RectResult, Stamp } from "./geometry.ts";
 import {
+  categoryOf,
   SPACES, expandRect, freezeDeep, intersectRects, makeStamp, mobjectId, rectArea, rectFail, rectFromMinMax,
   rectFromPoints, rectOk, rectValue,
 } from "./geometry.ts";
@@ -69,7 +70,7 @@ export type ProjectedBounds =
     /** True when every sampled point projected. */
     complete: boolean;
   }
-  | { ok: false; reason: "no-camera" | "nothing-painted" | "unprojectable"; detail?: string; message?: string };
+  | { ok: false; reason: "no-camera" | "nothing-painted" | "unprojectable"; category: FailureCategory; detail?: string; message?: string };
 
 export interface BoundsReport {
   version: 1;
@@ -351,7 +352,7 @@ export function measureBounds(mob: Mobject, opts: BoundsOptions = {}): BoundsRep
     : "no member paints (transparent, or no fill and stroke); pass includeHidden to measure it anyway";
   const res = (r: Rect | null, reason = noInk, detail = noInkDetail): RectResult => (r ? rectOk(r) : rectFail(reason, detail));
 
-  const projected: ProjectedBounds = camera ? projectBounds(w, camera, opts.clip ?? null) : { ok: false, reason: "no-camera", detail: "pass a camera to measure the projected footprint" };
+  const projected: ProjectedBounds = camera ? projectBounds(w, camera, opts.clip ?? null) : { ok: false, reason: "no-camera", category: categoryOf("no-camera"), detail: "pass a camera to measure the projected footprint" };
 
   return freezeDeep({
     version: 1 as const,
@@ -391,11 +392,11 @@ function projectBounds(w: Walk, camera: CameraLike, clip: Rect | null): Projecte
       } else paintedPts.push(r.point);
     }
   }
-  if (w.painted.length === 0) return { ok: false, reason: "nothing-painted", detail: "no member paints, so there is nothing to project" };
+  if (w.painted.length === 0) return { ok: false, reason: "nothing-painted", category: categoryOf("nothing-painted"), detail: "no member paints, so there is nothing to project" };
   const inkEnvelope = rectFromPoints(inkPts);
   const envelope = rectFromPoints(paintedPts);
   if (!inkEnvelope || !envelope) {
-    return { ok: false, reason: "unprojectable", detail: `${bad} sampled points could not be projected (first reason: ${firstBad ?? "non-finite"})` };
+    return { ok: false, reason: "unprojectable", category: categoryOf("unprojectable"), detail: `${bad} sampled points could not be projected (first reason: ${firstBad ?? "non-finite"})` };
   }
   const frame: Rect = { x: 0, y: 0, width: camera.pixelWidth, height: camera.pixelHeight };
   const onScreen = intersectRects(envelope, frame);

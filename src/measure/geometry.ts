@@ -21,9 +21,11 @@
 //     (it renamed its own `world`) and Constrain layouts are `container`; the
 //     names never mean different things across the three libraries.
 //   * RESULTS that may lack geometry are
-//     `{ ok: true, rect, ... } | { ok: false, reason, detail?, message? }`;
+//     `{ ok: true, rect, ... } | { ok: false, reason, category, detail?, message? }`;
 //     `reason` is the stable fine-grained machine code (there is no `code`
-//     field anywhere). A valid degenerate result (a zero-area point) stays ok.
+//     field anywhere) and `category` is one of the closed set `invalid` |
+//     `missing` | `conflict` | `failed` (see `REASON_CATEGORY`). A valid
+//     degenerate result (a zero-area point) stays ok.
 //   * Scene (world) space is centered and Y-up, in scene units (default frame
 //     14.222 x 8). Camera space is the CURRENT visible frame: centered, Y-up,
 //     in scene units of what the camera sees now, so camera zoom and a
@@ -68,18 +70,68 @@ export interface CoordinateSpace {
 }
 
 /**
+ * The closed set of failure categories shared with Constrain and Window Algebra:
+ * `invalid` (malformed input, wrong types, bad options), `missing` (unknown,
+ * stale, removed or foreign target), `conflict` (refused by a rule, limit or
+ * policy; infeasible; overlap), `failed` (internal: something threw, or a
+ * dependency was unavailable).
+ */
+export type FailureCategory = "invalid" | "missing" | "conflict" | "failed";
+
+/** Every failure result: `reason` is the stable code, `category` the closed set, `detail` may be structured. */
+export interface Failure<D = string> {
+  ok: false;
+  reason: string;
+  category: FailureCategory;
+  detail?: D;
+  message?: string;
+}
+
+/**
+ * Which category each `reason` ecmanim emits belongs to (documented in
+ * docs/measurement.md). A reason that is not listed (a custom solver's own
+ * code, say) is `failed` unless the producer supplies its own category.
+ */
+export const REASON_CATEGORY: Readonly<Record<string, FailureCategory>> = Object.freeze({
+  // invalid: malformed input, wrong types, bad options
+  "non-finite": "invalid", "malformed-proposal": "invalid", "duplicate-id": "invalid", "size-changed": "invalid",
+  "nested-targets": "invalid", "invalid-budget": "invalid", "min-font-size-required": "invalid",
+  "local-origin-required": "invalid", "no-plane-given": "invalid", "no-depth-support": "invalid", "no-camera": "invalid",
+  // missing: unknown, removed, stale or unspecified references
+  "unknown-id": "missing", "target-not-in-scene": "missing", "stale-measurement": "missing", "not-specified": "missing",
+  // conflict: refused by rules, limits or the scene; infeasible; overlap
+  "solver-failed": "conflict", "plan-rejected": "conflict", "overlap": "conflict", "outside-frame": "conflict",
+  "outside-safe-area": "conflict", "fixed-item-moved": "conflict", "reentrant": "conflict",
+  "off-screen": "conflict", "behind-camera": "conflict", "near-plane": "conflict", "plane-not-reached": "conflict",
+  "plane-edge-on": "conflict", "no-strategy-fit": "conflict", "rejected": "conflict", "iteration-limit": "conflict",
+  "not-optional": "conflict",
+  // failed: something threw or a dependency was unavailable
+  "solver-threw": "failed", "apply-failed": "failed", "unprojectable": "failed", "unmeasurable": "failed",
+  "hook-threw": "failed", "on-result-threw": "failed", "restore-failed": "failed", "proposal-uncloneable": "failed",
+  "validation-failed": "failed", "nothing-painted": "failed", "singular-camera": "failed", "did-not-converge": "failed",
+  "no-glyph-outlines": "failed", "no-lines": "failed", "blank-line": "failed", "no-geometry": "failed", "not-painted": "failed",
+  "empty": "failed", "transparent": "failed", "no-paint": "failed", "zero-size": "failed", "unsupported": "failed",
+});
+
+/** The category of a reason code (`failed` when the code is not in {@link REASON_CATEGORY}). */
+export function categoryOf(reason: string): FailureCategory {
+  return REASON_CATEGORY[reason] ?? "failed";
+}
+
+/**
  * A rectangle that may be unavailable: `{ ok: true, rect }` or
- * `{ ok: false, reason, detail? }` with a stable machine-readable `reason`.
+ * `{ ok: false, reason, category, detail?, message? }` with a stable
+ * machine-readable `reason`.
  */
 export type RectResult =
   | { ok: true; rect: Rect }
-  | { ok: false; reason: string; detail?: string; message?: string };
+  | Failure;
 
 /** `{ ok: true, rect }`. */
 export function rectOk(rect: Rect): RectResult { return { ok: true, rect }; }
-/** `{ ok: false, reason, detail? }`. */
+/** `{ ok: false, reason, category, detail? }`; the category comes from {@link REASON_CATEGORY}. */
 export function rectFail(reason: string, detail?: string, message?: string): RectResult {
-  const r: { ok: false; reason: string; detail?: string; message?: string } = { ok: false, reason };
+  const r: Failure = { ok: false, reason, category: categoryOf(reason) };
   if (detail !== undefined) r.detail = detail;
   if (message !== undefined) r.message = message;
   return r;

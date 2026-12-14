@@ -51,13 +51,22 @@ export interface MotionExemption {
 }
 
 export interface MotionThresholds {
-  /** A jump between consecutive frames larger than this fraction of the visible frame width is `abrupt-move`. Default 0.3. */
+  /**
+   * A speed between consecutive frames above this many visible-frame WIDTHS PER
+   * SECOND is `abrupt-move`. Per second, not per frame, so 15, 30 and 60 fps agree
+   * (a teleport is still caught: it is a huge speed over one frame interval).
+   * Default 9 (what 0.3 of the frame width per frame is at 30 fps).
+   */
   abruptMove?: number;
-  /** Per-frame movement above this fraction of the visible frame height counts toward `jitter`. Default 0.005. */
+  /** Movement above this many visible-frame HEIGHTS PER SECOND counts toward `jitter`. Default 0.15 (0.005 per frame at 30 fps). */
   jitterAmplitude?: number;
   /** Consecutive direction reversals that make jitter. Default 3. */
   jitterReversals?: number;
-  /** Side changes between two nearby objects that make `side-flip`. Default 2. */
+  /**
+   * Returns to a side the object already left (left, right, left is one) between two nearby objects that
+   * make `side-flip`. A single pass (left, then above, then right) is never a flip. The history
+   * resets whenever the two are not nearby. Default 2.
+   */
   sideFlips?: number;
   /** Objects closer than this (scene units of an 8-high frame, scaled with the frame) are "nearby" for `side-flip`. Default 1. */
   proximity?: number;
@@ -71,6 +80,8 @@ export interface MotionOptions extends InspectOptions {
   sceneFactory?: () => Scene | Promise<Scene>;
   /** Scene-time window to inspect (default: the whole scene). */
   range?: { from?: number; to?: number };
+  /** Abort the inspection: the run stops at the next frame and the promise rejects with an `AbortError`. */
+  signal?: AbortSignal;
   /** Default `{ mode: "exact" }`. */
   sampling?: MotionSampling;
   exempt?: ReadonlyArray<MotionExemption>;
@@ -142,7 +153,10 @@ const camSpace = (): CoordinateSpace => {
 };
 const EPS = 1e-9;
 
-class StopMotion extends Error {}
+class StopMotion extends Error {
+  aborted: boolean;
+  constructor(aborted = false) { super(aborted ? "inspectMotion aborted" : "stop"); this.aborted = aborted; }
+}
 
 interface Sample { frame: number; time: number; snap: FrameSnapshot; report: InspectReport }
 
@@ -242,7 +256,7 @@ export function analyzeMotion(
   });
 
   // 2. Temporal checks over per-object positions.
-  const th = { abruptMove: 0.3, jitterAmplitude: 0.005, jitterReversals: 3, sideFlips: 2, proximity: 1, ...(opts.thresholds ?? {}) };
+  const th = { abruptMove: 9, jitterAmplitude: 0.15, jitterReversals: 3, sideFlips: 2, proximity: 1, ...(opts.thresholds ?? {}) };
   type Pt = { idx: number; frame: number; time: number; rect: Rect; name: string; source: string | null };
   const series = new Map<string, Pt[]>();
   samples.forEach((s, idx) => {
@@ -270,16 +284,18 @@ export function analyzeMotion(
       if (!consecutive(a, b)) continue;
       const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
       const dist = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+      const dt = Math.max(b.time - a.time, 1e-9);
       const frac = dist / widthOf(b.idx);
-      if (frac <= th.abruptMove) continue;
+      const speed = frac / dt; // frame widths per second
+      if (speed <= th.abruptMove) continue;
       const why = exempted(opts.exempt, "abrupt-move", [id], b.time);
       const key = `abrupt-move:${id}`;
       if (why) { suppress(key, "abrupt-move", why, [id]); continue; }
       agg.add({
         key, check: "abrupt-move", severity: "warning", objects: [obj(id, b)], threshold: th.abruptMove,
-        message: `${b.name} jumps ${(100 * frac).toFixed(0)}% of the frame width between consecutive frames`,
-        evidence: { jumpFraction: frac, distance: dist },
-      }, b.idx, { time: b.time, frame: b.frame, bounds: [a.rect, b.rect], magnitude: frac });
+        message: `${b.name} jumps ${(100 * frac).toFixed(0)}% of the frame width between consecutive frames (${speed.toFixed(1)} widths per second)`,
+        evidence: { jumpFraction: frac, distance: dist, speed },
+      }, b.idx, { time: b.time, frame: b.frame, bounds: [a.rect, b.rect], magnitude: speed });
     }
     // jitter: consecutive reversals of per-frame motion above the amplitude
     let run = 0, prevD: { x: number; y: number } | null = null, prevPt: Pt | null = null;
@@ -289,7 +305,7 @@ export function analyzeMotion(
       const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
       const d = { x: cb.x - ca.x, y: cb.y - ca.y };
       const amp = Math.hypot(d.x, d.y);
-      const min = th.jitterAmplitude * heightOf(b.idx);
+      const min = th.jitterAmplitude * heightOf(b.idx) * Math.max(b.time - a.time, 1e-9);
       if (amp > min && prevD && Math.hypot(prevD.x, prevD.y) > min && d.x * prevD.x + d.y * prevD.y < 0) {
         run++;
         if (run >= th.jitterReversals) {
@@ -317,7 +333,9 @@ export function analyzeMotion(
       for (let y = x + 1; y < ids.length; y++) {
         const A = series.get(ids[x])!, B = series.get(ids[y])!;
         const byIdx = new Map(B.map((p) => [p.idx, p]));
-        let prevSide: string | null = null, flips = 0, firstFlip: Pt | null = null, lastFlip: Pt | null = null, firstB: Pt | null = null;
+        // Walk the shared samples keeping the distinct sides visited since the pair was last far apart.
+        // A flip is a RETURN to a side that was already left, so a smooth pass (left, above, right) has none.
+        let flips = 0, last: string | null = null, prevBefore: string | null = null;
         const flipEvents: Array<{ a: Pt; b: Pt; side: string }> = [];
         for (const a of A) {
           const b = byIdx.get(a.idx);
@@ -325,19 +343,21 @@ export function analyzeMotion(
           const scale = samples[a.idx].snap.frame.height / 8;
           const gapX = Math.max(0, Math.max(a.rect.x, b.rect.x) - Math.min(a.rect.x + a.rect.width, b.rect.x + b.rect.width));
           const gapY = Math.max(0, Math.max(a.rect.y, b.rect.y) - Math.min(a.rect.y + a.rect.height, b.rect.y + b.rect.height));
-          if (Math.hypot(gapX, gapY) > th.proximity * scale) continue;
+          if (Math.hypot(gapX, gapY) > th.proximity * scale) { last = null; prevBefore = null; continue; }
           const ca = rectCenter(a.rect), cb = rectCenter(b.rect);
           const nx = (cb.x - ca.x) / ((a.rect.width + b.rect.width) / 2 || 1), ny = (cb.y - ca.y) / ((a.rect.height + b.rect.height) / 2 || 1);
           const side = Math.abs(nx) >= Math.abs(ny) ? (nx < 0 ? "left" : "right") : (ny < 0 ? "below" : "above");
-          if (prevSide && side !== prevSide) { flips++; flipEvents.push({ a, b, side }); if (!firstFlip) { firstFlip = a; firstB = b; } lastFlip = a; }
-          prevSide = side;
+          if (last && side !== last) {
+            if (side === prevBefore) { flips++; flipEvents.push({ a, b, side }); }
+            prevBefore = last;
+          }
+          last = side;
         }
-        void firstB; void lastFlip; void firstFlip;
         if (flips < th.sideFlips) continue;
         const pair = [ids[x], ids[y]].sort();
         const key = `side-flip:${pair.join("+")}`;
-        const last = flipEvents[flipEvents.length - 1];
-        const why = exempted(opts.exempt, "side-flip", pair, last.a.time);
+        const lastFlip = flipEvents[flipEvents.length - 1];
+        const why = exempted(opts.exempt, "side-flip", pair, lastFlip.a.time);
         if (why) { suppress(key, "side-flip", why, pair); continue; }
         flipEvents.forEach((ev, q) => agg.add({
           key, check: "side-flip", severity: "warning", threshold: th.sideFlips,
@@ -395,6 +415,7 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
   let fps = opts.fps ?? 30;
   let scene!: Scene;
   let lastInfo: { frame: number; time: number } | null = null;
+  let prevTime: number | null = null;
   let lastTaken = -1;
   let nextInterval = from;
   const pending = sampling.mode === "times" ? [...sampling.times].sort((a, b) => a - b) : [];
@@ -408,13 +429,17 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
   };
 
   const onFrame = (info: SceneFrameInfo): void => {
+    if (opts.signal?.aborted) throw new StopMotion(true);
     const t = info.time;
     if (t > to + EPS) throw new StopMotion();
     if (t < from - EPS) return;
     framesInRange++;
     lastInfo = { frame: info.frame, time: t };
     let take = false;
-    const isLast = Number.isFinite(to) && t + 1 / fps > to + EPS;
+    // The next frame is one real frame spacing away (anchored segments can stretch it), not a nominal 1/fps.
+    const spacing = prevTime != null && t > prevTime ? t - prevTime : 1 / fps;
+    prevTime = t;
+    const isLast = Number.isFinite(to) && t + spacing > to + EPS;
     switch (sampling.mode) {
       case "exact": take = true; break;
       case "stride": take = (framesInRange - 1) % Math.floor(sampling.stride) === 0 || isLast; break;
@@ -438,6 +463,11 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
       },
     });
   } catch (e) {
+    if (e instanceof StopMotion && e.aborted) {
+      const err = new Error("inspectMotion was aborted");
+      err.name = "AbortError";
+      throw err;
+    }
     if (!(e instanceof StopMotion)) throw e;
   }
   // The scene ended without an explicit end of range: take its final frame if it was skipped.
