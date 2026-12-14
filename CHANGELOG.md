@@ -112,8 +112,40 @@ compatibility rules" section of `AGENTS.md`.
     after placement. Camera effects are now evaluated on skipped frames when an
     observer is attached, so a placement hook measures through the same camera
     as a sequential render.
+- Inspection, completed (epic #200): `crossing` (a stroked path through a text's
+  ink box) and `covered` (a later opaque fill over more than 30% of a text's 7x7
+  sample points) join the layout checks, with grid-line and hidden-under-backdrop
+  rules, suppression, `reinspect` and motion support; `ecmanim inspect` (JSON or
+  human output, exit status 0/1/2, `-t 1.5,8,end`, `--every-frame`); `file:line`
+  capture of the authoring play()/wait() (`captureSources`, `callerLocation`,
+  `describeAnimation`), `inspectMotion({ sources })` and
+  `toPlanIR(..., { sources: true })` (segments gain `source` and `animations`;
+  off by default, so plans are unchanged); `MotionSampling` modes `segments` and
+  `times` with `end`; crossing and occlusion over time. (#172, #206)
+- A real-browser painted-pixel comparison of measured text ink
+  (`test/measure-browser.test.ts`, `playwright-core` devDependency, CI job
+  `browser-measure`). (#201)
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
+
+### Fixed
+
+- `setDefaultFont()` failed in a browser that resolves `opentype.js` to its ESM
+  build ("Cannot read properties of undefined (reading 'parse')"): that build has
+  no default export. It now accepts either shape.
+- `ecmanim inspect` and `inspectMotion` always measure the state after the last
+  statement of the scene, so a scene with only `add()` or an `add()` after the
+  final `play()` is inspected (the report's `samples` mark it `final`). A `-t`
+  beyond the scene's duration (`unreached` in the report), an empty `--from/--to`
+  range or a range outside the scene exits 2 instead of passing; an unknown scene
+  name, `--fps 0` and `-t` with `--every-frame` also exit 2. (#172)
+- Inspection draw order follows the renderer (`zIndex`, then depth under a 3D
+  camera, then pre-order); grid paths are recognised by class (`NumberPlane` and
+  `PolarPlane` subclasses) or a `_isGrid` marker rather than the constructor
+  name; `BackgroundRectangle` (or `_isBackdrop`) hides lines under it whatever
+  its fill opacity; the grid note counts distinct paths. (#172)
+- Source locations still match ecmanim's own frames when the checkout path has
+  spaces or other percent-encoded characters. (#172)
 
 ## 0.16.1 — 2026-12-09
 

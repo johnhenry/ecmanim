@@ -122,8 +122,19 @@ or ascent exists for TeX, so those are `unavailable` and the result carries
 (a move or scale makes a held measurement stale) and the shaping backend that
 built the text, not the global setting.
 
-Not covered: browser painted-output comparison (the Node comparison is in
-`test/measure-text-metrics.test.ts`). Text that must fit a budget is repaired
+Painted-output comparison: `test/measure-text-metrics.test.ts` compares measured
+ink with pixels painted in Node. `test/measure-browser.test.ts` does it in real
+Chromium too (the repo's own sources served unbundled to a page, painted into a
+`<canvas>`, one pinned system font) for multiline text, numbers, mixed Latin,
+Cyrillic and Greek, and markup (MathTex outline ink is compared against Node
+paint only: in a browser MathJax is fetched from a CDN, so it is not run there), and checks that Node and the browser measure the
+same ink to 1e-6 and paint it within 3 px. Raster fallback text is checked to be
+`provisional` and the right order of magnitude; the browser's own font stack is
+not pinned, so no tighter claim is made. It uses `playwright-core` (a pinned
+devDependency that downloads no browser) and skips with the reason printed when no
+Chromium launches (`ECMANIM_CHROME` or a Playwright cache build is used); the CI
+`browser-measure` job sets `ECMANIM_REQUIRE_BROWSER=1` so a missing browser fails
+there. Not compared: MathTex in the browser and text under a 3D camera. Text that must fit a budget is repaired
 with `reflowText` (below).
 
 ## Bounds and anchors (#202)
@@ -192,11 +203,13 @@ for a specific platform.
 ## Inspection (#172)
 
 `inspectFrame(mobjects, { camera, time, frameIndex })` runs `cut`, `off-screen`,
-`text-overlap` and `small-text` checks and returns a versioned JSON report:
+`text-overlap`, `small-text`, `crossing` and `covered` checks and returns a
+versioned JSON report:
 stable problem keys, object IDs, optional `file:line` (via `locations` or
 `mob._source`), time, frame, camera-space bounds, thresholds and evidence.
-Intentional overlaps and scoped suppressions appear under `suppressed`;
-`crossing` and `covered` appear under `skipped` with reasons. Objects that could
+Intentional overlaps and scoped suppressions appear under `suppressed` (for
+`crossing` and `covered` too). `skipped` lists checks that were not implemented
+at all and is now empty. Objects that could
 not be checked (transparent, behind the camera, partly unprojectable, no em size)
 are listed under `skippedItems` with a reason. Transparent text is skipped, not
 treated as overlapping. `small-text` uses the em height projected through the
@@ -206,7 +219,69 @@ camera, cut text is a note (#172) and the report says so under `notes`.
 `inspectScene` is also on the root export.
 `snapshotFrame` + `runChecks` split measuring from checking, and
 `reinspect(snapshot, corrections)` re-runs the checks as if translations had
-been applied, leaving the scene untouched.
+been applied, leaving the scene untouched (shape paths move with their item).
+
+**`crossing`.** A painted, stroked path of a non-text object passes through a
+text's ink box (Liang-Barsky over the flattened curve; each Bezier is sampled at
+8 steps). The box is shrunk by `crossingTolerance` (default 0.02, units of an
+8-high frame, scaled like `cutTolerance`) so an underline or a frame that only
+touches the ink is clean. Paths inside a `NumberPlane`, `ComplexPlane`,
+`PolarPlane` (or a subclass: matched by class, not by constructor name), an
+object with `_isGrid = true` or one whose `name` contains "grid" are ignored (the
+report's `notes` count the distinct paths), and so is any stretch of line that lies
+under a LATER opaque fill (a backdrop between the line and the text): it is not
+visible. A fill counts as opaque from alpha 0.95, and a backdrop by ROLE
+(`BackgroundRectangle`, or an object with `_isBackdrop = true`) counts whatever its
+alpha, so the default 0.75 `BackgroundRectangle` hides the line under it. Severity is
+`error`; evidence has `crossedLength`, `segments`, `hiddenSegments`.
+
+**`covered`.** A later opaque fill (fill alpha at least 0.95, drawn after the text
+in one frame-wide pre-order) covers more than `coveredFraction` (default 0.3) of a
+text's 7x7 sample points, even-odd per fill. Drawn before the text it is a
+backdrop and never counts. Translucent fills do not hide text (a role backdrop is
+the exception, as above). The problem lists
+the text first and then the covering objects. Draw order is the renderer's: ascending
+inherited `zIndex`, then painter's depth under a 3D camera (centroid of the points),
+then the family pre-order. Depth sorting beyond that centroid is not modelled.
+
+Both checks need the frame's shapes, which the snapshot now carries (`items[].shape`,
+camera-space polylines; `items[].order`). Shapes the camera cannot fully project
+are listed under `skippedItems` with `partially-unprojectable`.
+
+### `ecmanim inspect`
+
+```
+ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--every-frame] [--json]
+                [--from s --to s] [--fps n] [--min-text-px n] [--fail-on error|warning|note]
+```
+
+Runs the scene with no encoding (`inspectMotion`) and prints one block per
+problem, repeated findings folded into first/last/worst, naming objects by
+`mob.name` (else the class and numeric ID) and by the `file:line` of the
+play()/wait() that first showed them. Default sampling is the settled state at the
+end of every play and wait (`{ mode: "segments" }`); `-t` takes scene times and
+`end` for the last frame and stops after the last requested time; `--every-frame`
+checks every frame and adds the temporal checks (it cannot be combined with `-t`).
+The state after the scene's last statement is always one more sample (marked `final`
+in `samples`), so `add()`-only scenes and objects added after the last play() are
+inspected. A time past the end of the scene (`unreached`), an empty range, a range
+outside the scene, an unknown scene name and `--fps 0` all exit 2. `--json` prints the versioned
+`MotionReport`. Exit status: 0 clean (or only problems below `--fail-on`), 1 when
+a problem at or above the level remains, 2 when the scene could not be run or the
+flags were wrong. `formatInspectReport`, `parseTimes` and `inspectExitCode` are
+the same logic as functions.
+
+Structural fixtures for other libraries (Constrain's #32) live in
+`test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object
+name and the problems ecmanim reports. `test/inspect-shared-fixtures.test.ts` pins it.
+
+Source locations come from `Error().stack` at each segment start (`captureSources`).
+They name the author's play() or wait() call, not the line that constructed an
+object, and an object added before the first play is credited to that play. A
+stack that cannot be read (a minified bundle) gives `null`; nothing is invented.
+`ecmanim plan --sources` (`toPlanIR(scene, { sources: true })`) adds the same
+`source` and an `animations` list (`Create(Circle#3)`) to each plan segment;
+without it the plan is unchanged.
 
 ## Placement and the scene hook (#207)
 
@@ -362,7 +437,8 @@ scene from an observer that runs after updaters, tracks and placement hooks, so
 IDs are stable and nothing is copied or written.
 
 * **Sampling.** `{ mode: "exact" }` (default, every frame), `stride`, `interval`,
-  or `times`; `range: { from, to }`. The last frame of a range is found from the
+  `times` (add `end: true` to also take the final frame) or `segments` (the settled
+  state at the end of each play and wait); `range: { from, to }`. The last frame of a range is found from the
   real frame spacing. The scene's final state is taken after `play()` settles, so
   with a placement hook a strided report agrees with the exact one. `signal`
   (an `AbortSignal`) stops the run at the next frame and rejects with an
@@ -371,7 +447,7 @@ IDs are stable and nothing is copied or written.
   problem; the `note` always states that time between rendered frames is not
   proven, and that sampling cannot prove clearance.
 * **Layout checks per sample** (`cut`, `off-screen`, `text-overlap`,
-  `small-text`) aggregate into one `MotionProblem` per key with `first`, `last`
+  `small-text`, `crossing`, `covered`) aggregate into one `MotionProblem` per key with `first`, `last`
   and `worst` occurrences (time, frame, camera-space bounds, magnitude), the IDs,
   the number of `samples` and `occurrences`, and `transient` (it began after the
   first sample and ended before the last: clean endpoints, bad middle).
@@ -393,5 +469,10 @@ IDs are stable and nothing is copied or written.
   builds red outlines of a problem's bounds as an ordinary `VGroup` (camera-space
   coordinates, equal to world while the camera is unmoved). It is never added to a
   scene by inspection.
-* Not covered yet: `crossing` and `covered` (#172) and so occlusion; they are
-  listed under `skipped`.
+* **Crossing and occlusion over time.** A line sweeping through a label is a
+  transient `crossing`, a panel sliding over it a transient `covered`; the report
+  gives first, last and worst samples, the IDs and the covering objects. Fixture:
+  `test/measure-motion-shapes.test.ts` (clean endpoints, obstructed midpoint, 15/30/60
+  fps, seeked and segment-skipping runs, no leakage into rendering).
+* `sources` (default on) records each segment's `file:line` and animation list under
+  `report.segments` and credits objects to the first play that showed them.

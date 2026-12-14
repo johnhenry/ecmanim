@@ -5,6 +5,7 @@
 
 import { runQualityGates } from "./quality.ts";
 import type { QualityReport } from "./quality.ts";
+import { captureSources } from "../measure/sources.ts";
 
 export interface PlanSegment {
   index: number;
@@ -12,6 +13,10 @@ export interface PlanSegment {
   startFrame: number;
   endFrame: number;
   hash?: string;
+  /** `file:line` of the author's play()/wait() call (only with `PlanOptions.sources`). */
+  source?: string | null;
+  /** Animation descriptions such as `Create(Circle#3)` (only with `PlanOptions.sources`). */
+  animations?: string[];
 }
 
 export interface PlanChapter { name: string; startFrame: number; endFrame: number; }
@@ -50,6 +55,8 @@ export interface PlanOptions {
   /** Declared intent for the delivery-promise gate (e.g. "motion-led"). */
   promise?: string;
   name?: string;
+  /** Add `source` (file:line) and `animations` to every segment. Default false: the plan is unchanged. */
+  sources?: boolean;
 }
 
 /** Build a plan IR by dry-running the scene's construct() (no frames emitted). */
@@ -63,6 +70,7 @@ export async function toPlanIR(sceneOrConstruct: any, options: PlanOptions = {})
   scene.fps = fps;
   scene.frameHandler = async () => {};           // no rendering
   scene.onSegment = () => ({ skip: true });       // don't emit frames, but advance time
+  const capture = options.sources ? captureSources(scene) : null;
 
   if (sceneOrConstruct?.prototype instanceof Scene) {
     await scene.render();
@@ -75,6 +83,10 @@ export async function toPlanIR(sceneOrConstruct: any, options: PlanOptions = {})
 
   const segments: PlanSegment[] = (scene.playRecords ?? []).map((r: any) => ({
     index: r.index, kind: r.kind, startFrame: r.startFrame, endFrame: r.endFrame, hash: r.hash,
+    ...(capture ? (() => {
+      const c = capture.segments.find((x) => x.index === r.index);
+      return { source: c?.source ?? null, animations: c?.animations ?? [] };
+    })() : {}),
   }));
   const estimatedFrames = scene.frameCount ?? (segments.length ? segments[segments.length - 1].endFrame : 0);
   const durationSeconds = estimatedFrames / fps;

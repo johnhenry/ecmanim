@@ -13,7 +13,10 @@
 // Checks: `cut` / `off-screen` (past a frame edge by more than a tolerance),
 // `text-overlap` (overlap above a fraction of the smaller text box; identical
 // ink in the same place is ignored), `small-text` (em size under a pixel
-// threshold at 1080p). `crossing` and `covered` are reported in `skipped`.
+// threshold at 1080p), `crossing` (a shape's stroked polyline passes through a
+// text's ink box, Liang-Barsky; grid lines and lines hidden under a later opaque
+// fill are ignored) and `covered` (a later opaque fill covers more than 30% of
+// a text's 7x7 sample points, even-odd).
 // Intentional overlap and scoped suppression are reported under `suppressed`,
 // never as a silent pass. Items that cannot be checked (invisible, behind the
 // camera, partially unprojectable) are listed under `skippedItems` with a
@@ -23,18 +26,35 @@
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Text, RasterText } from "../mobject/text/Text.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
-import type { CoordinateSpace, Rect, RectResult, Stamp } from "./geometry.ts";
+import { NumberPlane, PolarPlane } from "../mobject/coordinate_systems.ts";
+import { BackgroundRectangle } from "../mobject/shape_matchers.ts";
+import type { CoordinateSpace, Point, Rect, RectResult, Stamp } from "./geometry.ts";
 import {
   SPACES, freezeDeep, makeStamp, mobjectId, overlapArea, rectArea, rectFail, rectIsEmpty, rectOk, rectValue,
 } from "./geometry.ts";
 import { measureBounds } from "./bounds.ts";
 import { measureText } from "./text_metrics.ts";
 import type { TextMetrics } from "./text_metrics.ts";
+import { clipSegmentToRect, pointInSubpathsEvenOdd, subpathsBounds } from "./overlaps.ts";
 import { cameraIsMoved, createSpaceConverter, syncCamera } from "./spaces.ts";
 import type { CameraLike, SpaceConverter } from "./spaces.ts";
 
 export type InspectCheck = "cut" | "off-screen" | "text-overlap" | "small-text" | "crossing" | "covered";
 export type InspectSeverity = "error" | "warning" | "note";
+
+/** One painted member of a non-text object, flattened to polylines in camera space. */
+export interface ShapePath {
+  /** Draw order across the whole frame (text and shapes share one counter); later paints on top. */
+  order: number;
+  stroke: boolean;
+  fill: boolean;
+  /** Fill is (nearly) opaque, so it hides what is drawn before it. */
+  fillOpaque: boolean;
+  /** Part of a grid (NumberPlane and the like): ignored by `crossing`. */
+  grid: boolean;
+  /** Flattened subpaths, camera space (scene units, Y-up). Curves are sampled; points that cannot be projected split a subpath. */
+  subpaths: Point[][];
+}
 
 export interface InspectItem {
   id: string;
@@ -53,6 +73,10 @@ export interface InspectItem {
   complete: boolean;
   /** Optional author-facing location, e.g. `scene.ts:42`. */
   source: string | null;
+  /** Draw order of the item's first painted node (later paints on top). */
+  order: number;
+  /** Painted paths for `crossing` / `covered` (non-text items only; null for text). */
+  shape: { paths: ShapePath[]; complete: boolean } | null;
 }
 
 /** An object the snapshot could not measure, with the reason. */
@@ -92,6 +116,15 @@ export interface InspectOptions {
   overlapFraction?: number;
   /** Minimum em size in px at 1080p. Default 20. */
   minTextPx?: number;
+  /**
+   * `crossing`: the text box is shrunk by this much on every side before a line
+   * counts as crossing it (scene units of an 8-high frame, scaled with the
+   * frame like `cutTolerance`), so an underline or a box edge that only touches
+   * the ink is not reported. Default 0.02.
+   */
+  crossingTolerance?: number;
+  /** `covered`: fraction of a text's 7x7 sample points a later opaque fill may hide. Default 0.3. */
+  coveredFraction?: number;
   /** Pairs of ids that overlap on purpose (reported under `suppressed`). `"*"` matches any id. */
   intentionalOverlaps?: ReadonlyArray<readonly [string, string]>;
   /** Scoped suppressions: skip a check for these ids (reported under `suppressed`). */
@@ -197,6 +230,85 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
     return { rect: rectOk({ x: tl.x, y: br.y, width: br.x - tl.x, height: tl.y - br.y }), complete: p.complete };
   };
 
+  // Draw order, the renderer's own: ascending inherited zIndex, then painter's depth under a 3D camera, then
+  // pre-order (CanvasRenderer.renderMobjects). Later paints on top. One rank over the whole frame, so text and shapes compare.
+  const orderOf = new Map<Mobject, number>();
+  {
+    const projDepth = typeof (camera as any)?.projectionDepth === "function" ? (camera as any).projectionDepth.bind(camera) : null;
+    const flat: Array<{ m: Mobject; z: number; depth: number; seq: number }> = [];
+    const walk = (m: any, inheritedZ: number) => {
+      if (orderOf.has(m)) return;
+      orderOf.set(m, -1);
+      const z = m.zIndex ?? inheritedZ;
+      let depth = 0;
+      const pts: number[][] | undefined = m.points;
+      if (projDepth && pts && pts.length) {
+        const c = [0, 0, 0];
+        for (const p of pts) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2] || 0; }
+        depth = projDepth([c[0] / pts.length, c[1] / pts.length, c[2] / pts.length]);
+      }
+      flat.push({ m, z, depth, seq: flat.length });
+      for (const c of m.submobjects) walk(c, z);
+    };
+    for (const m of mobjects) walk(m, 0);
+    flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
+    flat.forEach((f, i) => orderOf.set(f.m, i));
+  }
+
+  /** Painted paths of a non-text object, flattened into camera space. */
+  const collectShape = (root: Mobject, rootFixed: boolean): InspectItem["shape"] => {
+    const paths: ShapePath[] = [];
+    let complete = true;
+    const seen = new Set<Mobject>();
+    const visit = (node: any, fixed: boolean, grid: boolean): void => {
+      if (seen.has(node)) return;
+      seen.add(node);
+      if (isTextual(node) || node._isImage) return; // measured separately / no path
+      const f = fixed || !!node._fixedInFrame;
+      // By class (so a subclass and a minified build both count), a `_isGrid` marker for your own grids, or a name with "grid".
+      const g = grid || node instanceof NumberPlane || node instanceof PolarPlane || node._isGrid === true || /grid/i.test(String(node.name ?? ""));
+      // A backdrop (BackgroundRectangle, or anything with `_isBackdrop`) hides what is under it whatever its fill opacity.
+      const backdrop = node instanceof BackgroundRectangle || node._isBackdrop === true;
+      const op = node.opacity ?? 1;
+      const pts: number[][] | undefined = node.points;
+      if (pts && pts.length > 0 && typeof node.getSubpaths === "function" && op > 0) {
+        const fillA = op * (node.fillOpacity ?? 0);
+        const fill = fillA > 0;
+        const stroke = (node.strokeOpacity ?? 0) > 0 && (node.strokeWidth ?? 0) > 0;
+        if (fill || stroke) {
+          const tc: SpaceConverter = f ? conv.with({ fixedInFrame: true }) : conv;
+          const subpaths: Point[][] = [];
+          for (const sp of node.getSubpaths() as number[][][]) {
+            let cur: Point[] = [];
+            const flush = () => { if (cur.length > 1) subpaths.push(cur); cur = []; };
+            const push = (x: number, y: number, z: number) => {
+              const r = tc.worldToFrame([x, y, z]);
+              if (!r.ok) { complete = false; flush(); return; }
+              const c = conv.frameToCamera(r.point);
+              cur.push({ x: c.x, y: c.y });
+            };
+            const nc = Math.floor((sp.length - 1) / 3);
+            if (nc < 1) { for (const p of sp) push(p[0], p[1], p[2] || 0); flush(); continue; }
+            push(sp[0][0], sp[0][1], sp[0][2] || 0);
+            for (let i = 0; i < nc; i++) {
+              const [a, b, c, d] = [sp[3 * i], sp[3 * i + 1], sp[3 * i + 2], sp[3 * i + 3]];
+              for (let k = 1; k <= 8; k++) {
+                const t = k / 8, u = 1 - t;
+                const ff = (j: number) => u * u * u * (a[j] || 0) + 3 * u * u * t * (b[j] || 0) + 3 * u * t * t * (c[j] || 0) + t * t * t * (d[j] || 0);
+                push(ff(0), ff(1), ff(2));
+              }
+            }
+            flush();
+          }
+          paths.push({ order: orderOf.get(node) ?? 0, stroke, fill, fillOpaque: fill && (fillA >= 0.95 || backdrop), grid: g, subpaths });
+        }
+      }
+      for (const c of node.submobjects ?? []) visit(c, f, g);
+    };
+    visit(root, rootFixed, false);
+    return { paths, complete };
+  };
+
   const textRoots: TextRoot[] = [];
   const nonText: Mobject[] = [];
   const probe = new Set<Mobject>();
@@ -244,6 +356,7 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
       rect: cr.rect, textRect: asCamera(inkRect), emPx1080,
       provisional: metrics.provisional, complete: cr.complete,
       source: locationOf(t, id, opts.locations),
+      order: orderOf.get(t) ?? 0, shape: null,
     });
   }
   for (const m of nonText) {
@@ -259,6 +372,7 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
       id, name, kind: m.constructor.name, isText: false,
       rect: cr.rect, textRect: rectFail("not-text"), emPx1080: null, provisional: false, complete: cr.complete,
       source: locationOf(m, id, opts.locations),
+      order: orderOf.get(m) ?? 0, shape: collectShape(m, !!(m as any)._fixedInFrame),
     });
   }
   return freezeDeep({
@@ -377,15 +491,115 @@ export function runChecks(snap: FrameSnapshot, opts: InspectOptions = {}): Inspe
     }
   }
 
+  // --- crossing and covered: shapes against texts ---------------------------
+  const shapes = snap.items.filter((i) => i.shape && i.shape.paths.length > 0);
+  const opaqueFills: Array<{ itemId: string; order: number; subpaths: Point[][]; bounds: Rect | null }> = [];
+  for (const it of shapes) {
+    for (const path of it.shape!.paths) {
+      if (path.fill && path.fillOpaque) opaqueFills.push({ itemId: it.id, order: path.order, subpaths: path.subpaths, bounds: subpathsBounds(path.subpaths) });
+    }
+    if (!it.shape!.complete) {
+      skippedItems.push({
+        id: it.id, name: it.name, check: "crossing", reason: "partially-unprojectable",
+        detail: "some path points are behind the camera or on the near plane; crossing and coverage use only the projectable part",
+      });
+    }
+  }
+  const inRect = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+  const coveredAt = (p: Point, afterOrder: number): boolean => {
+    for (const fl of opaqueFills) {
+      if (fl.order <= afterOrder) continue;
+      if (fl.bounds && !inRect(p, fl.bounds)) continue;
+      if (pointInSubpathsEvenOdd(p, fl.subpaths)) return true;
+    }
+    return false;
+  };
+  const isPlanned = (a: string, bs: string[]): boolean => bs.length > 0 && bs.every((b) => {
+    const ids = [a, b];
+    return intentional.some(([p, q]) => (p === "*" || ids.includes(p)) && (q === "*" || ids.includes(q)) && (p === "*" || q === "*" || p !== q));
+  });
+  const crossTol = (opts.crossingTolerance ?? 0.02) * (f.height / DEFAULT_FRAME_HEIGHT);
+  const coverFrac = opts.coveredFraction ?? 0.3;
+  const gridIgnored = new Set<object>(); // distinct paths, not text x path pairs
+  const N = 7;
+  for (const t of texts) {
+    const tr = (t.textRect as { rect: Rect }).rect;
+    // crossing: stroked polylines through the (slightly shrunk) ink box
+    const box: Rect = { x: tr.x + crossTol, y: tr.y + crossTol, width: tr.width - 2 * crossTol, height: tr.height - 2 * crossTol };
+    if (box.width > 0 && box.height > 0) {
+      for (const s of shapes) {
+        let crossed = 0, segs = 0, hidden = 0;
+        for (const path of s.shape!.paths) {
+          if (!path.stroke) continue;
+          if (path.grid) { gridIgnored.add(path); continue; }
+          for (const sp of path.subpaths) {
+            for (let i = 0; i + 1 < sp.length; i++) {
+              const a = sp[i], b = sp[i + 1];
+              const clip = clipSegmentToRect(a, b, box);
+              if (!clip) continue;
+              const len = Math.hypot(b.x - a.x, b.y - a.y) * (clip[1] - clip[0]);
+              if (len <= 1e-9) continue;
+              const tm = (clip[0] + clip[1]) / 2;
+              const mid = { x: a.x + (b.x - a.x) * tm, y: a.y + (b.y - a.y) * tm };
+              if (coveredAt(mid, path.order)) { hidden++; continue; } // under a later opaque fill: not visible
+              crossed += len; segs++;
+            }
+          }
+        }
+        if (crossed <= 0) continue;
+        const ids = [s.id, t.id].sort();
+        if (isPlanned(t.id, [s.id])) {
+          suppressed.push({ key: `crossing:${ids.join("+")}`, check: "crossing", reason: "intentional overlap", objects: ids });
+          continue;
+        }
+        push({
+          check: "crossing", severity: "error",
+          message: `${s.name} crosses ${t.name} (${crossed.toFixed(3)} units of line inside the text)`,
+          objects: [obj(s), obj(t)], bounds: [s.rect.ok ? s.rect.rect : tr, tr], threshold: crossTol,
+          evidence: { crossedLength: crossed, segments: segs, hiddenSegments: hidden, textHeight: tr.height },
+        });
+      }
+    }
+    // covered: 7x7 sample points of the ink box under later opaque fills (even-odd)
+    let covered = 0;
+    const coverers = new Set<string>();
+    for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+      const p = { x: tr.x + ((ix + 0.5) / N) * tr.width, y: tr.y + ((iy + 0.5) / N) * tr.height };
+      let hit = false;
+      for (const fl of opaqueFills) {
+        if (fl.order <= t.order) continue;
+        if (fl.bounds && !inRect(p, fl.bounds)) continue;
+        if (pointInSubpathsEvenOdd(p, fl.subpaths)) { hit = true; coverers.add(fl.itemId); }
+      }
+      if (hit) covered++;
+    }
+    const frac = covered / (N * N);
+    if (frac > coverFrac) {
+      const byId = new Map(snap.items.map((i) => [i.id, i]));
+      const cov = [...coverers].sort();
+      const ids = [t.id, ...cov].sort();
+      if (isPlanned(t.id, cov)) {
+        suppressed.push({ key: `covered:${ids.join("+")}`, check: "covered", reason: "intentional overlap", objects: ids });
+        continue;
+      }
+      push({
+        check: "covered", severity: "error",
+        message: `${t.name} is ${(100 * frac).toFixed(0)}% covered by ${cov.map((c) => byId.get(c)?.name ?? c).join(", ")} drawn after it`,
+        objects: [obj(t), ...cov.map((c) => byId.get(c)).filter((i): i is InspectItem => !!i).map(obj)],
+        bounds: [tr, ...cov.map((c) => byId.get(c)?.rect).filter((r): r is { ok: true; rect: Rect } => !!r && r.ok).map((r) => r.rect)],
+        threshold: coverFrac,
+        evidence: { coveredFraction: frac, samples: N * N, coveredSamples: covered },
+      });
+    }
+  }
+  if (gridIgnored.size > 0) notes.push(`crossing: ${gridIgnored.size} grid path(s) ignored (NumberPlane and similar)`);
+
   const counts = { error: 0, warning: 0, note: 0 };
   for (const p of problems) counts[p.severity]++;
   return freezeDeep({
     version: 1 as const, stamp: snap.stamp, space: camSpace(), frameRect: snap.frame,
     problems, suppressed,
-    skipped: [
-      { check: "crossing" as const, reason: "not implemented: needs path-vs-box intersection (see #172)" },
-      { check: "covered" as const, reason: "not implemented: needs fill-order coverage sampling (see #172)" },
-    ],
+    skipped: [] as Array<{ check: InspectCheck; reason: string }>,
     skippedItems, notes,
     ok: counts.error === 0, counts,
   });
@@ -414,7 +628,12 @@ export function reinspect(snap: FrameSnapshot, corrections: ReadonlyArray<Propos
     r.ok && c ? rectOk({ ...r.rect, x: r.rect.x + (c.dx ?? 0), y: r.rect.y + (c.dy ?? 0) }) : r;
   const items = snap.items.map((it) => {
     const c = by.get(it.id);
-    return c ? { ...it, rect: move(it.rect, c), textRect: move(it.textRect, c) } : it;
+    if (!c) return it;
+    const dx = c.dx ?? 0, dy = c.dy ?? 0;
+    const shape = it.shape
+      ? { ...it.shape, paths: it.shape.paths.map((p) => ({ ...p, subpaths: p.subpaths.map((sp) => sp.map((q) => ({ x: q.x + dx, y: q.y + dy }))) })) }
+      : null;
+    return { ...it, rect: move(it.rect, c), textRect: move(it.textRect, c), shape };
   });
   return runChecks({ ...snap, items }, opts);
 }

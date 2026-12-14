@@ -88,8 +88,7 @@ test("report is versioned JSON with stable IDs, space, time, skipped checks and 
   assert.equal(round.space.yAxis, "up");
   assert.equal(round.problems[0].objects[0].source, "scene.ts:42");
   assert.equal(round.problems[0].key, `small-text:${mobjectId(t)}`);
-  assert.deepEqual(round.skipped.map((s: any) => s.check).sort(), ["covered", "crossing"]);
-  assert.ok(round.skipped.every((s: any) => s.reason.length > 0));
+  assert.deepEqual(round.skipped, [], "crossing and covered are implemented (#172): nothing is skipped wholesale");
   // same problem on a later frame keeps its key
   const later = inspectFrame([t], { time: 2 });
   assert.equal(later.problems[0].key, round.problems[0].key);

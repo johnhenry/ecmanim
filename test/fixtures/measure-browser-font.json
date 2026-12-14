@@ -1,0 +1,7 @@
+{
+  "_comment": "The font the browser painted-pixel test pins (#201). Resolved by name ('DejaVu Sans') or ECMANIM_PINNED_FONT=<path>, never by the machine's default sans. The test runs when fontRevision matches; a different sha256 with the same revision (a distro rebuild) still runs and prints the hash.",
+  "family": "DejaVu Sans",
+  "file": "DejaVuSans.ttf",
+  "fontRevision": 2.37,
+  "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd"
+}

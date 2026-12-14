@@ -60,18 +60,25 @@ export function getDefaultFont(): any {
   return _defaultFont;
 }
 
+// opentype.js is CJS under Node (`default` is the API) but its ESM build, which
+// browser importmaps and bundlers pick, has named exports and no default.
+async function loadOpentype(): Promise<any> {
+  const mod: any = await import("opentype.js");
+  return mod.default ?? mod;
+}
+
 // Preload a font for the browser (or override the default in Node).
 //   await setDefaultFont("/fonts/Inter.ttf")
 export async function setDefaultFont(source: any): Promise<any> {
   if (typeof source === "string") {
-    const opentype = (await import("opentype.js")).default;
+    const opentype = await loadOpentype();
     const buf = await fetch(source).then((r) => r.arrayBuffer());
     _defaultFont = opentype.parse(buf);
     // Stash the raw bytes for the optional HarfBuzz shaping backend (see
     // fonts-node.ts's loadVectorFontSync for the Node-side equivalent).
     (_defaultFont as any)._rawFontBytes = buf;
   } else if (source instanceof ArrayBuffer) {
-    const opentype = (await import("opentype.js")).default;
+    const opentype = await loadOpentype();
     _defaultFont = opentype.parse(source);
     (_defaultFont as any)._rawFontBytes = source;
   } else {
