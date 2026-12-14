@@ -1,0 +1,121 @@
+{
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). `frames` are the still tiles' hashes; `motionFrames` holds the average hash of every motion frame per strategy. Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "scenario": "multilingual-titles",
+  "title": "Multilingual titles",
+  "summary": "Four titles (English, Russian, Greek, German) are wider than the safe area at 0.5 units. Translation cannot fix width; at t = 1.5 all four are swapped for other languages. The reflow strategy wraps then shrinks.",
+  "source": {
+    "file": "examples/measure-compare/scenarios.ts",
+    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
+  },
+  "environment": {
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
+    "renderer": "Canvas-2D via @napi-rs/canvas",
+    "frameHeight": 8,
+    "fps": 15,
+    "randomness": "none"
+  },
+  "solver": {
+    "package": "@johnhenry/constrain",
+    "version": "0.1.0",
+    "commit": "9294cb9",
+    "module": "tooling/ecmanim-solver.mjs",
+    "export": "solve (createTopLeftSolver())"
+  },
+  "timeline": {
+    "duration": 3,
+    "fps": 15,
+    "events": [
+      {
+        "at": 1.5,
+        "kind": "edit",
+        "label": "all four titles replaced by other languages"
+      }
+    ],
+    "tickEvents": 0
+  },
+  "frames": [
+    {
+      "strategy": "native",
+      "frame": 10,
+      "ahash": "c0000000ffff000000008957ffff00000000ffffffff00004000ffff00000000"
+    },
+    {
+      "strategy": "stacking",
+      "frame": 10,
+      "ahash": "e0000000ffff000000008957ffff00000000ffffffff00004000ffff00000000"
+    },
+    {
+      "strategy": "constrained",
+      "frame": 10,
+      "ahash": "fc000000ffff000000000957ffff00000000ffffefff00004000ffff00000000"
+    },
+    {
+      "strategy": "manual",
+      "frame": 10,
+      "ahash": "c00000007ffe000000000010ffff00000000ffff020000000000ffff00000000"
+    },
+    {
+      "strategy": "reflow",
+      "frame": 10,
+      "ahash": "40007fb67ff67f8000007ffe7ffc000000007ffc7ffe00007ffe7ff87eb80000"
+    }
+  ],
+  "motionFrames": null,
+  "golden": {
+    "still": {
+      "file": "still.png",
+      "tile": {
+        "w": 640,
+        "h": 360
+      },
+      "order": [
+        "native",
+        "stacking",
+        "constrained",
+        "manual",
+        "reflow"
+      ],
+      "cols": 2,
+      "bytes": 257173
+    },
+    "motion": null
+  },
+  "result": {
+    "native": {
+      "overlapFrames": 0,
+      "clippedFrames": 46,
+      "meanTotalDisplacement": 0,
+      "failures": 0
+    },
+    "stacking": {
+      "overlapFrames": 0,
+      "clippedFrames": 46,
+      "meanTotalDisplacement": 0,
+      "failures": 46
+    },
+    "constrained": {
+      "overlapFrames": 0,
+      "clippedFrames": 46,
+      "meanTotalDisplacement": 0,
+      "failures": 46
+    },
+    "manual": {
+      "overlapFrames": 0,
+      "clippedFrames": 46,
+      "meanTotalDisplacement": 0,
+      "failures": 46
+    },
+    "reflow": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanTotalDisplacement": 0,
+      "failures": 0
+    }
+  }
+}

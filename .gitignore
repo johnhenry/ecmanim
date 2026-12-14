@@ -5,6 +5,7 @@ examples/out/
 media/
 *_frames/
 *.mp4
+!docs/fixtures/**/*.mp4
 *.webm
 *.gif
 .DS_Store

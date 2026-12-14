@@ -1,0 +1,103 @@
+{
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). `frames` are the still tiles' hashes; `motionFrames` holds the average hash of every motion frame per strategy. Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "scenario": "impossible-layout",
+  "title": "Deliberately impossible layout",
+  "summary": "Five labels must fit a 3 x 1.2 safe region, which they cannot (their heights alone sum to more). Every strategy must report or retain, never invent.",
+  "source": {
+    "file": "examples/measure-compare/scenarios.ts",
+    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
+  },
+  "environment": {
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
+    "renderer": "Canvas-2D via @napi-rs/canvas",
+    "frameHeight": 8,
+    "fps": 15,
+    "randomness": "none"
+  },
+  "solver": {
+    "package": "@johnhenry/constrain",
+    "version": "0.1.0",
+    "commit": "9294cb9",
+    "module": "tooling/ecmanim-solver.mjs",
+    "export": "solve (createTopLeftSolver())"
+  },
+  "timeline": {
+    "duration": 1,
+    "fps": 15,
+    "events": [],
+    "tickEvents": 0
+  },
+  "frames": [
+    {
+      "strategy": "native",
+      "frame": 8,
+      "ahash": "c000c0000000000000000000008003c003c00000000000000000000000000000"
+    },
+    {
+      "strategy": "stacking",
+      "frame": 8,
+      "ahash": "e00020000000000000000000008003c003c00000000000000000000000000000"
+    },
+    {
+      "strategy": "constrained",
+      "frame": 8,
+      "ahash": "fe0010000000000000000000008003c003c00000000000000000000000000000"
+    },
+    {
+      "strategy": "manual",
+      "frame": 8,
+      "ahash": "e000c0000000000000000000008003c003c00000000000000000000000000000"
+    }
+  ],
+  "motionFrames": null,
+  "golden": {
+    "still": {
+      "file": "still.png",
+      "tile": {
+        "w": 640,
+        "h": 360
+      },
+      "order": [
+        "native",
+        "stacking",
+        "constrained",
+        "manual"
+      ],
+      "cols": 2,
+      "bytes": 34488
+    },
+    "motion": null
+  },
+  "result": {
+    "native": {
+      "overlapFrames": 15,
+      "clippedFrames": 0,
+      "meanTotalDisplacement": 0,
+      "failures": 0
+    },
+    "stacking": {
+      "overlapFrames": 15,
+      "clippedFrames": 0,
+      "meanTotalDisplacement": 0,
+      "failures": 15
+    },
+    "constrained": {
+      "overlapFrames": 15,
+      "clippedFrames": 0,
+      "meanTotalDisplacement": 0,
+      "failures": 15
+    },
+    "manual": {
+      "overlapFrames": 15,
+      "clippedFrames": 0,
+      "meanTotalDisplacement": 0,
+      "failures": 15
+    }
+  }
+}
