@@ -98,7 +98,8 @@ or ascent exists for TeX, so those are `unavailable` and the result carries
 built the text, not the global setting.
 
 Not covered: browser painted-output comparison (the Node comparison is in
-`test/measure-text-metrics.test.ts`).
+`test/measure-text-metrics.test.ts`). Text that must fit a budget is repaired
+with `reflowText` (below).
 
 ## Bounds and anchors (#202)
 
@@ -181,3 +182,111 @@ camera, cut text is a note (#172) and the report says so under `notes`.
 `snapshotFrame` + `runChecks` split measuring from checking, and
 `reinspect(snapshot, corrections)` re-runs the checks as if translations had
 been applied, leaving the scene untouched.
+
+## Placement and the scene hook (#207)
+
+`planPlacement(targets, { solver, fixed, camera, keepInFrame, safeArea, allowOverlap })`
+measures the targets (camera space, Y-up, through a synced detached camera),
+asks a solver for geometry, validates it, and returns **accepted geometry and
+diagnostics without touching the scene**. `applyPlacement(plan)` then moves every
+target or none.
+
+* **Solver contract.** `PlacementSolver = (problem) => { ok: true, placements: [{ id, rect }] } | { ok: false, reason, detail? }`,
+  a plain synchronous function over the structural `Rect` (min corner, camera
+  space, Y-up). The built-in `stackingSolver({ axis, gap, align, order })` stacks
+  the movable items in order, centered on their current union, and is the default.
+  A Constrain-style solver (top-left, Y-down) is wrapped by converting with
+  `toTopLeftYDown` / `fromTopLeftYDown`; nothing here imports it.
+* **Validation (all errors reject the whole plan).** `unmeasurable`,
+  `nested-targets` (a target inside another target's family would be written
+  twice), `solver-failed`, `solver-threw`, `malformed-proposal`, `unknown-id`,
+  `duplicate-id`, `fixed-item-moved`, `size-changed` (placement moves, never
+  resizes), `non-finite`, `outside-frame`, `outside-safe-area`, `overlap`.
+  Intentional overlaps (`allowOverlap`) are kept as `note` diagnostics.
+* **Result.** `accepted` (id, `from`, `to`, `delta`), `layout`, `before` / `after`
+  inspection reports (`after` is `reinspect` of the proposal), `stamp`, and
+  deeply frozen data. Same scene state and options give the same plan.
+* **Apply.** Refuses a rejected plan (`plan-rejected`) and a stale one
+  (`stale-measurement`: an object moved since it was measured). It computes every
+  world-space move first (`unprojectable` if one has none) and rolls back the
+  point data of the whole family if any move throws (`apply-failed`).
+
+### Evaluation order
+
+A frame is produced in this order: object updaters (`update(dt)`), camera
+effects, media layers and function tracks, **the placement hook**, other
+observers and recorders, then drawing. `attachPlacementHook(scene, { targets, solver, ... })`
+registers a scene observer with a negative `priority` (new, optional field on
+`SceneObserver`; default 0, ties keep attach order) so recorders attached
+earlier still see placed geometry. Each evaluation measures once, writes each
+target once and never recurses: a re-entrant call returns the last result.
+
+* `targets` may be a function, re-evaluated each frame, so attach, detach,
+  replace, remove and reparent are just changes to the list; targets that left
+  the scene are dropped from that frame's problem with a `target-not-in-scene`
+  note.
+* `pause()` / `resume()` stop and start evaluation; `freeze()` stops solving but
+  holds the last accepted rects every frame; `unfreeze()`; `detach()` removes the
+  observer and is idempotent; `evaluate()` runs once now.
+* **Failure.** A rejected plan or a failed apply restores the last valid
+  geometry (outcome `retained`) and reports `affected` IDs in the result and
+  `onResult`; with nothing valid yet the objects are left as the animation made
+  them (`unplaced`).
+* The hook writes absolute geometry each frame, so animations that assign state
+  every frame are unaffected and sequential, seeked and segmented runs agree;
+  an updater that integrates motion incrementally sees the placed position as
+  its input.
+
+## Text reflow (#205)
+
+`reflowText(source, budget, strategies, { maxIterations })` fits authored text
+into `{ maxWidth, maxHeight?, minFontSize? }` by trying an **author-ordered**
+list, cumulatively, remeasuring (`measureText` of a candidate `Text`) after each
+attempt: `wrap` (greedy `Text` wrap), `line-spacing` (down to a floor), `tracking`
+(always `unsupported`: `Text` has none), `grow` (reports the container size
+needed), `shrink` (never below the floor), `ellipsize` (word or grapheme
+boundary), `hide` (only `optional` sources), `reject` (terminal). Nothing runs
+unless listed. It is pure: the source is never mutated and calling it again with
+more room returns the authored text. The result gives `outcome`
+(`authored | adjusted | hidden | rejected`), the `selected` strategy, every step
+with its measurement and `progress`, the effective `config`, `loss` (truncated
+chars and text, `shrunkFrom`, `hidden`), the iteration count and why it stopped
+(`fit | exhausted | iteration-limit | cycle | no-progress`). A repeated
+configuration is reported as a `cycle`, an attempt that changes nothing as
+`progress: false` (CJK has no spaces to wrap at). `buildReflowedText(result)` builds the
+`Text`. Fit is judged on ink extents, so a width fit that overflows vertically
+is rejected and the next strategy runs. Measurements carry `provisional`.
+
+## Motion checks (#206)
+
+`inspectMotion(scene, { sampling, range, exempt, thresholds })` runs a scene
+without drawing and checks the frames between keyframes. It measures the live
+scene from an observer that runs after updaters, tracks and placement hooks, so
+IDs are stable and nothing is copied or written.
+
+* **Sampling.** `{ mode: "exact" }` (default, every frame), `stride`, `interval`,
+  or `times`; `range: { from, to }`. `proof.everyFrame` says whether all frames
+  in the range were measured and `proof.clearanceProven` that none showed a
+  problem; the `note` always states that time between rendered frames is not
+  proven, and that sampling cannot prove clearance.
+* **Layout checks per sample** (`cut`, `off-screen`, `text-overlap`,
+  `small-text`) aggregate into one `MotionProblem` per key with `first`, `last`
+  and `worst` occurrences (time, frame, camera-space bounds, magnitude), the IDs,
+  the number of `samples` and `occurrences`, and `transient` (it began after the
+  first sample and ended before the last: clean endpoints, bad middle).
+* **Temporal checks** over consecutive frames: `abrupt-move` (a jump above a
+  fraction of the visible frame width), `jitter` (consecutive direction
+  reversals above a small amplitude), `side-flip` (two nearby objects swapping
+  sides repeatedly). They need consecutive frames; with a sparse sampling the
+  report says they were not evaluated instead of guessing. A new object
+  appearing is not a jump.
+* **Exemptions** `{ checks?, ids?, from?, to?, reason }` remove findings in a time
+  window for given objects; each is reported under `suppressed` with a sample
+  count, never as a pass. Items with nothing painted are listed under
+  `skippedItems`.
+* `analyzeMotion` aggregates snapshots you took yourself; `motionOverlay(report, { at })`
+  builds red outlines of a problem's bounds as an ordinary `VGroup` (camera-space
+  coordinates, equal to world while the camera is unmoved). It is never added to a
+  scene by inspection.
+* Not covered yet: `crossing` and `covered` (#172) and so occlusion; they are
+  listed under `skipped`.

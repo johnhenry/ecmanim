@@ -71,6 +71,28 @@ compatibility rules" section of `AGENTS.md`.
   - Measurement syncs the camera like the renderer (`syncCamera`, a detached
     copy), mirrors the renderer's fixed-in-frame rule, and `frameSpecOf` reads
     safe-area frame sizes from the camera.
+- Measured placement, text reflow and motion checks (epic #200; see
+  `docs/measurement.md`, example `examples/measure-placement.ts`). All are
+  solver-free: nothing imports Constrain.
+  - `planPlacement` / `applyPlacement` / `stackingSolver` /
+    `attachPlacementHook`: measure, propose, validate (diagnostics before any
+    mutation), then apply all-or-nothing. The solver is a plain function over
+    the structural `Rect` contract; a built-in ordered-stacking solver is the
+    default. The hook runs after updaters, camera effects and function tracks
+    and before recorders and drawing, with pause/resume, freeze/unfreeze,
+    detach, last-valid retention on failure, and targets that may be added,
+    removed, replaced or reparented. (#207)
+  - `reflowText` / `buildReflowedText`: author-ordered wrap, line spacing,
+    grow, shrink within a minimum size, ellipsize, hide and reject, with
+    remeasurement, bounded iterations, cycle and no-progress detection, the
+    selected fallback and the information lost. (#205)
+  - `inspectMotion` / `analyzeMotion` / `motionOverlay`: per-frame (or strided,
+    interval, timed) inspection of a scene's motion that reports transient
+    overlaps and clipping with first, last and worst times and IDs, plus
+    `jitter`, `abrupt-move` and `side-flip`, scoped exemptions and an explicit
+    statement of what sampling cannot prove. (#206)
+  - `SceneObserver.priority` (optional, default 0) orders observers; with none
+    set the order is unchanged.
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
 

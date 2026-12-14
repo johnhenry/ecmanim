@@ -454,3 +454,10 @@ export { measureBounds } from "./measure/bounds.ts";
 export type { BoundsReport } from "./measure/bounds.ts";
 export { inspectScene } from "./measure/inspect.ts";
 export type { InspectReport } from "./measure/inspect.ts";
+// Placement, text reflow and motion checks (epic #200); their supporting types are in `./measure`.
+export { planPlacement, applyPlacement, attachPlacementHook } from "./measure/placement.ts";
+export type { PlacementPlan, PlacementSolver } from "./measure/placement.ts";
+export { reflowText } from "./measure/reflow.ts";
+export type { ReflowResult } from "./measure/reflow.ts";
+export { inspectMotion } from "./measure/motion.ts";
+export type { MotionReport } from "./measure/motion.ts";

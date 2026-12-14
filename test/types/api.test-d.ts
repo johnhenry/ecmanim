@@ -165,6 +165,23 @@ export type _RectResult = Expect<IsEqual<
   { ok: true; rect: Rect } | { ok: false; reason: string; detail?: string; message?: string }
 >>;
 
+// --- placement / reflow / motion (./measure, epic #200 #207 #205 #206) ----------------
+import type { PlacementProposal, PlacementProblem, PlacementSolver, ReflowStrategy, MotionSampling } from "../../src/measure/index.ts";
+export type _PlacementProposal = Expect<IsEqual<
+  PlacementProposal,
+  { ok: true; placements: ReadonlyArray<{ id: string; rect: Rect }> } | { ok: false; reason: string; detail?: string; message?: string }
+>>;
+export type _PlacementSolver = Expect<IsEqual<PlacementSolver, (problem: PlacementProblem) => PlacementProposal>>;
+export type _PlacementProblemKeys = Expect<Pinned<
+  PlacementProblem, "version" | "frame" | "safe" | "items",
+  { version: 1; frame: Rect; safe: Rect | null; items: Array<{ id: string; name: string; rect: Rect; movable: boolean }> }
+>>;
+export type _ReflowKinds = Expect<IsEqual<
+  ReflowStrategy["kind"],
+  "wrap" | "line-spacing" | "tracking" | "grow" | "shrink" | "ellipsize" | "hide" | "reject"
+>>;
+export type _MotionModes = Expect<IsEqual<MotionSampling["mode"], "exact" | "stride" | "interval" | "times">>;
+
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops
 // erroring, `@ts-expect-error` itself fails the build.
