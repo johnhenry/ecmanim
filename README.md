@@ -434,6 +434,11 @@ Deeper module map, rendering pipeline, and registry mechanics:
 
 ### Honest divergences
 
+- **Measurement (epic #200) is not complete.** `measureText` covers `Text` / `MarkupText` / `RasterText`
+  only (no `Paragraph`, `Code` or `MathTex`), has no browser painted-pixel comparison yet, and raster
+  fallback text reports estimates as provisional. `inspectFrame` implements `cut`, `off-screen`,
+  `text-overlap` and `small-text`; `crossing` and `covered` are listed as skipped. See
+  [docs/measurement.md](docs/measurement.md).
 - **`Write` is `Create`-based, not `DrawBorderThenFill`-based.** It reproduces CE's border-then-fill
   look and length-based defaults, but `Write` still extends `Create` (so `instanceof Create` holds),
   and raster `Text` reveals as a typewriter rather than tracing glyph outlines.

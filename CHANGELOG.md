@@ -29,6 +29,42 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- Measurement and inspection primitives for placing text and graphics without
+  collisions (epic #200; guide in `docs/measurement.md`). All are read-only,
+  need no layout solver, and add no dependency. Results are frozen snapshots
+  carrying stable IDs and a stamp of space, units, origin, axis direction,
+  anchor and time.
+  - `Point`, `Size`, `Rect`, `Insets` structural types (same shape as the
+    Constrain and Window Algebra types), `SPACES`, `toTopLeftYDown`,
+    `fromTopLeftYDown`, and rectangle helpers.
+  - `measureText(text)`: line count, per-line baselines, ascent, descent, cap
+    and x height, layout versus ink rectangles, font and shaping readiness, and
+    an explicit `provisional` flag with reasons and per-metric quality.
+    `textMeasurementKey` / `isTextMeasurementStale` detect when a held
+    measurement no longer matches the text. (#201, partial)
+  - `measureBounds(mobject, { camera, clearance, clip })`: geometry, ink,
+    stroke, effect, collision and projected (output pixel) footprints with
+    listed approximations and visibility reasons, plus `measureAnchors` for
+    center, edges, corners, start/end, centroid and sampled path points.
+    `getBoundingBox()` is unchanged. (#202)
+  - `createSpaceConverter(camera)`: forward and inverse conversion of points,
+    directions and rectangles between local, world, camera and output space,
+    including rolled, zoomed, mapping and 3D cameras, fixed-in-frame overlays,
+    rays when no unique inverse exists, and behind-camera / near-plane reports.
+    (#203)
+  - `resolveSafeAreas`, `checkPlacement`, `SAFE_AREA_PRESETS`: named frame,
+    title, action and caption regions with asymmetric insets and explicit
+    units, static, time-scoped and moving exclusion zones, intentional-overlap
+    exceptions and diagnostics. (#204)
+  - `inspectFrame`, `inspectScene`, `snapshotFrame`, `runChecks`, `reinspect`: a
+    versioned JSON report for cut, off-screen, text-overlap and small-text
+    checks with suppression records and skipped-check reasons, and
+    reinspection of a frame after a proposed correction. (#172, partial)
+- `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
+  `_layoutRecord`) so measurements can read them later.
+
 ## 0.16.1 — 2026-12-09
 
 ### Fixed

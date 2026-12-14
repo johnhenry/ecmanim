@@ -442,3 +442,7 @@ export const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number
   high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
   fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
 };
+
+// Measurement, bounds, coordinate spaces, safe areas and frame inspection
+// (epic #200). Structural Point/Size/Rect/Insets; no solver dependency.
+export * from "./measure/index.ts";

@@ -241,6 +241,16 @@ export class Text extends VGroup {
    *  AT CONSTRUCTION (world units; not maintained through later scaling).
    *  Lets token-row layouts align mixed-height tokens on a real baseline. */
   baselineOffset?: number;
+  /** Font object the glyphs were built from (vector mode), kept so
+   *  `measureText()` can read ascent/descent/cap height later. */
+  _font?: any;
+  /** Wrap width requested at construction, if any (measurement invalidation). */
+  _wrapWidth?: number;
+  /** Construction-time layout record used by `measureText()` (vector mode).
+   *  `box` is the glyph bounding box right after centering, `shift` the
+   *  centering shift applied (layout origin = line start / first baseline),
+   *  `probe` first/last glyph points to detect later rotation or edits. */
+  _layoutRecord?: { box: { min: number[]; max: number[] }; shift: number[]; probe: number[][]; lineHeight: number; scaleToWorld: number };
 
   // Vector-mode data. `chars` is a VGroup of the per-glyph VMobjects (manim's
   // .chars). `_charSource` maps each glyph mob index -> source string index in
@@ -271,6 +281,7 @@ export class Text extends VGroup {
     this.align = config.align ?? "center";
     this.lineSpacing = config.lineSpacing ?? 1.2;
     this.disableLigatures = config.disableLigatures ?? false;
+    if (config.width != null) this._wrapWidth = config.width;
 
     this.fillColor = Color.parse(config.color ?? config.fillColor ?? "#FFFFFF");
     this.strokeColor = Color.parse(config.strokeColor ?? config.color ?? config.fillColor ?? "#FFFFFF");
@@ -306,6 +317,7 @@ export class Text extends VGroup {
     }
 
     // Vector mode.
+    this._font = font;
     this._buildGlyphs(font);
     this.setStyle({
       fillColor: this.fillColor,
@@ -433,6 +445,15 @@ export class Text extends VGroup {
     if (this.submobjects.length || this.points.length) {
       const c = this.getCenter();
       this.shift(V.neg(c));
+      const bb = this.getBoundingBox();
+      const all = this.getAllPoints();
+      this._layoutRecord = {
+        box: { min: [...bb.min], max: [...bb.max] },
+        shift: [c[0], c[1]],
+        probe: all.length ? [[...all[0]], [...all[all.length - 1]]] : [],
+        lineHeight,
+        scaleToWorld,
+      };
       // Glyphs were laid out with the first line's BASELINE at y=0, so after
       // centering the baseline sits at -c.y relative to the mobject center.
       // Recorded so token-row layouts (Code) can align mixed-height tokens
