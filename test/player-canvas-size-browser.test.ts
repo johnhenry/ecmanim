@@ -65,3 +65,25 @@ test("Studio's player canvas takes the quality preset resolution (low = 854x480,
 test("an explicit width/height on <manim-player> wins over the preset", { skip: skipReason }, async () => {
   assert.deepEqual(await canvasSize("/explicit"), { w: 320, h: 180, pw: 320, ph: 180 });
 });
+
+test("a second Player on the same canvas takes its own quality, not the size the first one wrote (#215)", { skip: skipReason }, async () => {
+  const page = await (browser as any).browser.newPage({ viewport: { width: 400, height: 300 } });
+  try {
+    await page.goto(server!.url + "/explicit");
+    const r = await page.evaluate(async () => {
+      const { Player } = await import("/src/player.ts" as any);
+      const canvas = document.createElement("canvas"); // a fresh 300x150
+      const size = (p: any) => [p.pixelWidth, p.pixelHeight, canvas.width, canvas.height];
+      const a = new Player({ canvas, quality: "low" });
+      const first = size(a);
+      const b = new Player({ canvas, quality: "high" });
+      const second = size(b);
+      canvas.setAttribute("width", "640"); canvas.setAttribute("height", "360"); // the host decides
+      const c = new Player({ canvas, quality: "high" });
+      return { first, second, third: size(c) };
+    });
+    assert.deepEqual(r.first, [854, 480, 854, 480]);
+    assert.deepEqual(r.second, [1920, 1080, 1920, 1080]);
+    assert.deepEqual(r.third, [640, 360, 640, 360], "a size the host sets afterwards wins");
+  } finally { await page.close(); }
+});

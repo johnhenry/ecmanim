@@ -24,8 +24,8 @@ import {
   runChartComparison, runPinScenario, runTitleScenario,
 } from "./run.ts";
 import { solve as fakeSolver } from "./fake-constrain-solver.ts";
-import { SCENARIOS, runScenario, runAllStrategies, scenarioStrategies, authoringChange } from "./scenarios.ts";
-import type { ScenarioDef, StrategyName, RunEnv, ScenarioRun } from "./scenarios.ts";
+import { SCENARIOS, ASPECTS, runScenario, runAllStrategies, scenarioStrategies, authoringChange } from "./scenarios.ts";
+import type { ScenarioDef, StrategyName, RunEnv, ScenarioRun, Aspect, RunResult } from "./scenarios.ts";
 import type { TopLeftSolver } from "../../src/measure/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -46,14 +46,32 @@ const git = (cwd: string, ...args: string[]): string | null => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
+/** The local time with its UTC offset, e.g. 2026-12-13T09:41:07-08:00 (what a reader of the file would call "now"). */
+export function localIso(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-";
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${sign}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+}
+
+/** The commit the tree is at, written when the results are produced: `dirty` is true when tracked files differ from it. */
+export function ecmanimGit(): { commit: string | null; dirty: boolean | null } {
+  const commit = git(ROOT, "rev-parse", "--short=12", "HEAD");
+  const status = git(ROOT, "status", "--porcelain", "--untracked-files=no", "--", "src", "examples", "package.json");
+  return { commit, dirty: status === null ? null : status.length > 0 };
+}
+
 export function environmentInfo(): Record<string, unknown> {
   const canvasPkg = (() => { try { return JSON.parse(readFileSync(join(ROOT, "node_modules/@napi-rs/canvas/package.json"), "utf8")).version; } catch { return null; } })();
   return {
     label: "machine-specific: timings and memory below were measured on this machine and will differ on another",
     recordedAt: new Date().toISOString(),
+    recordedAtNote: "UTC (ISO 8601, Z); review.json dates are local time with an offset",
     node: process.version, platform: `${platform()} ${release()}`, arch: arch(),
     cpu: cpus()[0]?.model ?? "unknown", cpuCount: cpus().length, totalMemGB: r2(totalmem() / 2 ** 30, 1),
-    canvas: canvasPkg, ecmanimCommit: git(ROOT, "rev-parse", "--short", "HEAD"),
+    canvas: canvasPkg,
+    // the commit the source tree was at when this was produced (read from git then, never typed in); `ecmanimDirty` is true
+    // when src/, examples/ or package.json differed from it, in which case the numbers may not reproduce from that commit
+    ecmanimCommit: ecmanimGit().commit, ecmanimDirty: ecmanimGit().dirty,
   };
 }
 
@@ -122,7 +140,7 @@ export function packageOverhead(): Record<string, unknown> {
 
 async function canvasModule(): Promise<any> { return await import("@napi-rs/canvas"); }
 
-interface Tile { strategy: StrategyName; label: string; frames: Map<number, Uint8ClampedArray> }
+export interface Tile { strategy: StrategyName; label: string; frames: Map<number, Uint8ClampedArray>; run: RunResult }
 
 /** Run one strategy while painting selected frames to RGBA tiles of the given size. */
 export async function captureTiles(def: ScenarioDef, strategy: StrategyName, solve: TopLeftSolver, label: string, size: { w: number; h: number }, frames: "all" | number[]): Promise<Tile> {
@@ -145,8 +163,8 @@ export async function captureTiles(def: ScenarioDef, strategy: StrategyName, sol
       out.set(frame, new Uint8ClampedArray(img.data));
     },
   };
-  await runScenario(def, strategy, env);
-  return { strategy, label, frames: out };
+  const run = await runScenario(def, strategy, env);
+  return { strategy, label, frames: out, run };
 }
 
 function tagMobjects(label: string): Mobject[] {
@@ -250,6 +268,20 @@ export async function recordSolver(solve: TopLeftSolver, only?: string): Promise
   return out;
 }
 
+/** The metrics (no timings) of every scenario and strategy in the other frame shapes: portrait and square. Landscape is the primary record. */
+export async function recordAspects(solve: TopLeftSolver, only?: string): Promise<Record<string, Record<string, Record<string, unknown>>>> {
+  const out: Record<string, Record<string, Record<string, unknown>>> = {};
+  for (const aspect of ASPECTS.filter((a) => a !== "landscape")) {
+    out[aspect] = {};
+    for (const def of SCENARIOS) {
+      if (only && def.id !== only) continue;
+      const r = await runAllStrategies(def, { solve, aspect });
+      out[aspect][def.id] = r.metrics as Record<string, unknown>;
+    }
+  }
+  return out;
+}
+
 /** The original chart-endpoint, pin/conflict/recovery and overwide-title fixtures (chart-endpoints.json) with one solver. */
 export async function recordChart(solve: TopLeftSolver): Promise<Record<string, unknown>> {
   const fx = loadFixture();
@@ -283,6 +315,7 @@ async function publishMedia(def: ScenarioDef, solve: TopLeftSolver, solverLabel:
   const hashes = stillTiles.map((t) => ({ strategy: t.strategy, frame: def.stillFrame, ahash: averageHash(t.frames.get(def.stillFrame)!, STILL_TILE.w, STILL_TILE.h) }));
   // motion
   let motion: Record<string, unknown> | null = null;
+  let motionHashes: Array<{ strategy: StrategyName; frames: number; ahash: string[] }> | null = null;
   if (def.motion) {
     const tiles: Tile[] = [];
     for (const s of strategies) tiles.push(await captureTiles(def, s, solve, labelOf(s), MOTION_TILE, "all"));
@@ -292,25 +325,28 @@ async function publishMedia(def: ScenarioDef, solve: TopLeftSolver, solverLabel:
     const path = join(dir, "motion.mp4");
     const ok = await encodeMp4(frames, path);
     motion = ok ? { file: "motion.mp4", fps: MOTION_FPS, frames: n, tile: MOTION_TILE, bytes: statSync(path).size } : { error: "ffmpeg failed or is missing" };
+    // #178: a perceptual hash of every motion frame, per strategy tile (the 480x270 tile as painted, before encoding)
+    motionHashes = tiles.map((t) => ({ strategy: t.strategy, frames: n, ahash: Array.from({ length: n }, (_, f) => averageHash(t.frames.get(f)!, MOTION_TILE.w, MOTION_TILE.h)) }));
   }
   const bytes = statSync(join(dir, "still.png")).size;
   return {
-    still: { file: "still.png", tile: STILL_TILE, order: strategies, cols: 2, bytes }, motion, hashes,
+    still: { file: "still.png", tile: STILL_TILE, order: strategies, cols: 2, bytes }, motion, hashes, motionHashes,
     sheetOf: kind,
   };
 }
 
 function caseJson(def: ScenarioDef, media: Record<string, unknown>, fx: any, solverInfo: Record<string, unknown>, recorded: Record<string, RecordedRun>): Record<string, unknown> {
   return {
-    "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+    "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). `frames` are the still tiles' hashes; `motionFrames` holds the average hash of every motion frame per strategy. Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
     scenario: def.id, title: def.title, summary: def.summary,
     source: { file: "examples/measure-compare/scenarios.ts", sha256: scenarioSourceSha() },
     environment: { font: fx.environment.font, renderer: "Canvas-2D via @napi-rs/canvas", frameHeight: 8, fps: def.fps, randomness: "none" },
     solver: solverInfo,
     timeline: { duration: def.duration, fps: def.fps, events: def.events.filter((e) => e.kind === "edit").map((e) => ({ at: e.at, kind: e.kind, label: e.label })), tickEvents: def.events.filter((e) => e.kind === "tick").length },
     frames: media.hashes,
+    motionFrames: media.motionHashes ?? null,
     golden: { still: media.still, motion: media.motion },
-    result: Object.fromEntries(Object.entries(recorded).map(([k, v]) => [k, { overlapFrames: (v.metrics as any).overall.overlapFrames, clippedFrames: (v.metrics as any).overall.clippedFrames, meanDisplacement: (v.metrics as any).overall.meanDisplacement, failures: (v.metrics as any).solve.failures }])),
+    result: Object.fromEntries(Object.entries(recorded).map(([k, v]) => [k, { overlapFrames: (v.metrics as any).overall.overlapFrames, clippedFrames: (v.metrics as any).overall.clippedFrames, meanTotalDisplacement: (v.metrics as any).overall.meanTotalDisplacement, failures: (v.metrics as any).solve.failures }])),
   };
 }
 
@@ -338,18 +374,20 @@ export async function publish(opts: { only?: string; media?: boolean } = {}): Pr
     scenarios: Object.fromEntries(SCENARIOS.map((d) => [d.id, { title: d.title, summary: d.summary, duration: d.duration, fps: d.fps, strategies: scenarioStrategies(d), authoring: Object.fromEntries(scenarioStrategies(d).map((st) => [st, authoringChange(d, st)])), edits: d.events.filter((e) => e.kind === "edit").map((e) => ({ at: e.at, label: e.label })), impossible: !!d.impossible }])),
     fake: await recordSolver(fakeSolver as TopLeftSolver, opts.only),
     constrain: prev.constrain ?? null,
+    aspects: { note: "portrait (9:16) and square (1:1) runs of the same scenarios, metrics only; authored x positions are scaled by the frame width, fonts are not (so portrait is a stress case). Landscape (16:9) is the primary record above.", fake: await recordAspects(fakeSolver as TopLeftSolver, opts.only), constrain: prev.aspects?.constrain ?? null },
     chartEndpoints: { fake: await recordChart(fakeSolver as TopLeftSolver), constrain: prev.chartEndpoints?.constrain ?? null },
   };
   if (hasReal) {
     const real = await loadConstrainedSolver(fx);
     results.constrain = await recordSolver(real, opts.only);
+    results.aspects.constrain = await recordAspects(real, opts.only);
     results.chartEndpoints.constrain = await recordChart(real);
     if (opts.media !== false) {
       for (const def of SCENARIOS) {
         if (opts.only && def.id !== opts.only) continue;
         const media = await publishMedia(def, real, "constrain", "constrain");
         writeFileSync(join(OUT_DIR, def.id, "case.json"), JSON.stringify(caseJson(def, media, fx, constrainInfo ?? {}, results.constrain[def.id]), null, 2) + "\n");
-        writeFileSync(join(OUT_DIR, def.id, "review.json"), JSON.stringify({ verdict: "accepted-as-illustration", note: "Stills and motion show the constrained tile from the real constrain adapter; numbers are a method, not a benchmark.", reviewed: new Date().toISOString().slice(0, 10) }, null, 2) + "\n");
+        writeFileSync(join(OUT_DIR, def.id, "review.json"), JSON.stringify({ verdict: "accepted-as-illustration", note: "Stills and motion show the constrained tile from the real constrain adapter; numbers are a method, not a benchmark.", reviewed: localIso(), reviewedNote: "local time with its UTC offset" }, null, 2) + "\n");
         console.log(`published ${def.id}: still ${(media.still as any).bytes} B${media.motion ? `, motion ${(media.motion as any).bytes} B` : ""}`);
       }
     }

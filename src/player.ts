@@ -32,8 +32,17 @@ function explicitCanvasSize(canvas: any, axis: "width" | "height"): number | und
   const v = canvas[axis];
   if (typeof v !== "number" || !(v > 0)) return undefined;
   if (typeof canvas.hasAttribute === "function" && !canvas.hasAttribute(axis)) return undefined; // DOM default, never set
+  // A size an earlier Player wrote to this canvas (marked by SIZE_MARK) is not the host's: a new Player's preset wins
+  // unless the host has changed the size since.
+  if (typeof canvas.getAttribute === "function") {
+    const m = /^(\d+)x(\d+)$/.exec(String(canvas.getAttribute(SIZE_MARK) ?? ""));
+    if (m && Number(m[axis === "width" ? 1 : 2]) === v) return undefined;
+  }
   return v;
 }
+
+/** Attribute a Player sets on its canvas to record the size it applied, so a later Player can tell it from the host's. */
+const SIZE_MARK = "data-ecmanim-player-size";
 
 /** A single recorded frame. Exactly one of these payload fields is populated. */
 export interface RecordedFrame {
@@ -174,6 +183,7 @@ export class Player {
       // Size the display canvas to the recording resolution.
       this.canvas.width = this.pixelWidth;
       this.canvas.height = this.pixelHeight;
+      this.canvas.setAttribute?.(SIZE_MARK, `${this.pixelWidth}x${this.pixelHeight}`);
       this.ctx = this.canvas.getContext?.("2d");
     }
   }

@@ -14,7 +14,7 @@
 import { Scene, Text, Dot, Line, Rectangle } from "../../src/index.ts";
 import type { Mobject } from "../../src/index.ts";
 import {
-  attachPlacementHook, stackingSolver, adaptTopLeftSolver, reflowText, buildReflowedText, measureBounds,
+  attachPlacementHook, mobjectId, stackingSolver, adaptTopLeftSolver, reflowText, buildReflowedText, measureBounds,
 } from "../../src/measure/index.ts";
 import type { PlacementSolver, PlacementHookResult, TopLeftSolver, Rect } from "../../src/measure/index.ts";
 
@@ -25,6 +25,23 @@ export const BASE_STRATEGIES: StrategyName[] = ["native", "stacking", "constrain
 export const LEGIBLE_PX = 14;
 const PX_PER_UNIT = 540 / 8;
 const EDIT_WINDOW = 0.5;
+
+export type Aspect = "landscape" | "portrait" | "square";
+export const ASPECTS: Aspect[] = ["landscape", "portrait", "square"];
+/** Frame sizes in scene units at frameHeight 8 (16:9, 9:16 and 1:1). The scenarios are authored for landscape. */
+export const ASPECT_FRAME: Record<Aspect, { width: number; height: number }> = {
+  landscape: { width: (16 / 9) * 8, height: 8 },
+  portrait: { width: (9 / 16) * 8, height: 8 },
+  square: { width: 8, height: 8 },
+};
+/** The safe area for an aspect: the landscape 0.4-unit margin on every side. */
+export const safeFor = (def: ScenarioDef, aspect: Aspect): Rect => {
+  if (aspect === "landscape" || def.fixedSafe) return def.safe;
+  const f = ASPECT_FRAME[aspect];
+  return { x: -f.width / 2 + 0.4, y: def.safe.y, width: f.width - 0.8, height: def.safe.height };
+};
+/** Horizontal scale applied to authored x positions (anchors, obstacles) for an aspect; fonts and offsets are not scaled. */
+export const xScaleFor = (def: ScenarioDef, aspect: Aspect): number => (def.fixedSafe ? 1 : ASPECT_FRAME[aspect].width / ASPECT_FRAME.landscape.width);
 
 export interface ItemSpec {
   id: string;
@@ -72,6 +89,8 @@ export interface ScenarioDef {
   stillFrame: number;
   /** True when no placement can satisfy the rules (a deliberately impossible layout). */
   impossible?: boolean;
+  /** The safe area is part of the problem, not of the frame: the same in every aspect. */
+  fixedSafe?: boolean;
   /** Does it move continuously (a motion comparison is published)? */
   motion: boolean;
 }
@@ -90,6 +109,9 @@ export interface ScenarioCtx {
   scene: Scene;
   strategy: StrategyName;
   def: ScenarioDef;
+  aspect: Aspect;
+  /** Horizontal scale of authored x positions for this aspect (1 for landscape). */
+  xScale: number;
   items: ScenarioItem[];
   fixed: Mobject[];
   time(): number;
@@ -226,8 +248,8 @@ export const SCENARIOS: ScenarioDef[] = [
       { id: "pointer", text: "pointer", fontSize: 0.3, color: "#FF8080", anchor: (t) => [-5 + 2.5 * t, -1.2], align: "left", offset: [0.2, 0.1], leader: true },
     ],
     decorate: (c) => {
-      const panel = new Rectangle({ width: 4.4, height: 2.0, color: "#888888" });
-      panel.moveTo([2, -1.2, 0]);
+      const panel = new Rectangle({ width: 4.4 * c.xScale, height: 2.0, color: "#888888" });
+      panel.moveTo([2 * c.xScale, -1.2, 0]);
       (panel as any).name = "panel";
       c.scene.add(panel);
       return [panel];
@@ -241,7 +263,7 @@ export const SCENARIOS: ScenarioDef[] = [
     id: "impossible-layout",
     title: "Deliberately impossible layout",
     summary: "Five labels must fit a 3 x 1.2 safe region, which they cannot (their heights alone sum to more). Every strategy must report or retain, never invent.",
-    duration: 1, fps: 15, safe: { x: -1.5, y: -0.6, width: 3, height: 1.2 }, gap: 0.05, stackingAxis: "vertical", stillFrame: 8, motion: false, impossible: true,
+    duration: 1, fps: 15, safe: { x: -1.5, y: -0.6, width: 3, height: 1.2 }, gap: 0.05, stackingAxis: "vertical", stillFrame: 8, motion: false, impossible: true, fixedSafe: true,
     items: ["alpha", "beta", "gamma", "delta", "epsilon"].map((s, i): ItemSpec => ({
       id: s, text: s, fontSize: 0.5, color: ["#58C4DD", "#83C167", "#FF8080", "#FFFF00", "#C586C0"][i], anchor: () => [0, 0.05 * i], align: "center", offset: [0, 0],
     })),
@@ -267,7 +289,7 @@ export interface FrameSample {
   inEditWindow: boolean;
 }
 
-export interface SolveStats { calls: number; ms: number; failures: number; reasons: Record<string, number>; outcomes: Record<string, number> }
+export interface SolveStats { calls: number; ms: number; failures: number; reasons: Record<string, number>; outcomes: Record<string, number>; /** The first diagnostic detail seen per failure reason (the solver's own words, truncated). */ details: Record<string, string> }
 
 export interface RunResult {
   scenario: string;
@@ -283,6 +305,8 @@ export interface RunResult {
 export interface RunEnv {
   /** The injected top-left solver (real constrain or the fake). */
   solve: TopLeftSolver;
+  /** The frame shape the scenario is laid out for; default landscape. Authored x positions are scaled, fonts are not. */
+  aspect?: Aspect;
   /** Called with the live mobjects after every frame (painting). */
   paint?: (mobjects: Mobject[], frame: number, info: { scenario: string; strategy: StrategyName }) => void;
   /** Add a small caption (the strategy name) to the painted frames. */
@@ -303,10 +327,31 @@ const segCross = (a: number[], b: number[], c: number[], d: number[]): boolean =
   return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b) && o(a, b, c) !== 0 && o(a, b, d) !== 0;
 };
 
+/** The diagnostic detail of a failed result in words: the solver's own `solver-failed` reason first, then any structured detail (truncated). */
+const failureDetail = (r: PlacementHookResult, names: Map<string, string>): string => {
+  const x: any = r;
+  const parts: string[] = [];
+  const diags: any[] = Array.isArray(x.diagnostics) ? x.diagnostics : [];
+  for (const d of diags) {
+    if (d.severity !== "error") continue;
+    const dt = d.detail === undefined ? "" : typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
+    parts.push(`${d.solverReason ?? d.reason}${dt ? `: ${dt}` : ""}${d.message ? ` (${d.message})` : ""}`);
+  }
+  if (!parts.length && x.detail !== undefined) parts.push(typeof x.detail === "string" ? x.detail : JSON.stringify(x.detail));
+  if (!parts.length && x.message) parts.push(String(x.message));
+  // the solver's detail names objects by their run-specific ids (Text#291): say which scenario item each is, so the record is stable
+  let out = [...new Set(parts)].join("; ");
+  out = out.replace(/[A-Za-z]+#\d+/g, (m) => (names.has(m) ? `item:${names.get(m)}` : m));
+  return out.length > 400 ? out.slice(0, 397) + "..." : out;
+};
+
 const heapUsed = (): number | null => (typeof process !== "undefined" && typeof process.memoryUsage === "function" ? process.memoryUsage().heapUsed : null);
 
 export async function runScenario(def: ScenarioDef, strategy: StrategyName, env: RunEnv): Promise<RunResult> {
-  const stats: SolveStats = { calls: 0, ms: 0, failures: 0, reasons: {}, outcomes: {} };
+  const aspect: Aspect = env.aspect ?? "landscape";
+  const xs = xScaleFor(def, aspect);
+  const safe = safeFor(def, aspect);
+  const stats: SolveStats = { calls: 0, ms: 0, failures: 0, reasons: {}, outcomes: {}, details: {} };
   const scene = new Scene({ fps: def.fps });
   const items: ScenarioItem[] = [];
   const fixed: Mobject[] = [];
@@ -318,7 +363,7 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
   const build = (spec: ItemSpec, text: string): { mobject: Text; fontSize: number } => {
     let fontSize = strategy === "manual" && def.manualFontSize ? def.manualFontSize : spec.fontSize;
     if (strategy === "reflow" && def.reflow) {
-      const r = reflowText({ text, config: { fontSize } }, { maxWidth: def.reflow.maxWidth, maxHeight: def.reflow.maxHeight, minFontSize: 0.25 }, [{ kind: "wrap" }, { kind: "shrink" }]);
+      const r = reflowText({ text, config: { fontSize } }, { maxWidth: def.reflow.maxWidth - (safeFor(def, "landscape").width - safe.width), maxHeight: def.reflow.maxHeight, minFontSize: 0.25 }, [{ kind: "wrap" }, { kind: "shrink" }]);
       const rebuilt = buildReflowedText(r);
       if (rebuilt) { (rebuilt as any).name = spec.id; return { mobject: rebuilt as Text, fontSize: r.config.fontSize ?? fontSize }; }
     }
@@ -326,6 +371,7 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
     (t as any).name = spec.id;
     return { mobject: t, fontSize };
   };
+  const scaled = (spec: ItemSpec): ItemSpec => (xs === 1 ? spec : { ...spec, anchor: (t) => { const a = spec.anchor(t); return [a[0] * xs, a[1]]; } });
   const nativePos = (it: ScenarioItem, t: number): [number, number] => {
     const [ax, ay] = it.spec.anchor(t);
     const [ox, oy] = it.spec.offset;
@@ -337,9 +383,10 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
     it.mobject.moveTo([p[0], p[1], 0]);
   };
   const ctx: ScenarioCtx = {
-    scene, strategy, def, items, fixed,
+    scene, strategy, def, aspect, xScale: xs, items, fixed,
     time: () => scene.time,
-    addItem(spec) {
+    addItem(authored) {
+      const spec = scaled(authored);
       const b = build(spec, spec.text);
       const it: ScenarioItem = { spec, id: spec.id, text: spec.text, fontSize: b.fontSize, mobject: b.mobject };
       items.push(it);
@@ -430,7 +477,7 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
       for (const o of obstacles) if (overlapArea(rects[ids[i]], o) > 0) overlapPairs++;
     }
     let clipped = 0, clipOvershoot = 0;
-    const s = def.safe;
+    const s = safe;
     for (const id of ids) {
       const r = rects[id];
       const o = Math.max(s.x - r.x, r.x + r.width - (s.x + s.width), s.y - r.y, r.y + r.height - (s.y + s.height), 0);
@@ -460,10 +507,13 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
   fixed.push(...(def.decorate?.(ctx) ?? []));
   if (solver) {
     attachPlacementHook(scene, {
-      targets: () => items.map((i) => i.mobject), fixed, solver, safeArea: def.safe, keepInFrame: false,
+      targets: () => items.map((i) => i.mobject), fixed, solver, safeArea: safe, keepInFrame: false,
       onResult: (r: PlacementHookResult) => {
         stats.outcomes[r.outcome] = (stats.outcomes[r.outcome] ?? 0) + 1;
-        if (!r.ok) { stats.failures++; const k = String((r as any).reason); stats.reasons[k] = (stats.reasons[k] ?? 0) + 1; }
+        if (!r.ok) {
+          stats.failures++; const k = String((r as any).reason); stats.reasons[k] = (stats.reasons[k] ?? 0) + 1;
+          if (!(k in stats.details)) stats.details[k] = failureDetail(r, new Map(items.map((i) => [mobjectId(i.mobject), i.id] as [string, string])));
+        }
       },
     });
   }
@@ -493,9 +543,11 @@ export interface PhaseMetrics {
   /** Smallest em height in pixels at 960x540. */
   minFontPx: number;
   legible: boolean;
-  /** Mean over frames of the summed |centre - native centre| of the items, scene units. */
-  meanDisplacement: number;
-  maxDisplacement: number;
+  /** Mean over frames of the summed |centre - native centre| of ALL items in the frame (a total, not per label), scene units. */
+  meanTotalDisplacement: number;
+  maxTotalDisplacement: number;
+  /** The same, divided by the number of items in each frame: how far one label moves on average, scene units. */
+  meanLabelDisplacement: number;
   leaderCrossingFrames: number;
   maxLeaderCrossings: number;
   /** Mean per-frame movement beyond the native motion: sum over items of |step - native step| (jitter), scene units. */
@@ -510,7 +562,7 @@ export interface RunMetrics {
   edit: PhaseMetrics;
   /** Only the frames where native placement had no overlap and no clipping: what a strategy costs when nothing needed fixing. */
   nativeClean: PhaseMetrics;
-  solve: { calls: number; failures: number; reasons: Record<string, number>; outcomes: Record<string, number> };
+  solve: { calls: number; failures: number; reasons: Record<string, number>; outcomes: Record<string, number>; details: Record<string, string> };
 }
 
 const round = (n: number, d = 4) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : n);
@@ -518,7 +570,7 @@ const round = (n: number, d = 4) => (Number.isFinite(n) ? Math.round(n * 10 ** d
 /** Summarise a run against the native run of the same scenario (same frames, same edits). */
 export function summarize(run: RunResult, native: RunResult): RunMetrics {
   const phase = (pick: (f: FrameSample, k: number) => boolean): PhaseMetrics => {
-    let n = 0, overlapFrames = 0, maxOv = 0, sumOv = 0, clippedFrames = 0, maxClip = 0, minPx = Infinity, sumDisp = 0, maxDisp = 0, lcf = 0, maxLc = 0, sumExtra = 0, steps = 0, maxStep = 0;
+    let n = 0, overlapFrames = 0, maxOv = 0, sumOv = 0, clippedFrames = 0, maxClip = 0, minPx = Infinity, sumDisp = 0, sumLabel = 0, maxDisp = 0, lcf = 0, maxLc = 0, sumExtra = 0, steps = 0, maxStep = 0;
     run.frames.forEach((f, k) => {
       if (!pick(f, k)) return;
       n++;
@@ -530,11 +582,12 @@ export function summarize(run: RunResult, native: RunResult): RunMetrics {
       if (f.leaderCrossings > 0) lcf++;
       maxLc = Math.max(maxLc, f.leaderCrossings);
       const nf = native.frames[k];
-      let disp = 0;
+      let disp = 0, counted = 0;
       for (const id of Object.keys(f.centers)) {
         const nc = nf?.centers[id];
-        if (nc) disp += Math.abs(f.centers[id].x - nc.x) + Math.abs(f.centers[id].y - nc.y);
+        if (nc) { disp += Math.abs(f.centers[id].x - nc.x) + Math.abs(f.centers[id].y - nc.y); counted++; }
       }
+      sumLabel += counted ? disp / counted : 0;
       sumDisp += disp; maxDisp = Math.max(maxDisp, disp);
       const pf = run.frames[k - 1], pn = native.frames[k - 1];
       if (pf && pn && nf) {
@@ -551,14 +604,14 @@ export function summarize(run: RunResult, native: RunResult): RunMetrics {
     return {
       frames: n, overlapFrames, maxOverlapPairs: maxOv, meanOverlapPairs: round(n ? sumOv / n : 0), clippedFrames, maxClipOvershoot: round(maxClip),
       minFontPx: Number.isFinite(minPx) ? round(minPx, 2) : 0, legible: minPx >= LEGIBLE_PX,
-      meanDisplacement: round(n ? sumDisp / n : 0), maxDisplacement: round(maxDisp), leaderCrossingFrames: lcf, maxLeaderCrossings: maxLc,
+      meanTotalDisplacement: round(n ? sumDisp / n : 0), meanLabelDisplacement: round(n ? sumLabel / n : 0), maxTotalDisplacement: round(maxDisp), leaderCrossingFrames: lcf, maxLeaderCrossings: maxLc,
       meanExtraMotion: round(steps ? sumExtra / steps : 0), maxExtraStep: round(maxStep),
     };
   };
   return {
     overall: phase(() => true), steady: phase((f) => !f.inEditWindow), edit: phase((f) => f.inEditWindow),
     nativeClean: phase((_f, k) => !!native.frames[k] && native.frames[k].overlapPairs === 0 && native.frames[k].clipped === 0),
-    solve: { calls: run.solve.calls, failures: run.solve.failures, reasons: run.solve.reasons, outcomes: run.solve.outcomes },
+    solve: { calls: run.solve.calls, failures: run.solve.failures, reasons: run.solve.reasons, outcomes: run.solve.outcomes, details: run.solve.details },
   };
 }
 

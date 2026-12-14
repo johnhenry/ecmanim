@@ -5,8 +5,17 @@ import { Player } from "../src/player.ts";
 
 /** A stand-in for a DOM canvas: reports 300x150 until an attribute is set, like a real <canvas>. */
 function domCanvas(attrs: { width?: number; height?: number } = {}) {
-  const set = new Set<string>(Object.keys(attrs));
-  const c: any = { width: attrs.width ?? 300, height: attrs.height ?? 150, hasAttribute: (n: string) => set.has(n), getContext: () => null };
+  const attributes = new Map<string, string>(Object.entries(attrs).map(([k, v]) => [k, String(v)]));
+  const c: any = {
+    width: attrs.width ?? 300, height: attrs.height ?? 150, getContext: () => null,
+    hasAttribute: (n: string) => attributes.has(n),
+    getAttribute: (n: string) => attributes.get(n) ?? null,
+    // like the DOM, assigning width/height reflects into the attribute
+    setAttribute: (n: string, v: string) => { attributes.set(n, v); },
+  };
+  let w = c.width, h = c.height;
+  Object.defineProperty(c, "width", { get: () => w, set: (v: number) => { w = v; attributes.set("width", String(v)); } });
+  Object.defineProperty(c, "height", { get: () => h, set: (v: number) => { h = v; attributes.set("height", String(v)); } });
   return c;
 }
 
@@ -37,4 +46,23 @@ test("a canvas-like object that cannot tell keeps its own size (unchanged behavi
 test("no canvas: the preset, as before", () => {
   const p = new Player({ quality: "low" });
   assert.deepEqual([p.pixelWidth, p.pixelHeight, p.fps], [854, 480, 15]);
+});
+
+test("a second Player on a reused canvas takes its own quality preset, not the size the first one wrote", () => {
+  const c = domCanvas();
+  const a = new Player({ canvas: c, quality: "low" });
+  assert.deepEqual([a.pixelWidth, a.pixelHeight], [854, 480]);
+  const b = new Player({ canvas: c, quality: "high" });
+  assert.deepEqual([b.pixelWidth, b.pixelHeight], [1920, 1080]);
+  assert.deepEqual([c.width, c.height], [1920, 1080]);
+  const d = new Player({ canvas: c, quality: "medium" });
+  assert.deepEqual([d.pixelWidth, d.pixelHeight], [1280, 720], "and again");
+});
+
+test("a size the host sets after a Player ran still counts as explicit", () => {
+  const c = domCanvas();
+  new Player({ canvas: c, quality: "low" });
+  c.width = 640; c.height = 360; // the host resizes it
+  const p = new Player({ canvas: c, quality: "high" });
+  assert.deepEqual([p.pixelWidth, p.pixelHeight], [640, 360]);
 });

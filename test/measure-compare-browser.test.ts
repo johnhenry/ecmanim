@@ -66,24 +66,24 @@ after(async () => {
 });
 
 /** The metrics block of one scenario's strategies, run in the page. */
-async function inBrowser(useReal: boolean, ids: string[]): Promise<Record<string, Record<string, any>>> {
+async function inBrowser(useReal: boolean, ids: string[], aspect = "landscape", only?: string[]): Promise<Record<string, Record<string, any>>> {
   const page = await (browser as any).browser.newPage({ viewport: { width: 960, height: 540 } });
   const errors: string[] = [];
   page.on("pageerror", (e: any) => errors.push(e.message));
   try {
     await page.goto(server!.url + "/");
-    const out = await page.evaluate(async ({ useReal, ids }: any) => {
+    const out = await page.evaluate(async ({ useReal, ids, aspect, only }: any) => {
       const lib: any = await import("/src/index.ts");
       await lib.setDefaultFont("/font.ttf");
       const sc: any = await import("/examples/measure-compare/scenarios.ts");
       const solve = useReal ? (await import("/c/tooling/ecmanim-solver.mjs") as any).solve : (await import("/examples/measure-compare/fake-constrain-solver.ts") as any).solve;
       const res: Record<string, any> = {};
       for (const def of sc.SCENARIOS.filter((d: any) => ids.includes(d.id))) {
-        const r = await sc.runAllStrategies(def, { solve });
+        const r = await sc.runAllStrategies(def, { solve, aspect }, only ?? undefined);
         res[def.id] = Object.fromEntries(Object.entries(r.metrics).map(([k, m]: any) => [k, { overall: m.overall, steady: m.steady, edit: m.edit, solve: m.solve, heap: r.runs[k].peakHeapMB, solveMs: r.runs[k].solve.ms }]));
       }
       return res;
-    }, { useReal, ids });
+    }, { useReal, ids, aspect, only: only ?? null });
     assert.deepEqual(errors, [], "no page errors");
     return out;
   } finally { await page.close(); }
@@ -104,13 +104,23 @@ test("every scenario and strategy runs in Chromium and agrees with Node (fake so
   }
 });
 
-test("the real constrain adapter runs in Chromium and agrees with Node (needs ECMANIM_CONSTRAIN_SOLVER)", { skip: skipReason || (croot ? false : "set ECMANIM_CONSTRAIN_SOLVER=<constrain checkout>/tooling/ecmanim-solver.mjs:solve") }, async () => {
-  const ids = ["math-annotations", "animated-network", "captioned-explainer"];
-  const web = await inBrowser(true, ids);
+test("the real constrain adapter runs in all six scenarios in Chromium and agrees with Node, including the solver's own failure reasons (needs ECMANIM_CONSTRAIN_SOLVER)", { skip: skipReason || (croot ? false : "set ECMANIM_CONSTRAIN_SOLVER=<constrain checkout>/tooling/ecmanim-solver.mjs:solve") }, async () => {
+  const ids = SCENARIOS.map((d) => d.id);
+  const web = await inBrowser(true, ids, "landscape", ["native", "constrained"]);
   const real = await loadConstrainedSolver(fx);
   for (const id of ids) {
     const node = await runAllStrategies(SCENARIOS.find((d) => d.id === id)!, { solve: real }, ["native", "constrained"]);
-    near(web[id].constrained.overall, node.metrics.constrained!.overall, `${id}/constrained`);
-    assert.equal(web[id].constrained.overall.overlapFrames, 0, `${id}: the real adapter clears the overlaps in the browser too`);
+    for (const ph of ["overall", "steady", "edit"] as const) near(web[id].constrained[ph], (node.metrics.constrained as any)[ph], `${id}/constrained/${ph}`);
+    assert.deepEqual(web[id].constrained.solve.reasons, node.metrics.constrained!.solve.reasons, `${id}: failure reasons`);
+    if (!SCENARIOS.find((d) => d.id === id)!.impossible && id !== "multilingual-titles") assert.equal(web[id].constrained.overall.overlapFrames, 0, `${id}: the real adapter clears the overlaps in the browser too`);
+  }
+});
+
+test("a portrait frame agrees between Chromium and Node as well (fake solver)", { skip: skipReason }, async () => {
+  const ids = SCENARIOS.map((d) => d.id);
+  const web = await inBrowser(false, ids, "portrait");
+  for (const def of SCENARIOS) {
+    const node = await runAllStrategies(def, { solve: fake, aspect: "portrait" });
+    for (const s of scenarioStrategies(def)) near(web[def.id][s].overall, (node.metrics[s] as any).overall, `${def.id}/${s}/portrait`);
   }
 });
