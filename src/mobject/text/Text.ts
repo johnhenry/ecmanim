@@ -18,7 +18,7 @@ import { VMobject, VGroup } from "../VMobject.ts";
 import { Color } from "../../core/color.ts";
 import * as V from "../../core/math/vector.ts";
 import { getDefaultFont } from "../vectorized_text.ts";
-import { buildGlyphRun, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.ts";
+import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.ts";
 import type { ColorLike } from "../../core/types.ts";
 
 /** Configuration accepted by the raster Text mobject. */
@@ -241,6 +241,19 @@ export class Text extends VGroup {
    *  AT CONSTRUCTION (world units; not maintained through later scaling).
    *  Lets token-row layouts align mixed-height tokens on a real baseline. */
   baselineOffset?: number;
+  /** Font object the glyphs were built from (vector mode), kept so
+   *  `measureText()` can read ascent/descent/cap height later. */
+  _font?: any;
+  /** Wrap width requested at construction, if any (measurement invalidation). */
+  _wrapWidth?: number;
+  /** Construction-time layout record used by `measureText()` (vector mode),
+   *  finalized at the end of the constructor (after per-substring styling and
+   *  placement). `box` is the glyph bounding box then, `origin` the pen origin
+   *  (line start on the first baseline) in the mobject's coordinates, `probe`
+   *  first/last glyph points to detect later rotation or edits. */
+  _layoutRecord?: { box: { min: number[]; max: number[] }; origin: number[]; probe: number[][]; lineHeight: number; scaleToWorld: number };
+  /** Shaping backend that actually built the glyphs (vector mode). */
+  _shapingBackend?: "opentype" | "harfbuzz";
 
   // Vector-mode data. `chars` is a VGroup of the per-glyph VMobjects (manim's
   // .chars). `_charSource` maps each glyph mob index -> source string index in
@@ -271,6 +284,7 @@ export class Text extends VGroup {
     this.align = config.align ?? "center";
     this.lineSpacing = config.lineSpacing ?? 1.2;
     this.disableLigatures = config.disableLigatures ?? false;
+    if (config.width != null) this._wrapWidth = config.width;
 
     this.fillColor = Color.parse(config.color ?? config.fillColor ?? "#FFFFFF");
     this.strokeColor = Color.parse(config.strokeColor ?? config.color ?? config.fillColor ?? "#FFFFFF");
@@ -306,6 +320,8 @@ export class Text extends VGroup {
     }
 
     // Vector mode.
+    this._font = font;
+    this._shapingBackend = isTextShapingBackendActive();
     this._buildGlyphs(font);
     this.setStyle({
       fillColor: this.fillColor,
@@ -322,9 +338,25 @@ export class Text extends VGroup {
     if (config.t2g) this.setColorByT2g(config.t2g);
     if (config.gradient) this.setColorByGradientText(config.gradient);
 
+    // Re-baseline the layout record on the final geometry: per-substring
+    // styling (faux italic shear) and placement below are construction-time
+    // edits, not later edits a measurement should call provisional.
+    const preMin = this._layoutRecord ? [...this.getBoundingBox().min] : null;
     const at = config.point ?? config.at;
     if (at) this.moveTo(at);
     else this.center();
+    if (preMin && this._layoutRecord) this._finalizeLayoutRecord(preMin);
+  }
+
+  /** Move the layout record onto the geometry as constructed (see `_layoutRecord`). */
+  private _finalizeLayoutRecord(preMin: number[]): void {
+    const rec = this._layoutRecord!;
+    const bb = this.getBoundingBox();
+    const dx = bb.min[0] - preMin[0], dy = bb.min[1] - preMin[1];
+    const all = this.getAllPoints();
+    rec.origin = [rec.origin[0] + dx, rec.origin[1] + dy];
+    rec.box = { min: [...bb.min], max: [...bb.max] };
+    rec.probe = all.length ? [[...all[0]], [...all[all.length - 1]]] : [];
   }
 
   // --- raster fallback ----------------------------------------------------
@@ -433,6 +465,15 @@ export class Text extends VGroup {
     if (this.submobjects.length || this.points.length) {
       const c = this.getCenter();
       this.shift(V.neg(c));
+      const bb = this.getBoundingBox();
+      const all = this.getAllPoints();
+      this._layoutRecord = {
+        box: { min: [...bb.min], max: [...bb.max] },
+        origin: [-c[0], -c[1]],
+        probe: all.length ? [[...all[0]], [...all[all.length - 1]]] : [],
+        lineHeight,
+        scaleToWorld,
+      };
       // Glyphs were laid out with the first line's BASELINE at y=0, so after
       // centering the baseline sits at -c.y relative to the mobject center.
       // Recorded so token-row layouts (Code) can align mixed-height tokens

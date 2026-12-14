@@ -1,0 +1,144 @@
+{
+  "description": "Renderer-independent camera round-trip fixtures (#203). Expected frame pixels are hand-derived from the camera model: px = (dx / (frameWidth * zoom) + 0.5) * pixelWidth and py = (0.5 - dy / (frameHeight * zoom)) * pixelHeight, where (dx, dy) is the offset from frameCenter after rotating by -rotation. Note: in this camera a larger `zoom` shows MORE of the world (zooms out). World is centered, Y-up; frame is top-left, Y-down.",
+  "cases": [
+    {
+      "name": "default 16:9",
+      "camera": {
+        "pixelWidth": 1920,
+        "pixelHeight": 1080,
+        "frameHeight": 8
+      },
+      "world": [
+        0,
+        0
+      ],
+      "frame": [
+        960,
+        540
+      ]
+    },
+    {
+      "name": "default 16:9 top-right corner",
+      "camera": {
+        "pixelWidth": 1920,
+        "pixelHeight": 1080,
+        "frameHeight": 8
+      },
+      "world": [
+        7.111111111111111,
+        4
+      ],
+      "frame": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "shifted",
+      "camera": {
+        "pixelWidth": 1920,
+        "pixelHeight": 1080,
+        "frameHeight": 8,
+        "frameCenter": [
+          1,
+          1,
+          0
+        ]
+      },
+      "world": [
+        1,
+        1
+      ],
+      "frame": [
+        960,
+        540
+      ]
+    },
+    {
+      "name": "zoom 2 (zooms out)",
+      "camera": {
+        "pixelWidth": 1920,
+        "pixelHeight": 1080,
+        "frameHeight": 8,
+        "zoom": 2
+      },
+      "world": [
+        14.222222222222221,
+        8
+      ],
+      "frame": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "rolled 90 degrees",
+      "camera": {
+        "pixelWidth": 1920,
+        "pixelHeight": 1080,
+        "frameHeight": 8,
+        "rotation": 1.5707963267948966
+      },
+      "world": [
+        1,
+        0
+      ],
+      "frame": [
+        960,
+        675
+      ]
+    },
+    {
+      "name": "portrait 9:16",
+      "camera": {
+        "pixelWidth": 1080,
+        "pixelHeight": 1920,
+        "frameHeight": 8,
+        "frameWidth": 4.5
+      },
+      "world": [
+        2.25,
+        -4
+      ],
+      "frame": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "name": "square",
+      "camera": {
+        "pixelWidth": 1000,
+        "pixelHeight": 1000,
+        "frameHeight": 8,
+        "frameWidth": 8
+      },
+      "world": [
+        -4,
+        4
+      ],
+      "frame": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "ultrawide 21:9 zoom 0.5 (zooms in)",
+      "camera": {
+        "pixelWidth": 2520,
+        "pixelHeight": 1080,
+        "frameHeight": 8,
+        "frameWidth": 18.666666666666668,
+        "zoom": 0.5
+      },
+      "world": [
+        4.666666666666667,
+        2
+      ],
+      "frame": [
+        2520,
+        0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,420 @@
+// Frame inspection with a versioned JSON report (#172 "Composition integration").
+//
+// `snapshotFrame` records an immutable measurement of what is on screen,
+// `runChecks` evaluates layout checks over a snapshot, and `reinspect` re-runs
+// them on the SAME snapshot after a proposed correction (translations applied
+// to the measurements, not to the scene), so a placement tool can validate a
+// repair before touching anything. Diagnostics work with no solver installed.
+//
+// Everything is measured in CAMERA space (centered on the visible frame, Y-up,
+// scene units of the visible frame), through a camera synced the way the
+// renderer syncs it (a detached copy; the live camera is never written).
+//
+// Checks: `cut` / `off-screen` (past a frame edge by more than a tolerance),
+// `text-overlap` (overlap above a fraction of the smaller text box; identical
+// ink in the same place is ignored), `small-text` (em size under a pixel
+// threshold at 1080p). `crossing` and `covered` are reported in `skipped`.
+// Intentional overlap and scoped suppression are reported under `suppressed`,
+// never as a silent pass. Items that cannot be checked (invisible, behind the
+// camera, partially unprojectable) are listed under `skippedItems` with a
+// reason, never dropped silently. Under a moved camera, cut text becomes a note
+// (#172), because the author moved the view on purpose.
+
+import type { Mobject } from "../mobject/Mobject.ts";
+import { Text, RasterText } from "../mobject/text/Text.ts";
+import { Camera } from "../renderer/CanvasRenderer.ts";
+import type { CoordinateSpace, Rect, RectResult, Stamp } from "./geometry.ts";
+import {
+  SPACES, freezeDeep, makeStamp, mobjectId, overlapArea, rectArea, rectFail, rectIsEmpty, rectOk, rectValue,
+} from "./geometry.ts";
+import { measureBounds } from "./bounds.ts";
+import { measureText } from "./text_metrics.ts";
+import type { TextMetrics } from "./text_metrics.ts";
+import { cameraIsMoved, createSpaceConverter, syncCamera } from "./spaces.ts";
+import type { CameraLike, SpaceConverter } from "./spaces.ts";
+
+export type InspectCheck = "cut" | "off-screen" | "text-overlap" | "small-text" | "crossing" | "covered";
+export type InspectSeverity = "error" | "warning" | "note";
+
+export interface InspectItem {
+  id: string;
+  name: string;
+  kind: string;
+  isText: boolean;
+  /** Painted footprint in camera space (visible-frame scene units, Y-up); `ok: false` with a reason when it cannot be placed (e.g. behind the camera). */
+  rect: RectResult;
+  /** Text only: ink (or estimated layout) in camera space. */
+  textRect: RectResult;
+  /** Text only: em size in px at 1080p reference height, measured through the camera (null when it cannot be). */
+  emPx1080: number | null;
+  /** Text measurement was provisional. */
+  provisional: boolean;
+  /** False when some sampled points could not be projected, so `rect` covers only part of the item. */
+  complete: boolean;
+  /** Optional author-facing location, e.g. `scene.ts:42`. */
+  source: string | null;
+}
+
+/** An object the snapshot could not measure, with the reason. */
+export interface OmittedItem {
+  id: string;
+  name: string;
+  reason: string;
+  detail?: string;
+}
+
+export interface FrameSnapshot {
+  version: 1;
+  stamp: Stamp;
+  /** Camera-space frame: the CURRENT visible frame, centered. */
+  frame: Rect;
+  /** The camera had been moved (pan, zoom, roll, tilt, effects or a frame mobject). */
+  cameraMoved: boolean;
+  pixelWidth: number;
+  pixelHeight: number;
+  items: InspectItem[];
+  /** Objects that were not measured (invisible, transparent, empty), with reasons. */
+  omitted: OmittedItem[];
+}
+
+export interface InspectOptions {
+  /** Camera to project through (synced like the renderer; never written). Default: a plain 1920x1080 camera. */
+  camera?: CameraLike | null;
+  time?: number | null;
+  frameIndex?: number | null;
+  /**
+   * Overshoot allowed past a frame edge, in scene units of a DEFAULT (8-high)
+   * frame. It is scaled by visible-frame height / 8, so it means the same number
+   * of pixels at any camera or frame zoom. Default 0.02.
+   */
+  cutTolerance?: number;
+  /** Overlap threshold as a fraction of the smaller text box. Default 0.05. */
+  overlapFraction?: number;
+  /** Minimum em size in px at 1080p. Default 20. */
+  minTextPx?: number;
+  /** Pairs of ids that overlap on purpose (reported under `suppressed`). `"*"` matches any id. */
+  intentionalOverlaps?: ReadonlyArray<readonly [string, string]>;
+  /** Scoped suppressions: skip a check for these ids (reported under `suppressed`). */
+  suppress?: ReadonlyArray<{ check: InspectCheck; ids?: ReadonlyArray<string>; reason?: string }>;
+  /** Map id -> `file:line`, e.g. captured at construction. Falls back to `mob._source`. */
+  locations?: ReadonlyMap<string, string> | Record<string, string>;
+  /** Override how object IDs are derived (default: `mobjectId`, `ClassName#n`). Used for every reported id. */
+  ids?: (m: Mobject) => string;
+}
+
+export interface InspectProblem {
+  /** Stable key: check + sorted object IDs. Same problem -> same key across frames. */
+  key: string;
+  check: InspectCheck;
+  severity: InspectSeverity;
+  message: string;
+  objects: Array<{ id: string; name: string; source: string | null }>;
+  /** Space the bounds are in (always camera space for now). */
+  space: CoordinateSpace;
+  time: number | null;
+  frame: number | null;
+  bounds: Rect[];
+  threshold: number;
+  evidence: Record<string, number | string | boolean | null>;
+}
+
+/** An item (or a check on it) that was not evaluated, with the reason. */
+export interface SkippedItem {
+  id: string;
+  name: string;
+  /** The check that could not run, or `all` when the item was not measured at all. */
+  check: InspectCheck | "all";
+  reason: string;
+  detail?: string;
+}
+
+export interface InspectReport {
+  version: 1;
+  stamp: Stamp;
+  space: CoordinateSpace;
+  frameRect: Rect;
+  problems: InspectProblem[];
+  suppressed: Array<{ key: string; check: InspectCheck; reason: string; objects: string[] }>;
+  /** Checks that are not implemented at all. */
+  skipped: Array<{ check: InspectCheck; reason: string }>;
+  /** Objects or per-object checks that could not be evaluated (invisible, behind the camera, partly unprojectable...). */
+  skippedItems: SkippedItem[];
+  /** Report-level remarks, e.g. that the camera had been moved. */
+  notes: string[];
+  /** True when no `error` problems remain. */
+  ok: boolean;
+  counts: { error: number; warning: number; note: number };
+}
+
+const DEFAULT_CAMERA = (): CameraLike => new Camera() as unknown as CameraLike;
+const DEFAULT_FRAME_HEIGHT = 8;
+
+function locationOf(m: any, id: string, locs: InspectOptions["locations"]): string | null {
+  if (locs) {
+    const v = locs instanceof Map ? locs.get(id) : (locs as Record<string, string>)[id];
+    if (v) return v;
+  }
+  return typeof m._source === "string" ? m._source : null;
+}
+
+function isTextual(m: any): boolean {
+  if (m instanceof Text || m instanceof RasterText) return true;
+  // Paragraph / Code / MathTex are measured whole (see measureText)
+  return !!(m && ((m.lines && typeof m.alignment === "string") || (m.codeLines && m.codeTokens) || (typeof m.tex === "string" && Array.isArray(m.texStrings))));
+}
+
+interface TextRoot { mob: Mobject; fixed: boolean }
+
+function collectTexts(root: Mobject, fixed: boolean, out: TextRoot[], seen: Set<Mobject>): void {
+  if (seen.has(root)) return;
+  seen.add(root);
+  const f = fixed || !!(root as any)._fixedInFrame;
+  if (isTextual(root)) { out.push({ mob: root, fixed: f }); return; }
+  for (const s of root.submobjects) collectTexts(s, f, out, seen);
+}
+
+const camSpace = (): CoordinateSpace => {
+  const c = SPACES.camera;
+  return { name: c.name, units: c.units, origin: c.origin, yAxis: c.yAxis };
+};
+
+/** Measure a frame's contents once, into an immutable snapshot (camera space, Y-up). */
+export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOptions = {}): FrameSnapshot {
+  const camera = syncCamera(opts.camera ?? DEFAULT_CAMERA());
+  const idOf = opts.ids ?? ((m: Mobject) => mobjectId(m));
+  const conv = createSpaceConverter(camera, { sync: false });
+  const vis = conv.visible;
+  const frame: Rect = { x: -vis.width / 2, y: -vis.height / 2, width: vis.width, height: vis.height };
+  const items: InspectItem[] = [];
+  const omitted: OmittedItem[] = [];
+
+  /** Painted footprint in camera space, via the projected frame-pixel envelope. */
+  const cameraRect = (b: ReturnType<typeof measureBounds>): { rect: RectResult; complete: boolean } => {
+    const p = b.projected;
+    if (!p.ok) return { rect: rectFail(p.reason, p.detail), complete: false };
+    const tl = conv.frameToCamera({ x: p.envelope.x, y: p.envelope.y });
+    const br = conv.frameToCamera({ x: p.envelope.x + p.envelope.width, y: p.envelope.y + p.envelope.height });
+    return { rect: rectOk({ x: tl.x, y: br.y, width: br.x - tl.x, height: tl.y - br.y }), complete: p.complete };
+  };
+
+  const textRoots: TextRoot[] = [];
+  const nonText: Mobject[] = [];
+  const probe = new Set<Mobject>();
+  for (const m of mobjects) {
+    const texts: TextRoot[] = [];
+    collectTexts(m, false, texts, probe);
+    if (texts.length === 1 && texts[0].mob === m) textRoots.push(texts[0]);
+    else { textRoots.push(...texts); nonText.push(m); }
+  }
+
+  const seenText = new Set<Mobject>();
+  for (const { mob: t, fixed } of textRoots) {
+    if (seenText.has(t)) continue;
+    seenText.add(t);
+    const id = idOf(t);
+    const name = (t as any).name ?? t.constructor.name;
+    const b = measureBounds(t, { camera, time: opts.time, frameIndex: opts.frameIndex, id });
+    if (!b.visible) {
+      omitted.push({ id, name, reason: b.visibilityReasons[0] ?? "not-painted", detail: "text does not paint (transparent, or no fill and stroke)" });
+      continue;
+    }
+    const metrics: TextMetrics = measureText(t as Text, { id });
+    // Fixed-in-frame text lives in the flat frame mapping under a 3D camera; use it for the metric rects too.
+    const tc: SpaceConverter = fixed ? conv.with({ fixedInFrame: true }) : conv;
+    const inkRect = rectValue(metrics.ink) ?? rectValue(metrics.layout);
+    const z = (t as any).getCenter?.()[2] ?? 0;
+    const asCamera = (r: Rect | null): RectResult => {
+      if (!r) return rectFail("no-geometry", "the text has neither ink nor a layout box");
+      const c = tc.convertRect(r, "world", "camera", { z });
+      return c.ok ? rectOk(c.rect) : rectFail(c.reason, c.detail);
+    };
+    // Em size as drawn: the em height in world units, projected through the camera, in px at 1080p.
+    let emPx1080: number | null = null;
+    const line0 = metrics.lines.find((l) => l.layout.ok);
+    const emWorld = metrics.emHeight;
+    if (line0 && line0.layout.ok && emWorld != null && emWorld > 0) {
+      const lr = line0.layout.rect;
+      const a = tc.worldToFrame([lr.x, lr.y, z]);
+      const c = tc.worldToFrame([lr.x, lr.y + emWorld, z]);
+      if (a.ok && c.ok) emPx1080 = Math.hypot(c.point.x - a.point.x, c.point.y - a.point.y) * (1080 / camera.pixelHeight);
+    }
+    const cr = cameraRect(b);
+    items.push({
+      id, name, kind: t.constructor.name, isText: true,
+      rect: cr.rect, textRect: asCamera(inkRect), emPx1080,
+      provisional: metrics.provisional, complete: cr.complete,
+      source: locationOf(t, id, opts.locations),
+    });
+  }
+  for (const m of nonText) {
+    const id = idOf(m);
+    const b = measureBounds(m, { camera, time: opts.time, frameIndex: opts.frameIndex, id });
+    const name = (m as any).name ?? m.constructor.name;
+    if (!b.visible) {
+      omitted.push({ id, name, reason: b.visibilityReasons[0] ?? "not-painted" });
+      continue;
+    }
+    const cr = cameraRect(b);
+    items.push({
+      id, name, kind: m.constructor.name, isText: false,
+      rect: cr.rect, textRect: rectFail("not-text"), emPx1080: null, provisional: false, complete: cr.complete,
+      source: locationOf(m, id, opts.locations),
+    });
+  }
+  return freezeDeep({
+    version: 1 as const,
+    stamp: makeStamp("frame", "camera", { time: opts.time ?? null, frameIndex: opts.frameIndex ?? null }),
+    frame, cameraMoved: cameraIsMoved(camera), pixelWidth: camera.pixelWidth, pixelHeight: camera.pixelHeight, items, omitted,
+  });
+}
+
+function sameInk(a: Rect, b: Rect): boolean {
+  const tol = 1e-6 * Math.max(1, a.width, a.height);
+  return Math.abs(a.x - b.x) < tol && Math.abs(a.y - b.y) < tol && Math.abs(a.width - b.width) < tol && Math.abs(a.height - b.height) < tol;
+}
+
+/** Evaluate the layout checks over a snapshot. Pure. */
+export function runChecks(snap: FrameSnapshot, opts: InspectOptions = {}): InspectReport {
+  const f = snap.frame;
+  // The tolerance is defined for an 8-high frame; scale it so it means the same pixels at any zoom.
+  const tol = (opts.cutTolerance ?? 0.02) * (f.height / DEFAULT_FRAME_HEIGHT);
+  const overlapFrac = opts.overlapFraction ?? 0.05;
+  const minPx = opts.minTextPx ?? 20;
+  const problems: InspectProblem[] = [];
+  const suppressed: InspectReport["suppressed"] = [];
+  const skippedItems: SkippedItem[] = [];
+  const notes: string[] = [];
+  const time = snap.stamp.time, frameIdx = snap.stamp.frameIndex;
+  const obj = (it: InspectItem) => ({ id: it.id, name: it.name, source: it.source });
+
+  if (snap.cameraMoved) {
+    notes.push("camera moved: `cut` findings on text are notes, because the view was moved on purpose (#172)");
+  }
+
+  const isSuppressed = (check: InspectCheck, ids: string[]): string | null => {
+    for (const s of opts.suppress ?? []) {
+      if (s.check !== check) continue;
+      if (!s.ids || s.ids.length === 0 || ids.every((i) => s.ids!.includes(i))) return s.reason ?? "suppressed by scope";
+    }
+    return null;
+  };
+  const push = (p: Omit<InspectProblem, "key" | "space" | "time" | "frame">) => {
+    const ids = p.objects.map((o) => o.id).sort();
+    const key = `${p.check}:${ids.join("+")}`;
+    const why = isSuppressed(p.check, ids);
+    if (why) { suppressed.push({ key, check: p.check, reason: why, objects: ids }); return; }
+    problems.push({ ...p, key, space: camSpace(), time, frame: frameIdx });
+  };
+
+  for (const o of snap.omitted) skippedItems.push({ id: o.id, name: o.name, check: "all", reason: o.reason, ...(o.detail ? { detail: o.detail } : {}) });
+
+  for (const it of snap.items) {
+    if (!it.rect.ok) {
+      skippedItems.push({ id: it.id, name: it.name, check: "all", reason: it.rect.reason, ...(it.rect.detail ? { detail: it.rect.detail } : {}) });
+      continue;
+    }
+    if (!it.complete) {
+      skippedItems.push({
+        id: it.id, name: it.name, check: "cut", reason: "partially-unprojectable",
+        detail: "some sampled points are behind the camera or on the near plane; edge checks cover only the projectable part",
+      });
+    }
+    const r = it.rect.rect;
+    const overL = f.x - r.x, overR = r.x + r.width - (f.x + f.width);
+    const overB = f.y - r.y, overT = r.y + r.height - (f.y + f.height);
+    const past = Math.max(overL, overR, overB, overT);
+    const fullyOut = r.x >= f.x + f.width || r.x + r.width <= f.x || r.y >= f.y + f.height || r.y + r.height <= f.y;
+    if (fullyOut) {
+      push({ check: "off-screen", severity: "note", message: `${it.name} is fully off-screen`, objects: [obj(it)], bounds: [r], threshold: tol, evidence: { pastEdge: past, cameraMoved: snap.cameraMoved } });
+    } else if (past > tol) {
+      push({
+        check: "cut", severity: it.isText && !snap.cameraMoved ? "error" : "note",
+        message: `${it.name} extends ${past.toFixed(3)} past the frame edge`,
+        objects: [obj(it)], bounds: [r], threshold: tol,
+        evidence: { pastEdge: past, left: Math.max(0, overL), right: Math.max(0, overR), bottom: Math.max(0, overB), top: Math.max(0, overT), cameraMoved: snap.cameraMoved },
+      });
+    }
+    if (it.isText) {
+      if (it.emPx1080 == null) {
+        skippedItems.push({ id: it.id, name: it.name, check: "small-text", reason: "em-size-unavailable", detail: "no font em size or the line could not be projected (e.g. TeX outlines have no em)" });
+      } else if (it.emPx1080 < minPx) {
+        push({
+          check: "small-text", severity: "warning",
+          message: `${it.name} is ${it.emPx1080.toFixed(1)} px (at 1080p), under ${minPx}`,
+          objects: [obj(it)], bounds: [r], threshold: minPx, evidence: { emPx1080: it.emPx1080 },
+        });
+      }
+    }
+  }
+
+  const texts = snap.items.filter((i) => i.isText && i.textRect.ok && !rectIsEmpty(i.textRect.rect));
+  for (const i of snap.items) {
+    if (i.isText && !i.textRect.ok && i.rect.ok) {
+      skippedItems.push({ id: i.id, name: i.name, check: "text-overlap", reason: i.textRect.reason, ...(i.textRect.detail ? { detail: i.textRect.detail } : {}) });
+    }
+  }
+  const intentional = opts.intentionalOverlaps ?? [];
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      const ra = (a.textRect as { rect: Rect }).rect, rb = (b.textRect as { rect: Rect }).rect;
+      if (sameInk(ra, rb)) continue; // identical ink in the same place (duplicate draw)
+      const inter = overlapArea(ra, rb);
+      const smaller = Math.min(rectArea(ra), rectArea(rb));
+      if (smaller <= 0 || inter / smaller <= overlapFrac) continue;
+      const ids = [a.id, b.id];
+      const planned = intentional.some(([p, q]) => (p === "*" || ids.includes(p)) && (q === "*" || ids.includes(q)) && (p === "*" || q === "*" || p !== q));
+      if (planned) {
+        suppressed.push({ key: `text-overlap:${[...ids].sort().join("+")}`, check: "text-overlap", reason: "intentional overlap", objects: [...ids].sort() });
+        continue;
+      }
+      push({
+        check: "text-overlap", severity: "error",
+        message: `${a.name} and ${b.name} overlap by ${(100 * inter / smaller).toFixed(0)}% of the smaller box`,
+        objects: [obj(a), obj(b)], bounds: [ra, rb], threshold: overlapFrac,
+        evidence: { overlapArea: inter, fractionOfSmaller: inter / smaller },
+      });
+    }
+  }
+
+  const counts = { error: 0, warning: 0, note: 0 };
+  for (const p of problems) counts[p.severity]++;
+  return freezeDeep({
+    version: 1 as const, stamp: snap.stamp, space: camSpace(), frameRect: snap.frame,
+    problems, suppressed,
+    skipped: [
+      { check: "crossing" as const, reason: "not implemented: needs path-vs-box intersection (see #172)" },
+      { check: "covered" as const, reason: "not implemented: needs fill-order coverage sampling (see #172)" },
+    ],
+    skippedItems, notes,
+    ok: counts.error === 0, counts,
+  });
+}
+
+/** Snapshot then check, in one call. */
+export function inspectFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOptions = {}): InspectReport {
+  return runChecks(snapshotFrame(mobjects, opts), opts);
+}
+
+/** Inspect a scene's current state (live mobjects, camera, time, frame count). */
+export function inspectScene(scene: { mobjects: Mobject[]; camera?: CameraLike | null; time?: number; frameCount?: number }, opts: InspectOptions = {}): InspectReport {
+  return inspectFrame(scene.mobjects, { camera: scene.camera, time: scene.time, frameIndex: scene.frameCount, ...opts });
+}
+
+/** A proposed correction: move the object by (dx, dy) camera-space scene units. Nothing in the scene is touched. */
+export interface ProposedCorrection { id: string; dx?: number; dy?: number }
+
+/**
+ * Re-run the checks on the same snapshot as if `corrections` had been applied.
+ * Items are translated in the measurements only, so the scene is untouched.
+ */
+export function reinspect(snap: FrameSnapshot, corrections: ReadonlyArray<ProposedCorrection>, opts: InspectOptions = {}): InspectReport {
+  const by = new Map(corrections.map((c) => [c.id, c]));
+  const move = (r: RectResult, c: ProposedCorrection | undefined): RectResult =>
+    r.ok && c ? rectOk({ ...r.rect, x: r.rect.x + (c.dx ?? 0), y: r.rect.y + (c.dy ?? 0) }) : r;
+  const items = snap.items.map((it) => {
+    const c = by.get(it.id);
+    return c ? { ...it, rect: move(it.rect, c), textRect: move(it.textRect, c) } : it;
+  });
+  return runChecks({ ...snap, items }, opts);
+}

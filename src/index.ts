@@ -442,3 +442,15 @@ export const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number
   high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
   fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
 };
+
+// Measurement (epic #200): only the three scene-facing entry points live on the
+// root. The generic geometry vocabulary and helpers (Point/Size/Rect/Insets,
+// CoordinateSpace, freezeDeep, frameRect, unionRects, makeStamp, ...), spaces,
+// safe areas and the rest of the inspection API are in the `./measure` subpath
+// (`@johnhenry/ecmanim/measure`) so the root export stays free of generic names.
+export { measureText } from "./measure/text_metrics.ts";
+export type { TextMetrics, MeasurableText } from "./measure/text_metrics.ts";
+export { measureBounds } from "./measure/bounds.ts";
+export type { BoundsReport } from "./measure/bounds.ts";
+export { inspectScene } from "./measure/inspect.ts";
+export type { InspectReport } from "./measure/inspect.ts";

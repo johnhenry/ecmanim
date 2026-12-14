@@ -39,6 +39,10 @@
       "types": "./dist/encoders.d.ts",
       "default": "./dist/encoders.js"
     },
+    "./measure": {
+      "types": "./dist/measure/index.d.ts",
+      "default": "./dist/measure/index.js"
+    },
     "./authoring": {
       "types": "./dist/authoring.d.ts",
       "default": "./dist/authoring.js"
