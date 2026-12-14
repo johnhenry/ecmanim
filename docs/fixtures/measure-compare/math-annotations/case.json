@@ -1,0 +1,117 @@
+{
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "scenario": "math-annotations",
+  "title": "Moving math annotations",
+  "summary": "Three function labels ride the points of three curves as x sweeps from -5 to 3; two curves run together near x = 0. At t = 2 a fourth annotation appears and one label gets longer.",
+  "source": {
+    "file": "examples/measure-compare/scenarios.ts",
+    "sha256": "0c96529ee0d05bc751d40af1860071d459a3a3682c0148df7f9eb7a894ace200"
+  },
+  "environment": {
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
+    "renderer": "Canvas-2D via @napi-rs/canvas",
+    "frameHeight": 8,
+    "fps": 15,
+    "randomness": "none"
+  },
+  "solver": {
+    "package": "@johnhenry/constrain",
+    "version": "0.1.0",
+    "commit": "220973c",
+    "module": "tooling/ecmanim-solver.mjs",
+    "export": "solve (createTopLeftSolver())"
+  },
+  "timeline": {
+    "duration": 4,
+    "fps": 15,
+    "events": [
+      {
+        "at": 2,
+        "kind": "edit",
+        "label": "add h′ annotation; lengthen g"
+      }
+    ],
+    "tickEvents": 0
+  },
+  "frames": [
+    {
+      "strategy": "native",
+      "frame": 30,
+      "ahash": "c000c0000000000000000000000001c003fc020003e000000000000000000000"
+    },
+    {
+      "strategy": "stacking",
+      "frame": 30,
+      "ahash": "e00020000000000000000000000000f003f003fc03f800000000000000000000"
+    },
+    {
+      "strategy": "constrained",
+      "frame": 30,
+      "ahash": "fe001000000000000000000001c001c003fc010003e000000000000000000000"
+    },
+    {
+      "strategy": "manual",
+      "frame": 30,
+      "ahash": "e000c00000000000000000003e0003c003fc3e00020000000000000000000000"
+    }
+  ],
+  "golden": {
+    "still": {
+      "file": "still.png",
+      "tile": {
+        "w": 640,
+        "h": 360
+      },
+      "order": [
+        "native",
+        "stacking",
+        "constrained",
+        "manual"
+      ],
+      "cols": 2,
+      "bytes": 67892
+    },
+    "motion": {
+      "file": "motion.mp4",
+      "fps": 15,
+      "frames": 60,
+      "tile": {
+        "w": 480,
+        "h": 270
+      },
+      "bytes": 67501
+    }
+  },
+  "result": {
+    "native": {
+      "overlapFrames": 51,
+      "clippedFrames": 16,
+      "meanDisplacement": 0,
+      "failures": 0
+    },
+    "stacking": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanDisplacement": 3.4214,
+      "failures": 16
+    },
+    "constrained": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanDisplacement": 0.6707,
+      "failures": 0
+    },
+    "manual": {
+      "overlapFrames": 2,
+      "clippedFrames": 0,
+      "meanDisplacement": 7.4171,
+      "failures": 52
+    }
+  }
+}

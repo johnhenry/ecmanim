@@ -26,6 +26,15 @@ const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number; fps: 
   fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
 };
 
+/** The canvas's size on one axis when the host set it explicitly, else undefined (so the quality preset applies). */
+function explicitCanvasSize(canvas: any, axis: "width" | "height"): number | undefined {
+  if (!canvas) return undefined;
+  const v = canvas[axis];
+  if (typeof v !== "number" || !(v > 0)) return undefined;
+  if (typeof canvas.hasAttribute === "function" && !canvas.hasAttribute(axis)) return undefined; // DOM default, never set
+  return v;
+}
+
 /** A single recorded frame. Exactly one of these payload fields is populated. */
 export interface RecordedFrame {
   /** Browser fast-path: a decoded bitmap ready to drawImage(). */
@@ -147,8 +156,10 @@ export class Player {
   constructor(opts: PlayerOptions = {}) {
     const q = QUALITIES[opts.quality ?? "medium"] ?? QUALITIES.medium;
     this.canvas = opts.canvas;
-    this.pixelWidth = opts.pixelWidth ?? this.canvas?.width ?? q.pixelWidth;
-    this.pixelHeight = opts.pixelHeight ?? this.canvas?.height ?? q.pixelHeight;
+    // The canvas's own size counts only when the host set it (a `width`/`height` attribute on a DOM canvas, or any
+    // object that cannot tell). A fresh DOM canvas reports its 300x150 default, which must not beat the preset (#215).
+    this.pixelWidth = opts.pixelWidth ?? explicitCanvasSize(this.canvas, "width") ?? q.pixelWidth;
+    this.pixelHeight = opts.pixelHeight ?? explicitCanvasSize(this.canvas, "height") ?? q.pixelHeight;
     this.fps = opts.fps ?? q.fps;
     this.background = opts.background ?? "#000000";
     this.cameraConfig = opts.camera ?? {};

@@ -1,0 +1,117 @@
+{
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "scenario": "captioned-explainer",
+  "title": "Captioned explainer",
+  "summary": "A caption sits in the lower third while a moving callout rides along the bottom and a pointer label crosses an unmovable chart panel. At t = 2 the caption is replaced by a longer sentence.",
+  "source": {
+    "file": "examples/measure-compare/scenarios.ts",
+    "sha256": "0c96529ee0d05bc751d40af1860071d459a3a3682c0148df7f9eb7a894ace200"
+  },
+  "environment": {
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
+    "renderer": "Canvas-2D via @napi-rs/canvas",
+    "frameHeight": 8,
+    "fps": 15,
+    "randomness": "none"
+  },
+  "solver": {
+    "package": "@johnhenry/constrain",
+    "version": "0.1.0",
+    "commit": "220973c",
+    "module": "tooling/ecmanim-solver.mjs",
+    "export": "solve (createTopLeftSolver())"
+  },
+  "timeline": {
+    "duration": 4,
+    "fps": 15,
+    "events": [
+      {
+        "at": 2,
+        "kind": "edit",
+        "label": "caption replaced by a longer sentence"
+      }
+    ],
+    "tickEvents": 0
+  },
+  "frames": [
+    {
+      "strategy": "native",
+      "frame": 24,
+      "ahash": "c000c00000000000000000000000000001f801080388010801f83ffc3ffc0000"
+    },
+    {
+      "strategy": "stacking",
+      "frame": 24,
+      "ahash": "e000200000000000000000000000000001f801080388010801f83ffc3ffc0000"
+    },
+    {
+      "strategy": "constrained",
+      "frame": 24,
+      "ahash": "fe00000000000000000000000000000001f801080308010801f83ffc3ffc0000"
+    },
+    {
+      "strategy": "manual",
+      "frame": 24,
+      "ahash": "e000c00000000000000000000000000001f801080388010801f83ffc3ffc0000"
+    }
+  ],
+  "golden": {
+    "still": {
+      "file": "still.png",
+      "tile": {
+        "w": 640,
+        "h": 360
+      },
+      "order": [
+        "native",
+        "stacking",
+        "constrained",
+        "manual"
+      ],
+      "cols": 2,
+      "bytes": 51619
+    },
+    "motion": {
+      "file": "motion.mp4",
+      "fps": 15,
+      "frames": 60,
+      "tile": {
+        "w": 480,
+        "h": 270
+      },
+      "bytes": 70027
+    }
+  },
+  "result": {
+    "native": {
+      "overlapFrames": 59,
+      "clippedFrames": 13,
+      "meanDisplacement": 0,
+      "failures": 0
+    },
+    "stacking": {
+      "overlapFrames": 59,
+      "clippedFrames": 13,
+      "meanDisplacement": 0,
+      "failures": 60
+    },
+    "constrained": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanDisplacement": 1.339,
+      "failures": 0
+    },
+    "manual": {
+      "overlapFrames": 59,
+      "clippedFrames": 13,
+      "meanDisplacement": 0,
+      "failures": 60
+    }
+  }
+}

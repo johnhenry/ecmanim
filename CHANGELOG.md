@@ -136,6 +136,22 @@ compatibility rules" section of `AGENTS.md`.
   `TopLeftProblem`, `TopLeftItem`, `ConstrainedRules`, `TopLeftRules` on
   `@johnhenry/ecmanim/measure`; the real Constrain adapter is not required and
   not included.
+- Comparison scenarios and published results for epic #200 (#209; guide in
+  `docs/measurement.md`, "Scenario comparisons"). Six isomorphic scenarios
+  (`examples/measure-compare/scenarios.ts`: moving math annotations, changing
+  dashboard numbers, multilingual titles, an animated network, a captioned
+  explainer, a deliberately impossible layout), each run under native,
+  stacking, constrained (the real `@johnhenry/constrain/ecmanim` solver or the
+  fake one, through the `constrained` slot or `ECMANIM_CONSTRAIN_SOLVER`) and
+  manual placement, plus `reflow` for text that translation cannot fix.
+  Recorded per scenario: overlap, clipping, legibility, displacement, leader
+  crossings, jitter, solve and render time, memory and package overhead, for
+  steady motion and for scene edits separately, in
+  `docs/fixtures/measure-compare/` with published stills, short motion
+  comparisons and `case.json` / `review.json` beside them in the shape #178
+  proposes. Timings and memory are labelled machine-specific and never
+  asserted. Run in Node and in Chromium (`browser-measure` CI job); constrain is
+  loaded from an env-provided path and is never a dependency of the package.
 - Studio placement corrections (`createCorrectionSession`,
   `renderCorrectionPanel` on `@johnhenry/ecmanim/studio`; #208): diagnostic
   detail, proposed-versus-authored overlay with toggles, accept / accept all
@@ -156,6 +172,13 @@ compatibility rules" section of `AGENTS.md`.
   `_layoutRecord`) so measurements can read them later.
 
 ### Fixed
+
+- `Player` (and so `<manim-player>`, and Studio's previews) sized its display
+  canvas from the canvas element's own width, which a fresh `<canvas>` reports
+  as 300x150, so `quality="low"` rendered at 300x150 (#215). The quality preset
+  now sets the resolution unless the host sets an explicit size: an explicit
+  `pixelWidth`/`pixelHeight`, a `width`/`height` attribute, or a canvas-like
+  object that cannot tell (unchanged).
 
 - Text glyphs with non-finite outline points (#214): opentype.js `toPathData`
   rounds through `"e+3"` string arithmetic, which is NaN for a coordinate within

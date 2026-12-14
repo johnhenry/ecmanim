@@ -1,0 +1,117 @@
+{
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "scenario": "animated-network",
+  "title": "Animated network",
+  "summary": "Six nodes orbit on shared rings with a label and a leader each. At t = 2 node G is added and node B removed.",
+  "source": {
+    "file": "examples/measure-compare/scenarios.ts",
+    "sha256": "0c96529ee0d05bc751d40af1860071d459a3a3682c0148df7f9eb7a894ace200"
+  },
+  "environment": {
+    "font": {
+      "family": "DejaVu Sans",
+      "file": "DejaVuSans.ttf",
+      "fontRevision": 2.37,
+      "sha256": "58568c88a01b80dfc056daca3eeafd434a0380df1a48dda53f0de0d716109bbd",
+      "resolvedBy": "name (fontconfig `DejaVu Sans`) or ECMANIM_PINNED_FONT=<path>; never the machine's default sans"
+    },
+    "renderer": "Canvas-2D via @napi-rs/canvas",
+    "frameHeight": 8,
+    "fps": 15,
+    "randomness": "none"
+  },
+  "solver": {
+    "package": "@johnhenry/constrain",
+    "version": "0.1.0",
+    "commit": "220973c",
+    "module": "tooling/ecmanim-solver.mjs",
+    "export": "solve (createTopLeftSolver())"
+  },
+  "timeline": {
+    "duration": 4,
+    "fps": 15,
+    "events": [
+      {
+        "at": 2,
+        "kind": "edit",
+        "label": "node G added, node B removed"
+      }
+    ],
+    "tickEvents": 0
+  },
+  "frames": [
+    {
+      "strategy": "native",
+      "frame": 24,
+      "ahash": "c000c000000003f003f001e03e00380000001c001c0000000000000000000000"
+    },
+    {
+      "strategy": "stacking",
+      "frame": 24,
+      "ahash": "e00020000000000003c0038017803f8003800780100000000000000000000000"
+    },
+    {
+      "strategy": "constrained",
+      "frame": 24,
+      "ahash": "fe000000007003f003c001e03c00380000001c00180000000000000000000000"
+    },
+    {
+      "strategy": "manual",
+      "frame": 24,
+      "ahash": "e000c000000000380ff81df8173c360c10001000100000000000000000000000"
+    }
+  ],
+  "golden": {
+    "still": {
+      "file": "still.png",
+      "tile": {
+        "w": 640,
+        "h": 360
+      },
+      "order": [
+        "native",
+        "stacking",
+        "constrained",
+        "manual"
+      ],
+      "cols": 2,
+      "bytes": 88044
+    },
+    "motion": {
+      "file": "motion.mp4",
+      "fps": 15,
+      "frames": 60,
+      "tile": {
+        "w": 480,
+        "h": 270
+      },
+      "bytes": 116661
+    }
+  },
+  "result": {
+    "native": {
+      "overlapFrames": 23,
+      "clippedFrames": 0,
+      "meanDisplacement": 0,
+      "failures": 0
+    },
+    "stacking": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanDisplacement": 16.2595,
+      "failures": 0
+    },
+    "constrained": {
+      "overlapFrames": 0,
+      "clippedFrames": 0,
+      "meanDisplacement": 0.8217,
+      "failures": 0
+    },
+    "manual": {
+      "overlapFrames": 2,
+      "clippedFrames": 0,
+      "meanDisplacement": 7.532,
+      "failures": 34
+    }
+  }
+}

@@ -514,15 +514,16 @@ the behaviour below.
   solver's identity (its own `fingerprint`, else its source text) and the rules (their
   value, or a rules function's source text), so a different solver or edited rules
   never reuse a cached plan.
-* **The solver here is fake.** `fake-constrain-solver.ts` is a small
-  deterministic minimum-displacement spreader with the same shape. The real
-  adapter (johnhenry/constrain#30) does not exist yet. To use it, export a
-  `TopLeftSolver` and point the fixture's `constrained` field, or
+* **The default solver is fake; the real adapter plugs into the same slot.**
+  `fake-constrain-solver.ts` is a small deterministic minimum-displacement spreader
+  with the same shape, used when nothing else is configured; its numbers must not be
+  read as Constrain's. Constrain's real adapter is `createTopLeftSolver` from
+  `@johnhenry/constrain/ecmanim` (its `tooling/ecmanim-solver.mjs` is a ready module):
+  export a `TopLeftSolver` and point the fixture's `constrained` field, or
   `ECMANIM_CONSTRAIN_SOLVER=<module>[:<export>]`, at it (the module is a package
   specifier, a `file:` URL or a path relative to the working directory; the export,
   default `solve`, is what follows the last colon when it is an identifier, so Windows
-  paths work); nothing else changes. Its
-  numbers must not be read as Constrain's.
+  paths work); nothing else changes. It is never a dependency of ecmanim.
 * **Pin, conflict, recovery.** Pinning one label keeps it where it is and the
   others move around it. A second pin asking for the same space is rejected
   (`solver-failed`, category `conflict`) and the placement hook retains the
@@ -539,10 +540,152 @@ the behaviour below.
   something. Stacking is simple and predictable but moves labels further than a
   minimum-displacement solver (0.96 versus 0.70 units here); a solver can
   reject (pins, no room) where stacking would produce something.
-* **Not done yet (#209 stays open):** moving math annotations, changing dashboard
-  numbers, multilingual titles, animated networks, a captioned explainer, stills
-  and motion comparisons published as media, solve/render time and memory and
-  package overhead as recorded numbers, steady-motion versus scene-edit
-  measurements, golden-test integration (#178 metadata) and browser coverage of
-  the fixtures (only the Node renderer is exercised).
 
+## Scenario comparisons (#209)
+
+`examples/measure-compare/scenarios.ts` holds six scenarios. It is **isomorphic** (no
+`node:` import), so the same code runs in Node and in Chromium. Each scenario runs under
+four strategies, plus `reflow` where the text is too wide for translation to help:
+
+| Scenario | What moves | Scene edit (opens an "edit window" of 0.5 s) |
+|---|---|---|
+| `math-annotations` | three labels ride the points of three curves; two curves run together | at 2 s a fourth annotation is added and one label lengthened |
+| `dashboard-numbers` | four KPI numbers count up in 3.4-unit tiles | at 2 s a currency prefix is added to every value |
+| `multilingual-titles` | static English, Russian, Greek and German titles, wider than the safe area | at 1.5 s all four are replaced by other languages (Vietnamese, Ukrainian, Polish, Turkish) |
+| `animated-network` | six nodes orbit, each with a label and a leader line | at 2 s node G is added and node B removed |
+| `captioned-explainer` | a callout rides along the caption; a pointer label crosses an unmovable panel | at 2 s the caption becomes a longer sentence |
+| `impossible-layout` | nothing (static) | none: five labels cannot fit a 3 x 1.2 safe region |
+
+Strategies: **native** (the authored positions), **stacking** (`stackingSolver`, ordered by
+the current position), **constrained** (`adaptTopLeftSolver` over the injected solver, each
+label anchored to its authored centre), **manual** (hand-authored offsets, constant in time:
+the escape hatch; for the titles the author shrank the font by hand), **reflow** (wrap, then
+shrink, through `reflowText`; titles only). A rejected plan is not applied: the hook keeps the
+last valid geometry (or the authored one when none was ever valid), so "failures" below are
+frames where the strategy produced nothing usable, not frames that look wrong.
+
+The three-label chart, the pin / conflict / recovery sequence and the overwide title above are
+recorded with both solvers too (`chartEndpoints` in `results.json`); the real solver gives the
+same numbers as the fake one there (0.70 units of displacement, the contradictory pin rejected
+and retained, the title wrapped to three lines).
+
+Common source: the scenario module itself (its SHA-256 is in each `case.json` and
+checked by a test), DejaVu Sans 2.37 resolved by name, Canvas-2D at 960x540 (frame
+height 8), 15 fps, no randomness. Run `node examples/measure-compare/publish.ts` (with
+`ECMANIM_CONSTRAIN_SOLVER=<constrain checkout>/tooling/ecmanim-solver.mjs:solve` for the
+real adapter) to re-record everything under `docs/fixtures/measure-compare/`:
+
+* `results.json`: every metric for the fake solver and for the real constrain solver
+  (`0.1.0` at `220973c`), the environment, and the package overhead.
+* `<scenario>/still.png`: the four or five strategies side by side at one frame, with the
+  safe region outlined.  `<scenario>/motion.mp4`: the same, moving (the four moving
+  scenarios; 480x270 tiles, 15 fps, under 120 KB each).  The whole published directory is
+  about 1.1 MB and is not part of the npm package.
+* `<scenario>/case.json` and `review.json`: the record the epic's #178 proposes beside a
+  golden (source SHA, per-frame perceptual hashes, timeline, result; verdict, note, date).
+  #178's general `render/status/review/diff` tooling is not built; these files exist for
+  these fixtures only.
+
+### Recorded numbers (real constrain solver; illustrative)
+
+Overlap and edit columns are frames with at least one overlapping pair, out of the frames
+in the run (or in the edit windows); `clipped` is frames with a label outside the safe
+region; `px` is the smallest em height in pixels at 960x540 (the fixture treats 14 px as
+the legibility floor; it is a fixture threshold, not a standard); displacement is the mean
+over frames of the summed distance of every label from where native placed it; jitter is
+the mean per-frame movement beyond native's own motion, and `max step` its largest single
+value (abruptness); `leader` is frames with crossing leader lines; `fail` is rejected
+solves; `ms/solve` is machine-specific (below).
+
+| scenario | strategy | overlap | in edit | clipped | px | displ. | jitter | max step | leader | fail | ms/solve |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| math-annotations | native | 51/60 | 8/8 | 16 | 18.9 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 0/60 | 0/8 | 0 | 18.9 | 3.42 | 0.40 | 1.03 | 0 | 16/60 | 0.03 |
+|  | constrained | 0/60 | 0/8 | 0 | 18.9 | 0.67 | 0.20 | 0.84 | 0 | 0/60 | 30.11 |
+|  | manual | 2/60 | 2/8 | 0 | 18.9 | 7.42 | 0.65 | 4.61 | 10 | 52/60 | 0.02 |
+| dashboard-numbers | native | 16/64 | 0/8 | 0 | 40.5 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 8/64 | 0/8 | 0 | 40.5 | 2.80 | 0.11 | 1.42 | 0 | 8/64 | 0.05 |
+|  | constrained | 0/64 | 0/8 | 0 | 40.5 | 3.29 | 0.01 | 0.09 | 0 | 0/64 | 37.83 |
+|  | manual | 16/64 | 0/8 | 0 | 40.5 | 0.70 | 0.02 | 0.50 | 0 | 32/64 | 0.01 |
+| multilingual-titles | native | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.05 |
+|  | constrained | 0/46 | 0/7 | 46 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 7.55 |
+|  | manual | 0/46 | 0/7 | 46 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.02 |
+|  | reflow | 0/46 | 0/7 | 0 | 30.38 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+| animated-network | native | 23/60 | 4/8 | 0 | 24.3 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 0/60 | 0/8 | 0 | 24.3 | 16.26 | 0.87 | 0.83 | 1 | 0/60 | 0.05 |
+|  | constrained | 0/60 | 0/8 | 0 | 24.3 | 0.82 | 0.38 | 0.78 | 0 | 0/60 | 71.84 |
+|  | manual | 2/60 | 2/8 | 0 | 24.3 | 7.53 | 0.84 | 5.08 | 17 | 34/60 | 0.02 |
+| captioned-explainer | native | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.04 |
+|  | constrained | 0/60 | 0/8 | 0 | 20.25 | 1.34 | 0.14 | 1.67 | 0 | 0/60 | 52.38 |
+|  | manual | 59/60 | 8/8 | 13 | 20.25 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.01 |
+| impossible-layout | native | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
+|  | stacking | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.04 |
+|  | constrained | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 94.89 |
+|  | manual | 15/15 | 0/0 | 0 | 33.75 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.01 |
+
+Steady motion and scene edits are separated in `results.json` (`steady`, `edit` and
+`nativeClean` blocks next to `overall`). The measurements are one run each: they are a
+method, not a benchmark, and the animations are short.
+
+### Cost, machine-specific
+
+Timings and memory are recorded with the machine that produced them
+(`Intel(R) N150`, 4 cores, Node v26.12.1, `@napi-rs/canvas` 0.1.100) and
+labelled so in `results.json`; no test asserts a timing. On that machine the fake and
+built-in strategies solve in well under a millisecond per frame, while the real constrain
+solver takes 8 to 95 ms per solve depending on the scenario (it builds and solves a model each
+time), which dominates the run (in the 4 s network scene about 4.3 s of 4.7 s wall time, against
+0.33 s for stacking and 0.09 s for native). Peak heap above the starting heap is recorded per run but is noisy
+without forced garbage collection; it is `null` in a browser, where `process.memoryUsage`
+does not exist. Package overhead is bytes only: ecmanim's measure module is
+245 KB of TypeScript (80 KB gzipped;
+202 KB compiled, 63 KB gzipped) in a subpath; the constrain
+adapter's own files add 214 KB (75 KB gzipped) plus kiwi
+46 KB (10 KB gzipped). Constrain is **not** a dependency of ecmanim in any
+field of `package.json` (a test checks it): it is loaded from `ECMANIM_CONSTRAIN_SOLVER`
+(a package specifier, a `file:` URL or a path), and tests that need it skip without it.
+
+### What the numbers say, and where native wins
+
+* **Overlaps that move with the content are what a solver is for.** In the animated
+  network (23 of 60 frames overlap natively) and the math annotations (51 of 60) the real
+  constrain solver clears every overlap, moves labels least (0.8 and 0.7 units, against
+  16.3 and 3.4 for stacking) and never crosses leaders; the fake solver does about as well.
+  Manual offsets, fixed in time, fix the frame they were tuned on and then break: in the
+  network they cross leader lines in 17 frames and jump up to 5 units when an edit adds a node.
+* **Native wins when nothing collides.** On the frames where native had no overlap and no
+  clipping (`nativeClean`), native costs nothing and moves nothing, stacking still shifts
+  labels by about 1.2 units (math) to 15.7 units (network), and a hand placement keeps
+  its offsets. A minimum-displacement solver is nearly free there in motion (0.014
+  units in the math scenario) but not always: the dashboard's numbers are shifted by
+  3.2 units even when they fit (the reason was not investigated; it is the real solver's choice
+  of where to put four wide labels in a row). Native also has no solve time, no failure mode and no jitter.
+* **Stacking is cheap and predictable but blunt.** It re-centres a whole stack, so it can
+  leave the safe region (16 rejected plans in the math scenario) and it ignores obstacles
+  (all 60 plans rejected in the captioned explainer, where the real solver succeeds).
+* **Text that is too wide is not a placement problem.** In `multilingual-titles` native,
+  stacking, constrained and manual all clip in every frame (translation cannot fix width, and
+  the solver rejects the problem; a hand-shrunk 0.3 font still clips the longer strings). Only `reflow` (wrap then shrink) fits
+  all four titles in both language sets at 30 px.
+* **An impossible layout is reported, not faked.** Every strategy fails every solve
+  and leaves the authored positions (`unplaced`), with the same overlaps as native.
+* **Scene edits are the hard frames for manual placement** (largest step 4.6 and 5.1 units
+  in the math and network scenes) and cost the solvers little extra motion, since they
+  re-solve each frame anyway.
+
+### Browser and golden coverage
+
+* `test/measure-compare-browser.test.ts` runs every scenario and strategy in Chromium (the
+  `browser-measure` CI job) with the same pinned font and compares the metrics with the
+  Node run to 1e-3; with `ECMANIM_CONSTRAIN_SOLVER` set it serves the constrain adapter's
+  files to the page and compares the real solver in the browser too (the three moving
+  scenarios). What is not covered: the stills and motion are painted by Node's canvas only;
+  MathTex is not used (the math annotations are plain `Text`, since MathTex is Node-only).
+* `test/measure-compare-fixtures.test.ts` re-renders each strategy's still and compares it
+  with the published sheet (the existing golden diff, ±20 per channel, 3% of pixels, plus
+  the 16x16 average hash recorded in `case.json`), checks each `case.json`'s source SHA, the
+  recorded numbers (fake solver always; the real solver when `ECMANIM_CONSTRAIN_SOLVER`
+  is set) and the structure of `results.json`. These need the pinned font and skip with the
+  reason printed without it; the `constrained` tile is compared only with the real adapter.

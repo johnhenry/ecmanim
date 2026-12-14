@@ -139,7 +139,7 @@ jobs:
       - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
         env:
           ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts
+        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts
 
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
