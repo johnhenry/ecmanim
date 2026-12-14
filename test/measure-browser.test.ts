@@ -39,6 +39,7 @@ let browser: BrowserHandle | null = null;
 let server: StaticServer | null = null;
 let skipReason: string | false = false;
 if (!fontPath) skipReason = "no pinned vector font found on this machine (fc-match / system fonts)";
+else if (!/DejaVuSans\.ttf$/.test(fontPath)) skipReason = `the pinned font is DejaVu Sans; this machine resolved ${fontPath}`;
 else if (!canvasMod) skipReason = "@napi-rs/canvas is not available";
 else {
   browser = await launchBrowser();
