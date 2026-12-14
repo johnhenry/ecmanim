@@ -152,6 +152,12 @@ compatibility rules" section of `AGENTS.md`.
   proposes. Timings and memory are labelled machine-specific and never
   asserted. Run in Node and in Chromium (`browser-measure` CI job); constrain is
   loaded from an env-provided path and is never a dependency of the package.
+  The same scenarios are also recorded in portrait and square frames, every
+  published case carries a perceptual hash of each motion frame, a failed solve
+  records the solver's own reason and detail, displacement is reported both as a
+  total and per label, and an opt-in workflow (`constrain-real.yml`: manual,
+  nightly or the `real-constrain` label) runs the fixtures against constrain at the
+  recorded commit.
 - Studio placement corrections (`createCorrectionSession`,
   `renderCorrectionPanel` on `@johnhenry/ecmanim/studio`; #208): diagnostic
   detail, proposed-versus-authored overlay with toggles, accept / accept all
@@ -178,8 +184,10 @@ compatibility rules" section of `AGENTS.md`.
   as 300x150, so `quality="low"` rendered at 300x150 (#215). The quality preset
   now sets the resolution unless the host sets an explicit size: an explicit
   `pixelWidth`/`pixelHeight`, a `width`/`height` attribute, or a canvas-like
-  object that cannot tell (unchanged).
-
+  object that cannot tell (unchanged). A second `Player` on a canvas an earlier
+  one sized now takes its own preset: the size a `Player` writes is marked with a
+  `data-ecmanim-player-size` attribute, and only a size the host sets afterwards
+  counts as explicit.
 - Text glyphs with non-finite outline points (#214): opentype.js `toPathData`
   rounds through `"e+3"` string arithmetic, which is NaN for a coordinate within
   float noise of an integer, as pen-x accumulation produces with Noto Sans digits

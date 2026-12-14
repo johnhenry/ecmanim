@@ -1,11 +1,11 @@
 {
-  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). `frames` are the still tiles' hashes; `motionFrames` holds the average hash of every motion frame per strategy. Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
   "scenario": "multilingual-titles",
   "title": "Multilingual titles",
   "summary": "Four titles (English, Russian, Greek, German) are wider than the safe area at 0.5 units. Translation cannot fix width; at t = 1.5 all four are swapped for other languages. The reflow strategy wraps then shrinks.",
   "source": {
     "file": "examples/measure-compare/scenarios.ts",
-    "sha256": "e7838bbf87301f6e104da522174766fe7ef157e5f6912c85ceaeab119382f5e2"
+    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
   },
   "environment": {
     "font": {
@@ -23,7 +23,7 @@
   "solver": {
     "package": "@johnhenry/constrain",
     "version": "0.1.0",
-    "commit": "220973c",
+    "commit": "9294cb9",
     "module": "tooling/ecmanim-solver.mjs",
     "export": "solve (createTopLeftSolver())"
   },
@@ -66,6 +66,7 @@
       "ahash": "40007fb67ff67f8000007ffe7ffc000000007ffc7ffe00007ffe7ff87eb80000"
     }
   ],
+  "motionFrames": null,
   "golden": {
     "still": {
       "file": "still.png",
@@ -89,31 +90,31 @@
     "native": {
       "overlapFrames": 0,
       "clippedFrames": 46,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 0
     },
     "stacking": {
       "overlapFrames": 0,
       "clippedFrames": 46,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 46
     },
     "constrained": {
       "overlapFrames": 0,
       "clippedFrames": 46,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 46
     },
     "manual": {
       "overlapFrames": 0,
       "clippedFrames": 46,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 46
     },
     "reflow": {
       "overlapFrames": 0,
       "clippedFrames": 0,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 0
     }
   }

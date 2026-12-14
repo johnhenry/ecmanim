@@ -1,11 +1,11 @@
 {
-  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
+  "$comment": "Beside-the-golden record in the shape #178 proposes (source sha, per-frame perceptual hashes, timeline, result). `frames` are the still tiles' hashes; `motionFrames` holds the average hash of every motion frame per strategy. Written by examples/measure-compare/publish.ts; test/measure-compare-fixtures.test.ts checks it.",
   "scenario": "impossible-layout",
   "title": "Deliberately impossible layout",
   "summary": "Five labels must fit a 3 x 1.2 safe region, which they cannot (their heights alone sum to more). Every strategy must report or retain, never invent.",
   "source": {
     "file": "examples/measure-compare/scenarios.ts",
-    "sha256": "e7838bbf87301f6e104da522174766fe7ef157e5f6912c85ceaeab119382f5e2"
+    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
   },
   "environment": {
     "font": {
@@ -23,7 +23,7 @@
   "solver": {
     "package": "@johnhenry/constrain",
     "version": "0.1.0",
-    "commit": "220973c",
+    "commit": "9294cb9",
     "module": "tooling/ecmanim-solver.mjs",
     "export": "solve (createTopLeftSolver())"
   },
@@ -55,6 +55,7 @@
       "ahash": "e000c0000000000000000000008003c003c00000000000000000000000000000"
     }
   ],
+  "motionFrames": null,
   "golden": {
     "still": {
       "file": "still.png",
@@ -77,25 +78,25 @@
     "native": {
       "overlapFrames": 15,
       "clippedFrames": 0,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 0
     },
     "stacking": {
       "overlapFrames": 15,
       "clippedFrames": 0,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 15
     },
     "constrained": {
       "overlapFrames": 15,
       "clippedFrames": 0,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 15
     },
     "manual": {
       "overlapFrames": 15,
       "clippedFrames": 0,
-      "meanDisplacement": 0,
+      "meanTotalDisplacement": 0,
       "failures": 15
     }
   }
