@@ -44,3 +44,8 @@ export {
 export type {
   RigControl, RigControlTarget, IKHandle, IKDrag, IKDragOptions, AttachIKDragOptions,
 } from "./studio/rig.ts";
+
+export { createCorrectionSession, renderCorrectionPanel } from "./studio/corrections.ts";
+export type {
+  CorrectionOptions, CorrectionSession, Fail as CorrectionFailure, DiagnosticView, DiagnosticDetail, ProposalView, CorrectionState, HistoryEntry, OverlayOptions,
+} from "./studio/corrections.ts";

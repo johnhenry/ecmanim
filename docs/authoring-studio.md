@@ -312,3 +312,54 @@ class MyScene extends MovingCameraScene {
 a different concept from the interactive camera's `camera.zoom` multiplier
 (`attachInteractiveCamera` above), which instead scales the projection at
 render time without touching the frame mobject. Don't conflate the two.
+
+## Placement corrections (`createCorrectionSession`, #208)
+
+`@johnhenry/ecmanim/studio` gets a headless session that turns an inspection
+report into reversible fixes without losing authored geometry. A DOM panel
+(`renderCorrectionPanel(session, document)`) and the key map are thin layers on
+it.
+
+```js
+import { createCorrectionSession } from "@johnhenry/ecmanim/studio";
+import { stackingSolver } from "@johnhenry/ecmanim/measure";
+const s = createCorrectionSession({ mobjects: scene.mobjects, provider: stackingSolver({ gap: 0.2 }), safeArea });
+s.select(s.diagnostics[0].key);   // bounds, anchors, source, time, policies, the proposal for it
+s.overlay();                      // authored (grey) versus proposed (green) outlines and arrows, a VGroup you add yourself
+s.accept();                       // explicit; records the authored position; re-inspects
+s.undo(); s.redo(); s.reset();
+console.log(s.exportCode());      // beta.shift([0, 0.5, 0]);
+```
+
+* **Previews are side-effect free.** Proposals come from `planPlacement`;
+  selecting, previewing and `overlay()` never write the scene (tested).
+* **Authored geometry is kept.** The first time an object is accepted its
+  authored centre is recorded and never overwritten; `undo`, `redo` and `reset`
+  restore exact point snapshots (not "move back"), so authored values return bit
+  for bit. Nothing is written except by `accept`, `acceptAllCompatible`, `undo`,
+  `redo` and `reset`.
+* **Actions.** `pin` / `unpin` (a pinned object is an obstacle, never moved),
+  `exclude` / `reinclude`, `accept(ids?)` (re-plans for just those objects, so a
+  subset is validated), `acceptAllCompatible()` (greedy: keeps each object whose
+  addition still gives a valid plan and reports `skipped`), `dismiss`, `reset`,
+  `undo`/`redo`. In a `crossing` or `covered` diagnostic only the text is
+  movable; the shape is authored geometry.
+* **Stale proposals.** A fingerprint of every object's position and every text's
+  measurement key (content, font, size, style) is taken at each `refresh()`. After
+  an edit or font change `stale` is true and `accept` fails with `stale-proposal`
+  until `refresh()`.
+* **Provider is optional.** Without one the session inspects, selects, navigates
+  and dismisses; `accept` returns `no-provider`. Any `PlacementSolver` works,
+  including an `adaptTopLeftSolver` one.
+* **After accepting**, the report is re-run; diagnostics that were open and still
+  are come back as `unresolved` (the panel marks them), and `unresolvedAfter`
+  shows what a plan would leave.
+* **Export.** `exportCode()` (runnable `name.shift([...])` lines with the authored
+  position in a comment) and `exportPatch()` (authored versus current centres).
+* **Keys** (`handleKey`): `ArrowDown`/`j`, `ArrowUp`/`k` navigate (wrapping), `a`
+  accept, `A` accept all compatible, `d` dismiss, `p` pin/unpin, `e`
+  exclude/reinclude, `z`/Ctrl+Z undo, `Z`/`y`/Ctrl+Shift+Z redo, `r` reset.
+* **Not wired yet:** the dev-server harness (`startStudio`) does not mount the
+  panel; the session and panel are building blocks. Overlays are drawn only if
+  you add `overlay()` to a scene or renderer yourself.
+

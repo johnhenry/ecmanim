@@ -476,3 +476,62 @@ IDs are stable and nothing is copied or written.
   fps, seeked and segment-skipping runs, no leakage into rendering).
 * `sources` (default on) records each segment's `file:line` and animation list under
   `report.segments` and credits objects to the first play that showed them.
+
+## Comparing native and constrained placement (#209)
+
+`examples/measure-compare/` makes the epic's "first demonstrable result"
+reproducible: three clustered chart endpoint labels, measured with the resolved
+font, placed four ways, with the numbers recorded in
+`examples/measure-compare/chart-endpoints.json` (`recorded`, labelled
+**illustrative**: a method, not a benchmark, and the font is pinned to
+DejaVu Sans). Run `node examples/measure-compare/run.ts` for the table;
+`--record` rewrites the recorded numbers. `test/measure-compare.test.ts`
+checks them (within 1e-3, only when the resolved font is DejaVu Sans) and
+the behaviour below.
+
+* **Source, font, renderer, resolution, seed** are in the fixture's
+  `environment` (Canvas-2D via `@napi-rs/canvas`, 960x540, seed 209; nothing is
+  random).
+* **Strategies.** *native*: each label sits right of its endpoint, centred on
+  it, and nothing corrects it (3 overlapping pairs). *stacking*: the built-in
+  `stackingSolver` in endpoint order. *constrained*: an injected solver through
+  `adaptTopLeftSolver`. *manual*: hand-authored rectangles, the escape hatch.
+  Metrics: overlap pairs (`inspectFrame`), total absolute displacement from the
+  native centres, mean anchor offset, minimum gap, inside the safe area, leader
+  crossings and leader misalignment. Leader lines are redrawn by
+  `after-placement` updaters, so they end on the placed label.
+* **The adapter.** `adaptTopLeftSolver(solve, { rules })` wraps a solver whose
+  contract is a top-left, Y-down container (Constrain's). It converts the problem
+  with `toTopLeftYDown` using the visible frame, converts the answer back with
+  `fromTopLeftYDown`, and converts `rules` (`gap`, `pins` as camera-space min
+  corners, `anchors`) too. Failures keep their own `reason`, `category` and
+  `detail`. `TopLeftSolver` / `TopLeftProblem` are the types.
+* **The solver here is fake.** `fake-constrain-solver.ts` is a small
+  deterministic minimum-displacement spreader with the same shape. The real
+  adapter (johnhenry/constrain#30) does not exist yet. To use it, export a
+  `TopLeftSolver` and point the fixture's `constrained` field, or
+  `ECMANIM_CONSTRAIN_SOLVER=<module>:<export>`, at it; nothing else changes. Its
+  numbers must not be read as Constrain's.
+* **Pin, conflict, recovery.** Pinning one label keeps it where it is and the
+  others move around it. A second pin asking for the same space is rejected
+  (`solver-failed`, category `conflict`) and the placement hook retains the
+  previous valid placement exactly (`outcome: "retained"`); removing the pin
+  recovers.
+* **Overwide title.** Translation cannot fix a title wider than the safe area
+  (both solvers reject: `outside-frame` / `too-wide`). The author's explicit
+  request is a `wrap` (then `shrink`) through `reflowText`; the result is
+  remeasured, rebuilt, and verified two ways: `inspectFrame` is clean and the
+  painted pixels (Node canvas) lie inside the safe area. Landscape, square and
+  portrait budgets are recorded too.
+* **When native layout wins.** With one label, or labels already apart, native
+  placement costs nothing and moves nothing; every strategy above displaces
+  something. Stacking is simple and predictable but moves labels further than a
+  minimum-displacement solver (0.96 versus 0.70 units here); a solver can
+  reject (pins, no room) where stacking would produce something.
+* **Not done yet (#209 stays open):** moving math annotations, changing dashboard
+  numbers, multilingual titles, animated networks, a captioned explainer, stills
+  and motion comparisons published as media, solve/render time and memory and
+  package overhead as recorded numbers, steady-motion versus scene-edit
+  measurements, golden-test integration (#178 metadata) and browser coverage of
+  the fixtures (only the Node renderer is exercised).
+

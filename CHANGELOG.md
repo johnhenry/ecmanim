@@ -125,6 +125,21 @@ compatibility rules" section of `AGENTS.md`.
 - A real-browser painted-pixel comparison of measured text ink
   (`test/measure-browser.test.ts`, `playwright-core` devDependency, CI job
   `browser-measure`). (#201)
+- Native versus constrained placement fixtures (`examples/measure-compare/`,
+  `test/measure-compare.test.ts`; epic #200, #209 partial): three clustered chart
+  labels measured with a resolved font and placed natively, by ordered stacking,
+  by an injected constrain-shaped solver and by hand, with leader lines, pin /
+  contradictory pin / recovery, an overwide title that needs an explicit wrap,
+  and recorded (illustrative) numbers. New `adaptTopLeftSolver`, `TopLeftSolver`,
+  `TopLeftProblem`, `TopLeftItem`, `ConstrainedRules`, `TopLeftRules` on
+  `@johnhenry/ecmanim/measure`; the real Constrain adapter is not required and
+  not included.
+- Studio placement corrections (`createCorrectionSession`,
+  `renderCorrectionPanel` on `@johnhenry/ecmanim/studio`; #208): diagnostic
+  detail, proposed-versus-authored overlay with toggles, accept / accept all
+  compatible / dismiss / pin / exclude / reset / undo / redo that never overwrite
+  authored geometry, stale-proposal invalidation, optional provider, reinspection
+  after accept, code and patch export, key bindings and a DOM panel.
 - `Text` now keeps its font and construction layout (`_font`, `_wrapWidth`,
   `_layoutRecord`) so measurements can read them later.
 

@@ -211,6 +211,16 @@ export type _MotionReportEnd = Expect<Pinned<
   { sceneDuration: number | null; unreached: number[]; samples: Array<{ frame: number; time: number; final?: true }> }
 >>;
 
+// --- comparison adapter and Studio corrections (#209, #208) ---------------------------
+import type { TopLeftProblem, TopLeftSolver, TopLeftItem, ConstrainedRules } from "../../src/measure/index.ts";
+import type { CorrectionSession, ProposalView } from "../../src/studio.ts";
+export type _TopLeftItem = Expect<Pinned<TopLeftItem, "id" | "rect" | "movable", { id: string; rect: Rect; movable: boolean }>>;
+export type _TopLeftProblem = Expect<Pinned<TopLeftProblem, "version" | "container" | "safe", { version: 1; container: Size; safe: Rect | null }>>;
+export type _TopLeftSolverOk = Expect<ReturnType<TopLeftSolver> extends { ok: boolean } ? true : false>;
+export type _ConstrainedRules = Expect<Pinned<ConstrainedRules, "gap" | "pins" | "anchors", { gap?: number; pins?: Record<string, Point>; anchors?: Record<string, Point> }>>;
+export type _ProposalView = Expect<Pinned<ProposalView, "id" | "name" | "from" | "to" | "delta", { id: string; name: string; from: Rect; to: Rect; delta: { dx: number; dy: number } }>>;
+export type _SessionActions = Expect<Pinned<CorrectionSession, "canUndo" | "canRedo" | "stale" | "provider", { readonly canUndo: boolean; readonly canRedo: boolean; readonly stale: boolean; readonly provider: boolean }>>;
+
 // --- Self-test: prove the pins actually bite -------------------------------
 // Each line below MUST be an error if the pin machinery works; if one stops
 // erroring, `@ts-expect-error` itself fails the build.

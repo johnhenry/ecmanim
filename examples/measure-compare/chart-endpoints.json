@@ -1,0 +1,186 @@
+{
+  "name": "chart-endpoint-labels",
+  "status": "illustrative",
+  "note": "Illustrative, not a benchmark: three hand-made series and a fake constrain-shaped solver. Numbers depend on the pinned font and are recorded to show the method, not to rank solvers.",
+  "environment": {
+    "font": "DejaVuSans.ttf (system font, resolved by name)",
+    "renderer": "Canvas-2D via @napi-rs/canvas (Node)",
+    "resolution": [
+      960,
+      540
+    ],
+    "frameHeight": 8,
+    "seed": 209,
+    "randomness": "none: every step is deterministic"
+  },
+  "dataset": {
+    "unit": "%",
+    "series": [
+      {
+        "id": "north",
+        "text": "North 72.4",
+        "end": 72.4,
+        "color": "#58C4DD"
+      },
+      {
+        "id": "east",
+        "text": "East 72.1",
+        "end": 72.1,
+        "color": "#83C167"
+      },
+      {
+        "id": "south",
+        "text": "South 71.8",
+        "end": 71.8,
+        "color": "#FF8080"
+      }
+    ],
+    "yOrigin": 70,
+    "unitsPerPoint": 0.6,
+    "endpointX": 3.2,
+    "labelOffsetX": 0.3,
+    "labelFontSize": 0.4
+  },
+  "rules": {
+    "gap": 0.1,
+    "safe": {
+      "x": -6.7,
+      "y": -3.6,
+      "width": 13.4,
+      "height": 7.2
+    }
+  },
+  "constrained": {
+    "module": "./fake-constrain-solver.ts",
+    "export": "solve",
+    "kind": "fake"
+  },
+  "manual": {
+    "north": 0.45,
+    "east": 0,
+    "south": -0.45
+  },
+  "pins": {
+    "first": {
+      "id": "east",
+      "dy": 0
+    },
+    "contradictory": {
+      "id": "south"
+    }
+  },
+  "title": {
+    "text": "Quarterly revenue by region, indexed to the first quarter of 2019",
+    "fontSize": 0.8,
+    "gap": 0.1,
+    "aspects": {
+      "landscape": [
+        14.222,
+        8
+      ],
+      "square": [
+        8,
+        8
+      ],
+      "portrait": [
+        4.5,
+        8
+      ]
+    }
+  },
+  "recorded": {
+    "label": "illustrative",
+    "font": "DejaVuSans.ttf",
+    "chart": {
+      "native": {
+        "overlapPairs": 3,
+        "totalAbsDisplacement": 0,
+        "meanAnchorOffset": 0,
+        "minGap": -0.2485,
+        "insideSafe": true,
+        "leaderCrossings": 0,
+        "leaderMisalignment": 0
+      },
+      "stacking": {
+        "overlapPairs": 0,
+        "totalAbsDisplacement": 0.9585,
+        "meanAnchorOffset": 0.2323,
+        "minGap": 0.1,
+        "insideSafe": true,
+        "leaderCrossings": 0,
+        "leaderMisalignment": 0
+      },
+      "constrained": {
+        "overlapPairs": 0,
+        "totalAbsDisplacement": 0.697,
+        "meanAnchorOffset": 0.2323,
+        "minGap": 0.1,
+        "insideSafe": true,
+        "leaderCrossings": 0,
+        "leaderMisalignment": 0
+      },
+      "manual": {
+        "overlapPairs": 0,
+        "totalAbsDisplacement": 0.9,
+        "meanAnchorOffset": 0.3,
+        "minGap": 0.2015,
+        "insideSafe": true,
+        "leaderCrossings": 0,
+        "leaderMisalignment": 0
+      },
+      "overlapPairsBefore": 3
+    },
+    "pins": {
+      "pinned": {
+        "ok": true,
+        "outcome": "applied"
+      },
+      "conflict": {
+        "ok": false,
+        "outcome": "retained",
+        "category": "conflict"
+      },
+      "recovered": {
+        "ok": true,
+        "outcome": "applied"
+      }
+    },
+    "title": {
+      "translationOnly": {
+        "ok": false,
+        "reason": "outside-frame",
+        "category": "conflict"
+      },
+      "reflow": {
+        "outcome": "adjusted",
+        "strategy": "wrap",
+        "lines": 3,
+        "fontSize": 0.8,
+        "lostChars": 0
+      },
+      "painted": {
+        "minX": 63,
+        "maxX": 897,
+        "minY": 168,
+        "maxY": 372
+      },
+      "aspects": {
+        "landscape": {
+          "outcome": "adjusted",
+          "lines": 3,
+          "fontSize": 0.8
+        },
+        "square": {
+          "outcome": "adjusted",
+          "lines": 5,
+          "fontSize": 0.648
+        },
+        "portrait": {
+          "outcome": "adjusted",
+          "lines": 7,
+          "fontSize": 0.4724
+        }
+      }
+    }
+  }
+}
