@@ -8,13 +8,6 @@ import { REASON_CATEGORY, categoryOf } from "../src/measure/index.ts";
 
 const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, "../docs/shared-contract.json"), "utf8"));
 
-// Binding decisions: one category per reason name across the libraries, and `conflict` for an unlisted reason.
-const SHARED_REASONS: Record<string, string> = {
-  "duplicate-id": "conflict", "limit-exceeded": "conflict", "unknown-target": "missing", "stale-measurement": "missing",
-  "nested-targets": "invalid", "size-changed": "invalid", "plan-rejected": "conflict", "apply-failed": "failed",
-  "solver-threw": "failed", "restore-failed": "failed",
-};
-
 test("vendored fixture names its source commit", () => {
   assert.match(fixture._vendored.commit, /^[0-9a-f]{40}$/);
   assert.match(fixture._vendored.source, /constrain/);
@@ -24,20 +17,20 @@ test("every category in the table is one the fixture lists", () => {
   for (const [reason, cat] of Object.entries(REASON_CATEGORY)) assert.ok(fixture.categories.includes(cat), `${reason}: ${cat}`);
 });
 
-test("shared reasons carry the shared category", () => {
-  const shared = { ...SHARED_REASONS, ...(fixture.reasons ?? {}) };
-  for (const [reason, cat] of Object.entries(shared)) {
-    if (reason in REASON_CATEGORY) assert.equal(REASON_CATEGORY[reason], cat, reason);
-  }
-  assert.equal(REASON_CATEGORY["duplicate-id"], "conflict");
-  assert.equal(REASON_CATEGORY["limit-exceeded"], "conflict");
+test("every shared reason ecmanim uses carries the shared category", () => {
+  const used = Object.keys(fixture.reasons).filter((r) => r in REASON_CATEGORY);
+  assert.ok(used.includes("duplicate-id") && used.includes("limit-exceeded") && used.includes("unknown-target"));
+  for (const r of used) assert.equal(REASON_CATEGORY[r], fixture.reasons[r], r);
+  for (const [r, cat] of Object.entries(fixture.reasons)) assert.ok(fixture.categories.includes(cat as string), r);
 });
 
-test("an unlisted reason is conflict", () => {
-  assert.equal(categoryOf("some-extension-reason"), "conflict");
+test("an unlisted reason gets the fixture's default category", () => {
+  assert.equal(fixture.defaultCategory, "conflict");
+  assert.equal(categoryOf("some-extension-reason"), fixture.defaultCategory);
 });
 
 test("failures carry the required fields and no `code`", () => {
+  assert.deepEqual(fixture.results.query.keys.slice(0, 3), fixture.failure.required);
   for (const k of fixture.failure.required) assert.ok(["ok", "reason", "category"].includes(k));
   assert.deepEqual(fixture.failure.forbidden, ["code"]);
 });

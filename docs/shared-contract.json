@@ -1,7 +1,7 @@
 {
   "_vendored": {
     "source": "https://github.com/johnhenry/constrain/blob/main/docs/shared-contract.json",
-    "commit": "656043375311c4da262338cedd3eec0894acb2eb",
+    "commit": "a52d20bf4c245b10ff6f4664cb09070c73d5bc68",
     "note": "Vendored copy; do not edit. Update by re-copying from the source."
   },
   "contract": "johnhenry/ecmanim#200",
@@ -70,5 +70,41 @@
     "forbidden": [
       "code"
     ]
+  },
+  "reasons": {
+    "invalid-input": "invalid",
+    "malformed": "invalid",
+    "unsupported-version": "invalid",
+    "future-version": "invalid",
+    "unknown-target": "missing",
+    "foreign-reference": "missing",
+    "unknown-rule": "missing",
+    "infeasible": "conflict",
+    "limit-exceeded": "conflict",
+    "duplicate-id": "conflict",
+    "domain": "conflict",
+    "unresolved": "failed",
+    "restore-failed": "failed",
+    "solver-threw": "failed"
+  },
+  "defaultCategory": "conflict",
+  "results": {
+    "query": {
+      "keys": [
+        "ok",
+        "reason",
+        "category",
+        "detail"
+      ]
+    },
+    "command": {
+      "keys": [
+        "ok",
+        "outcome",
+        "reason",
+        "category",
+        "detail"
+      ]
+    }
   }
 }
