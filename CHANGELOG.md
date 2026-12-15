@@ -24,6 +24,15 @@ between them fail.
 
 ## Unreleased
 
+### Added
+
+- `docs/shared-contract.json`, a vendored copy of the contract fixture shared with Constrain and Window Algebra, and a test that checks ecmanim's reason table against it.
+- `limit-exceeded` is in the reason table (`conflict`).
+
+### Changed (breaking)
+
+- Failure `category` values follow the shared contract, one category per reason name across the libraries: `duplicate-id` is now `conflict` (was `invalid`), and a reason that is not in `REASON_CATEGORY` is now `conflict` (was `failed`), in `categoryOf` and in every failure built from it, including reflow rejections. Code that branches on `category === "invalid"` for a repeated id, or on `failed` for a custom solver reason without its own category, needs updating; `reason` is unchanged.
+
 Changelog convention: under each release use these `###` headings, in this
 order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API

@@ -12,10 +12,20 @@ Phase-7 adoption. Two opt-in subpath entries (`ecmanim/authoring`,
 
 ### Plan IR + dry-run
 
-```js
+<!-- runnable -->
+```ts
+import { Scene, Text } from "@johnhenry/ecmanim/node";
 import { toPlanIR } from "@johnhenry/ecmanim/authoring";
+
+class MyScene extends Scene {
+  async construct() {
+    this.add(new Text("Hello"));
+    await this.wait(1);
+  }
+}
 const plan = await toPlanIR(MyScene, { fps: 30, width: 1920, height: 1080, promise: "motion-led" });
-// { version, config, segments[], chapters[], estimatedFrames, durationSeconds, quality }
+console.log(plan.estimatedFrames > 0);
+// { version, scene, config, segments[], chapters[], estimatedFrames, durationSeconds, quality }
 ```
 Harvests structure **without rendering** (dry-runs `construct()`). CLI:
 `ecmanim plan scene.ts [Scene] [--fps 30] [--promise motion-led] [--output plan.json]`.
@@ -325,15 +335,24 @@ report into reversible fixes without losing authored geometry. A DOM panel
 (`renderCorrectionPanel(session, document)`), the key map and
 `mountCorrectionPanel` (Studio) are thin layers on it. The inspection report it starts from is described in [measurement.md](measurement.md#inspection), and the solvers it can use in [placement.md](placement.md#placement-and-the-scene-hook).
 
-```js
+<!-- runnable -->
+```ts
+import { Scene, Text } from "@johnhenry/ecmanim/node";
 import { createCorrectionSession } from "@johnhenry/ecmanim/studio";
 import { stackingSolver } from "@johnhenry/ecmanim/measure";
-const s = createCorrectionSession({ mobjects: scene.mobjects, camera, provider: stackingSolver({ gap: 0.2 }), safeArea });
+
+const scene = new Scene();
+const alpha = new Text("Alpha", { fontSize: 0.5 }); alpha.name = "alpha";
+const beta = new Text("Beta", { fontSize: 0.5 }).shift([0.1, 0.1, 0]); beta.name = "beta";
+scene.add(alpha, beta);
+
+// Pass `camera` and `safeArea` too when the scene has them.
+const s = createCorrectionSession({ mobjects: scene.mobjects, provider: stackingSolver({ gap: 0.2 }) });
 s.select(s.diagnostics[0].key);   // bounds, anchors, source, time, policies, the proposal for it
 s.overlay();                      // authored (grey) versus proposed (green) outlines and arrows, a VGroup you add yourself
 s.accept();                       // explicit; records the authored position; re-inspects
-s.undo(); s.redo(); s.reset();
-console.log(s.exportCode());      // beta.shift([0, 0.5, 0]);
+s.undo(); s.redo();              // reset() drops every accepted correction
+console.log(s.exportCode());      // the accepted shifts, as code, e.g. beta.shift([0, 0.5, 0]);
 ```
 
 * **In the Studio dev server.** `startStudio({ ..., corrections: true,

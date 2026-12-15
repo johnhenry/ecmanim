@@ -90,11 +90,11 @@ export interface Failure<D = string> {
 /**
  * Which category each `reason` ecmanim emits belongs to (documented in
  * docs/measurement.md). A reason that is not listed (a custom solver's own
- * code, say) is `failed` unless the producer supplies its own category.
+ * code, say) is `conflict` (the shared contract's default) unless the producer supplies its own category.
  */
 export const REASON_CATEGORY: Readonly<Record<string, FailureCategory>> = Object.freeze({
   // invalid: malformed input, wrong types, bad options
-  "non-finite": "invalid", "malformed-proposal": "invalid", "duplicate-id": "invalid", "size-changed": "invalid",
+  "non-finite": "invalid", "malformed-proposal": "invalid", "size-changed": "invalid",
   "nested-targets": "invalid", "invalid-budget": "invalid", "min-font-size-required": "invalid",
   "local-origin-required": "invalid", "no-plane-given": "invalid", "no-depth-support": "invalid", "no-camera": "invalid",
   // missing: unknown, removed, stale or unspecified references
@@ -106,7 +106,7 @@ export const REASON_CATEGORY: Readonly<Record<string, FailureCategory>> = Object
   "outside-safe-area": "conflict", "fixed-item-moved": "conflict", "reentrant": "conflict",
   "off-screen": "conflict", "behind-camera": "conflict", "near-plane": "conflict", "plane-not-reached": "conflict",
   "plane-edge-on": "conflict", "no-strategy-fit": "conflict", "rejected": "conflict", "iteration-limit": "conflict",
-  "not-optional": "conflict", "no-compatible-proposal": "conflict",
+  "not-optional": "conflict", "no-compatible-proposal": "conflict", "duplicate-id": "conflict", "limit-exceeded": "conflict",
   // failed: something threw or a dependency was unavailable
   "solver-threw": "failed", "apply-failed": "failed", "unprojectable": "failed", "unmeasurable": "failed",
   "hook-threw": "failed", "on-result-threw": "failed", "restore-failed": "failed", "proposal-uncloneable": "failed",
@@ -115,9 +115,9 @@ export const REASON_CATEGORY: Readonly<Record<string, FailureCategory>> = Object
   "empty": "failed", "transparent": "failed", "no-paint": "failed", "zero-size": "failed", "unsupported": "failed",
 });
 
-/** The category of a reason code (`failed` when the code is not in {@link REASON_CATEGORY}). */
+/** The category of a reason code (`conflict` when the code is not in {@link REASON_CATEGORY}). */
 export function categoryOf(reason: string): FailureCategory {
-  return REASON_CATEGORY[reason] ?? "failed";
+  return REASON_CATEGORY[reason] ?? "conflict";
 }
 
 /**
