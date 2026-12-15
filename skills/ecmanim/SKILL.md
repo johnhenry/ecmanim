@@ -31,6 +31,7 @@ or the target project's `.claude/skills/`.
 | Turning a topic/brief into a finished video without hand-writing a Scene (Format lifecycle, plan-IR/dry-run, quality gates) | `ecmanim-authoring-pipeline` |
 | Live-reloading local preview server, schema-driven prop controls | `ecmanim-studio` |
 | CLI flags, quality/output presets, caching, renderer backends (canvas/WebGL/z-buffer 3D) | `ecmanim-render-cli` |
+| Checking a scene for cut-off, overlapping, crossing or covered content (`ecmanim inspect`), measuring text and bounds, safe areas, placing labels so they do not overlap, fitting text to a width (`@johnhenry/ecmanim/measure`) | `ecmanim-practical-authoring` (workflow), `ecmanim-render-cli` (the `inspect` command) |
 | Content clipping/off-center near a frame edge, `Axes`/`NumberPlane` layout with a range not centered on zero, animating more than one mobject at once, a render that looks subtly wrong instead of erroring | `ecmanim-practical-authoring` |
 | D3-style scales/shapes/hierarchy/force/sankey/chord/dataJoin, chart mobjects (Radar/Gauge/Funnel/Candlestick/Legend), Fourier epicycles, neural-network diagrams, Game of Life, animated source-code diffs | `ecmanim-dataviz` |
 
@@ -98,6 +99,8 @@ implements the same shape as a real API (see `ecmanim-authoring-pipeline`).
      (`--save_last_frame`), fastest way to check layout/composition.
    - `renderStill(Scene, { time })` from `ecmanim/node` — a still at an
      arbitrary time, useful for checking a specific beat mid-animation.
+   - `ecmanim inspect file.ts Scene` — checks for cut-off, overlapping, crossing
+     and covered content without rendering at all; run it before any render.
    - Only render full video (`ecmanim render file.ts Scene -q low`) once stills
      look right — full renders are the slowest feedback loop, so don't reach
      for them first.

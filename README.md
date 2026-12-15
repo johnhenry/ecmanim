@@ -35,6 +35,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 - [What makes it different](#what-makes-it-different)
 - [Install](#install)
 - [Quickstart](#quickstart)
+- [Measure, inspect and place](#measure-inspect-and-place)
 - [Backends](#backends)
 - [CLI](#cli)
 - [Claude Code skills](#claude-code-skills)
@@ -49,7 +50,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 
 ## What makes it different
 
-- **TypeScript, build-free in dev.** Node 25 runs the `.ts` sources directly via
+- **TypeScript, build-free in dev.** Node 24 or newer (the version CI runs) runs the `.ts` sources directly via
   type-stripping — no compile step to iterate. `tsc` emits `dist/` + `.d.ts` for
   publishing and browser bundlers. See `npm run build` / `type-check` / `test`.
 - **Three render targets, one Scene.** The *exact same* mobject/animation/scene
@@ -131,6 +132,53 @@ npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
 See `examples/browser/index.html` for a full page and
 `examples/browser-three/index.html` for the WebGL backend.
 
+## Measure, inspect and place
+
+`@johnhenry/ecmanim/measure` answers "where is this, how big is it, and does it
+collide?" without drawing a frame, and can fix collisions before you render. It is
+read-only until you ask it to place something: measure text and bounds, convert
+between scene, camera and pixel space, resolve safe areas, inspect a frame for cut
+or overlapping content, plan and apply label placement through any solver, fit text
+to a budget, and check motion between keyframes. The same checks run from the
+command line as `ecmanim inspect scene.ts`.
+
+<!-- readme-example: measure -->
+```ts
+import { Scene, Text } from "@johnhenry/ecmanim/node";
+import { measureText, inspectScene } from "@johnhenry/ecmanim";
+import { planPlacement, applyPlacement, stackingSolver } from "@johnhenry/ecmanim/measure";
+
+const scene = new Scene();
+const labels = [
+  new Text("Alpha", { fontSize: 0.5 }),
+  new Text("Beta", { fontSize: 0.5 }).shift([0.1, 0.1, 0]),
+];
+scene.add(...labels);
+
+console.log(measureText(labels[0]).lines.length);        // 1: size and baselines of real text
+console.log(inspectScene(scene).problems.length > 0);    // true: the labels overlap
+const plan = planPlacement(labels, { solver: stackingSolver({ gap: 0.2 }) });
+console.log(applyPlacement(plan).ok);                    // true: moved both or none
+console.log(inspectScene(scene).problems.length);        // 0: clean
+```
+
+Placement takes any solver function over plain rectangles; the shared geometry and
+failure rules are on the
+[shared contract page](https://github.com/johnhenry/constrain/blob/main/docs/shared-contract.md).
+ecmanim works with two sibling libraries and depends on neither:
+[Constrain](https://github.com/johnhenry/constrain) (a constraint layout solver you can
+plug in as the placement solver) and
+[Window Algebra](https://github.com/johnhenry/window-algebra) (window layouts that
+share the same geometry contract).
+
+Where to go next: [measurement](docs/measurement.md) (text metrics, bounds, spaces,
+safe areas, inspection, helper reference), [placement, reflow and motion
+checks](docs/placement.md), [recorded native versus constrained
+comparisons](docs/measurement-comparison.md), the [`inspect` command](docs/cli.md#inspect)
+and the [Studio guide](docs/authoring-studio.md) for corrections in the overlay.
+Runnable examples: [`examples/measure-labels.ts`](examples/measure-labels.ts),
+[`examples/measure-placement.ts`](examples/measure-placement.ts).
+
 ## Backends
 
 | Entry point | Target | Output | Notes |
@@ -139,6 +187,10 @@ See `examples/browser/index.html` for a full page and
 | `ecmanim/node` | Node.js | mp4, webm, gif, mov, png-sequence, png, **svg** | `@napi-rs/canvas` → PNG frames piped to `ffmpeg`; partial-movie caching + sections |
 | `ecmanim/browser` | browser (Canvas-2D) | live `<canvas>` + WebM | `play()` for real-time, `record()` → WebM `Blob` via `MediaRecorder` |
 | `ecmanim/browser-three` | browser (WebGL) | live `<canvas>` + WebM | Three.js: hardware depth buffer, MSAA, OrbitControls; same `play`/`record` API |
+| `ecmanim/service` | Node | render service | coordinator (HTTP job queue), pull-model workers, signed webhooks, artifact storage |
+| `ecmanim/encoders` | Node + browser | APNG, frame ZIP, GIF bytes | raw isomorphic encoders: RGBA in, `Uint8Array` out |
+| `ecmanim/measure` | Node + browser | measurements, reports, placements | text metrics, bounds, spaces, safe areas, frame inspection, placement, reflow and motion checks ([docs/measurement.md](docs/measurement.md)) |
+| `ecmanim/physics/rapier2d`, `ecmanim/physics/rapier3d` | optional dependency | rigid-body physics | real collision engines over optional Rapier WASM ([docs/physics.md](docs/physics.md)) |
 | `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 | `ecmanim/skeletal` | Node + browser | skeletal animation | `Skeleton`, FK, `Pose` tweening, `PoseLibrary` ([docs/skeletal.md](docs/skeletal.md)) |
 | `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](docs/authoring-studio.md)) |
@@ -169,8 +221,10 @@ npx -p @johnhenry/ecmanim ecmanim render scene.ts -s            # just the final
 npx -p @johnhenry/ecmanim ecmanim render scene.ts -n 2,5        # only play() indices 2..5
 npx -p @johnhenry/ecmanim ecmanim cfg --write                   # write manim.config.json
 npx -p @johnhenry/ecmanim ecmanim init scene.ts                 # scaffold a starter scene
+npx -p @johnhenry/ecmanim ecmanim inspect scene.ts                 # check layout (cut, overlap, crossing, covered) without rendering
 npx -p @johnhenry/ecmanim ecmanim plugins                       # list registered mobjects/animations/…
 npx -p @johnhenry/ecmanim ecmanim checkhealth                   # node / ffmpeg / canvas / fonts
+npx -p @johnhenry/ecmanim py2ts scene.py -o scene.ts            # convert a Python manim scene (see docs/cli.md)
 ```
 
 Full flag and subcommand reference, config-file format, caching, and sections:
@@ -484,8 +538,8 @@ Deeper module map, rendering pipeline, and registry mechanics:
 ## Testing
 
 ```bash
-npm test    # node --test — 1500+ tests (math, mobjects, animations, 3D/z-buffer,
-            # plugins, manifest, CLI/config, Studio/Player, integration + headless renders)
+npm test    # node --test — math, mobjects, animations, 3D/z-buffer, plugins, manifest,
+            # CLI/config, Studio/Player, measurement, integration + headless renders
 ```
 
 Two tiers of visual-regression ("golden-frame") tests guard against "it still
@@ -507,10 +561,12 @@ npm run type-check   # tsc --noEmit (strict-ish; see tsconfig.json)
 npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundlers
 ```
 
-Node 25+ runs the `.ts` sources directly (type-stripping), so no build is needed
+Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
-and browser bundlers via the package `exports` map (`.`, `./node`, `./browser`,
-`./browser-three`).
+and browser bundlers via the package `exports` map, which has 12 entry points: `.`, `./node`,
+`./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
+`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d` and
+`./physics/rapier3d` (see the [Backends and entry points](#backends) table).
 
 ## License
 

@@ -14,7 +14,7 @@
 //
 // The budget is fitted against the INK of the text (the painted glyph
 // outlines), not the collision footprint placement uses: a readability budget
-// is about glyphs. See docs/measurement.md ("Ink or footprint").
+// is about glyphs. See docs/placement.md ("Ink or footprint").
 
 import { Text } from "../mobject/text/Text.ts";
 import type { TextConfig } from "../mobject/text/Text.ts";

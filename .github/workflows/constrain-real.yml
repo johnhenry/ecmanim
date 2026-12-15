@@ -8,7 +8,7 @@ name: Real constrain solver
 # johnhenry/constrain is public, so no token is needed to check it out.
 # Pixel goldens are rendered with DejaVu Sans from the runner's fonts-dejavu-core; if that package's version differs from
 # the one the sheets were recorded with, a golden diff here is a font difference, not a solver difference (the numeric
-# tests are the claim; see docs/measurement.md, "Scenario comparisons").
+# tests are the claim; see docs/measurement-comparison.md, "Scenario comparisons").
 
 on:
   workflow_dispatch: {}

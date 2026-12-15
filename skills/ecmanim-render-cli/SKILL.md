@@ -18,12 +18,13 @@ flag's default or a backend's capability.
 
 ## All subcommands
 
-`docs/cli.md`'s intro usage block and the CLI's own `--help` text are both
-stale — neither lists `plan`. The real dispatch (`bin/ecmanim.ts`, `switch
-(cmd)`) has six:
+The authoring-relevant commands (the dispatch in `bin/ecmanim.ts`, `switch (cmd)`,
+also has service commands, `serve`, `worker`, `submit` and `jobs`, and
+`validate-timeline`; see `docs/cli.md`):
 
 ```
 ecmanim render <file> [scene] [options]   # render to video/PNG (see below)
+ecmanim inspect <file> [scene] [options]  # layout check, no encoding (see below)
 ecmanim plan <file> [scene] [options]     # dry-run: scene structure as JSON, no rendering
 ecmanim cfg [--config <file>] [--write]   # print/save resolved config
 ecmanim init [file] [--force]             # scaffold a starter scene file
@@ -31,6 +32,17 @@ ecmanim plugins                           # list registered mobjects/animations/
 ecmanim checkhealth                       # environment check, exit 0/1
 ```
 
+- **`inspect`** — `ecmanim inspect file.ts [Scene] [-t 1.5,8,end] [--every-frame] [--json] [--fail-on error|warning|note]`.
+  Runs the scene without encoding and reports `cut`, `off-screen`,
+  `text-overlap`, `small-text`, `crossing` and `covered` problems, naming objects
+  and the `file:line` of the `play()`/`wait()` that showed them. Default sampling
+  is the settled state after every play and wait; `-t` picks scene times (`end` is
+  the last frame); `--every-frame` also finds mid-animation collisions, jitter and
+  abrupt moves. Exit status: 0 clean (or only problems below `--fail-on`), 1 a
+  problem at or above it remains, 2 the scene could not be run or the flags were
+  wrong. **Run it before a full render**, the same way you render a still before a
+  video. Meaning of each check: `docs/measurement.md` (Inspection); the API behind
+  it (`inspectMotion`, `inspectScene`, `planPlacement`): `docs/placement.md`.
 - **`plan`** — `ecmanim plan file.ts [Scene] [--scene name] [--fps n] [--output file]`.
   Calls `toPlanIR()` from `ecmanim/authoring` and prints (or writes) the
   resulting Plan IR as JSON — it harvests scene structure without buffering
