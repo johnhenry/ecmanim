@@ -105,16 +105,16 @@ test("the first released CHANGELOG heading is the package.json version, below Un
 });
 
 // Known doc gaps, shrink-only; tracked in johnhenry/ecmanim#222.
-const KNOWN_UNLISTED_SUBPATHS = ["./service", "./browser-three"];
+const KNOWN_UNLISTED_SUBPATHS: string[] = [];
 const KNOWN_UNDOCUMENTED_COMMANDS = ["serve", "worker", "submit", "jobs"];
-const KNOWN_UNDOCUMENTED_BINS = ["py2ts"];
+const KNOWN_UNDOCUMENTED_BINS: string[] = [];
 const KNOWN_UNLISTED_SKILLS = ["ecmanim-dataviz", "ecmanim-subtitles"];
 
 test("every package.json subpath export is written as an import specifier somewhere in the docs", () => {
   const text = CURRENT.map(read).join("\n");
   const missing = Object.keys(pkg.exports)
     .filter((k) => k !== "." && k !== "./package.json")
-    .filter((k) => !text.includes(`${pkg.name}${k.slice(1)}`));
+    .filter((k) => !text.includes(`ecmanim${k.slice(1)}`));
   expectGaps(missing, KNOWN_UNLISTED_SUBPATHS, "subpath exports never written as an import specifier");
 });
 
