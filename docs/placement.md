@@ -20,6 +20,31 @@ to check an animation between keyframes, use [Motion checks](#motion-checks) or
 comparisons of placement strategies are on
 [Native versus constrained placement](measurement-comparison.md).
 
+A complete program (it runs as written; the test suite executes it):
+
+<!-- runnable -->
+```ts
+import { Text } from "@johnhenry/ecmanim/node";
+import { planPlacement, applyPlacement, stackingSolver, reflowText, inspectFrame } from "@johnhenry/ecmanim/measure";
+
+// Placement: measure, propose, validate (nothing touched), then apply atomically.
+const labels = [
+  new Text("Alpha", { fontSize: 0.5 }),
+  new Text("Beta", { fontSize: 0.5 }).shift([0.1, 0.1, 0]),
+];
+const plan = planPlacement(labels, { solver: stackingSolver({ gap: 0.2 }) });
+console.log(plan.ok, applyPlacement(plan).ok);               // true true
+console.log(inspectFrame(labels).problems.length);           // 0
+
+// Reflow: wrap, then shrink, with the loss reported.
+const title = reflowText(
+  { text: "A title that is far too wide to fit on a single line of the frame", config: { fontSize: 0.7 } },
+  { maxWidth: 6, maxHeight: 3, minFontSize: 0.35 },
+  [{ kind: "wrap" }, { kind: "shrink" }],
+);
+console.log(title.outcome, title.ok);                        // adjusted true
+```
+
 ## Placement and the scene hook
 
 `planPlacement(targets, { solver, fixed, camera, keepInFrame, safeArea, allowOverlap })`

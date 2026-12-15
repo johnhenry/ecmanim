@@ -1,0 +1,110 @@
+{
+  "_vendored": {
+    "source": "https://github.com/johnhenry/constrain/blob/main/docs/shared-contract.json",
+    "commit": "a52d20bf4c245b10ff6f4664cb09070c73d5bc68",
+    "note": "Vendored copy; do not edit. Update by re-copying from the source."
+  },
+  "contract": "johnhenry/ecmanim#200",
+  "page": "docs/shared-contract.md",
+  "rect": {
+    "keys": [
+      "x",
+      "y",
+      "width",
+      "height"
+    ],
+    "corner": "minimum-coordinate corner in the rect's own space"
+  },
+  "coordinateSpace": {
+    "keys": [
+      "name",
+      "units",
+      "origin",
+      "yAxis"
+    ],
+    "yAxis": [
+      "down",
+      "up"
+    ]
+  },
+  "spaces": {
+    "window-algebra": [
+      "stage",
+      "output",
+      "viewport",
+      "desktop"
+    ],
+    "constrain": [
+      "container"
+    ],
+    "ecmanim": [
+      "local",
+      "world",
+      "camera",
+      "frame"
+    ]
+  },
+  "categories": [
+    "invalid",
+    "missing",
+    "conflict",
+    "failed"
+  ],
+  "outcomes": [
+    "applied",
+    "adjusted",
+    "unchanged",
+    "rejected"
+  ],
+  "failure": {
+    "required": [
+      "ok",
+      "reason",
+      "category"
+    ],
+    "optional": [
+      "outcome",
+      "detail",
+      "message"
+    ],
+    "forbidden": [
+      "code"
+    ]
+  },
+  "reasons": {
+    "invalid-input": "invalid",
+    "malformed": "invalid",
+    "unsupported-version": "invalid",
+    "future-version": "invalid",
+    "unknown-target": "missing",
+    "foreign-reference": "missing",
+    "unknown-rule": "missing",
+    "infeasible": "conflict",
+    "limit-exceeded": "conflict",
+    "duplicate-id": "conflict",
+    "domain": "conflict",
+    "unresolved": "failed",
+    "restore-failed": "failed",
+    "solver-threw": "failed"
+  },
+  "defaultCategory": "conflict",
+  "results": {
+    "query": {
+      "keys": [
+        "ok",
+        "reason",
+        "category",
+        "detail"
+      ]
+    },
+    "command": {
+      "keys": [
+        "ok",
+        "outcome",
+        "reason",
+        "category",
+        "detail"
+      ]
+    }
+  }
+}

@@ -42,6 +42,29 @@ import {
 } from "@johnhenry/ecmanim/measure";
 ```
 
+A complete program (it runs as written; the test suite executes it):
+
+<!-- runnable -->
+```ts
+import { Text } from "@johnhenry/ecmanim/node";
+import { measureBounds } from "@johnhenry/ecmanim";
+import { inspectFrame, resolveSafeAreas, SAFE_AREA_PRESETS, toTopLeftYDown } from "@johnhenry/ecmanim/measure";
+
+const title = new Text("Title", { fontSize: 0.6 }).shift([0, 3, 0]);
+
+const bounds = measureBounds(title);                       // frozen, stamped with its space
+console.log(bounds.geometry.ok);                           // true
+
+const frame = { width: 14.222, height: 8, pixelWidth: 1920, pixelHeight: 1080 };
+const areas = resolveSafeAreas(frame, SAFE_AREA_PRESETS["broadcast-90-93@1"]);
+console.log(areas.diagnostics.length);                     // 0
+
+console.log(inspectFrame([title]).problems.length);        // 0: one label cannot overlap itself
+
+const sceneFrame = { x: -7.111, y: -4, width: 14.222, height: 8 };
+console.log(toTopLeftYDown({ x: -1, y: 3, width: 2, height: 1 }, sceneFrame).y);  // 0: top edge of the frame
+```
+
 Placement, reflow and motion checks (`planPlacement`, `applyPlacement`,
 `attachPlacementHook`, `reflowText`, `inspectMotion` and everything around them)
 are on `@johnhenry/ecmanim/measure` **only**, not the root, until their API
@@ -83,13 +106,13 @@ what follows is how ecmanim applies it (spaces, rect rule and failure shape), no
 limit or the scene: infeasible, overlap, outside the frame) or `failed`
 (internal: something threw, or a dependency was unavailable). A solver's own
 `category` and structured `detail` are kept as sent; a solver failure without one
-is `conflict`. `categoryOf(reason)` returns `failed` for a code not in the table.
+is `conflict`. `categoryOf(reason)` returns `conflict` for a code not in the table, as in Constrain and Window Algebra. The table is checked against the vendored [`shared-contract.json`](./shared-contract.json), so a reason that other libraries also use carries the same category everywhere (`duplicate-id` and `limit-exceeded` are `conflict`).
 
 | `category` | `reason` |
 |---|---|
-| `invalid` | `non-finite`, `malformed-proposal`, `duplicate-id`, `size-changed`, `nested-targets`, `invalid-budget`, `min-font-size-required`, `local-origin-required`, `no-plane-given`, `no-depth-support`, `no-camera` |
+| `invalid` | `non-finite`, `malformed-proposal`, `size-changed`, `nested-targets`, `invalid-budget`, `min-font-size-required`, `local-origin-required`, `no-plane-given`, `no-depth-support`, `no-camera` |
 | `missing` | `unknown-id`, `target-not-in-scene`, `stale-measurement`, `not-specified`, `unknown-target`, `stale-proposal`, `stale-history`, `nothing-to-accept`, `nothing-to-reset`, `nothing-to-undo`, `nothing-to-redo` |
-| `conflict` | `solver-failed`, `plan-rejected`, `overlap`, `outside-frame`, `outside-safe-area`, `fixed-item-moved`, `reentrant`, `off-screen`, `behind-camera`, `near-plane`, `plane-not-reached`, `plane-edge-on`, `no-strategy-fit`, `rejected`, `iteration-limit`, `not-optional`, `no-compatible-proposal` |
+| `conflict` | `solver-failed`, `plan-rejected`, `overlap`, `outside-frame`, `outside-safe-area`, `fixed-item-moved`, `reentrant`, `off-screen`, `behind-camera`, `near-plane`, `plane-not-reached`, `plane-edge-on`, `no-strategy-fit`, `rejected`, `iteration-limit`, `not-optional`, `no-compatible-proposal`, `duplicate-id`, `limit-exceeded` |
 | `failed` | `solver-threw`, `apply-failed`, `unprojectable`, `unmeasurable`, `hook-threw`, `on-result-threw`, `restore-failed`, `proposal-uncloneable`, `validation-failed`, `no-provider`, `nothing-painted`, `singular-camera`, `did-not-converge`, `no-glyph-outlines`, `no-lines`, `blank-line`, `no-geometry`, `not-painted`, `empty`, `transparent`, `no-paint`, `zero-size`, `unsupported` |
 * **Space names.** ecmanim keeps `local`, `world` and `camera`, and calls its
   render-pixel space **`frame`** (it was `output`). Window Algebra renamed its
