@@ -24,19 +24,22 @@ between them fail.
 
 ## Unreleased
 
+Changelog convention: under each release use these `###` headings, in this
+order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
+`Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
+compatibility rules" section of `AGENTS.md`.
+
+## 0.18.0 — 2026-12-15
+
 ### Added
 
+- Documentation: a "Measure, inspect and place" README section, `docs/measurement.md` split into measurement, placement and comparison pages, a `docs/README.md` index and page titles for every docs page, the render-service CLI commands (`serve`, `worker`, `submit`, `jobs`) and the `./authoring` vocabulary in the reference, and runnable documentation examples that the test suite executes.
 - `docs/shared-contract.json`, a vendored copy of the contract fixture shared with Constrain and Window Algebra, and a test that checks ecmanim's reason table against it.
 - `limit-exceeded` is in the reason table (`conflict`).
 
 ### Changed (breaking)
 
 - Failure `category` values follow the shared contract, one category per reason name across the libraries: `duplicate-id` is now `conflict` (was `invalid`), and a reason that is not in `REASON_CATEGORY` is now `conflict` (was `failed`), in `categoryOf` and in every failure built from it, including reflow rejections. Code that branches on `category === "invalid"` for a repeated id, or on `failed` for a custom solver reason without its own category, needs updating; `reason` is unchanged.
-
-Changelog convention: under each release use these `###` headings, in this
-order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
-`Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
-compatibility rules" section of `AGENTS.md`.
 
 ## 0.17.1 — 2026-12-14
 
