@@ -356,22 +356,6 @@
       "waitForRender",
       "zoomInTransition"
     ],
-    "./authoring": [
-      "CAMERA_KINDS",
-      "CUE_DOS",
-      "FX_KINDS",
-      "POSE_NAMES",
-      "PRESENTER_BONES",
-      "PRESENTER_POSES",
-      "STAGE",
-      "VISUAL_KINDS",
-      "VISUAL_REGIONS",
-      "characterExplainerFormat",
-      "getFormat",
-      "layoutVisuals",
-      "listFormats",
-      "parseModelJSON"
-    ],
     "./browser": [
       "AddTextLetterByLetter",
       "AddTextWordByWord",

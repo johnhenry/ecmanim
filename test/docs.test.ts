@@ -106,9 +106,9 @@ test("the first released CHANGELOG heading is the package.json version, below Un
 
 // Known doc gaps, shrink-only; tracked in johnhenry/ecmanim#222.
 const KNOWN_UNLISTED_SUBPATHS: string[] = [];
-const KNOWN_UNDOCUMENTED_COMMANDS = ["serve", "worker", "submit", "jobs"];
+const KNOWN_UNDOCUMENTED_COMMANDS: string[] = [];
 const KNOWN_UNDOCUMENTED_BINS: string[] = [];
-const KNOWN_UNLISTED_SKILLS = ["ecmanim-dataviz", "ecmanim-subtitles"];
+const KNOWN_UNLISTED_SKILLS: string[] = [];
 
 test("every package.json subpath export is written as an import specifier somewhere in the docs", () => {
   const text = CURRENT.map(read).join("\n");
@@ -157,12 +157,10 @@ test("'N+ tests' claims are not above the number of test cases in test/", () => 
   assert.deepEqual(problems, []);
 });
 
-// Known failure, tracked in johnhenry/ecmanim#222: the README says "~390 exports" for a main
-// barrel that now exports far more. Passes (and should lose `todo`) once the number is corrected.
-test("README's '~N exports' is within 15% of the main entry's runtime export count", { todo: "stale number, johnhenry/ecmanim#222" }, () => {
-  const claimed = Number(/~(\d+)\s+exports/.exec(read("README.md"))?.[1]);
+test("README's 'N+ exports on the main entry' does not exceed the main entry's runtime export count", () => {
+  const claimed = Number(/(\d+)\+\s+exports/.exec(read("README.md"))?.[1]);
   const actual = Object.keys(JSON.parse(read("test/api-surface.snapshot.json")).subpaths["."].exports).length;
-  assert.ok(Math.abs(claimed - actual) / actual <= 0.15, `README says ~${claimed}, snapshot has ${actual}`);
+  assert.ok(claimed > 0 && claimed <= actual && actual - claimed < 100, `README says ${claimed}+, snapshot has ${actual}`);
 });
 
 // ---- export coverage --------------------------------------------------------------------------------------------------

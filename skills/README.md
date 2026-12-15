@@ -55,6 +55,8 @@ to the domain skill that fits the task at hand:
 | [`ecmanim-studio`](ecmanim-studio/SKILL.md) | `ecmanim/studio`: live-reload dev server, schema→controls |
 | [`ecmanim-render-cli`](ecmanim-render-cli/SKILL.md) | The `ecmanim` CLI (including `inspect`), quality/output presets, caching, renderer backends |
 | [`ecmanim-practical-authoring`](ecmanim-practical-authoring/SKILL.md) | `ecmanim inspect` and the measure API (measure, inspect and place before you render), layout math (frame geometry, measured text width, `Axes` centering), a verification discipline, a bug-report template |
+| [`ecmanim-dataviz`](ecmanim-dataviz/SKILL.md) | D3-parity data visualization: scales, shape generators, hierarchy layouts, force simulation, `dataJoin`, charts |
+| [`ecmanim-subtitles`](ecmanim-subtitles/SKILL.md) | Import and export ASS/SSA subtitle files (`loadASS()`), karaoke sweeps and typesetting |
 
 ## Design notes
 
