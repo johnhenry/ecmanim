@@ -29,6 +29,12 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.17.1 — 2026-12-14
+
+### Fixed
+
+- Documentation and shipped skills no longer contain notes about the maintainer's own machines or other private projects. The authoring module that defines `titleCardFormat` and `manimRenderProvider` is now `src/authoring/title-card.ts`; the public exports from `@johnhenry/ecmanim/authoring` are unchanged. The README now lists the `crossing` and `covered` inspection checks as implemented.
+
 ## 0.17.0 — 2026-12-14
 
 ### Added
