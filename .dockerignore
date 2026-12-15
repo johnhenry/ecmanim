@@ -4,7 +4,6 @@ media
 out
 .git
 .github
-website
 docs
 test
 examples/**/out
