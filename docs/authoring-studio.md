@@ -1,3 +1,8 @@
+---
+title: Authoring layer and Studio
+description: The ecmanim/authoring pipeline (plan IR, quality gates, formats and providers) and the ecmanim/studio live-preview, controls and placement corrections.
+---
+
 # Authoring layer & Studio
 
 Phase-7 adoption. Two opt-in subpath entries (`ecmanim/authoring`,
@@ -318,7 +323,7 @@ render time without touching the frame mobject. Don't conflate the two.
 `@johnhenry/ecmanim/studio` gets a headless session that turns an inspection
 report into reversible fixes without losing authored geometry. A DOM panel
 (`renderCorrectionPanel(session, document)`), the key map and
-`mountCorrectionPanel` (Studio) are thin layers on it.
+`mountCorrectionPanel` (Studio) are thin layers on it. The inspection report it starts from is described in [measurement.md](measurement.md#inspection), and the solvers it can use in [placement.md](placement.md#placement-and-the-scene-hook).
 
 ```js
 import { createCorrectionSession } from "@johnhenry/ecmanim/studio";
@@ -401,3 +406,21 @@ console.log(s.exportCode());      // beta.shift([0, 0.5, 0]);
   browser keeps them.
 * **Not built:** the #173 contact-sheet pairing (before/after sheets).
 
+
+## Studio helper reference
+
+Pure layout and picking helpers exported from `@johnhenry/ecmanim/studio` that the
+panels above are built from. They take plain numbers and arrays, so they work in Node
+and under test without a DOM.
+
+| Helper | What it does |
+|---|---|
+| `timeToPixel(t, { duration, pixelWidth })`, `pixelToTime(px, opts)` | Map a time in seconds to an x position on a timeline of `pixelWidth` pixels, and back (0 when the duration is not positive) |
+| `frameToPixel(frame, { totalFrames, pixelWidth })`, `pixelToFrame(px, opts)` | The same mapping in frames |
+| `computeSectionThumbnails(...)` | Layout of one thumbnail per section, sized by the section's share of the timeline and clamped to a minimum width; an open section extends to the last frame |
+| `computeStepMarkers(steps, opts)` | One tick mark per recorded `play()` step, at its start frame |
+| `computeWaveformBars(...)`, `renderWaveform(ctx, ...)` | Bar layout for a downsampled waveform (peak amplitudes in [-1, 1], for example from `getWaveformPortion()`), and drawing those bars onto a 2D context |
+| `computeKeyframeMarkers(...)` | One marker per keyframe across all property tracks, positioned by time |
+| `pickAt(px, py, mobjects, camera)` | The topmost mobject whose screen-space box contains the pixel, or `null` (what `attachInteractiveCamera` uses for hover and click) |
+| `ikHandles(chains)`, `pickIKHandle(px, py, chains, camera, radiusPx?)` | The draggable handles of named IK chains with their world positions, and the nearest one within `radiusPx` pixels (default 14) of a pixel, or `null` |
+| `ManimChartElement` | The class behind `<manim-chart>`; a placeholder function in Node so importing never throws. Register the tag with `defineManimChart()` |

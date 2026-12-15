@@ -10,7 +10,7 @@
 // Constrain or any other solver, and a tiny built-in ordered-stacking solver
 // is the default.
 //
-// Evaluation order of a frame (see docs/measurement.md):
+// Evaluation order of a frame (see docs/placement.md):
 //   interpolate -> regular updaters -> camera effects -> function tracks ->
 //   [placement hook] -> `after-placement` updaters -> other observers /
 //   recorders -> drawing.
@@ -24,7 +24,7 @@
 // (what `measureBounds` calls `projected.envelope`: paint, stroke and effect
 // padding, in camera space). Text reflow (reflow.ts) fits the INK of the text
 // instead, because a budget is about readable glyphs. The two differ by the
-// stroke and padding; see docs/measurement.md ("Ink or footprint").
+// stroke and padding; see docs/placement.md ("Ink or footprint").
 
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
@@ -276,7 +276,7 @@ const defaultSolver = (): PlacementSolver => stackingSolver();
  * A target or obstacle that cannot be measured this frame (fully transparent,
  * a FadeOut at its last frame, an object behind the camera) drops out of the
  * problem with a `note`; it never rejects the others. Failures carry `reason`
- * and `category` (docs/measurement.md has the table).
+ * and `category` (the table is in docs/measurement.md).
  */
 export function planPlacement(targets: ReadonlyArray<Mobject>, opts: PlacementOptions = {}): PlacementPlan {
   const camera = syncCamera(opts.camera ?? DEFAULT_CAMERA());

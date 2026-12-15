@@ -1,7 +1,12 @@
+---
+title: CLI reference
+description: The ecmanim and py2ts commands, their flags, the config file, output formats, caching and sections.
+---
+
 # CLI reference
 
 The `ecmanim` command (`bin/ecmanim.ts`) is a JavaScript port of manim's
-`manim` command. It runs directly on the `.ts` source under Node 25+.
+`manim` command. It runs directly on the `.ts` source under Node 24 or newer.
 
 ```
 ecmanim render <file> [scene] [options]
@@ -11,6 +16,7 @@ ecmanim init [file]
 ecmanim plugins
 ecmanim checkhealth
 ecmanim validate-timeline <file.json>...
+py2ts <input.py> [-o <output.ts>] [--wildcard] [--import-from <spec>]   # separate command
 ```
 
 Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
@@ -33,7 +39,7 @@ wait; `-t` lists scene times (`end` is the last frame) and stops after the last
 one; `--every-frame` checks all frames and adds jitter, abrupt-move and side-flip.
 The state after the last statement is always checked too. Exit status is 0 when clean, 1 when a problem at or above `--fail-on` (default
 `error`) remains, 2 when the scene could not be run or the request was empty (`-t` past the end, an empty range, an unknown scene, `--fps 0`). See
-[measurement.md](measurement.md#ecmanim-inspect). `ecmanim plan --sources` adds
+[measurement.md](measurement.md#ecmanim-inspect) (what each check means) and [placement.md](placement.md#motion-checks) (the temporal checks behind `--every-frame`). `ecmanim plan --sources` adds
 `source` and `animations` to each plan segment.
 
 ---
@@ -172,6 +178,25 @@ fails:
 - **ffmpeg** / **ffprobe** — present on `PATH` (required for video/audio)
 - **@napi-rs/canvas** — installed and exposing `createCanvas`
 - **fonts** — number of font families auto-registered
+
+---
+
+## `py2ts`
+
+```
+py2ts <input.py> [-o <output.ts> | --output <output.ts>] [--wildcard] [--import-from <spec>]
+```
+
+A separate command (the `py2ts` bin of the same package, `bin/py2ts.ts` in the repo),
+not an `ecmanim` subcommand. It converts a Python manim scene script to ecmanim
+TypeScript on a best-effort basis: constructs it cannot translate are passed through
+with a `/* TODO py2ts: ... */` marker, and a few are not marked at all (list
+comprehensions, and statements whose arguments span several lines), so review the output.
+
+- `-o`, `--output <file>`: write the TypeScript to a file (prints `Wrote <file>` on stderr). Without it the TypeScript goes to stdout.
+- `--wildcard`: emit a single `import * as mn from ...` instead of a named import of the identifiers it detected.
+- `--import-from <spec>`: the module specifier the generated import uses (default `ecmanim`).
+- `-h`, `--help`: print usage. An unknown flag, or a second input file, prints usage and exits 2; an unreadable input exits 1.
 
 ---
 

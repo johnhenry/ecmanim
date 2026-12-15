@@ -48,6 +48,11 @@ get to writing a scene:
 
 ## Frame geometry — the layout math that prevents clipped output
 
+> Prefer measuring to computing: `ecmanim inspect scene.ts` reports the problems the
+> arithmetic below is meant to prevent (see step 4 of "The authoring loop, in
+> practice"). Use the numbers here to understand a finding or to place content
+> deliberately, not as a substitute for running the check.
+
 Verified against `src/core/constants.ts`:
 
 | Constant | Value |
@@ -179,19 +184,33 @@ real scene-authoring work:
    or `renderStill()`) is enough to validate composition before spending
    time on a full video render — this is already the root skill's advice;
    it matters enough to repeat.
-4. **Verify by measurement, not just by looking.** Visual inspection catches
+4. **Inspect before you render.** Run `ecmanim inspect scene.ts` (no encoding, so
+   it is much cheaper than a render). It reports `cut`, `off-screen`,
+   `text-overlap`, `small-text`, `crossing` and `covered` problems by object name
+   and the `file:line` of the `play()`/`wait()` that showed them, and exits 1 when
+   one at or above `--fail-on` (default `error`) remains. Add `--every-frame` to
+   catch collisions that exist only mid-animation, `-t 1.5,end` to check chosen
+   times, `--json` for a machine-readable report. This replaces most hand layout
+   arithmetic for the same problems: measure instead of computing margins by hand.
+   From code, `measureText` and `measureBounds` (root export) give real text and
+   object extents, `inspectScene(scene)` runs the same checks on a live scene, and
+   `@johnhenry/ecmanim/measure` has `resolveSafeAreas`, `planPlacement` /
+   `applyPlacement` / `attachPlacementHook` (stop labels overlapping) and
+   `reflowText` (make text fit a width). See [../../docs/measurement.md](../../docs/measurement.md)
+   and [../../docs/placement.md](../../docs/placement.md).
+5. **Verify by measurement, not just by looking.** Visual inspection catches
    gross problems; pixel-level column/row scans (a non-background pixel
    touching column 0 or frame-width-1) catch subtle clipping that's easy to
    miss by eye, especially in a small preview. Extract 3-4 frames spanning
    the animation (early/mid/late), not just the final one — a bug is easy to
    miss if only the last frame gets checked and the problem is transient.
-5. **Iterate on one thing at a time.** When a render is visually wrong,
+6. **Iterate on one thing at a time.** When a render is visually wrong,
    isolate the cause with a minimal reproduction — strip the scene to the
    smallest snippet that still shows the bug — before guessing at a fix.
    This is also what makes a bug report (see `assets/bug_report_template.md`)
    actionable instead of a symptom description: "here's 5 lines that
    reproduce it" gets fixed; "my scene looks wrong" doesn't.
-6. **Build GIFs with two-pass palette generation**, not a single-pass
+7. **Build GIFs with two-pass palette generation**, not a single-pass
    conversion — quality is materially better for a small size increase:
    ```bash
    ffmpeg -y -i scene.mp4 -vf "fps=15,scale=640:-1:flags=lanczos,palettegen" /tmp/palette.png

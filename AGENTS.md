@@ -2,7 +2,7 @@
 
 `@johnhenry/ecmanim` — a TypeScript port of manim rendering the same `Scene`
 code in Node (via `@napi-rs/canvas` + ffmpeg) and the browser (Canvas-2D or
-optional WebGL/Three.js). Single package, Node >= 25 (type-stripping runs
+optional WebGL/Three.js). Single package, Node >= 24 (type-stripping runs
 `.ts` sources directly in dev; `tsc` emits `dist/` + `.d.ts` for publishing
 and browser bundlers via the `exports` map). Most changes touch either the
 isomorphic core (`src/`, runs in both Node and browser) or one backend's
@@ -15,7 +15,7 @@ canvas/ffmpeg detail) does not belong in `src/`.
 ## The verification loop (before every push)
 
 1. `npm run type-check` — `tsc --noEmit`.
-2. `npm test` — `node --test 'test/**/*.test.ts'`, 1500+ tests. Includes
+2. `npm test` — `node --test 'test/**/*.test.ts'`, the full suite. Includes
    `test/golden/` (6 synthetic golden-frame checks, tight tolerance) —
    these must show **0 skipped**, not just 0 failed.
 3. `npm run test:golden-parity` — the looser, font-aware golden-frame suite
@@ -45,7 +45,7 @@ debugging a Node-render failure that looks like a code bug but isn't.
   through the physics integrator, a WebGL backend that silently dropped an
   unsupported effect instead of warning, and a plugin `use()` call that
   wasn't isolated from a previous plugin's registry mutations. None of these
-  were caught by the existing 1500+ tests — treat "renders without throwing"
+  were caught by the existing tests — treat "renders without throwing"
   as necessary, not sufficient, for anything touching process lifecycle,
   filesystem paths, or numeric integration.
 - **Golden-frame tests are the regression guard for "still runs but looks

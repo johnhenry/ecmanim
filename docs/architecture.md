@@ -178,7 +178,7 @@ manifest's `fillColor` references resolve against; the public typed exports in
 
 ## TypeScript & build setup
 
-- **Sources are `.ts` and run directly.** Node 25+ strips types at load time, so
+- **Sources are `.ts` and run directly.** Node 24 or newer strips types at load time, so
   the CLI (`bin/ecmanim.ts`), the examples, and the tests all run against the
   `.ts` sources with no build step. Imports use explicit `.ts` extensions
   (`allowImportingTsExtensions` + `rewriteRelativeImportExtensions` in
