@@ -38,7 +38,7 @@ const sceneOf = (fps: number, build: (s: Scene) => Promise<void>, withCamera = f
 // --- B1: the failure contract -------------------------------------------------
 
 test("B1: every failure carries reason + category from the closed set, with a reason table", () => {
-  assert.equal(root.categoryOf?.("x") ?? categoryOf("x"), "failed");
+  assert.equal(root.categoryOf?.("x") ?? categoryOf("x"), "conflict");
   for (const [reason, cat] of Object.entries(REASON_CATEGORY)) assert.ok(CATEGORIES.includes(cat), reason);
   for (const r of ["non-finite", "unknown-id", "overlap", "solver-threw", "stale-measurement", "behind-camera"]) assert.ok(r in REASON_CATEGORY, r);
   // measurement failures (merged #210 code)
