@@ -12,11 +12,13 @@ is on [Measurement](measurement.md). The constraint solver is
 [Constrain](https://github.com/johnhenry/constrain); ecmanim never depends on it
 (see [the shared contract](https://github.com/johnhenry/constrain/blob/main/docs/shared-contract.md)).
 
-> **How to read the numbers.** They were recorded once, against Constrain 0.1.0
-> (commit `9294cb9`) and an ecmanim commit before 0.17.0, on one machine with one
-> pinned font. Constrain has since released 0.2.0 and the numbers have **not** been
-> re-recorded, so treat them as a method and an order of magnitude, not as current
-> benchmark results. Timings are machine-specific. The fixtures under
+> **How to read the numbers.** They were recorded against Constrain 0.2.0 (commit
+> `b5aec04`) and ecmanim `5d2612e22c1e` (the 0.17.0 line), on one machine with one
+> pinned font (DejaVu Sans 2.37). Re-recording at 0.2.0 changed no metric: every overlap,
+> displacement, clipping and failure figure is identical to the earlier Constrain 0.1.0
+> recording; only solve timings (the real solver was slower in this run), heap figures and byte
+> counts differ. The tables are still one run each, so they are a method and an order of
+> magnitude, not a benchmark. Timings are machine-specific. The fixtures under
 > `docs/fixtures/measure-compare/` are what the tests check; re-record with
 > `node examples/measure-compare/publish.ts`.
 
@@ -119,7 +121,7 @@ height 8), 15 fps, no randomness. Run `node examples/measure-compare/publish.ts`
 real adapter) to re-record everything under `docs/fixtures/measure-compare/`:
 
 * `results.json`: every metric for the fake solver and for the real constrain solver
-  (`0.1.0` at `9294cb9`), the environment (with the ecmanim commit that produced it, read
+  (`0.2.0` at `b5aec04`), the environment (with the ecmanim commit that produced it, read
   from git when the file is written), the portrait and square runs, and the package overhead.
 * `<scenario>/still.png`: the four or five strategies side by side at one frame, with the
   safe region outlined.  `<scenario>/motion.mp4`: the same, moving (the four moving
@@ -131,10 +133,10 @@ real adapter) to re-record everything under `docs/fixtures/measure-compare/`:
   #178's general `render/status/review/diff` tooling is not built; these files exist for
   these fixtures only.
 
-### Recorded numbers (historical: constrain 0.1.0; illustrative)
+### Recorded numbers (real constrain solver 0.2.0; illustrative)
 
-Recorded against constrain `0.1.0` at `9294cb9` (main after the label-ordering fix described
-below), ecmanim `54461f3`. Overlap and edit columns are frames with at least one overlapping
+Recorded against constrain `0.2.0` at `b5aec04` (which contains the label-ordering fix described
+below), ecmanim `5d2612e22c1e`. Overlap and edit columns are frames with at least one overlapping
 pair, out of the frames in the run (or in the edit windows); `clipped` is frames with a label
 outside the safe region; `px` is the smallest em height in pixels at 960x540 (the fixture
 treats 14 px as the legibility floor; it is a fixture threshold, not a standard). Two
@@ -149,30 +151,30 @@ solves; `ms/solve` is machine-specific (below).
 | scenario | strategy | overlap | in edit | clipped | px | label displ. | total displ. | jitter | max step | leader | fail | ms/solve |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | math-annotations | native | 51/60 | 8/8 | 16 | 18.9 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 0/60 | 0/8 | 0 | 18.9 | 0.90 | 3.42 | 0.40 | 1.03 | 0 | 16/60 | 0.01 |
-|  | constrained | 0/60 | 0/8 | 0 | 18.9 | 0.18 | 0.67 | 0.20 | 0.84 | 0 | 0/60 | 9.73 |
-|  | manual | 2/60 | 2/8 | 0 | 18.9 | 2.18 | 7.42 | 0.65 | 4.61 | 10 | 52/60 | 0.00 |
+|  | stacking | 0/60 | 0/8 | 0 | 18.9 | 0.90 | 3.42 | 0.40 | 1.03 | 0 | 16/60 | 0.02 |
+|  | constrained | 0/60 | 0/8 | 0 | 18.9 | 0.18 | 0.67 | 0.20 | 0.84 | 0 | 0/60 | 12.00 |
+|  | manual | 2/60 | 2/8 | 0 | 18.9 | 2.18 | 7.42 | 0.65 | 4.61 | 10 | 52/60 | 0.01 |
 | dashboard-numbers | native | 16/64 | 0/8 | 0 | 40.5 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 |  | stacking | 8/64 | 0/8 | 0 | 40.5 | 0.70 | 2.80 | 0.11 | 1.42 | 0 | 8/64 | 0.01 |
-|  | constrained | 0/64 | 0/8 | 0 | 40.5 | 0.09 | 0.37 | 0.07 | 0.87 | 0 | 0/64 | 11.68 |
+|  | constrained | 0/64 | 0/8 | 0 | 40.5 | 0.09 | 0.37 | 0.07 | 0.87 | 0 | 0/64 | 14.62 |
 |  | manual | 16/64 | 0/8 | 0 | 40.5 | 0.17 | 0.70 | 0.02 | 0.50 | 0 | 32/64 | 0.01 |
 | multilingual-titles | native | 0/46 | 0/7 | 46 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 |  | stacking | 0/46 | 0/7 | 46 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.03 |
-|  | constrained | 0/46 | 0/7 | 46 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 2.11 |
+|  | constrained | 0/46 | 0/7 | 46 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 2.99 |
 |  | manual | 0/46 | 0/7 | 46 | 20.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 46/46 | 0.01 |
 |  | reflow | 0/46 | 0/7 | 0 | 30.4 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 | animated-network | native | 23/60 | 4/8 | 0 | 24.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
 |  | stacking | 0/60 | 0/8 | 0 | 24.3 | 2.71 | 16.26 | 0.87 | 0.83 | 1 | 0/60 | 0.02 |
-|  | constrained | 0/60 | 0/8 | 0 | 24.3 | 0.02 | 0.10 | 0.05 | 0.47 | 0 | 0/60 | 18.27 |
-|  | manual | 2/60 | 2/8 | 0 | 24.3 | 1.26 | 7.53 | 0.84 | 5.08 | 17 | 34/60 | 0.00 |
+|  | constrained | 0/60 | 0/8 | 0 | 24.3 | 0.02 | 0.10 | 0.05 | 0.47 | 0 | 0/60 | 25.72 |
+|  | manual | 2/60 | 2/8 | 0 | 24.3 | 1.26 | 7.53 | 0.84 | 5.08 | 17 | 34/60 | 0.01 |
 | captioned-explainer | native | 59/60 | 8/8 | 13 | 20.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 59/60 | 8/8 | 13 | 20.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.01 |
-|  | constrained | 0/60 | 0/8 | 0 | 20.3 | 0.45 | 1.34 | 0.14 | 1.67 | 0 | 0/60 | 13.68 |
+|  | stacking | 59/60 | 8/8 | 13 | 20.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.02 |
+|  | constrained | 0/60 | 0/8 | 0 | 20.3 | 0.45 | 1.34 | 0.14 | 1.67 | 0 | 0/60 | 19.17 |
 |  | manual | 59/60 | 8/8 | 13 | 20.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 60/60 | 0.01 |
 | impossible-layout | native | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0/0 | 0.00 |
-|  | stacking | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.01 |
-|  | constrained | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 29.78 |
-|  | manual | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.00 |
+|  | stacking | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.02 |
+|  | constrained | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 35.79 |
+|  | manual | 15/15 | 0/0 | 0 | 33.8 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 15/15 | 0.01 |
 
 Steady motion and scene edits are separated in `results.json` (`steady`, `edit` and
 `nativeClean` blocks next to `overall`). A failed solve also records the solver's own reason
@@ -259,9 +261,9 @@ Timings and memory are recorded with the machine that produced them
 (`AMD Ryzen Z1 Extreme`, 16 threads, Node v26.8.1, `@napi-rs/canvas` 0.1.100) and
 labelled so in `results.json`; no test asserts a timing. On that machine the fake and
 built-in strategies solve in well under a millisecond per frame, while the real constrain
-solver takes 2 to 30 ms per solve depending on the scenario (it builds and solves a model each
-time), which dominates the run (in the 4 s network scene about 1.1 s of 1.2 s wall time, against
-0.13 s for stacking and 0.03 s for native; one run each, so expect run-to-run variation). Peak
+solver takes 3 to 36 ms per solve depending on the scenario (it builds and solves a model each
+time), which dominates the run (in the 4 s network scene about 1.5 s of 1.7 s wall time, against
+0.14 s for stacking and 0.04 s for native; one run each, so expect run-to-run variation). Peak
 heap above the starting heap is recorded per run but is noisy
 without forced garbage collection; it is `null` in a browser, where `process.memoryUsage`
 does not exist. Package overhead is bytes only: ecmanim's measure module is

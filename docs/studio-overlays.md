@@ -1,3 +1,8 @@
+---
+title: "Studio overlays: onion skin and motion paths (@johnhenry/ecmanim/studio)"
+description: "Review aids layered above the Studio Player canvas: onion skin ghosts and motion paths, with pure DOM-free sampling helpers."
+---
+
 # Studio overlays: onion skin and motion paths (`@johnhenry/ecmanim/studio`)
 
 Two review aids layered above a `Player` canvas. All planning/sampling logic

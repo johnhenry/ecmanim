@@ -1,3 +1,8 @@
+---
+title: "Particles and particle presets"
+description: "ParticleSystem, a closed-form particle emitter that is a pure function of seed, index and time, and its built-in presets."
+---
+
 # Particles and particle presets
 
 `ParticleSystem` (`src/mobject/particles.ts`) is a closed-form particle

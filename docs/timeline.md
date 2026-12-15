@@ -1,3 +1,8 @@
+---
+title: "Timeline: seek, markers, keyframe tracks and media layers"
+description: "Seek to any time, named markers, keyframe tracks, a versioned JSON timeline readback and timed image or video layers for pipeline use."
+---
+
 # Timeline: seek, markers, keyframe tracks and media layers
 
 These pieces let ecmanim act as one stage of a larger pipeline: other tools can

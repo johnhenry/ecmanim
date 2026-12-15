@@ -1,3 +1,8 @@
+---
+title: "Skeletal animation (@johnhenry/ecmanim/skeletal)"
+description: "Skeleton, a rig mobject driven by a pure bone-hierarchy model with forward kinematics, poses, pose tweens and pose libraries."
+---
+
 # Skeletal animation (`@johnhenry/ecmanim/skeletal`)
 
 `Skeleton` is a stick-figure / rig mobject driven by a **pure, Mobject-free

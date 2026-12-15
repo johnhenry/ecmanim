@@ -1,3 +1,8 @@
+---
+title: "Captions & audio-reactive"
+description: "SRT caption parsing with karaoke-style CaptionTrack overlays, and dependency-free FFT audio analysis via getAudioData and visualizeAudio for audio-reactive scenes."
+---
+
 # Captions & audio-reactive
 
 Phase-2 adoption additions (from Remotion's `@remotion/captions` and

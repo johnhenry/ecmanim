@@ -1,3 +1,8 @@
+---
+title: "Camera motion: shake, handheld, impact, zoom pulse, follow"
+description: "Seeded camera effects (shake, handheld, impact, zoom pulse) and CameraFollow, which tracks a moving target with a dead zone, look-ahead and smoothing."
+---
+
 # Camera motion: shake, handheld, impact, zoom pulse, follow
 
 Two layers that compose:

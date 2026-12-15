@@ -7,7 +7,7 @@
   },
   "environment": {
     "label": "machine-specific: timings and memory below were measured on this machine and will differ on another",
-    "recordedAt": "2026-12-14T07:46:04.287Z",
+    "recordedAt": "2026-12-15T04:03:07.390Z",
     "recordedAtNote": "UTC (ISO 8601, Z); review.json dates are local time with an offset",
     "node": "v26.8.1",
     "platform": "linux 6.18.49",
@@ -16,7 +16,7 @@
     "cpuCount": 16,
     "totalMemGB": 12.3,
     "canvas": "0.1.100",
-    "ecmanimCommit": "54461f35d7e1",
+    "ecmanimCommit": "5d2612e22c1e",
     "ecmanimDirty": false
   },
   "font": {
@@ -36,21 +36,21 @@
     "label": "bytes of source/compiled files, measured here (machine-independent but build-dependent)",
     "ecmanimMeasureSource": {
       "files": 16,
-      "bytes": 251289,
-      "gzipBytes": 82084
+      "bytes": 251285,
+      "gzipBytes": 82092
     },
     "ecmanimMeasureCompiled": {
       "files": 16,
-      "bytes": 206946,
-      "gzipBytes": 65063
+      "bytes": 206942,
+      "gzipBytes": 65067
     },
     "constrain": {
-      "version": "0.1.0",
-      "commit": "9294cb9",
+      "version": "0.2.0",
+      "commit": "b5aec04",
       "loadedByTheSolver": {
         "files": 38,
-        "bytes": 441216,
-        "gzipBytes": 153940
+        "bytes": 441489,
+        "gzipBytes": 154067
       },
       "kiwi": {
         "files": 7,
@@ -67,8 +67,8 @@
     },
     "constrain": {
       "package": "@johnhenry/constrain",
-      "version": "0.1.0",
-      "commit": "9294cb9",
+      "version": "0.2.0",
+      "commit": "b5aec04",
       "module": "tooling/ecmanim-solver.mjs",
       "export": "solve (createTopLeftSolver())"
     }
@@ -482,8 +482,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 86,
-          "peakHeapMB": 31.3
+          "wallMs": 126,
+          "peakHeapMB": 30.5
         }
       },
       "stacking": {
@@ -572,11 +572,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.3,
+          "solveMs": 1.6,
           "solveCalls": 60,
-          "msPerSolve": 0.021,
-          "wallMs": 188,
-          "peakHeapMB": 29.9
+          "msPerSolve": 0.027,
+          "wallMs": 206,
+          "peakHeapMB": 8
         }
       },
       "constrained": {
@@ -660,11 +660,11 @@
           }
         },
         "timing": {
-          "solveMs": 3,
+          "solveMs": 5.3,
           "solveCalls": 60,
-          "msPerSolve": 0.05,
-          "wallMs": 159,
-          "peakHeapMB": 67.8
+          "msPerSolve": 0.088,
+          "wallMs": 206,
+          "peakHeapMB": 28.1
         }
       },
       "manual": {
@@ -755,11 +755,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.6,
+          "solveMs": 0.7,
           "solveCalls": 60,
-          "msPerSolve": 0.009,
-          "wallMs": 155,
-          "peakHeapMB": 51.9
+          "msPerSolve": 0.012,
+          "wallMs": 164,
+          "peakHeapMB": 1.7
         }
       }
     },
@@ -846,8 +846,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 45,
-          "peakHeapMB": 19.5
+          "wallMs": 57,
+          "peakHeapMB": 20.9
         }
       },
       "stacking": {
@@ -936,11 +936,11 @@
           }
         },
         "timing": {
-          "solveMs": 1,
+          "solveMs": 1.1,
           "solveCalls": 64,
-          "msPerSolve": 0.015,
-          "wallMs": 130,
-          "peakHeapMB": 48.3
+          "msPerSolve": 0.017,
+          "wallMs": 131,
+          "peakHeapMB": 26.8
         }
       },
       "constrained": {
@@ -1024,11 +1024,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.6,
+          "solveMs": 2,
           "solveCalls": 64,
-          "msPerSolve": 0.04,
-          "wallMs": 149,
-          "peakHeapMB": 37.1
+          "msPerSolve": 0.031,
+          "wallMs": 112,
+          "peakHeapMB": 13.9
         }
       },
       "manual": {
@@ -1117,11 +1117,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.3,
+          "solveMs": 0.2,
           "solveCalls": 64,
           "msPerSolve": 0.004,
           "wallMs": 108,
-          "peakHeapMB": 0
+          "peakHeapMB": 31.2
         }
       }
     },
@@ -1208,8 +1208,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 116,
-          "peakHeapMB": 6.1
+          "wallMs": 138,
+          "peakHeapMB": 34.6
         }
       },
       "stacking": {
@@ -1297,11 +1297,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.2,
+          "solveMs": 1.3,
           "solveCalls": 46,
-          "msPerSolve": 0.026,
-          "wallMs": 435,
-          "peakHeapMB": 151.2
+          "msPerSolve": 0.028,
+          "wallMs": 526,
+          "peakHeapMB": 31.5
         }
       },
       "constrained": {
@@ -1389,11 +1389,11 @@
           }
         },
         "timing": {
-          "solveMs": 1.8,
+          "solveMs": 2,
           "solveCalls": 46,
-          "msPerSolve": 0.04,
-          "wallMs": 445,
-          "peakHeapMB": 102.9
+          "msPerSolve": 0.044,
+          "wallMs": 609,
+          "peakHeapMB": 17.3
         }
       },
       "manual": {
@@ -1481,11 +1481,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.5,
+          "solveMs": 0.6,
           "solveCalls": 46,
-          "msPerSolve": 0.011,
-          "wallMs": 491,
-          "peakHeapMB": 59.2
+          "msPerSolve": 0.012,
+          "wallMs": 537,
+          "peakHeapMB": 33.1
         }
       },
       "reflow": {
@@ -1570,8 +1570,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 177,
-          "peakHeapMB": 21.2
+          "wallMs": 173,
+          "peakHeapMB": 5.1
         }
       }
     },
@@ -1658,8 +1658,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 28,
-          "peakHeapMB": 21.4
+          "wallMs": 37,
+          "peakHeapMB": 5.7
         }
       },
       "stacking": {
@@ -1743,11 +1743,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.8,
+          "solveMs": 1.1,
           "solveCalls": 60,
-          "msPerSolve": 0.014,
-          "wallMs": 116,
-          "peakHeapMB": 9.1
+          "msPerSolve": 0.018,
+          "wallMs": 126,
+          "peakHeapMB": 17
         }
       },
       "constrained": {
@@ -1831,11 +1831,11 @@
           }
         },
         "timing": {
-          "solveMs": 2.2,
+          "solveMs": 2.4,
           "solveCalls": 60,
-          "msPerSolve": 0.037,
-          "wallMs": 110,
-          "peakHeapMB": 44.7
+          "msPerSolve": 0.04,
+          "wallMs": 125,
+          "peakHeapMB": 15.3
         }
       },
       "manual": {
@@ -1924,11 +1924,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.3,
+          "solveMs": 0.2,
           "solveCalls": 60,
-          "msPerSolve": 0.005,
-          "wallMs": 104,
-          "peakHeapMB": 43.5
+          "msPerSolve": 0.003,
+          "wallMs": 100,
+          "peakHeapMB": 13.5
         }
       }
     },
@@ -2015,8 +2015,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 62,
-          "peakHeapMB": 20.3
+          "wallMs": 63,
+          "peakHeapMB": 17.1
         }
       },
       "stacking": {
@@ -2106,11 +2106,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.9,
+          "solveMs": 1.3,
           "solveCalls": 60,
-          "msPerSolve": 0.015,
-          "wallMs": 209,
-          "peakHeapMB": 82.5
+          "msPerSolve": 0.021,
+          "wallMs": 264,
+          "peakHeapMB": 12.2
         }
       },
       "constrained": {
@@ -2199,11 +2199,2274 @@
           }
         },
         "timing": {
-          "solveMs": 3.3,
+          "solveMs": 4.6,
           "solveCalls": 60,
-          "msPerSolve": 0.055,
-          "wallMs": 202,
-          "peakHeapMB": 97.6
+          "msPerSolve": 0.077,
+          "wallMs": 309,
+          "peakHeapMB": 22.9
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 59,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5833,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 51,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5192,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 2,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 60,
+            "reasons": {
+              "overlap": 47,
+              "outside-safe-area": 13
+            },
+            "outcomes": {
+              "unplaced": 60
+            },
+            "details": {
+              "overlap": "overlap: overlap area 0.2445",
+              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.2477; overlap: overlap area 0.0102; overlap: overlap area 0.4802"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.5,
+          "solveCalls": 60,
+          "msPerSolve": 0.008,
+          "wallMs": 235,
+          "peakHeapMB": 17.3
+        }
+      }
+    },
+    "impossible-layout": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 9,
+          "peakHeapMB": 9.6
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 15,
+            "failures": 15,
+            "reasons": {
+              "outside-safe-area": 15
+            },
+            "outcomes": {
+              "unplaced": 15
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.3,
+          "solveCalls": 15,
+          "msPerSolve": 0.022,
+          "wallMs": 36,
+          "peakHeapMB": 22.8
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 15,
+            "failures": 15,
+            "reasons": {
+              "solver-failed": 15
+            },
+            "outcomes": {
+              "unplaced": 15
+            },
+            "details": {
+              "solver-failed": "no-room: {\"ids\":[\"item:epsilon\",\"item:delta\",\"item:gamma\",\"item:alpha\",\"item:beta\"],\"needed\":3.176043000000001,\"available\":1.1999999999999997} (the labels do not fit between the pins and the region edges)"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.7,
+          "solveCalls": 15,
+          "msPerSolve": 0.047,
+          "wallMs": 33,
+          "peakHeapMB": 16.2
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 15,
+            "overlapFrames": 15,
+            "maxOverlapPairs": 10,
+            "meanOverlapPairs": 10,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 15,
+            "failures": 15,
+            "reasons": {
+              "outside-safe-area": 15
+            },
+            "outcomes": {
+              "unplaced": 15
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.6670; overlap: overlap area 0.5643; overlap: overlap area 0.2666; overlap: overlap area 0.1421; overlap: overlap area 0.5656; overlap: overlap area 0.3508; overlap: overlap area 0.2316; overlap: overlap area 0.6511; overlap: overlap area 0.7389; overlap: overlap area 0.7678"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.2,
+          "solveCalls": 15,
+          "msPerSolve": 0.016,
+          "wallMs": 39,
+          "peakHeapMB": 16.2
+        }
+      }
+    }
+  },
+  "constrain": {
+    "math-annotations": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 51,
+            "maxOverlapPairs": 3,
+            "meanOverlapPairs": 1.5,
+            "clippedFrames": 16,
+            "maxClipOvershoot": 2.0055,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 43,
+            "maxOverlapPairs": 3,
+            "meanOverlapPairs": 1.2692,
+            "clippedFrames": 16,
+            "maxClipOvershoot": 2.0055,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 3,
+            "meanOverlapPairs": 3,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 9,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 51,
+          "peakHeapMB": 12.5
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 3.4214,
+            "meanLabelDisplacement": 0.9046,
+            "maxTotalDisplacement": 7.3376,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.3951,
+            "maxExtraStep": 1.0275
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 3.0764,
+            "meanLabelDisplacement": 0.8259,
+            "maxTotalDisplacement": 7.3376,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.3635,
+            "maxExtraStep": 0.8175
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 5.6639,
+            "meanLabelDisplacement": 1.416,
+            "maxTotalDisplacement": 6.028,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.5969,
+            "maxExtraStep": 1.0275
+          },
+          "nativeClean": {
+            "frames": 9,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 1.1995,
+            "meanLabelDisplacement": 0.3998,
+            "maxTotalDisplacement": 1.8105,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1272,
+            "maxExtraStep": 0.0758
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 16,
+            "reasons": {
+              "outside-safe-area": 16
+            },
+            "outcomes": {
+              "applied": 44,
+              "retained": 16
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 1,
+          "solveCalls": 60,
+          "msPerSolve": 0.017,
+          "wallMs": 181,
+          "peakHeapMB": 26.2
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0.6707,
+            "meanLabelDisplacement": 0.1778,
+            "maxTotalDisplacement": 2.435,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1992,
+            "maxExtraStep": 0.8369
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0.67,
+            "meanLabelDisplacement": 0.1791,
+            "maxTotalDisplacement": 2.435,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.2147,
+            "maxExtraStep": 0.8369
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0.6756,
+            "meanLabelDisplacement": 0.1689,
+            "maxTotalDisplacement": 0.848,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0999,
+            "maxExtraStep": 0.381
+          },
+          "nativeClean": {
+            "frames": 9,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 0.0141,
+            "meanLabelDisplacement": 0.0047,
+            "maxTotalDisplacement": 0.0622,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0242,
+            "maxExtraStep": 0.0622
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {
+              "applied": 60
+            },
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 720,
+          "solveCalls": 60,
+          "msPerSolve": 12,
+          "wallMs": 921,
+          "peakHeapMB": 15.9
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 2,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.0333,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 7.4171,
+            "meanLabelDisplacement": 2.1821,
+            "maxTotalDisplacement": 14.7181,
+            "leaderCrossingFrames": 10,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 0.6489,
+            "maxExtraStep": 4.6108
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 7.9549,
+            "meanLabelDisplacement": 2.3669,
+            "maxTotalDisplacement": 14.7181,
+            "leaderCrossingFrames": 2,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 0.4752,
+            "maxExtraStep": 0.1848
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 2,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.25,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 3.9219,
+            "meanLabelDisplacement": 0.9805,
+            "maxTotalDisplacement": 10.8933,
+            "leaderCrossingFrames": 8,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 1.7561,
+            "maxExtraStep": 4.6108
+          },
+          "nativeClean": {
+            "frames": 9,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 18.9,
+            "legible": true,
+            "meanTotalDisplacement": 9.4885,
+            "meanLabelDisplacement": 3.1628,
+            "maxTotalDisplacement": 14.7181,
+            "leaderCrossingFrames": 1,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 0.3698,
+            "maxExtraStep": 0.1848
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 52,
+            "reasons": {
+              "overlap": 36,
+              "outside-safe-area": 16
+            },
+            "outcomes": {
+              "applied": 8,
+              "retained": 52
+            },
+            "details": {
+              "overlap": "overlap: overlap area 0.0228",
+              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.7481"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.3,
+          "solveCalls": 60,
+          "msPerSolve": 0.005,
+          "wallMs": 137,
+          "peakHeapMB": 25.6
+        }
+      }
+    },
+    "dashboard-numbers": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 64,
+            "overlapFrames": 16,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.4375,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 56,
+            "overlapFrames": 16,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.5,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 48,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 48,
+          "peakHeapMB": 17.9
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 64,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.1875,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 2.8001,
+            "meanLabelDisplacement": 0.7,
+            "maxTotalDisplacement": 5.7437,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1143,
+            "maxExtraStep": 1.4199
+          },
+          "steady": {
+            "frames": 56,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.2143,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 2.9485,
+            "meanLabelDisplacement": 0.7371,
+            "maxTotalDisplacement": 5.7437,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0634,
+            "maxExtraStep": 0.3491
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 1.7615,
+            "meanLabelDisplacement": 0.4404,
+            "maxTotalDisplacement": 4.3951,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.4636,
+            "maxExtraStep": 1.4199
+          },
+          "nativeClean": {
+            "frames": 48,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 3.6381,
+            "meanLabelDisplacement": 0.9095,
+            "maxTotalDisplacement": 5.7437,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1228,
+            "maxExtraStep": 1.4199
+          },
+          "solve": {
+            "calls": 64,
+            "failures": 8,
+            "reasons": {
+              "outside-safe-area": 8
+            },
+            "outcomes": {
+              "applied": 56,
+              "retained": 8
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.9,
+          "solveCalls": 64,
+          "msPerSolve": 0.014,
+          "wallMs": 126,
+          "peakHeapMB": 24.3
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 64,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.3731,
+            "meanLabelDisplacement": 0.0933,
+            "maxTotalDisplacement": 1.6993,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0678,
+            "maxExtraStep": 0.8711
+          },
+          "steady": {
+            "frames": 56,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.4263,
+            "meanLabelDisplacement": 0.1066,
+            "maxTotalDisplacement": 1.6993,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0776,
+            "maxExtraStep": 0.8711
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 48,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 64,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {
+              "applied": 64
+            },
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 935.4,
+          "solveCalls": 64,
+          "msPerSolve": 14.615,
+          "wallMs": 1095,
+          "peakHeapMB": 24.7
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 64,
+            "overlapFrames": 16,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.4375,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.7,
+            "meanLabelDisplacement": 0.175,
+            "maxTotalDisplacement": 1.4,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0222,
+            "maxExtraStep": 0.5
+          },
+          "steady": {
+            "frames": 56,
+            "overlapFrames": 16,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 0.5,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.75,
+            "meanLabelDisplacement": 0.1875,
+            "maxTotalDisplacement": 1.4,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.35,
+            "meanLabelDisplacement": 0.0875,
+            "maxTotalDisplacement": 1.4,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.175,
+            "maxExtraStep": 0.5
+          },
+          "nativeClean": {
+            "frames": 48,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 40.5,
+            "legible": true,
+            "meanTotalDisplacement": 0.9333,
+            "meanLabelDisplacement": 0.2333,
+            "maxTotalDisplacement": 1.4,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0298,
+            "maxExtraStep": 0.5
+          },
+          "solve": {
+            "calls": 64,
+            "failures": 32,
+            "reasons": {
+              "outside-safe-area": 32
+            },
+            "outcomes": {
+              "applied": 32,
+              "retained": 32
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.5,
+          "solveCalls": 64,
+          "msPerSolve": 0.007,
+          "wallMs": 145,
+          "peakHeapMB": 3.7
+        }
+      }
+    },
+    "multilingual-titles": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 46,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 46,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 39,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 39,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 7,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 7,
+            "maxClipOvershoot": 5.8653,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 109,
+          "peakHeapMB": 8.6
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 46,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 46,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 39,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 39,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 7,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 7,
+            "maxClipOvershoot": 5.8653,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 46,
+            "failures": 46,
+            "reasons": {
+              "outside-safe-area": 46
+            },
+            "outcomes": {
+              "unplaced": 46
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 1.3,
+          "solveCalls": 46,
+          "msPerSolve": 0.029,
+          "wallMs": 601,
+          "peakHeapMB": 44.5
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 46,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 46,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 39,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 39,
+            "maxClipOvershoot": 6.1678,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 7,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 7,
+            "maxClipOvershoot": 5.8653,
+            "minFontPx": 33.75,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 46,
+            "failures": 46,
+            "reasons": {
+              "solver-failed": 46
+            },
+            "outcomes": {
+              "unplaced": 46
+            },
+            "details": {
+              "solver-failed": "infeasible: {\"ids\":[\"item:en\",\"item:ru\",\"item:el\",\"item:de\"],\"why\":\"an item is larger than the safe region\"} (unsatisfiable constraint)"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 137.5,
+          "solveCalls": 46,
+          "msPerSolve": 2.989,
+          "wallMs": 744,
+          "peakHeapMB": 33
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 46,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 46,
+            "maxClipOvershoot": 1.0207,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 39,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 39,
+            "maxClipOvershoot": 1.0207,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 7,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 7,
+            "maxClipOvershoot": 0.8392,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 46,
+            "failures": 46,
+            "reasons": {
+              "outside-safe-area": 46
+            },
+            "outcomes": {
+              "unplaced": 46
+            },
+            "details": {
+              "outside-safe-area": "outside-safe-area"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.5,
+          "solveCalls": 46,
+          "msPerSolve": 0.01,
+          "wallMs": 539,
+          "peakHeapMB": 5.2
+        }
+      },
+      "reflow": {
+        "metrics": {
+          "overall": {
+            "frames": 46,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 30.38,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 39,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 30.38,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 7,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 30.38,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 235,
+          "peakHeapMB": 6.4
+        }
+      }
+    },
+    "animated-network": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 23,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.3833,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 19,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.3654,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 4,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.5,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 37,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 41,
+          "peakHeapMB": 8.1
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 16.2595,
+            "meanLabelDisplacement": 2.7099,
+            "maxTotalDisplacement": 19.557,
+            "leaderCrossingFrames": 1,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 0.8682,
+            "maxExtraStep": 0.8345
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 16.6152,
+            "meanLabelDisplacement": 2.7692,
+            "maxTotalDisplacement": 19.557,
+            "leaderCrossingFrames": 1,
+            "maxLeaderCrossings": 1,
+            "meanExtraMotion": 0.8596,
+            "maxExtraStep": 0.8345
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 13.9473,
+            "meanLabelDisplacement": 2.3245,
+            "maxTotalDisplacement": 14.6872,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.923,
+            "maxExtraStep": 0.4771
+          },
+          "nativeClean": {
+            "frames": 37,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 15.728,
+            "meanLabelDisplacement": 2.6213,
+            "maxTotalDisplacement": 18.6143,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.8381,
+            "maxExtraStep": 0.5053
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {
+              "applied": 60
+            },
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 1.4,
+          "solveCalls": 60,
+          "msPerSolve": 0.023,
+          "wallMs": 142,
+          "peakHeapMB": 19.8
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0.0952,
+            "meanLabelDisplacement": 0.0159,
+            "maxTotalDisplacement": 0.4701,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0521,
+            "maxExtraStep": 0.4701
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0.0992,
+            "meanLabelDisplacement": 0.0165,
+            "maxTotalDisplacement": 0.4701,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0551,
+            "maxExtraStep": 0.4701
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0.0691,
+            "meanLabelDisplacement": 0.0115,
+            "maxTotalDisplacement": 0.1801,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0328,
+            "maxExtraStep": 0.1801
+          },
+          "nativeClean": {
+            "frames": 37,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 0.0123,
+            "meanLabelDisplacement": 0.0021,
+            "maxTotalDisplacement": 0.0737,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.0313,
+            "maxExtraStep": 0.3165
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {
+              "applied": 60
+            },
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 1543,
+          "solveCalls": 60,
+          "msPerSolve": 25.717,
+          "wallMs": 1687,
+          "peakHeapMB": 25.9
+        }
+      },
+      "manual": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 2,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.0333,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 7.532,
+            "meanLabelDisplacement": 1.2553,
+            "maxTotalDisplacement": 22.0851,
+            "leaderCrossingFrames": 17,
+            "maxLeaderCrossings": 2,
+            "meanExtraMotion": 0.843,
+            "maxExtraStep": 5.0818
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 6.3224,
+            "meanLabelDisplacement": 1.0537,
+            "maxTotalDisplacement": 22.0851,
+            "leaderCrossingFrames": 11,
+            "maxLeaderCrossings": 2,
+            "meanExtraMotion": 0.5416,
+            "maxExtraStep": 0.6119
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 2,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.25,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 15.3947,
+            "meanLabelDisplacement": 2.5658,
+            "maxTotalDisplacement": 21.6555,
+            "leaderCrossingFrames": 6,
+            "maxLeaderCrossings": 2,
+            "meanExtraMotion": 2.7646,
+            "maxExtraStep": 5.0818
+          },
+          "nativeClean": {
+            "frames": 37,
+            "overlapFrames": 2,
+            "maxOverlapPairs": 1,
+            "meanOverlapPairs": 0.0541,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 24.3,
+            "legible": true,
+            "meanTotalDisplacement": 6.5586,
+            "meanLabelDisplacement": 1.0931,
+            "maxTotalDisplacement": 22.0851,
+            "leaderCrossingFrames": 8,
+            "maxLeaderCrossings": 2,
+            "meanExtraMotion": 0.9252,
+            "maxExtraStep": 5.0818
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 34,
+            "reasons": {
+              "overlap": 34
+            },
+            "outcomes": {
+              "applied": 26,
+              "retained": 34
+            },
+            "details": {
+              "overlap": "overlap: overlap area 0.0033"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 0.6,
+          "solveCalls": 60,
+          "msPerSolve": 0.01,
+          "wallMs": 157,
+          "peakHeapMB": 16
+        }
+      }
+    },
+    "captioned-explainer": {
+      "native": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 59,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5833,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 51,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5192,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 2,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 0,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {},
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 0,
+          "solveCalls": 0,
+          "msPerSolve": 0,
+          "wallMs": 50,
+          "peakHeapMB": 21.9
+        }
+      },
+      "stacking": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 59,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5833,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 51,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 1.5192,
+            "clippedFrames": 13,
+            "maxClipOvershoot": 2.5334,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 8,
+            "maxOverlapPairs": 2,
+            "meanOverlapPairs": 2,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 60,
+            "reasons": {
+              "overlap": 50,
+              "outside-safe-area": 10
+            },
+            "outcomes": {
+              "unplaced": 60
+            },
+            "details": {
+              "overlap": "overlap: overlap area 0.4676; overlap: overlap area 0.2047",
+              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.8697; overlap: overlap area 0.5951"
+            }
+          }
+        },
+        "timing": {
+          "solveMs": 1.3,
+          "solveCalls": 60,
+          "msPerSolve": 0.022,
+          "wallMs": 232,
+          "peakHeapMB": 10.7
+        }
+      },
+      "constrained": {
+        "metrics": {
+          "overall": {
+            "frames": 60,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 1.339,
+            "meanLabelDisplacement": 0.4463,
+            "maxTotalDisplacement": 2.9899,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1376,
+            "maxExtraStep": 1.6721
+          },
+          "steady": {
+            "frames": 52,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 1.2874,
+            "meanLabelDisplacement": 0.4291,
+            "maxTotalDisplacement": 2.9899,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0.1592,
+            "maxExtraStep": 1.6721
+          },
+          "edit": {
+            "frames": 8,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 20.25,
+            "legible": true,
+            "meanTotalDisplacement": 1.6745,
+            "meanLabelDisplacement": 0.5582,
+            "maxTotalDisplacement": 1.6745,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "nativeClean": {
+            "frames": 0,
+            "overlapFrames": 0,
+            "maxOverlapPairs": 0,
+            "meanOverlapPairs": 0,
+            "clippedFrames": 0,
+            "maxClipOvershoot": 0,
+            "minFontPx": 0,
+            "legible": true,
+            "meanTotalDisplacement": 0,
+            "meanLabelDisplacement": 0,
+            "maxTotalDisplacement": 0,
+            "leaderCrossingFrames": 0,
+            "maxLeaderCrossings": 0,
+            "meanExtraMotion": 0,
+            "maxExtraStep": 0
+          },
+          "solve": {
+            "calls": 60,
+            "failures": 0,
+            "reasons": {},
+            "outcomes": {
+              "applied": 60
+            },
+            "details": {}
+          }
+        },
+        "timing": {
+          "solveMs": 1150.1,
+          "solveCalls": 60,
+          "msPerSolve": 19.168,
+          "wallMs": 1413,
+          "peakHeapMB": 7
         }
       },
       "manual": {
@@ -2296,8 +4559,8 @@
           "solveMs": 0.4,
           "solveCalls": 60,
           "msPerSolve": 0.007,
-          "wallMs": 183,
-          "peakHeapMB": 68.3
+          "wallMs": 214,
+          "peakHeapMB": 24.5
         }
       }
     },
@@ -2384,8 +4647,8 @@
           "solveMs": 0,
           "solveCalls": 0,
           "msPerSolve": 0,
-          "wallMs": 6,
-          "peakHeapMB": 6.6
+          "wallMs": 9,
+          "peakHeapMB": 17.6
         }
       },
       "stacking": {
@@ -2473,11 +4736,11 @@
           }
         },
         "timing": {
-          "solveMs": 0.3,
+          "solveMs": 0.2,
           "solveCalls": 15,
-          "msPerSolve": 0.017,
-          "wallMs": 24,
-          "peakHeapMB": 29.1
+          "msPerSolve": 0.016,
+          "wallMs": 29,
+          "peakHeapMB": 28.7
         }
       },
       "constrained": {
@@ -2560,16 +4823,16 @@
               "unplaced": 15
             },
             "details": {
-              "solver-failed": "no-room: {\"ids\":[\"item:epsilon\",\"item:delta\",\"item:gamma\",\"item:alpha\",\"item:beta\"],\"needed\":3.176043000000001,\"available\":1.1999999999999997} (the labels do not fit between the pins and the region edges)"
+              "solver-failed": "infeasible: {\"stage\":\"root\",\"conflict\":{\"kind\":\"infeasible\",\"minimal\":true,\"rules\":[{\"id\":\"r2\",\"name\":\"size:height\",\"type\":\"distribute\",\"strength\":\"medium\"},{\"id\":\"r12\",\"name\":\"order:item:beta before item:alpha\",\"type\":\"atLeast\",\"strength\":\"required\"}],\"bounds\":[{\"kind\":\"container\",\"width\":3,\"height\":1.2}],\"edits\":[]}} (The required rules, pins and safe region cannot all hold)"
             }
           }
         },
         "timing": {
-          "solveMs": 0.5,
+          "solveMs": 536.8,
           "solveCalls": 15,
-          "msPerSolve": 0.033,
-          "wallMs": 23,
-          "peakHeapMB": 35
+          "msPerSolve": 35.79,
+          "wallMs": 565,
+          "peakHeapMB": 29.6
         }
       },
       "manual": {
@@ -2659,2272 +4922,9 @@
         "timing": {
           "solveMs": 0.1,
           "solveCalls": 15,
-          "msPerSolve": 0.004,
-          "wallMs": 23,
-          "peakHeapMB": 3.4
-        }
-      }
-    }
-  },
-  "constrain": {
-    "math-annotations": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 51,
-            "maxOverlapPairs": 3,
-            "meanOverlapPairs": 1.5,
-            "clippedFrames": 16,
-            "maxClipOvershoot": 2.0055,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 43,
-            "maxOverlapPairs": 3,
-            "meanOverlapPairs": 1.2692,
-            "clippedFrames": 16,
-            "maxClipOvershoot": 2.0055,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 3,
-            "meanOverlapPairs": 3,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 9,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 38,
-          "peakHeapMB": 29.7
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 3.4214,
-            "meanLabelDisplacement": 0.9046,
-            "maxTotalDisplacement": 7.3376,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.3951,
-            "maxExtraStep": 1.0275
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 3.0764,
-            "meanLabelDisplacement": 0.8259,
-            "maxTotalDisplacement": 7.3376,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.3635,
-            "maxExtraStep": 0.8175
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 5.6639,
-            "meanLabelDisplacement": 1.416,
-            "maxTotalDisplacement": 6.028,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.5969,
-            "maxExtraStep": 1.0275
-          },
-          "nativeClean": {
-            "frames": 9,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 1.1995,
-            "meanLabelDisplacement": 0.3998,
-            "maxTotalDisplacement": 1.8105,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1272,
-            "maxExtraStep": 0.0758
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 16,
-            "reasons": {
-              "outside-safe-area": 16
-            },
-            "outcomes": {
-              "applied": 44,
-              "retained": 16
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.8,
-          "solveCalls": 60,
-          "msPerSolve": 0.013,
-          "wallMs": 165,
-          "peakHeapMB": 33.4
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0.6707,
-            "meanLabelDisplacement": 0.1778,
-            "maxTotalDisplacement": 2.435,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1992,
-            "maxExtraStep": 0.8369
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0.67,
-            "meanLabelDisplacement": 0.1791,
-            "maxTotalDisplacement": 2.435,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.2147,
-            "maxExtraStep": 0.8369
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0.6756,
-            "meanLabelDisplacement": 0.1689,
-            "maxTotalDisplacement": 0.848,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0999,
-            "maxExtraStep": 0.381
-          },
-          "nativeClean": {
-            "frames": 9,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 0.0141,
-            "meanLabelDisplacement": 0.0047,
-            "maxTotalDisplacement": 0.0622,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0242,
-            "maxExtraStep": 0.0622
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {
-              "applied": 60
-            },
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 583.9,
-          "solveCalls": 60,
-          "msPerSolve": 9.732,
-          "wallMs": 758,
-          "peakHeapMB": 47.7
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 2,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.0333,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 7.4171,
-            "meanLabelDisplacement": 2.1821,
-            "maxTotalDisplacement": 14.7181,
-            "leaderCrossingFrames": 10,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 0.6489,
-            "maxExtraStep": 4.6108
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 7.9549,
-            "meanLabelDisplacement": 2.3669,
-            "maxTotalDisplacement": 14.7181,
-            "leaderCrossingFrames": 2,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 0.4752,
-            "maxExtraStep": 0.1848
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 2,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.25,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 3.9219,
-            "meanLabelDisplacement": 0.9805,
-            "maxTotalDisplacement": 10.8933,
-            "leaderCrossingFrames": 8,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 1.7561,
-            "maxExtraStep": 4.6108
-          },
-          "nativeClean": {
-            "frames": 9,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 18.9,
-            "legible": true,
-            "meanTotalDisplacement": 9.4885,
-            "meanLabelDisplacement": 3.1628,
-            "maxTotalDisplacement": 14.7181,
-            "leaderCrossingFrames": 1,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 0.3698,
-            "maxExtraStep": 0.1848
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 52,
-            "reasons": {
-              "overlap": 36,
-              "outside-safe-area": 16
-            },
-            "outcomes": {
-              "applied": 8,
-              "retained": 52
-            },
-            "details": {
-              "overlap": "overlap: overlap area 0.0228",
-              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.7481"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.3,
-          "solveCalls": 60,
-          "msPerSolve": 0.004,
-          "wallMs": 133,
-          "peakHeapMB": 70.8
-        }
-      }
-    },
-    "dashboard-numbers": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 64,
-            "overlapFrames": 16,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.4375,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 56,
-            "overlapFrames": 16,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.5,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 48,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 37,
-          "peakHeapMB": 31.4
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 64,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.1875,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 2.8001,
-            "meanLabelDisplacement": 0.7,
-            "maxTotalDisplacement": 5.7437,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1143,
-            "maxExtraStep": 1.4199
-          },
-          "steady": {
-            "frames": 56,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.2143,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 2.9485,
-            "meanLabelDisplacement": 0.7371,
-            "maxTotalDisplacement": 5.7437,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0634,
-            "maxExtraStep": 0.3491
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 1.7615,
-            "meanLabelDisplacement": 0.4404,
-            "maxTotalDisplacement": 4.3951,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.4636,
-            "maxExtraStep": 1.4199
-          },
-          "nativeClean": {
-            "frames": 48,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 3.6381,
-            "meanLabelDisplacement": 0.9095,
-            "maxTotalDisplacement": 5.7437,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1228,
-            "maxExtraStep": 1.4199
-          },
-          "solve": {
-            "calls": 64,
-            "failures": 8,
-            "reasons": {
-              "outside-safe-area": 8
-            },
-            "outcomes": {
-              "applied": 56,
-              "retained": 8
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.8,
-          "solveCalls": 64,
-          "msPerSolve": 0.013,
-          "wallMs": 133,
-          "peakHeapMB": 35.9
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 64,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.3731,
-            "meanLabelDisplacement": 0.0933,
-            "maxTotalDisplacement": 1.6993,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0678,
-            "maxExtraStep": 0.8711
-          },
-          "steady": {
-            "frames": 56,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.4263,
-            "meanLabelDisplacement": 0.1066,
-            "maxTotalDisplacement": 1.6993,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0776,
-            "maxExtraStep": 0.8711
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 48,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 64,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {
-              "applied": 64
-            },
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 747.3,
-          "solveCalls": 64,
-          "msPerSolve": 11.677,
-          "wallMs": 898,
-          "peakHeapMB": 64.7
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 64,
-            "overlapFrames": 16,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.4375,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.7,
-            "meanLabelDisplacement": 0.175,
-            "maxTotalDisplacement": 1.4,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0222,
-            "maxExtraStep": 0.5
-          },
-          "steady": {
-            "frames": 56,
-            "overlapFrames": 16,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 0.5,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.75,
-            "meanLabelDisplacement": 0.1875,
-            "maxTotalDisplacement": 1.4,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.35,
-            "meanLabelDisplacement": 0.0875,
-            "maxTotalDisplacement": 1.4,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.175,
-            "maxExtraStep": 0.5
-          },
-          "nativeClean": {
-            "frames": 48,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 40.5,
-            "legible": true,
-            "meanTotalDisplacement": 0.9333,
-            "meanLabelDisplacement": 0.2333,
-            "maxTotalDisplacement": 1.4,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0298,
-            "maxExtraStep": 0.5
-          },
-          "solve": {
-            "calls": 64,
-            "failures": 32,
-            "reasons": {
-              "outside-safe-area": 32
-            },
-            "outcomes": {
-              "applied": 32,
-              "retained": 32
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.3,
-          "solveCalls": 64,
-          "msPerSolve": 0.005,
-          "wallMs": 123,
-          "peakHeapMB": 35.4
-        }
-      }
-    },
-    "multilingual-titles": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 46,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 46,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 39,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 39,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 7,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 7,
-            "maxClipOvershoot": 5.8653,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 103,
-          "peakHeapMB": 14.8
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 46,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 46,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 39,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 39,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 7,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 7,
-            "maxClipOvershoot": 5.8653,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 46,
-            "failures": 46,
-            "reasons": {
-              "outside-safe-area": 46
-            },
-            "outcomes": {
-              "unplaced": 46
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 1.3,
-          "solveCalls": 46,
-          "msPerSolve": 0.028,
-          "wallMs": 467,
-          "peakHeapMB": 0
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 46,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 46,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 39,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 39,
-            "maxClipOvershoot": 6.1678,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 7,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 7,
-            "maxClipOvershoot": 5.8653,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 46,
-            "failures": 46,
-            "reasons": {
-              "solver-failed": 46
-            },
-            "outcomes": {
-              "unplaced": 46
-            },
-            "details": {
-              "solver-failed": "infeasible: {\"ids\":[\"item:en\",\"item:ru\",\"item:el\",\"item:de\"],\"why\":\"an item is larger than the safe region\"} (unsatisfiable constraint)"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 97,
-          "solveCalls": 46,
-          "msPerSolve": 2.109,
-          "wallMs": 562,
-          "peakHeapMB": 17.6
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 46,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 46,
-            "maxClipOvershoot": 1.0207,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 39,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 39,
-            "maxClipOvershoot": 1.0207,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 7,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 7,
-            "maxClipOvershoot": 0.8392,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 46,
-            "failures": 46,
-            "reasons": {
-              "outside-safe-area": 46
-            },
-            "outcomes": {
-              "unplaced": 46
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.4,
-          "solveCalls": 46,
           "msPerSolve": 0.009,
-          "wallMs": 452,
-          "peakHeapMB": 3.6
-        }
-      },
-      "reflow": {
-        "metrics": {
-          "overall": {
-            "frames": 46,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 30.38,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 39,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 30.38,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 7,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 30.38,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 152,
-          "peakHeapMB": 28.6
-        }
-      }
-    },
-    "animated-network": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 23,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.3833,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 19,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.3654,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 4,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.5,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 37,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 27,
-          "peakHeapMB": 28.8
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 16.2595,
-            "meanLabelDisplacement": 2.7099,
-            "maxTotalDisplacement": 19.557,
-            "leaderCrossingFrames": 1,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 0.8682,
-            "maxExtraStep": 0.8345
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 16.6152,
-            "meanLabelDisplacement": 2.7692,
-            "maxTotalDisplacement": 19.557,
-            "leaderCrossingFrames": 1,
-            "maxLeaderCrossings": 1,
-            "meanExtraMotion": 0.8596,
-            "maxExtraStep": 0.8345
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 13.9473,
-            "meanLabelDisplacement": 2.3245,
-            "maxTotalDisplacement": 14.6872,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.923,
-            "maxExtraStep": 0.4771
-          },
-          "nativeClean": {
-            "frames": 37,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 15.728,
-            "meanLabelDisplacement": 2.6213,
-            "maxTotalDisplacement": 18.6143,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.8381,
-            "maxExtraStep": 0.5053
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {
-              "applied": 60
-            },
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 1,
-          "solveCalls": 60,
-          "msPerSolve": 0.016,
-          "wallMs": 134,
-          "peakHeapMB": 18.9
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0.0952,
-            "meanLabelDisplacement": 0.0159,
-            "maxTotalDisplacement": 0.4701,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0521,
-            "maxExtraStep": 0.4701
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0.0992,
-            "meanLabelDisplacement": 0.0165,
-            "maxTotalDisplacement": 0.4701,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0551,
-            "maxExtraStep": 0.4701
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0.0691,
-            "meanLabelDisplacement": 0.0115,
-            "maxTotalDisplacement": 0.1801,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0328,
-            "maxExtraStep": 0.1801
-          },
-          "nativeClean": {
-            "frames": 37,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 0.0123,
-            "meanLabelDisplacement": 0.0021,
-            "maxTotalDisplacement": 0.0737,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.0313,
-            "maxExtraStep": 0.3165
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {
-              "applied": 60
-            },
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 1095.9,
-          "solveCalls": 60,
-          "msPerSolve": 18.265,
-          "wallMs": 1208,
-          "peakHeapMB": 55.2
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 2,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.0333,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 7.532,
-            "meanLabelDisplacement": 1.2553,
-            "maxTotalDisplacement": 22.0851,
-            "leaderCrossingFrames": 17,
-            "maxLeaderCrossings": 2,
-            "meanExtraMotion": 0.843,
-            "maxExtraStep": 5.0818
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 6.3224,
-            "meanLabelDisplacement": 1.0537,
-            "maxTotalDisplacement": 22.0851,
-            "leaderCrossingFrames": 11,
-            "maxLeaderCrossings": 2,
-            "meanExtraMotion": 0.5416,
-            "maxExtraStep": 0.6119
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 2,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.25,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 15.3947,
-            "meanLabelDisplacement": 2.5658,
-            "maxTotalDisplacement": 21.6555,
-            "leaderCrossingFrames": 6,
-            "maxLeaderCrossings": 2,
-            "meanExtraMotion": 2.7646,
-            "maxExtraStep": 5.0818
-          },
-          "nativeClean": {
-            "frames": 37,
-            "overlapFrames": 2,
-            "maxOverlapPairs": 1,
-            "meanOverlapPairs": 0.0541,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 24.3,
-            "legible": true,
-            "meanTotalDisplacement": 6.5586,
-            "meanLabelDisplacement": 1.0931,
-            "maxTotalDisplacement": 22.0851,
-            "leaderCrossingFrames": 8,
-            "maxLeaderCrossings": 2,
-            "meanExtraMotion": 0.9252,
-            "maxExtraStep": 5.0818
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 34,
-            "reasons": {
-              "overlap": 34
-            },
-            "outcomes": {
-              "applied": 26,
-              "retained": 34
-            },
-            "details": {
-              "overlap": "overlap: overlap area 0.0033"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.2,
-          "solveCalls": 60,
-          "msPerSolve": 0.003,
-          "wallMs": 96,
-          "peakHeapMB": 37.7
-        }
-      }
-    },
-    "captioned-explainer": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 59,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5833,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 51,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5192,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 2,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 37,
-          "peakHeapMB": 16.3
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 59,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5833,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 51,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5192,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 2,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 60,
-            "reasons": {
-              "overlap": 50,
-              "outside-safe-area": 10
-            },
-            "outcomes": {
-              "unplaced": 60
-            },
-            "details": {
-              "overlap": "overlap: overlap area 0.4676; overlap: overlap area 0.2047",
-              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.8697; overlap: overlap area 0.5951"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.8,
-          "solveCalls": 60,
-          "msPerSolve": 0.013,
-          "wallMs": 163,
-          "peakHeapMB": 77.3
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 1.339,
-            "meanLabelDisplacement": 0.4463,
-            "maxTotalDisplacement": 2.9899,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1376,
-            "maxExtraStep": 1.6721
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 1.2874,
-            "meanLabelDisplacement": 0.4291,
-            "maxTotalDisplacement": 2.9899,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0.1592,
-            "maxExtraStep": 1.6721
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 1.6745,
-            "meanLabelDisplacement": 0.5582,
-            "maxTotalDisplacement": 1.6745,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {
-              "applied": 60
-            },
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 820.8,
-          "solveCalls": 60,
-          "msPerSolve": 13.68,
-          "wallMs": 1020,
-          "peakHeapMB": 57.2
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 60,
-            "overlapFrames": 59,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5833,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 52,
-            "overlapFrames": 51,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 1.5192,
-            "clippedFrames": 13,
-            "maxClipOvershoot": 2.5334,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 8,
-            "overlapFrames": 8,
-            "maxOverlapPairs": 2,
-            "meanOverlapPairs": 2,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 20.25,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 60,
-            "failures": 60,
-            "reasons": {
-              "overlap": 47,
-              "outside-safe-area": 13
-            },
-            "outcomes": {
-              "unplaced": 60
-            },
-            "details": {
-              "overlap": "overlap: overlap area 0.2445",
-              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.2477; overlap: overlap area 0.0102; overlap: overlap area 0.4802"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.3,
-          "solveCalls": 60,
-          "msPerSolve": 0.005,
-          "wallMs": 166,
-          "peakHeapMB": 88.5
-        }
-      }
-    },
-    "impossible-layout": {
-      "native": {
-        "metrics": {
-          "overall": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 0,
-            "failures": 0,
-            "reasons": {},
-            "outcomes": {},
-            "details": {}
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 0,
-          "msPerSolve": 0,
-          "wallMs": 5,
-          "peakHeapMB": 18.6
-        }
-      },
-      "stacking": {
-        "metrics": {
-          "overall": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 15,
-            "failures": 15,
-            "reasons": {
-              "outside-safe-area": 15
-            },
-            "outcomes": {
-              "unplaced": 15
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0.2,
-          "solveCalls": 15,
-          "msPerSolve": 0.011,
-          "wallMs": 23,
-          "peakHeapMB": 16.3
-        }
-      },
-      "constrained": {
-        "metrics": {
-          "overall": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 15,
-            "failures": 15,
-            "reasons": {
-              "solver-failed": 15
-            },
-            "outcomes": {
-              "unplaced": 15
-            },
-            "details": {
-              "solver-failed": "infeasible: {\"stage\":\"root\",\"conflict\":{\"kind\":\"infeasible\",\"minimal\":true,\"rules\":[{\"id\":\"r2\",\"name\":\"size:height\",\"type\":\"distribute\",\"strength\":\"medium\"},{\"id\":\"r12\",\"name\":\"order:item:beta before item:alpha\",\"type\":\"atLeast\",\"strength\":\"required\"}],\"bounds\":[{\"kind\":\"container\",\"width\":3,\"height\":1.2}],\"edits\":[]}} (The required rules, pins and safe region cannot all hold)"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 446.7,
-          "solveCalls": 15,
-          "msPerSolve": 29.78,
-          "wallMs": 473,
-          "peakHeapMB": 21.2
-        }
-      },
-      "manual": {
-        "metrics": {
-          "overall": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "steady": {
-            "frames": 15,
-            "overlapFrames": 15,
-            "maxOverlapPairs": 10,
-            "meanOverlapPairs": 10,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 33.75,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "edit": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "nativeClean": {
-            "frames": 0,
-            "overlapFrames": 0,
-            "maxOverlapPairs": 0,
-            "meanOverlapPairs": 0,
-            "clippedFrames": 0,
-            "maxClipOvershoot": 0,
-            "minFontPx": 0,
-            "legible": true,
-            "meanTotalDisplacement": 0,
-            "meanLabelDisplacement": 0,
-            "maxTotalDisplacement": 0,
-            "leaderCrossingFrames": 0,
-            "maxLeaderCrossings": 0,
-            "meanExtraMotion": 0,
-            "maxExtraStep": 0
-          },
-          "solve": {
-            "calls": 15,
-            "failures": 15,
-            "reasons": {
-              "outside-safe-area": 15
-            },
-            "outcomes": {
-              "unplaced": 15
-            },
-            "details": {
-              "outside-safe-area": "outside-safe-area; overlap: overlap area 0.6670; overlap: overlap area 0.5643; overlap: overlap area 0.2666; overlap: overlap area 0.1421; overlap: overlap area 0.5656; overlap: overlap area 0.3508; overlap: overlap area 0.2316; overlap: overlap area 0.6511; overlap: overlap area 0.7389; overlap: overlap area 0.7678"
-            }
-          }
-        },
-        "timing": {
-          "solveMs": 0,
-          "solveCalls": 15,
-          "msPerSolve": 0.003,
-          "wallMs": 22,
-          "peakHeapMB": 22.1
+          "wallMs": 34,
+          "peakHeapMB": 16.1
         }
       }
     }
@@ -13212,5 +13212,5 @@
       }
     }
   },
-  "recordedInMs": 52837
+  "recordedInMs": 66085
 }

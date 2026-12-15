@@ -1,3 +1,8 @@
+---
+title: "JS encoders: APNG, frame-ZIP, ffmpeg-free GIF"
+description: "Raw isomorphic APNG, frame-ZIP and GIF encoders exported from @johnhenry/ecmanim/encoders: RGBA frames in, bytes out."
+---
+
 # JS encoders: APNG, frame-ZIP, ffmpeg-free GIF
 
 First-party, canvas-free, `node:`-free encoders in `src/encoders/`. RGBA frames
