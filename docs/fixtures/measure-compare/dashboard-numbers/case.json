@@ -22,8 +22,8 @@
   },
   "solver": {
     "package": "@johnhenry/constrain",
-    "version": "0.1.0",
-    "commit": "9294cb9",
+    "version": "0.2.0",
+    "commit": "b5aec04",
     "module": "tooling/ecmanim-solver.mjs",
     "export": "solve (createTopLeftSolver())"
   },

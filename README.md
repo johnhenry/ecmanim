@@ -63,7 +63,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
   loads into *both* ecmanim and Python manim, and a shared **Rust→WASM math
   core** callable from JS and Python (verified byte-identical). See
   [docs/plugins.md](docs/plugins.md).
-- **Near-complete manim parity.** ~390 exports, ~120 registered mobjects, ~67
+- **Near-complete manim parity.** 800+ exports on the main entry, ~120 registered mobjects, ~67
   animations, all 45 registered rate functions (51 exported), and the full
   ~2200-color palette. See the [parity table](#api-parity-with-manim).
 

@@ -10,6 +10,10 @@ The `ecmanim` command (`bin/ecmanim.ts`) is a JavaScript port of manim's
 
 ```
 ecmanim render <file> [scene] [options]
+ecmanim serve --project <dir> [--port 5990] [--host 127.0.0.1] [--data <dir>]
+ecmanim worker --coordinator <url> --project <dir>
+ecmanim submit <scene> [--coordinator <url>] [options]
+ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json]
 ecmanim cfg [--write]
 ecmanim init [file]
@@ -197,6 +201,46 @@ comprehensions, and statements whose arguments span several lines), so review th
 - `--wildcard`: emit a single `import * as mn from ...` instead of a named import of the identifiers it detected.
 - `--import-from <spec>`: the module specifier the generated import uses (default `ecmanim`).
 - `-h`, `--help`: print usage. An unknown flag, or a second input file, prints usage and exits 2; an unreadable input exits 1.
+
+---
+
+## Render service: `serve`, `worker`, `submit`, `jobs`
+
+Four commands run and use the render service (`@johnhenry/ecmanim/service`): a coordinator
+that keeps a job queue and stores artifacts, pull-model workers that render the jobs, and
+two client commands. The coordinator and the workers must be able to read the same project
+directory; `submit` names a scene by its path inside it.
+
+```
+ecmanim serve  --project <dir> [--port 5990] [--host 127.0.0.1] [--data <dir>]
+ecmanim worker --coordinator <url> --project <dir>
+ecmanim submit <scene> [--coordinator <url>] [--export <name>] [--params <json> | --params-file <path>]
+               [--webhook <url> [--webhook-secret <s>]] [--priority <n>] [--wait] [--download <path>]
+               [-q|--quality <preset>] [-f|--format <fmt>] [--fps <n>] [--resolution <WxH>] [--bg <color>]
+ecmanim jobs   [--coordinator <url>] [--status <state>] [--watch]
+```
+
+- **`serve`** starts the coordinator and prints its URL. `--project` is required (exit 1
+  without it). Defaults: port 5990, host `127.0.0.1`; queue database and artifacts live in
+  `--data` (default `<project>/.ecmanim-service`). It runs until killed.
+- **`worker`** polls the coordinator for jobs, renders them from `--project` and uploads the result.
+  `--project` is required. Stop it with Ctrl+C.
+- **`submit`** posts a job for `<scene>` (a path relative to the deployed project) and prints
+  `job <id> queued`. `--export` picks a scene export, `--params` / `--params-file` pass JSON
+  parameters, `--webhook` registers a callback URL (signed with `--webhook-secret` when
+  given), `--priority` orders the queue, and the render flags set the job's render options.
+  `--wait` polls once a second, printing the state and segment progress, and exits 1 if the
+  job ends `failed` or `canceled`; `--download <path>` implies `--wait` and saves the finished
+  artifact there. Without either it returns right after queueing. A rejected job exits 1.
+- **`jobs`** lists jobs as `<id>  <state>  <segments done>/<total>  <scene>`, or `(no jobs)`. `--status` filters by state and `--watch` re-lists every
+  two seconds until interrupted. States: `queued`, `claimed`, `running`, `uploading`, `done`,
+  `failed`, `canceled`.
+
+Where it runs: `--coordinator` defaults to the `ECMANIM_COORDINATOR_URL` environment variable, then
+`http://127.0.0.1:5990`. Authentication uses bearer tokens from the environment:
+`ECMANIM_API_TOKEN` (clients: `submit`, `jobs`) and `ECMANIM_WORKER_TOKEN` (workers). If either is
+unset when `serve` starts, it warns that the matching API is unauthenticated. Set both before
+exposing the coordinator beyond loopback.
 
 ---
 

@@ -1,3 +1,8 @@
+---
+title: "Geometry figures (GeometryFigure)"
+description: "GeometryFigure draws textbook geometry (triangles, quadrilaterals, polygons, polyhedra) from a declarative spec, with standard marks and named parts you can point at or animate."
+---
+
 # Geometry figures (`GeometryFigure`)
 
 `GeometryFigure` (exported from the root `.` entry) draws textbook-style geometry

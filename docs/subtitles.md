@@ -1,3 +1,8 @@
+---
+title: "ASS/SSA subtitles"
+description: "Import and export of real ASS/SSA subtitles, including positioning, movement, karaoke timing and drawing-mode signs, rendered through ecmanim's own renderer."
+---
+
 # ASS/SSA subtitles
 
 Real ASS/SSA ("Advanced SubStation Alpha") subtitle import and export.

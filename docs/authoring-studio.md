@@ -424,3 +424,43 @@ and under test without a DOM.
 | `pickAt(px, py, mobjects, camera)` | The topmost mobject whose screen-space box contains the pixel, or `null` (what `attachInteractiveCamera` uses for hover and click) |
 | `ikHandles(chains)`, `pickIKHandle(px, py, chains, camera, radiusPx?)` | The draggable handles of named IK chains with their world positions, and the nearest one within `radiusPx` pixels (default 14) of a pixel, or `null` |
 | `ManimChartElement` | The class behind `<manim-chart>`; a placeholder function in Node so importing never throws. Register the tag with `defineManimChart()` |
+
+## Authoring reference: formats and the character-explainer vocabulary
+
+Values exported from `@johnhenry/ecmanim/authoring` that the sections above use without
+listing. Signatures are as in `src/authoring/formats.ts` and
+`src/authoring/character_explainer.ts`.
+
+**Format registry**
+
+| Export | What it does |
+|---|---|
+| `getFormat(name)` | The registered `Format` called `name`, or `undefined` |
+| `listFormats()` | Every registered `Format`, in registration order. Importing the package registers `title-card`, `character-explainer`, `explainer`, `chart-reveal` and `quote-card`; add yours with `registerFormat` |
+| `characterExplainerFormat` | The `Format` object registered as `character-explainer` (requires a `render` provider; the plan is repaired and falls back as described above) |
+
+**Vocabularies.** Constant tuples (`as const`), each with a matching string-union type. A plan may only use these values; anything else is dropped by `validateCharacterPlan` with a warning.
+
+| Export | Values | Used by |
+|---|---|---|
+| `POSE_NAMES` | `neutral`, `wave`, `point`, `think`, `excited`, `shrug`, `celebrate` | a cue's `pose` |
+| `CUE_DOS` | `point`, `pose`, `camera`, `fx`, `show`, `highlight` | a cue's `do` |
+| `CAMERA_KINDS` | `impact`, `pulse`, `shake` | a cue's `camera` |
+| `FX_KINDS` | `aura`, `explosion`, `smoke`, `beam` | a cue's `fx` |
+| `VISUAL_KINDS` | `text`, `math`, `diagram`, `chart`, `shape` | a visual's `kind` |
+| `VISUAL_REGIONS` | `right`, `top`, `bottom` | a visual's `at` |
+
+**Presenter rig and stage**
+
+| Export | What it does |
+|---|---|
+| `PRESENTER_BONES` | The presenter's `BoneSpec[]` (Y-up, angles relative to the parent, radians): `spine`, `neck`, `head`, `eyeA`, `eyeB`, `shoulderL`, `shoulderR`, `armL`, `foreL`, `handL`, `armR`, `foreR`, `handR`, `hipL`, `hipR`, `legUL`, `legLL`, `footL`, `legUR`, `legLR`, `footR` |
+| `PRESENTER_POSES` | `Record<PoseName, PartialPose>`: the named poses as partial poses over `PRESENTER_BONES` (`createPresenterPoseLibrary()` wraps them in a `PoseLibrary`) |
+| `STAGE` | The region visuals are laid out in, in world units: `{ left: -1.0, right: 6.6, top: 2.7, bottom: -3.55 }` (the frame is 14.22 x 8; the presenter stands to the left of it) |
+| `layoutVisuals(items, stage = STAGE)` | `items` are `{ id, at?, weight? }`. Returns `Record<id, { cx, cy, maxW, maxH }>`, the centre and maximum size of each visual's box. `top` and `bottom` visuals share a 1.05-high strip side by side; the rest stack top to bottom in order, with heights proportional to `weight` (default 1) and 0.3 gaps. Pass a smaller `stage` to leave room, for example below a two-line title |
+
+**Parsing model output**
+
+| Export | What it does |
+|---|---|
+| `parseModelJSON(raw)` | Pulls a JSON value out of model output without throwing: objects pass through; a string may be wrapped in a code fence or surrounded by chatter (the first balanced `{...}` or `[...]` is used). Returns `undefined` when nothing parses |
