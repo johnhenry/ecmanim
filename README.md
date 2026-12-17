@@ -39,6 +39,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 - [Backends](#backends)
 - [CLI](#cli)
 - [Claude Code skills](#claude-code-skills)
+- [MCP server](#mcp-server)
 - [Plugins](#plugins)
 - [Examples](#examples)
 - [Parity campaigns](#parity-campaigns)
@@ -193,6 +194,7 @@ Runnable examples: [`examples/measure-labels.ts`](examples/measure-labels.ts),
 | `ecmanim/physics/rapier2d`, `ecmanim/physics/rapier3d` | optional dependency | rigid-body physics | real collision engines over optional Rapier WASM ([docs/physics.md](docs/physics.md)) |
 | `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 | `ecmanim/skeletal` | Node + browser | skeletal animation | `Skeleton`, FK, `Pose` tweening, `PoseLibrary` ([docs/skeletal.md](docs/skeletal.md)) |
+| `ecmanim/mcp` | Node | MCP server library (optional peers `@modelcontextprotocol/server`, `zod`) | `createEcmanimMcpServer`, `serveEcmanimMcpStdio`, `loadSkillCatalog` ([docs/mcp.md](docs/mcp.md)) |
 | `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 
 The Canvas-2D CPU backend is the default and the only one needed for headless
@@ -234,14 +236,32 @@ Full flag and subcommand reference, config-file format, caching, and sections:
 
 [`skills/`](skills/) is a portable skill package for authoring ecmanim scenes
 with Claude Code — a router skill ([`skills/ecmanim/`](skills/ecmanim/)) plus
-10 domain skills (timeline/sequencing, captions & audio, voiceover,
-presentation/diagrams, interchange, physics, the prompt-to-video authoring
-pipeline, Studio live-preview, CLI/render mechanics, practical-authoring
-troubleshooting). Not auto-loaded — copy or symlink `skills/` into
+domain skills for timeline/sequencing, captions and audio, voiceover,
+presentation and diagrams, interchange, physics, the prompt-to-video authoring
+pipeline, Studio live-preview, CLI and render mechanics, practical authoring,
+data visualization, subtitles and the MCP server (the full list is in
+[`skills/README.md`](skills/README.md)). Not auto-loaded — copy or symlink `skills/` into
 `~/.claude/skills/` or a target project's `.claude/skills/` to use it. It
 teaches the Plan → Code → Render → Verify → Iterate authoring loop; it doesn't
 cover the parity-campaign galleries below, which are recreations of other
 tools' example suites rather than authoring guidance.
+
+## MCP server
+
+`ecmanim mcp --project <dir>` serves ecmanim to any [MCP](https://modelcontextprotocol.io) client over stdio: read-only tools
+to list scenes, validate timelines and read the bundled skills, tools to list render jobs on a coordinator, and
+`ecmanim_inspect_scene` and `ecmanim_render_scene`, which run scene code and are **refused unless you pass
+`--allow-render`** (or set `ECMANIM_MCP_ALLOW_RENDER=1`). Everything is confined to the one `--project` directory,
+renders are capped and written only to `ecmanim-mcp-out/`, and the skills are also served through the MCP Skills
+extension. `@modelcontextprotocol/server` and `zod` are optional peers, installed only if you use this:
+
+```bash
+npm install @johnhenry/ecmanim @modelcontextprotocol/server zod
+npx ecmanim mcp --project .
+```
+
+Scene code is not sandboxed, so enabling renders means trusting the scene files in that directory. Details:
+[docs/mcp.md](docs/mcp.md).
 
 ## Plugins
 

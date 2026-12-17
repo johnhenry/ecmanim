@@ -62,6 +62,10 @@
     "./physics/rapier3d": {
       "types": "./dist/physics/rapier3d.d.ts",
       "default": "./dist/physics/rapier3d.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "default": "./dist/mcp/index.js"
     }
   },
   "bin": {
@@ -120,6 +124,18 @@
     "three": "^0.185.1",
     "yoga-layout": "^3.2.1"
   },
+  "peerDependencies": {
+    "@modelcontextprotocol/server": ">=2.5.0 <3",
+    "zod": "^4.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/server": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "fflate": "^0.8.3",
     "gifenc": "^1.0.3",
@@ -130,11 +146,14 @@
     "polygon-clipping": "^0.15.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "@types/node": "^26.1.0",
     "@types/three": "^0.185.0",
     "jsdom": "^29.1.1",
     "mermaid": "^11.16.0",
     "playwright-core": "1.66.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zod": "4.6.7"
   }
 }

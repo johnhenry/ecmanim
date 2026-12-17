@@ -54,6 +54,10 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 
 [Captions and audio-reactive](captions-audio.md), [Voiceover](voiceover.md) and [ASS/SSA subtitles](subtitles.md).
 
+## Agents
+
+[MCP server](mcp.md): `ecmanim mcp` gives an MCP client read-only project tools, an opt-in inspect and render, and the bundled skills, confined to one project directory.
+
 ## Authoring and Studio
 
 - [Authoring layer and Studio](authoring-studio.md): plan IR, quality gates, formats and providers, the character explainer, the Studio preview, placement corrections, helper and vocabulary reference.

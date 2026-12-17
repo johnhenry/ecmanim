@@ -7,6 +7,7 @@
 //   ecmanim plugins
 //   ecmanim checkhealth
 //   ecmanim validate-timeline <file.json>...
+//   ecmanim mcp --project <dir> [--allow-render]
 //
 // The scene file may either:
 //   (a) export a Scene subclass (default export, or named via [scene]/-a), or
@@ -99,6 +100,7 @@ Usage:
   ecmanim plugins
   ecmanim checkhealth
   ecmanim validate-timeline <file.json>...
+  ecmanim mcp --project <dir> [--allow-render]
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
@@ -151,6 +153,7 @@ Subcommands:
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
   validate-timeline <file.json>...  Check timeline JSON against the timeline schema
+  mcp --project <dir> [--allow-render]  Serve ecmanim to an MCP client over stdio (needs @modelcontextprotocol/server and zod; scene-running tools are off unless --allow-render)
 
 Examples:
   ecmanim render examples/basic.ts BasicScene -q high -o out.mp4
@@ -738,7 +741,7 @@ async function main() {
 
   // Exit 0 for an explicit --help (with or without a subcommand); exit 1 only
   // for a genuinely missing-usage invocation (bare `ecmanim`, no help flag).
-  if (args.help || (!cmd)) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
+  if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
   switch (cmd) {
     case "render": return cmdRender(args);
@@ -754,6 +757,12 @@ async function main() {
     case "validate-timeline": {
       const ok = await cmdValidateTimeline(args);
       process.exit(ok ? 0 : 1);
+    }
+    case "mcp": {
+      // Loaded lazily: the MCP SDK and zod are optional peers and must never be imported by the other commands.
+      const { runMcpCommand } = await import(nodePath("../src/mcp/cli.ts"));
+      const code = await runMcpCommand(process.argv.slice(3));
+      process.exit(code);
     }
     case "checkhealth": {
       const ok = await cmdCheckhealth();

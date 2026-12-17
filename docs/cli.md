@@ -20,6 +20,7 @@ ecmanim init [file]
 ecmanim plugins
 ecmanim checkhealth
 ecmanim validate-timeline <file.json>...
+ecmanim mcp --project <dir> [--allow-render]
 py2ts <input.py> [-o <output.ts>] [--wildcard] [--import-from <spec>]   # separate command
 ```
 
@@ -168,6 +169,17 @@ is invalid. The same check ships standalone as `timeline-validate` in
 `packages/timeline-schema`.
 
 ---
+
+## `mcp`
+
+```
+ecmanim mcp --project <dir> [--allow-render]
+```
+
+Serves ecmanim to an MCP client over stdio, confined to `--project`. Tools that run scene code are refused
+unless `--allow-render` (or `ECMANIM_MCP_ALLOW_RENDER=1`) is given. Needs the optional packages
+`@modelcontextprotocol/server` and `zod`. Exit status 2 when it cannot start (no `--project`, a bad directory, an
+unknown flag, or the packages are not installed). See [MCP server](mcp.md).
 
 ## `checkhealth`
 

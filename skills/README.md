@@ -36,6 +36,14 @@ ln -s "$(pwd)/skills/ecmanim" ~/.claude/skills/ecmanim
 ln -s "$(pwd)/skills/ecmanim-voiceover" ~/.claude/skills/ecmanim-voiceover
 ```
 
+### Option C: over MCP
+
+`ecmanim mcp --project <dir>` serves these skills to any MCP client that supports the Skills extension
+(`skills/list`, `skills/get`, `resources/read`), and through the `ecmanim_list_skills` and `ecmanim_describe_skill`
+tools for clients that do not. See [`ecmanim-mcp`](ecmanim-mcp/SKILL.md) and [the MCP docs](../docs/mcp.md). The
+folder is validated strictly when the server loads it, so each `SKILL.md`'s `name` must equal its folder and its
+`description` must not contain `: ` unless quoted.
+
 ## Layout
 
 Start with [`ecmanim/SKILL.md`](ecmanim/SKILL.md) — the root skill. It covers
@@ -56,6 +64,7 @@ to the domain skill that fits the task at hand:
 | [`ecmanim-render-cli`](ecmanim-render-cli/SKILL.md) | The `ecmanim` CLI (including `inspect`), quality/output presets, caching, renderer backends |
 | [`ecmanim-practical-authoring`](ecmanim-practical-authoring/SKILL.md) | `ecmanim inspect` and the measure API (measure, inspect and place before you render), layout math (frame geometry, measured text width, `Axes` centering), a verification discipline, a bug-report template |
 | [`ecmanim-dataviz`](ecmanim-dataviz/SKILL.md) | D3-parity data visualization: scales, shape generators, hierarchy layouts, force simulation, `dataJoin`, charts |
+| [`ecmanim-mcp`](ecmanim-mcp/SKILL.md) | The `ecmanim mcp` server: when to use its tools instead of the CLI, tool order, why inspect and render are opt-in, project-root path rules, limits, error recovery |
 | [`ecmanim-subtitles`](ecmanim-subtitles/SKILL.md) | Import and export ASS/SSA subtitle files (`loadASS()`), karaoke sweeps and typesetting |
 
 ## Design notes
