@@ -10,7 +10,8 @@
 //  * Renders write only to <root>/ecmanim-mcp-out/, never overwrite, and are capped in size, resolution, fps and time.
 //  * A coordinator URL/token come from the server's environment only and are never returned.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, existsSync, unlinkSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, lstatSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -81,7 +82,15 @@ function failFrom(e: unknown): ToolResult {
   return fail("internal error while running the tool; the server's stderr has details");
 }
 
-const redact = (text: string, root: string): string => text.split(root).join("<project>");
+const PKG_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
+/** Keep absolute paths out of anything returned to the agent: the project root, this install and the home directory. */
+const redact = (text: string, root: string): string => {
+  let out = text.split(root).join("<project>");
+  if (PKG_ROOT.length > 1) out = out.split(PKG_ROOT).join("<ecmanim>");
+  const home = homedir();
+  if (home.length > 1) out = out.split(home).join("~");
+  return out;
+};
 const tail = (text: string, n: number): string => (text.length > n ? "..." + text.slice(text.length - n) : text);
 
 // ---- input schemas ----------------------------------------------------------------------------------------
@@ -211,13 +220,15 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
     },
     ({ path }) => {
       try {
+        if (extname(path).toLowerCase() !== ".json") return fail("a timeline is a .json file");
         const file = resolveInRoot(root, path, { kind: "file" });
         if (statSync(file).size > LIMITS.maxTimelineBytes) return fail(`timeline is larger than ${LIMITS.maxTimelineBytes} bytes`);
         let doc: any;
         try {
           doc = JSON.parse(readFileSync(file, "utf8"));
         } catch (e) {
-          return fail(`${path} is not valid JSON: ${(e as Error).message}`);
+          // V8's parse errors quote the start of the text; never echo file content back to the agent.
+          return fail(`${path} is not valid JSON`);
         }
         const { valid, errors } = validateTimeline(doc);
         return ok({ path, valid, schemaVersion: doc?.schemaVersion ?? null, errorCount: errors.length, errors: errors.slice(0, 50) });
@@ -364,10 +375,12 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
           sceneDuration: report.sceneDuration ?? null,
           fps: report.fps,
           framesMeasured: Array.isArray(report.samples) ? report.samples.length : 0,
-          problems: problems.slice(0, 30),
-          problemsTruncated: problems.length > 30,
-          notes: Array.isArray(report.notes) ? report.notes.slice(0, 10) : [],
-          proof: report.proof?.note ?? null,
+          ...(JSON.parse(redact(JSON.stringify({
+            problems: problems.slice(0, 30),
+            problemsTruncated: problems.length > 30,
+            notes: Array.isArray(report.notes) ? report.notes.slice(0, 10) : [],
+            proof: report.proof?.note ?? null,
+          }), root)) as Record<string, unknown>),
         });
       });
     },
@@ -408,17 +421,31 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
         const stem = (name ?? `${basename(file, extname(file))}-${sceneName ?? "default"}`).replace(/[^A-Za-z0-9_-]/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 64) || "render";
         const outDir = ensureOutputDir(root, OUTPUT_DIR);
         const outFile = join(outDir, `${stem}.${format}`);
-        if (existsSync(outFile)) return fail(`${OUTPUT_DIR}/${stem}.${format} already exists; pick another name (renders never overwrite)`);
+        // lstat, not exists: a dangling symlink planted at this name would otherwise be written through.
+        let taken = true;
+        try { lstatSync(outFile); } catch { taken = false; }
+        if (taken) return fail(`${OUTPUT_DIR}/${stem}.${format} already exists; pick another name (renders never overwrite)`);
+        const before = new Set(readdirSync(outDir));
+        // A failed or killed render can leave partial files (encoder temp files); remove what this run created.
+        const cleanup = (keep?: string): void => {
+          for (const n of readdirSync(outDir)) if (!before.has(n) && join(outDir, n) !== keep) rmSync(join(outDir, n), { force: true, recursive: true });
+        };
         const childOptions = JSON.stringify({ output: outFile, quality, format, width: w, height: h, fps });
         const t0 = Date.now();
         const r = await runCli([file, sceneName ?? "", childOptions], { script: renderChildEntry(), cwd: outDir, timeoutMs: timeoutSeconds * 1000, env });
-        if (r.timedOut || r.code !== 0) return describeFailure("render", r, timeoutSeconds);
-        if (!existsSync(outFile)) return fail("the render finished but produced no output; check that the file exports a Scene with that sceneName");
-        const bytes = readFileSync(outFile);
-        if (bytes.length > LIMITS.maxOutputBytes) {
-          unlinkSync(outFile);
+        if (r.timedOut || r.code !== 0) {
+          cleanup();
+          return describeFailure("render", r, timeoutSeconds);
+        }
+        let st;
+        try { st = lstatSync(outFile); } catch { cleanup(); return fail("the render finished but produced no output; check that the file exports a Scene with that sceneName"); }
+        if (!st.isFile()) { cleanup(); return fail("the render did not produce a regular file"); }
+        if (st.size > LIMITS.maxOutputBytes) {
+          cleanup();
           return fail(`the output was larger than ${LIMITS.maxOutputBytes} bytes and was deleted; use a shorter scene, lower fps or a smaller size`);
         }
+        const bytes = readFileSync(outFile);
+        cleanup(outFile); // leftovers next to the finished file, if any
         return ok({
           path: toRel(root, outFile),
           format,

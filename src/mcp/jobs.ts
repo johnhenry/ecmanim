@@ -6,6 +6,8 @@ export type JobStateFilter = (typeof JOB_STATES)[number];
 export const JOB_STATE_VALUES: readonly string[] = JOB_STATES;
 export const JOB_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
+const JOB_FIELDS = ["id", "state", "scene", "exportName", "priority", "attempts", "createdAt", "updatedAt", "progress", "error", "artifact"] as const;
+
 const MAX_BODY = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 
@@ -46,8 +48,26 @@ export function coordinatorFromEnv(env: NodeJS.ProcessEnv): CoordinatorClient | 
     if (res.status === 401) throw new CoordinatorError("the coordinator refused the token (HTTP 401): ask the person running this server to check ECMANIM_API_TOKEN");
     if (res.status === 404) throw new CoordinatorError("not found (HTTP 404)");
     if (res.status !== 200) throw new CoordinatorError(`the coordinator answered HTTP ${res.status}`);
-    const text = await res.text();
-    if (text.length > MAX_BODY) throw new CoordinatorError("the coordinator's answer was too large");
+    // Read at most MAX_BODY bytes, then stop: res.text() would buffer whatever a misbehaving server streams.
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      const reader = res.body?.getReader();
+      for (;;) {
+        const part = reader ? await reader.read() : { done: true as const, value: undefined };
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (total > MAX_BODY) {
+          await reader!.cancel().catch(() => {});
+          throw new CoordinatorError("the coordinator's answer was too large");
+        }
+        chunks.push(part.value);
+      }
+    } catch (e) {
+      if (e instanceof CoordinatorError) throw e;
+      throw new CoordinatorError("could not read the coordinator's answer");
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
     try {
       return JSON.parse(text);
     } catch {
@@ -55,10 +75,13 @@ export function coordinatorFromEnv(env: NodeJS.ProcessEnv): CoordinatorClient | 
     }
   };
 
+  // Only the fields the coordinator's public job view defines; anything else a server sends back is dropped.
   const clean = (j: any): unknown => {
     if (!j || typeof j !== "object") return j;
-    const { error, ...rest } = j;
-    return { ...rest, ...(typeof error === "string" ? { error: error.slice(0, 500) } : {}) };
+    const out: Record<string, unknown> = {};
+    for (const k of JOB_FIELDS) if (k in j) out[k] = j[k];
+    if (typeof out.error === "string") out.error = out.error.slice(0, 500);
+    return out;
   };
 
   return {

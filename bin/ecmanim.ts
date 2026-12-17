@@ -741,7 +741,7 @@ async function main() {
 
   // Exit 0 for an explicit --help (with or without a subcommand); exit 1 only
   // for a genuinely missing-usage invocation (bare `ecmanim`, no help flag).
-  if (args.help || (!cmd)) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
+  if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
   switch (cmd) {
     case "render": return cmdRender(args);

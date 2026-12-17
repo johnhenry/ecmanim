@@ -31,6 +31,29 @@ export function renderChildEntry(): string {
   return fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./render-child.ts" : "./render-child.js", import.meta.url));
 }
 
+/** Process groups of scene runs that are still going. They are killed when the server exits, so a client that
+ *  disconnects mid-run cannot leave a runaway scene behind (the per-run timeout dies with the server). */
+const live = new Set<number>();
+let hooked = false;
+function killAllLive(): void {
+  for (const pgid of live) {
+    try { process.kill(-pgid, "SIGKILL"); } catch { /* already gone */ }
+  }
+  live.clear();
+}
+function hookExit(): void {
+  if (hooked) return;
+  hooked = true;
+  process.on("exit", killAllLive);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(sig, () => {
+      killAllLive();
+      // Re-raise the default behaviour only when nothing else listens; the server's own handlers still run.
+      if (process.listenerCount(sig) <= 1) process.exit(128 + ({ SIGINT: 2, SIGTERM: 15, SIGHUP: 1 })[sig]);
+    });
+  }
+}
+
 export interface RunOptions {
   cwd: string;
   timeoutMs: number;
@@ -60,6 +83,8 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
       stdio: ["ignore", "pipe", "pipe"],
       detached: true, // own process group, so the timeout can kill ffmpeg and any other grandchild too
     });
+    hookExit();
+    if (child.pid !== undefined) live.add(child.pid);
     let out = Buffer.alloc(0);
     let outTruncated = false;
     let err = Buffer.alloc(0);
@@ -77,10 +102,11 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
       try { process.kill(-child.pid!, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* already gone */ } }
     };
     const timer = setTimeout(() => { timedOut = true; killGroup(); }, opts.timeoutMs);
-    child.on("error", (e) => { clearTimeout(timer); reject(e); });
+    child.on("error", (e) => { clearTimeout(timer); if (child.pid !== undefined) live.delete(child.pid); reject(e); });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      killGroup(); // anything the scene left running in the group goes with it
+      killGroup();
+      if (child.pid !== undefined) live.delete(child.pid); // anything the scene left running in the group goes with it
       resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: err.toString("utf8") });
     });
   });
