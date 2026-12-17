@@ -91,7 +91,7 @@ ecmanim_render_scene { "scene": "scenes/tiny.ts", "sceneName": "Tiny", "name": "
 | `render timed out after 2 s and was killed. ...` | Make the scene shorter or simpler, or raise `timeoutSeconds` (maximum 300). |
 | `Input validation error: ... width: Too big: expected number to be <=1280` | Stay within the limits above. |
 | `another scene run is in progress on this server; wait for it to finish` | One scene runs at a time; call again when it returns. |
-| `<file> is not valid JSON: ...` | Fix the file; `ecmanim_validate_timeline` reports schema problems separately. |
+| `<file> is not valid JSON` | Fix the file; `ecmanim_validate_timeline` reports schema problems separately. It only reads `.json` files. |
 | `No render coordinator is configured. ...` | Job tools need `ECMANIM_COORDINATOR_URL` (and `ECMANIM_API_TOKEN`) in the server's environment. Ask the person; they cannot be passed as arguments. |
 
 `ecmanim_inspect_scene` returns `exit: "problems"` (not an error) when it finds layout

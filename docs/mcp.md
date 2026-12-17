@@ -58,7 +58,9 @@ When it is on, each run is a child process that:
 
 - gets a fixed argument list built from validated fields (never agent-supplied argv, a config path or an output path)
   and an environment limited to `PATH`, `HOME`, locale, temp and font variables, so no token or API key is inherited;
-- is killed, with its whole process group, at `timeoutSeconds` (default 120, at most 300);
+- is killed, with its whole process group, at `timeoutSeconds` (default 120, at most 300), and also when the server exits
+  (a client that disconnects mid-run does not leave a scene running). A scene that starts a process in a new session
+  escapes the group kill: scene code is not sandboxed;
 - runs one at a time per server.
 
 The limits are fixed (`LIMITS` in the library entry): width at most 1280 and height at most 720 (default 640x360),
@@ -74,6 +76,10 @@ Every path an agent passes is relative to the project root and is checked before
 drive letters, URLs), any `..` segment, NUL, empty or over-long paths are refused. The real path, with symlinks
 resolved, must be inside the root, so a symlink that leads out is refused too. Directory listings skip symlinks,
 `node_modules`, dot directories and the output directory. Error messages never contain an absolute path.
+
+`ecmanim_validate_timeline` only reads `.json` files and never repeats file content in a parse error. A hard link inside the
+project to a file elsewhere looks like an ordinary project file and cannot be told apart: only run the server on a
+project you trust. Partial files from a failed or killed render are removed from the output directory.
 
 A scene's own code is not confined by any of this once it runs. That is why the gate exists.
 
