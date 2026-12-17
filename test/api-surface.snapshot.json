@@ -2534,6 +2534,16 @@
         "msToDelay": "function"
       }
     },
+    "./mcp": {
+      "exports": {
+        "LIMITS": "object",
+        "OUTPUT_DIR": "string",
+        "createEcmanimMcpServer": "function",
+        "loadSkillCatalog": "function",
+        "serveEcmanimMcpStdio": "function",
+        "skillsDir": "string"
+      }
+    },
     "./measure": {
       "exports": {
         "REASON_CATEGORY": "object",

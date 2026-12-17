@@ -28,6 +28,11 @@ const NODE_ONLY_ALLOWLIST = new Set([
   "service/storage-s3.ts",
   "service/webhooks.ts",
   "service/worker.ts",
+  // The MCP server is Node-only too; only server.ts (via cli.ts, lazily) touches the optional MCP SDK.
+  "mcp/confine.ts",
+  "mcp/runner.ts",
+  "mcp/server.ts",
+  "mcp/render-child.ts",
 ]);
 
 const NODE_IMPORT_RE = /from\s+["']node:[^"']+["']|require\(\s*["']node:[^"']+["']\s*\)/;

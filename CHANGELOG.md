@@ -29,6 +29,16 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `ecmanim mcp --project <dir> [--allow-render]`: an MCP server over stdio (docs in `docs/mcp.md`). Read-only tools list scene and timeline files, validate a timeline, describe the bundled skills and list render jobs on a coordinator. `ecmanim_inspect_scene` and `ecmanim_render_scene` run scene code, so they are refused unless the person starts the server with `--allow-render` or `ECMANIM_MCP_ALLOW_RENDER=1`. Every path is confined to `--project` (no absolute paths, `..` or symlink escapes), renders are capped (1280x720, 30 fps, low or medium quality, 300 s, 64 MiB), run in a child process with a scrubbed environment, and write only to `ecmanim-mcp-out/`. A coordinator URL and token come from the server's environment only.
+- `@johnhenry/ecmanim/mcp`: `createEcmanimMcpServer`, `serveEcmanimMcpStdio`, `loadSkillCatalog`, `skillsDir`, `LIMITS` and `OUTPUT_DIR` for embedding the server. `@modelcontextprotocol/server` and `zod` are optional peer dependencies, loaded only by the `mcp` subcommand and this entry (the command prints the install command when they are missing); no other entry point imports them.
+- The `skills/` folder is served over MCP through the Skills extension, and a new `ecmanim-mcp` skill covers the tools, the render opt-in and error recovery.
+
+### Fixed
+
+- The README no longer states a number of domain skills that had drifted; it links to the list in `skills/README.md`.
+
 ## 0.18.0 — 2026-12-15
 
 ### Added
