@@ -138,6 +138,6 @@ with the [`ecmanim-mcp`](../skills/ecmanim-mcp/SKILL.md) skill.
 import { createEcmanimMcpServer, serveEcmanimMcpStdio, loadSkillCatalog, skillsDir } from "@johnhenry/ecmanim/mcp";
 ```
 
-`createEcmanimMcpServer({ root, allowRender?, env?, skills? })` returns an `McpServer` you connect to a transport;
+`createEcmanimMcpServer({ root, allowRender?, env?, maxInlineImageBytes?, skills? })` returns an `McpServer` you connect to a transport;
 `serveEcmanimMcpStdio` is what the command runs; `loadSkillCatalog()` loads the bundled skills (strictly) so several
 servers can share them; `skillsDir` is the shipped folder. This entry needs the optional peers installed.
