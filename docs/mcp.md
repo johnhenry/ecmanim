@@ -42,8 +42,8 @@ written to stdout; one status line goes to stderr.
 | `ecmanim_validate_timeline` | no | read-only |
 | `ecmanim_list_skills`, `ecmanim_describe_skill` | no | read-only |
 | `ecmanim_list_jobs`, `ecmanim_get_job` | no | read-only, open-world (they call the coordinator) |
-| `ecmanim_inspect_scene` | **yes** | not read-only, destructive, not idempotent |
-| `ecmanim_render_scene` | **yes** | not read-only, destructive, not idempotent |
+| `ecmanim_inspect_scene` | **yes** | not read-only, destructive, not idempotent, open-world (scene code is unsandboxed and can reach the network) |
+| `ecmanim_render_scene` | **yes** | not read-only, destructive, not idempotent, open-world (same reason) |
 
 Results are structured JSON (also as text). Failures are `isError` results with a message the agent can act on.
 
@@ -68,7 +68,40 @@ The limits are fixed (`LIMITS` in the library entry): width at most 1280 and hei
 frame or duration cap beyond the timeout, because the length of a scene is only known by running it.
 
 Renders write only into `ecmanim-mcp-out/` directly under the project root (`OUTPUT_DIR`), never overwrite an
-existing file, and return the root-relative path, size and SHA-256. No image or video bytes are returned.
+existing file, and return the root-relative path, size and SHA-256.
+
+### Seeing a render
+
+An agent with no shell cannot open the file, so a **PNG still** (`format: "png"`, the default) is also returned as
+MCP image content (`type: "image"`, `mimeType: "image/png"`, base64 `data`) after the usual text block. The text block
+and `structuredContent` are unchanged, so existing clients keep working and clients that ignore images lose nothing.
+
+- **Cap:** the image is inlined only when the file is at most 1 MiB (1048576 bytes, `LIMITS.maxInlineImageBytes`).
+  A larger PNG is never truncated: the result keeps the path and adds a text note saying it was not inlined.
+  The embedding option `maxInlineImageBytes` can only lower the cap.
+- **GIF, MP4 and WebM are never inlined.** The result adds a text note saying so; the file is only at `path`.
+  To look at an animation, render a PNG of the frame you care about.
+- Before the bytes are read, the file is re-opened without following symlinks and must be a regular file with a
+  single link, directly in `ecmanim-mcp-out/` and under the cap; its bytes must match what was hashed and be
+  structurally a PNG (signature, `IHDR` with dimensions within the render limits, closing `IEND`). Otherwise nothing
+  is inlined and a text note says why.
+- **This is not a provenance guarantee.** Scene code runs unsandboxed when rendering is enabled, so a scene can
+  write whatever it likes into its own output file (any valid PNG, including one made from a file the server's user
+  can read). The checks above stop the *server* from being tricked into reading something else; they do not make
+  the image trustworthy. Enabling rendering already means trusting the scene code.
+- The 1 MiB default is about transport, not context cost: renders are capped at 1280x720, and a typical flat
+  scene is 10 to 30 KB as a PNG.
+
+For a PNG, a result looks like this (image data shortened):
+
+```json
+{ "content": [
+  { "type": "text", "text": "{ \"path\": \"ecmanim-mcp-out/first.png\", \"format\": \"png\", \"bytes\": 5760, ... }" },
+  { "type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoA..." } ],
+  "structuredContent": { "path": "ecmanim-mcp-out/first.png", "format": "png", "bytes": 5760, "sha256": "...", "resolution": [640, 360], "fps": 15, "quality": "low", "elapsedMs": 1650 } }
+```
+
+For a GIF the second block is text instead: `gif output is not inlined: only PNG stills are returned as images. The file is at ecmanim-mcp-out/anim.gif.`
 
 ## Confining file access
 
@@ -105,6 +138,6 @@ with the [`ecmanim-mcp`](../skills/ecmanim-mcp/SKILL.md) skill.
 import { createEcmanimMcpServer, serveEcmanimMcpStdio, loadSkillCatalog, skillsDir } from "@johnhenry/ecmanim/mcp";
 ```
 
-`createEcmanimMcpServer({ root, allowRender?, env?, skills? })` returns an `McpServer` you connect to a transport;
+`createEcmanimMcpServer({ root, allowRender?, env?, maxInlineImageBytes?, skills? })` returns an `McpServer` you connect to a transport;
 `serveEcmanimMcpStdio` is what the command runs; `loadSkillCatalog()` loads the bundled skills (strictly) so several
 servers can share them; `skillsDir` is the shipped folder. This entry needs the optional peers installed.

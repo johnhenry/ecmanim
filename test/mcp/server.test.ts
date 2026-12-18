@@ -41,7 +41,8 @@ for (const modern of [false, true]) {
         assert.equal(a.destructiveHint, true, `${t.name} runs unsandboxed scene code`);
         assert.equal(a.idempotentHint, false, `${t.name} idempotentHint`);
       }
-      assert.equal(a.openWorldHint, t.name === "ecmanim_list_jobs" || t.name === "ecmanim_get_job", `${t.name} openWorldHint`);
+      // coordinator tools call out; scene-running tools execute unsandboxed code that can reach the network
+      assert.equal(a.openWorldHint, t.name === "ecmanim_list_jobs" || t.name === "ecmanim_get_job" || GATED.includes(t.name), `${t.name} openWorldHint`);
     }
     // the gated tools never take a free-form command, argv, env, output path or coordinator detail
     for (const t of tools.filter((x) => GATED.includes(x.name))) {
