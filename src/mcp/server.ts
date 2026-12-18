@@ -20,7 +20,7 @@ import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { nodeSkillFiles } from "@modelcontextprotocol/server/ext/skills/node";
 import { z } from "zod";
 import { validateTimeline } from "../timeline/validate.ts";
-import { ConfinementError, ensureOutputDir, openRoot, readRegularFileCapped, resolveInRoot, toRel } from "./confine.ts";
+import { ConfinementError, ensureOutputDir, looksLikePng, openRoot, readRegularFileCapped, resolveInRoot, toRel } from "./confine.ts";
 import { CoordinatorError, JOB_ID_RE, JOB_STATE_VALUES, coordinatorFromEnv, type CoordinatorClient } from "./jobs.ts";
 import { renderChildEntry, runCli, type RunResult } from "./runner.ts";
 
@@ -473,6 +473,7 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
             // Re-open the file defensively (not the earlier path-based read): regular file, directly in the output dir, size-capped.
             const img = readRegularFileCapped(outDir, outFile, inlineCap);
             if (!img.equals(bytes)) throw new ConfinementError("the output changed after it was written");
+            if (!looksLikePng(img, LIMITS.maxWidth, LIMITS.maxHeight)) throw new ConfinementError("the file is not a valid PNG");
             result.content.push({ type: "image", data: img.toString("base64"), mimeType: "image/png" });
           } catch (e) {
             const why = e instanceof ConfinementError ? e.message : "it could not be read";

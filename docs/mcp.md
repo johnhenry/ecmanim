@@ -81,8 +81,16 @@ and `structuredContent` are unchanged, so existing clients keep working and clie
   The embedding option `maxInlineImageBytes` can only lower the cap.
 - **GIF, MP4 and WebM are never inlined.** The result adds a text note saying so; the file is only at `path`.
   To look at an animation, render a PNG of the frame you care about.
-- Before the bytes are read, the file is re-opened without following symlinks and must be a regular file directly in
-  `ecmanim-mcp-out/` and under the cap, and its bytes must match what was hashed; otherwise nothing is inlined.
+- Before the bytes are read, the file is re-opened without following symlinks and must be a regular file with a
+  single link, directly in `ecmanim-mcp-out/` and under the cap; its bytes must match what was hashed and be
+  structurally a PNG (signature, `IHDR` with dimensions within the render limits, closing `IEND`). Otherwise nothing
+  is inlined and a text note says why.
+- **This is not a provenance guarantee.** Scene code runs unsandboxed when rendering is enabled, so a scene can
+  write whatever it likes into its own output file (any valid PNG, including one made from a file the server's user
+  can read). The checks above stop the *server* from being tricked into reading something else; they do not make
+  the image trustworthy. Enabling rendering already means trusting the scene code.
+- The 1 MiB default is about transport, not context cost: renders are capped at 1280x720, and a typical flat
+  scene is 10 to 30 KB as a PNG.
 
 For a PNG, a result looks like this (image data shortened):
 
