@@ -29,12 +29,13 @@ skill; for CLI flags see `ecmanim-render-cli`.
 | `ecmanim_list_skills`, `ecmanim_describe_skill` | no | The bundled skills (also served through the MCP Skills extension as `skill://<name>/SKILL.md`). |
 | `ecmanim_list_jobs`, `ecmanim_get_job` | no | Jobs on a render coordinator, when the person configured one. |
 | `ecmanim_inspect_scene` | **yes** | Layout problems (cut off, overlap, small text) by object name and `file:line`. |
-| `ecmanim_render_scene` | **yes** | A PNG, GIF, MP4 or WebM written to the output directory. |
+| `ecmanim_render_scene` | **yes** | A PNG, GIF, MP4 or WebM written to the output directory. A PNG is also returned as an image you can look at. |
 
 A normal run: `ecmanim_project_info`, then `ecmanim_list_files`, then (only if `renderEnabled` is
 true) `ecmanim_inspect_scene` with `sceneName` and, for a quick check, `times: "end"`, fix what it
 reports, then `ecmanim_render_scene` with the default `format: "png"` (the final frame) before
-any video. Report the returned `path`; do not claim a render you did not get a `path` for.
+any video. Report the returned `path`; do not claim a render you did not get a `path` for. Look at
+the returned image (see "Seeing the result") before saying the render looks right.
 
 ## Why scene running is off, and what to do when you are refused
 
@@ -48,7 +49,8 @@ person's user. So the server refuses both unless the person started it with `--a
 - **Never** edit the MCP client config, restart the server with the flag, set the variable, or
   try another route to run the scene. The refusal text says the same: ask the person.
 
-Even when enabled, scene code runs in a child process that gets only a few environment
+Both scene-running tools are annotated open-world as well as destructive, because scene code can
+reach the network. Even when enabled, scene code runs in a child process that gets only a few environment
 variables (not tokens or API keys), is killed at the timeout, and writes nothing outside the
 output directory by the tools' own doing (the scene's own code is not confined).
 
@@ -81,6 +83,19 @@ ecmanim_render_scene { "scene": "scenes/tiny.ts", "sceneName": "Tiny", "name": "
 ```
 
 `name` is letters, digits, `-` and `_` only. There is no way to choose another directory.
+
+## Seeing the result
+
+A PNG render (the default `format`) comes back with an image block after the JSON text, so you
+can look at the frame without a shell. Check it against what you meant: is anything cut off,
+overlapping or unreadable? If so, fix the scene and render again under a new `name`.
+
+- The image is sent only when the file is at most 1 MiB (1048576 bytes). A bigger PNG is not
+  truncated: you get the `path` and a text note that it was not inlined. Render a smaller
+  `width` and `height` to see it.
+- **GIF, MP4 and WebM are never inlined.** The result says `gif output is not inlined: ...`
+  and gives the `path` only. To judge an animation, render a PNG of the moment you want to check.
+- A client that ignores image blocks still gets the same `path`, `bytes` and `sha256` as before.
 
 ## Recovering from errors
 

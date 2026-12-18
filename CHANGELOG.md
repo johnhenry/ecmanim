@@ -33,7 +33,12 @@ compatibility rules" section of `AGENTS.md`.
 
 - `ecmanim mcp --project <dir> [--allow-render]`: an MCP server over stdio (docs in `docs/mcp.md`). Read-only tools list scene and timeline files, validate a timeline, describe the bundled skills and list render jobs on a coordinator. `ecmanim_inspect_scene` and `ecmanim_render_scene` run scene code, so they are refused unless the person starts the server with `--allow-render` or `ECMANIM_MCP_ALLOW_RENDER=1`. Every path is confined to `--project` (no absolute paths, `..` or symlink escapes), renders are capped (1280x720, 30 fps, low or medium quality, 300 s, 64 MiB), run in a child process with a scrubbed environment, and write only to `ecmanim-mcp-out/`. A coordinator URL and token come from the server's environment only.
 - `@johnhenry/ecmanim/mcp`: `createEcmanimMcpServer`, `serveEcmanimMcpStdio`, `loadSkillCatalog`, `skillsDir`, `LIMITS` and `OUTPUT_DIR` for embedding the server. `@modelcontextprotocol/server` and `zod` are optional peer dependencies, loaded only by the `mcp` subcommand and this entry (the command prints the install command when they are missing); no other entry point imports them.
+- `ecmanim_render_scene` also returns a PNG still as MCP image content (base64, `image/png`) when the file is at most 1 MiB (`LIMITS.maxInlineImageBytes`), so an agent without a shell can see the render. Larger PNGs return the path plus a note; GIF, MP4 and WebM are never inlined. The text block and `structuredContent` are unchanged. `createEcmanimMcpServer` accepts `maxInlineImageBytes` to lower the cap.
 - The `skills/` folder is served over MCP through the Skills extension, and a new `ecmanim-mcp` skill covers the tools, the render opt-in and error recovery.
+
+### Changed
+
+- `ecmanim_inspect_scene` and `ecmanim_render_scene` are now annotated `openWorldHint: true` (scene code is unsandboxed and can reach the network); they stay destructive, not read-only and not idempotent.
 
 ### Fixed
 

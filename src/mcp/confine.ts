@@ -1,8 +1,8 @@
 // Project-root confinement for the MCP server. Every path an agent supplies goes through resolveInRoot():
 // it must be relative, free of `..`, and its REAL location (symlinks resolved) must be inside the root.
 // Node-only. Imports nothing from the MCP SDK, so it loads without the optional peers.
-import { realpathSync, statSync, lstatSync, mkdirSync } from "node:fs";
-import { resolve, sep, relative, join } from "node:path";
+import { realpathSync, statSync, lstatSync, mkdirSync, openSync, fstatSync, readSync, closeSync, constants } from "node:fs";
+import { resolve, sep, relative, join, dirname } from "node:path";
 
 /** A refused path or root. The message is safe to show to an agent: it never contains an absolute path. */
 export class ConfinementError extends Error {
@@ -69,4 +69,41 @@ export function ensureOutputDir(root: string, name: string): string {
   }
   if (st.isSymbolicLink() || !st.isDirectory()) throw new ConfinementError(`${name} exists in the project but is not a plain directory; remove or rename it`);
   return realpathSync(dir);
+}
+
+/**
+ * Read a file the server itself just wrote into `dir` (a real, already-verified directory), refusing anything that is
+ * not a regular file directly inside it. The file is opened with O_NOFOLLOW (a symlink swapped in after the write is
+ * refused, not followed) and the size and type are taken from the open descriptor, so the checks and the read are on
+ * the same inode. Never reads more than `maxBytes`.
+ */
+export function readRegularFileCapped(dir: string, file: string, maxBytes: number): Buffer {
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    throw new ConfinementError("the output file is not available");
+  }
+  if (dirname(real) !== dir) throw new ConfinementError("the output file is not directly inside the output directory");
+  let fd: number;
+  try {
+    fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch {
+    throw new ConfinementError("the output file could not be opened as a plain file");
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new ConfinementError("the output is not a regular file");
+    if (st.size > maxBytes) throw new ConfinementError(`the output is larger than ${maxBytes} bytes`);
+    const buf = Buffer.alloc(st.size);
+    let off = 0;
+    while (off < buf.length) {
+      const n = readSync(fd, buf, off, buf.length - off, off);
+      if (n === 0) break;
+      off += n;
+    }
+    return off === buf.length ? buf : buf.subarray(0, off);
+  } finally {
+    closeSync(fd);
+  }
 }

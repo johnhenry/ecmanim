@@ -20,7 +20,7 @@ import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { nodeSkillFiles } from "@modelcontextprotocol/server/ext/skills/node";
 import { z } from "zod";
 import { validateTimeline } from "../timeline/validate.ts";
-import { ConfinementError, ensureOutputDir, openRoot, resolveInRoot, toRel } from "./confine.ts";
+import { ConfinementError, ensureOutputDir, openRoot, readRegularFileCapped, resolveInRoot, toRel } from "./confine.ts";
 import { CoordinatorError, JOB_ID_RE, JOB_STATE_VALUES, coordinatorFromEnv, type CoordinatorClient } from "./jobs.ts";
 import { renderChildEntry, runCli, type RunResult } from "./runner.ts";
 
@@ -48,6 +48,8 @@ export const LIMITS = {
   defaultTimeoutSeconds: 120,
   maxOutputBytes: 64 * 1024 * 1024,
   maxTimelineBytes: 5 * 1024 * 1024,
+  /** A PNG still at or under this size is returned inline as MCP image content; larger files are returned by path only. */
+  maxInlineImageBytes: 1024 * 1024,
 } as const;
 
 /** The only directory renders write to, directly under the project root. */
@@ -60,6 +62,8 @@ export interface EcmanimMcpOptions {
   allowRender?: boolean;
   /** The environment the server reads its opt-in and coordinator settings from. Default: process.env. */
   env?: NodeJS.ProcessEnv;
+  /** Lower the inline-image cap for PNG stills (bytes). Cannot exceed LIMITS.maxInlineImageBytes (1 MiB). */
+  maxInlineImageBytes?: number;
   /** A catalog from loadSkillCatalog() to reuse across servers; loaded when omitted. */
   skills?: SkillsCatalog;
 }
@@ -68,7 +72,7 @@ export interface EcmanimMcpOptions {
 
 interface ToolResult {
   [x: string]: unknown;
-  content: Array<{ type: "text"; text: string }>;
+  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
@@ -100,10 +104,11 @@ const sceneNameSchema = z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/, "an 
 const timeoutSchema = z.number().int().min(1).max(LIMITS.maxTimeoutSeconds).default(LIMITS.defaultTimeoutSeconds);
 const TIMES_RE = /^(?:\d+(?:\.\d+)?|end)(?:,(?:\d+(?:\.\d+)?|end))*$/;
 
+// "run" tools execute unsandboxed scene code, which can reach the network and run programs: open world.
 const annotations = (kind: "read" | "run", openWorld = false) =>
   kind === "read"
     ? { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: openWorld }
-    : { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+    : { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 
 const REFUSED =
   "Running scene code is disabled on this server. This tool executes the scene's own code, so the person who started the server must opt in; " +
@@ -114,6 +119,7 @@ const REFUSED =
 export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<McpServer> {
   const env = opts.env ?? process.env;
   const root = openRoot(opts.root);
+  const inlineCap = Math.max(0, Math.min(Math.floor(opts.maxInlineImageBytes ?? LIMITS.maxInlineImageBytes), LIMITS.maxInlineImageBytes));
   const renderEnabled = opts.allowRender ?? env.ECMANIM_MCP_ALLOW_RENDER === "1";
   let coordinator: CoordinatorClient | null = null;
   let coordinatorError: string | null = null;
@@ -392,7 +398,7 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
     {
       title: "Render a scene (runs scene code)",
       description:
-        `Render a scene to a still PNG, GIF, MP4 or WebM inside the project's ${OUTPUT_DIR}/ directory and return its path, size and SHA-256. Capped at ${LIMITS.maxWidth}x${LIMITS.maxHeight}, ${LIMITS.maxFps} fps, low or medium quality, ${LIMITS.maxTimeoutSeconds} s; never overwrites. ` +
+        `Render a scene to a still PNG, GIF, MP4 or WebM inside the project's ${OUTPUT_DIR}/ directory and return its path, size and SHA-256. A PNG still of at most ${LIMITS.maxInlineImageBytes} bytes is also returned inline as an image so you can look at it; GIF, MP4 and WebM are never inlined. Capped at ${LIMITS.maxWidth}x${LIMITS.maxHeight}, ${LIMITS.maxFps} fps, low or medium quality, ${LIMITS.maxTimeoutSeconds} s; never overwrites. ` +
         "THIS EXECUTES THE SCENE FILE'S CODE with no sandbox, so it is disabled unless the person who started the server enabled it; if refused, ask the person, do not work around it.",
       inputSchema: z
         .object({
@@ -446,7 +452,7 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
         }
         const bytes = readFileSync(outFile);
         cleanup(outFile); // leftovers next to the finished file, if any
-        return ok({
+        const result = ok({
           path: toRel(root, outFile),
           format,
           bytes: bytes.length,
@@ -456,6 +462,24 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
           quality,
           elapsedMs: Date.now() - t0,
         });
+        // Additive: the text block and structuredContent above are unchanged; extra blocks follow them.
+        const rel = toRel(root, outFile);
+        if (format !== "png") {
+          result.content.push({ type: "text", text: `${format} output is not inlined: only PNG stills are returned as images. The file is at ${rel}.` });
+        } else if (bytes.length > inlineCap) {
+          result.content.push({ type: "text", text: `The PNG is ${bytes.length} bytes, over the ${inlineCap} byte inline limit, so it is not inlined. The file is at ${rel}; render a smaller size to see it.` });
+        } else {
+          try {
+            // Re-open the file defensively (not the earlier path-based read): regular file, directly in the output dir, size-capped.
+            const img = readRegularFileCapped(outDir, outFile, inlineCap);
+            if (!img.equals(bytes)) throw new ConfinementError("the output changed after it was written");
+            result.content.push({ type: "image", data: img.toString("base64"), mimeType: "image/png" });
+          } catch (e) {
+            const why = e instanceof ConfinementError ? e.message : "it could not be read";
+            result.content.push({ type: "text", text: `The PNG was not inlined (${why}). The file is at ${rel}.` });
+          }
+        }
+        return result;
       });
     },
   );
