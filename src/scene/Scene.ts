@@ -113,7 +113,10 @@ const FUNCTION_TRACK_APPLIERS: Record<string, (m: any, v: any) => void> = {
 
 /** Handle to a background task started with Scene.spawn(). */
 export interface TaskHandle {
-  /** Stop the task where it is (its current animation is left mid-state). */
+  /** Stop the task where it is (its current animation is left mid-state).
+   *  Calls the generator's `return()` once, so its `finally` blocks run; an
+   *  error thrown there propagates from cancel() (or from the frame loop when
+   *  another task or an updater cancelled it). A no-op once the task is done. */
   cancel(): void;
   /** Emit frames (holding the scene) until the task runs to completion.
    *  Resolves immediately if the task is already done or canceled. */
@@ -201,6 +204,10 @@ interface BackgroundTask {
   current: { anim?: any; runTime: number; elapsed: number } | null;
   done: boolean;
   onDone: Array<() => void>;
+  /** True while iterator.next() is executing (return() would throw then). */
+  stepping: boolean;
+  /** Cancelled mid-step: return() is deferred until next() comes back. */
+  returnPending: boolean;
 }
 
 // Anchors closer than this to the clock count as "now" (float noise from
@@ -1019,7 +1026,7 @@ export class Scene {
     } else {
       it = resolved as Iterator<any>;
     }
-    const task: BackgroundTask = { iterator: it, current: null, done: false, onDone: [] };
+    const task: BackgroundTask = { iterator: it, current: null, done: false, onDone: [], stepping: false, returnPending: false };
     this._tasks.push(task);
     const finish = () => {
       if (task.done) return;
@@ -1028,7 +1035,15 @@ export class Scene {
       task.onDone.length = 0;
     };
     return {
-      cancel: () => finish(),
+      cancel: () => {
+        if (task.done) return;
+        finish();
+        // Run the generator's `finally` blocks, once. A generator that is
+        // executing right now (a task cancelling itself) cannot be returned
+        // re-entrantly; _tickTasks does it as soon as its step comes back.
+        if (task.stepping) task.returnPending = true;
+        else task.iterator.return?.();
+      },
       join: async () => {
         while (!task.done) await this.wait(1 / this.fps);
       },
@@ -1062,7 +1077,19 @@ export class Scene {
       while (budget > 1e-12 && !task.done && pulls < 1000) {
         if (!task.current) {
           pulls++;
-          const next = task.iterator.next();
+          task.stepping = true;
+          let next: IteratorResult<any>;
+          try {
+            next = task.iterator.next();
+          } finally {
+            task.stepping = false;
+          }
+          if (task.returnPending) {
+            // cancel() ran during this step: finish the generator now.
+            task.returnPending = false;
+            if (!next.done) task.iterator.return?.();
+            break;
+          }
           if (next.done) {
             task.done = true;
             for (const cb of task.onDone) cb();
