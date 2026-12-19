@@ -42,6 +42,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `Scene.spawn(...).cancel()` now calls the spawned generator's `return()` once, so a coroutine's `finally` block runs on cancel (#230). Cancelling a task from inside its own step defers the `return()` until that step comes back. Cancelling a finished or already-cancelled task is still a no-op.
 - The README no longer states a number of domain skills that had drifted; it links to the list in `skills/README.md`.
 
 ## 0.18.0 — 2026-12-15
