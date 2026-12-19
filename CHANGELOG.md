@@ -29,6 +29,8 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.19.0 — 2026-12-19
+
 ### Added
 
 - `ecmanim mcp --project <dir> [--allow-render]`: an MCP server over stdio (docs in `docs/mcp.md`). Read-only tools list scene and timeline files, validate a timeline, describe the bundled skills and list render jobs on a coordinator. `ecmanim_inspect_scene` and `ecmanim_render_scene` run scene code, so they are refused unless the person starts the server with `--allow-render` or `ECMANIM_MCP_ALLOW_RENDER=1`. Every path is confined to `--project` (no absolute paths, `..` or symlink escapes), renders are capped (1280x720, 30 fps, low or medium quality, 300 s, 64 MiB), run in a child process with a scrubbed environment, and write only to `ecmanim-mcp-out/`. A coordinator URL and token come from the server's environment only.
