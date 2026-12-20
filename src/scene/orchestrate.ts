@@ -4,7 +4,7 @@
 // browser copies forgot finalizeSections() on the construct-function path, so
 // section-based features saw a dangling open section.
 
-import { Scene } from "./Scene.ts";
+import { Scene, runAndDispose } from "./Scene.ts";
 import { inSceneRun } from "../core/noise.ts";
 
 /**
@@ -52,7 +52,7 @@ export async function runConstruct(sceneOrConstruct: any, scene: Scene, props?: 
   // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
   await inSceneRun(async () => {
     if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
-      await sceneOrConstruct(scene, props);
+      await runAndDispose(scene, async () => { await sceneOrConstruct(scene, props); });
       scene.finalizeSections();
     } else {
       await scene.render();

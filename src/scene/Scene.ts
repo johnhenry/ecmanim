@@ -1028,12 +1028,7 @@ export class Scene {
     }
     const task: BackgroundTask = { iterator: it, current: null, done: false, onDone: [], stepping: false, returnPending: false };
     this._tasks.push(task);
-    const finish = () => {
-      if (task.done) return;
-      task.done = true;
-      for (const cb of task.onDone) cb();
-      task.onDone.length = 0;
-    };
+    const finish = () => this._finishTask(task);
     return {
       cancel: () => {
         if (task.done) return;
@@ -1059,6 +1054,38 @@ export class Scene {
     });
   }
 
+  private _finishTask(task: BackgroundTask): void {
+    if (task.done) return;
+    task.done = true;
+    for (const cb of task.onDone) cb();
+    task.onDone.length = 0;
+  }
+
+  /**
+   * End every live background task the way cancel() does: mark it done and
+   * call its generator's `return()` once, so `finally` blocks run. Called when
+   * the scene itself ends (render()/runConstruct() and the render paths built
+   * on them), never at the end of a play(): a task may outlive a play(). Every
+   * task is cancelled even if one `finally` throws; the first such error is
+   * rethrown afterwards. Idempotent.
+   */
+  dispose(): void {
+    let failed = false;
+    let error: unknown;
+    for (const task of this._tasks.slice()) {
+      if (task.done) continue;
+      this._finishTask(task);
+      try {
+        if (task.stepping) task.returnPending = true;
+        else task.iterator.return?.();
+      } catch (e) {
+        if (!failed) { failed = true; error = e; }
+      }
+    }
+    this._tasks = this._tasks.filter((t) => !t.done);
+    if (failed) throw error;
+  }
+
   // Advance every live background task by dt: pull the next step from its
   // iterator when idle, interpolate the current animation, finish and move
   // on when it completes. Runs from the play()/wait() frame loops right
@@ -1081,9 +1108,17 @@ export class Scene {
           let next: IteratorResult<any>;
           try {
             next = task.iterator.next();
-          } finally {
+          } catch (e) {
+            // A generator that threw is finished (iterator protocol): mark the
+            // task done so the error surfaces once, not on every later frame.
+            // return() is NOT called: there is nothing left to unwind.
             task.stepping = false;
+            task.returnPending = false;
+            task.current = null;
+            this._finishTask(task);
+            throw e;
           }
+          task.stepping = false;
           if (task.returnPending) {
             // cancel() ran during this step: finish the generator now.
             task.returnPending = false;
@@ -1091,9 +1126,7 @@ export class Scene {
             break;
           }
           if (next.done) {
-            task.done = true;
-            for (const cb of task.onDone) cb();
-            task.onDone.length = 0;
+            this._finishTask(task);
             break;
           }
           const step = next.value;
@@ -1145,10 +1178,25 @@ export class Scene {
   async render(): Promise<this> {
     // A scene run (see "Scene runs" in core/noise.ts): nested in
     // runConstruct()'s, or on its own when called directly.
-    await inSceneRun(() => this.construct());
+    await runAndDispose(this, () => inSceneRun(() => this.construct()));
     this.finalizeSections();
     return this;
   }
+}
+
+/**
+ * Run `fn` (a scene run), then dispose the scene's still-live background tasks
+ * (see Scene.dispose()). If `fn` threw, tasks are still disposed but that
+ * error wins over any error from a `finally`.
+ */
+export async function runAndDispose(scene: Scene, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (e) {
+    try { scene.dispose(); } catch { /* the run's own error wins */ }
+    throw e;
+  }
+  scene.dispose();
 }
 
 /** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
