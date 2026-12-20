@@ -190,3 +190,40 @@ test("dispose() on an already-cancelled or completed task does not call return()
   scene.dispose();
   assert.equal(cleanups, 1);
 });
+
+for (const phase of ["begin", "interpolate", "finish"] as const) {
+  test(`an animation step that throws in ${phase}() finishes the task: error once, return() once, others keep running`, async () => {
+    const scene = silentScene();
+    let cleanups = 0;
+    const anim: any = {
+      runTime: 0.3,
+      begin() { if (phase === "begin") throw new Error(`anim ${phase}`); },
+      interpolate() { if (phase === "interpolate") throw new Error(`anim ${phase}`); },
+      finish() { if (phase === "finish") throw new Error(`anim ${phase}`); },
+    };
+    const bad = scene.spawn(function* () {
+      try {
+        yield anim;
+        yield 5;
+      } finally {
+        cleanups++;
+      }
+    });
+    let other = 0;
+    scene.spawn(function* () {
+      for (;;) {
+        other++;
+        yield 0.1;
+      }
+    });
+    await assert.rejects(scene.wait(1), new RegExp(`anim ${phase}`));
+    assert.equal(bad.done, true);
+    assert.equal(cleanups, 1, "return() ran the finally once");
+    const seen = other;
+    await scene.wait(1); // must not rethrow
+    await scene.wait(1);
+    assert.ok(other > seen);
+    assert.equal(cleanups, 1);
+    await bad.join();
+  });
+}

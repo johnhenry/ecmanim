@@ -1101,68 +1101,79 @@ export class Scene {
       // the next step so long chains don't drift by a frame per step. The
       // pull cap breaks a generator that yields zero-duration steps forever
       // (`while (true) yield 0;`) instead of hanging the frame loop.
-      while (budget > 1e-12 && !task.done && pulls < 1000) {
-        if (!task.current) {
-          pulls++;
-          task.stepping = true;
-          let next: IteratorResult<any>;
-          try {
-            next = task.iterator.next();
-          } catch (e) {
-            // A generator that threw is finished (iterator protocol): mark the
-            // task done so the error surfaces once, not on every later frame.
-            // return() is NOT called: there is nothing left to unwind.
+      try {
+        while (budget > 1e-12 && !task.done && pulls < 1000) {
+          if (!task.current) {
+            pulls++;
+            task.stepping = true;
+            let next: IteratorResult<any>;
+            try {
+              next = task.iterator.next();
+            } catch (e) {
+              // A generator that threw is finished (iterator protocol): mark the
+              // task done so the error surfaces once, not on every later frame.
+              // return() is NOT called: there is nothing left to unwind.
+              task.stepping = false;
+              task.returnPending = false;
+              task.current = null;
+              this._finishTask(task);
+              throw e;
+            }
             task.stepping = false;
-            task.returnPending = false;
-            task.current = null;
-            this._finishTask(task);
-            throw e;
+            if (task.returnPending) {
+              // cancel() ran during this step: finish the generator now.
+              task.returnPending = false;
+              if (!next.done) task.iterator.return?.();
+              break;
+            }
+            if (next.done) {
+              this._finishTask(task);
+              break;
+            }
+            const step = next.value;
+            if (typeof step === "number") {
+              task.current = { runTime: Math.max(0, step), elapsed: 0 };
+            } else if (step && typeof step.begin === "function") {
+              const anim = step._isAnimateBuilder ? step.build() : step;
+              anim.begin();
+              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
+            } else if (step && step._isAnimateBuilder) {
+              const anim = step.build();
+              anim.begin();
+              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
+            } else {
+              // Unknown step (null/undefined/other): skip it.
+              task.current = { runTime: 0, elapsed: 0 };
+            }
           }
-          task.stepping = false;
-          if (task.returnPending) {
-            // cancel() ran during this step: finish the generator now.
-            task.returnPending = false;
-            if (!next.done) task.iterator.return?.();
-            break;
-          }
-          if (next.done) {
-            this._finishTask(task);
-            break;
-          }
-          const step = next.value;
-          if (typeof step === "number") {
-            task.current = { runTime: Math.max(0, step), elapsed: 0 };
-          } else if (step && typeof step.begin === "function") {
-            const anim = step._isAnimateBuilder ? step.build() : step;
-            anim.begin();
-            for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
-          } else if (step && step._isAnimateBuilder) {
-            const anim = step.build();
-            anim.begin();
-            for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
-          } else {
-            // Unknown step (null/undefined/other): skip it.
-            task.current = { runTime: 0, elapsed: 0 };
-          }
-        }
-        const cur = task.current!;
-        const advance = Math.min(budget, cur.runTime - cur.elapsed);
-        cur.elapsed += advance;
-        budget -= advance;
-        if (cur.anim) {
-          const alpha = cur.runTime === 0 ? 1 : Math.min(1, cur.elapsed / cur.runTime);
-          cur.anim.interpolate(alpha);
-        }
-        if (cur.elapsed >= cur.runTime - 1e-12) {
+          const cur = task.current!;
+          const advance = Math.min(budget, cur.runTime - cur.elapsed);
+          cur.elapsed += advance;
+          budget -= advance;
           if (cur.anim) {
-            cur.anim.finish();
-            for (const m of cur.anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            for (const m of cur.anim.getMobjectsToRemove?.() ?? []) this.remove(m);
+            const alpha = cur.runTime === 0 ? 1 : Math.min(1, cur.elapsed / cur.runTime);
+            cur.anim.interpolate(alpha);
           }
-          task.current = null;
+          if (cur.elapsed >= cur.runTime - 1e-12) {
+            if (cur.anim) {
+              cur.anim.finish();
+              for (const m of cur.anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              for (const m of cur.anim.getMobjectsToRemove?.() ?? []) this.remove(m);
+            }
+            task.current = null;
+          }
         }
+      } catch (e) {
+        if (!task.done) {
+          // An animation step (begin/interpolate/finish) threw: the generator
+          // itself did not, so finish the task and unwind it once like cancel().
+          task.current = null;
+          this._finishTask(task);
+          try { task.iterator.return?.(); } catch { /* the step error wins */ }
+        }
+        throw e;
       }
     }
     // Drop finished tasks so a long render doesn't accumulate dead entries.

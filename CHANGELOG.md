@@ -29,10 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `Scene.dispose()` and `runAndDispose(scene, fn)` (exported from `scene/Scene.ts`): cancel every still-live `spawn()` task the way `cancel()` does (the generator's `return()` runs once, so `finally` blocks run). Idempotent; an error from a `finally` surfaces after every task has been cancelled. Run automatically when the scene ends (see Fixed).
+
 ### Fixed
 
-- `Scene.spawn()`: a task whose generator throws is now finished. The error surfaces once from the frame loop (as before), the task is `done`, its `join()` resolves and other tasks keep running; it used to rethrow on every later frame. `return()` is not called on a generator that threw.
-- `Scene.spawn()`: tasks still running when the scene ends are now cancelled like `cancel()` (the generator's `return()` runs once, so `finally` blocks run). This covers `Scene.render()`, `runConstruct()` (Node, browser, player, seek, parallel and plan render paths), including when construct throws or `sampleSceneAt` stops early. A task is never cancelled at the end of a `play()`/`wait()`. An error from a `finally` surfaces after every task has been cancelled, unless construct itself threw. New `Scene.dispose()` does the same on demand and is idempotent. Refs #230.
+- `Scene.spawn()`: a task that throws is now finished. The error surfaces once from the frame loop (as before), the task is `done`, its `join()` resolves and other tasks keep running; it used to rethrow on every later frame. If the generator's `next()` threw, `return()` is not called (the generator is finished); if an animation step (`begin`/`interpolate`/`finish`) threw, `return()` is called once, as `cancel()` does, so its `finally` blocks run.
+- `Scene.spawn()`: tasks still running when the scene ends are now cancelled like `cancel()`. This covers `Scene.render()`, `runConstruct()` (Node, browser, player, seek, parallel and plan render paths), including when construct throws or `sampleSceneAt` stops early. A task is never cancelled at the end of a `play()`/`wait()`. Refs #230.
 
 ## 0.19.0 — 2026-12-19
 
