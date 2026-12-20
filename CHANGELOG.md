@@ -29,6 +29,8 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.20.0 — 2026-12-19
+
 ### Added
 
 - `Scene.dispose()` and `runAndDispose(scene, fn)` (exported from `scene/Scene.ts`): cancel every still-live `spawn()` task the way `cancel()` does (the generator's `return()` runs once, so `finally` blocks run). Idempotent; an error from a `finally` surfaces after every task has been cancelled. Run automatically when the scene ends (see Fixed).
