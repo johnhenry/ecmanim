@@ -1028,12 +1028,7 @@ export class Scene {
     }
     const task: BackgroundTask = { iterator: it, current: null, done: false, onDone: [], stepping: false, returnPending: false };
     this._tasks.push(task);
-    const finish = () => {
-      if (task.done) return;
-      task.done = true;
-      for (const cb of task.onDone) cb();
-      task.onDone.length = 0;
-    };
+    const finish = () => this._finishTask(task);
     return {
       cancel: () => {
         if (task.done) return;
@@ -1059,6 +1054,38 @@ export class Scene {
     });
   }
 
+  private _finishTask(task: BackgroundTask): void {
+    if (task.done) return;
+    task.done = true;
+    for (const cb of task.onDone) cb();
+    task.onDone.length = 0;
+  }
+
+  /**
+   * End every live background task the way cancel() does: mark it done and
+   * call its generator's `return()` once, so `finally` blocks run. Called when
+   * the scene itself ends (render()/runConstruct() and the render paths built
+   * on them), never at the end of a play(): a task may outlive a play(). Every
+   * task is cancelled even if one `finally` throws; the first such error is
+   * rethrown afterwards. Idempotent.
+   */
+  dispose(): void {
+    let failed = false;
+    let error: unknown;
+    for (const task of this._tasks.slice()) {
+      if (task.done) continue;
+      this._finishTask(task);
+      try {
+        if (task.stepping) task.returnPending = true;
+        else task.iterator.return?.();
+      } catch (e) {
+        if (!failed) { failed = true; error = e; }
+      }
+    }
+    this._tasks = this._tasks.filter((t) => !t.done);
+    if (failed) throw error;
+  }
+
   // Advance every live background task by dt: pull the next step from its
   // iterator when idle, interpolate the current animation, finish and move
   // on when it completes. Runs from the play()/wait() frame loops right
@@ -1074,62 +1101,79 @@ export class Scene {
       // the next step so long chains don't drift by a frame per step. The
       // pull cap breaks a generator that yields zero-duration steps forever
       // (`while (true) yield 0;`) instead of hanging the frame loop.
-      while (budget > 1e-12 && !task.done && pulls < 1000) {
-        if (!task.current) {
-          pulls++;
-          task.stepping = true;
-          let next: IteratorResult<any>;
-          try {
-            next = task.iterator.next();
-          } finally {
+      try {
+        while (budget > 1e-12 && !task.done && pulls < 1000) {
+          if (!task.current) {
+            pulls++;
+            task.stepping = true;
+            let next: IteratorResult<any>;
+            try {
+              next = task.iterator.next();
+            } catch (e) {
+              // A generator that threw is finished (iterator protocol): mark the
+              // task done so the error surfaces once, not on every later frame.
+              // return() is NOT called: there is nothing left to unwind.
+              task.stepping = false;
+              task.returnPending = false;
+              task.current = null;
+              this._finishTask(task);
+              throw e;
+            }
             task.stepping = false;
+            if (task.returnPending) {
+              // cancel() ran during this step: finish the generator now.
+              task.returnPending = false;
+              if (!next.done) task.iterator.return?.();
+              break;
+            }
+            if (next.done) {
+              this._finishTask(task);
+              break;
+            }
+            const step = next.value;
+            if (typeof step === "number") {
+              task.current = { runTime: Math.max(0, step), elapsed: 0 };
+            } else if (step && typeof step.begin === "function") {
+              const anim = step._isAnimateBuilder ? step.build() : step;
+              anim.begin();
+              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
+            } else if (step && step._isAnimateBuilder) {
+              const anim = step.build();
+              anim.begin();
+              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
+            } else {
+              // Unknown step (null/undefined/other): skip it.
+              task.current = { runTime: 0, elapsed: 0 };
+            }
           }
-          if (task.returnPending) {
-            // cancel() ran during this step: finish the generator now.
-            task.returnPending = false;
-            if (!next.done) task.iterator.return?.();
-            break;
-          }
-          if (next.done) {
-            task.done = true;
-            for (const cb of task.onDone) cb();
-            task.onDone.length = 0;
-            break;
-          }
-          const step = next.value;
-          if (typeof step === "number") {
-            task.current = { runTime: Math.max(0, step), elapsed: 0 };
-          } else if (step && typeof step.begin === "function") {
-            const anim = step._isAnimateBuilder ? step.build() : step;
-            anim.begin();
-            for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
-          } else if (step && step._isAnimateBuilder) {
-            const anim = step.build();
-            anim.begin();
-            for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
-          } else {
-            // Unknown step (null/undefined/other): skip it.
-            task.current = { runTime: 0, elapsed: 0 };
-          }
-        }
-        const cur = task.current!;
-        const advance = Math.min(budget, cur.runTime - cur.elapsed);
-        cur.elapsed += advance;
-        budget -= advance;
-        if (cur.anim) {
-          const alpha = cur.runTime === 0 ? 1 : Math.min(1, cur.elapsed / cur.runTime);
-          cur.anim.interpolate(alpha);
-        }
-        if (cur.elapsed >= cur.runTime - 1e-12) {
+          const cur = task.current!;
+          const advance = Math.min(budget, cur.runTime - cur.elapsed);
+          cur.elapsed += advance;
+          budget -= advance;
           if (cur.anim) {
-            cur.anim.finish();
-            for (const m of cur.anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-            for (const m of cur.anim.getMobjectsToRemove?.() ?? []) this.remove(m);
+            const alpha = cur.runTime === 0 ? 1 : Math.min(1, cur.elapsed / cur.runTime);
+            cur.anim.interpolate(alpha);
           }
-          task.current = null;
+          if (cur.elapsed >= cur.runTime - 1e-12) {
+            if (cur.anim) {
+              cur.anim.finish();
+              for (const m of cur.anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              for (const m of cur.anim.getMobjectsToRemove?.() ?? []) this.remove(m);
+            }
+            task.current = null;
+          }
         }
+      } catch (e) {
+        if (!task.done) {
+          // An animation step (begin/interpolate/finish) threw: the generator
+          // itself did not, so finish the task and unwind it once like cancel().
+          task.current = null;
+          this._finishTask(task);
+          try { task.iterator.return?.(); } catch { /* the step error wins */ }
+        }
+        throw e;
       }
     }
     // Drop finished tasks so a long render doesn't accumulate dead entries.
@@ -1145,10 +1189,25 @@ export class Scene {
   async render(): Promise<this> {
     // A scene run (see "Scene runs" in core/noise.ts): nested in
     // runConstruct()'s, or on its own when called directly.
-    await inSceneRun(() => this.construct());
+    await runAndDispose(this, () => inSceneRun(() => this.construct()));
     this.finalizeSections();
     return this;
   }
+}
+
+/**
+ * Run `fn` (a scene run), then dispose the scene's still-live background tasks
+ * (see Scene.dispose()). If `fn` threw, tasks are still disposed but that
+ * error wins over any error from a `finally`.
+ */
+export async function runAndDispose(scene: Scene, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (e) {
+    try { scene.dispose(); } catch { /* the run's own error wins */ }
+    throw e;
+  }
+  scene.dispose();
 }
 
 /** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
