@@ -36,4 +36,9 @@ export class MappingCamera extends Camera {
     const q = [mapped[0] ?? 0, mapped[1] ?? 0, mapped[2] ?? 0];
     return super.toPixel(q);
   }
+
+  /** `mappingFunc` has no known inverse, so a pixel cannot be mapped back. */
+  fromPixel(_pixel: number[]): [number, number, number] | null {
+    return null;
+  }
 }

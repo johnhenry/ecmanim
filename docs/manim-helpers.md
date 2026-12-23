@@ -515,3 +515,51 @@ With `"euler"`:
 field strength along it (CE samples a background image, or colours per anchor
 in 3D), and there is no single-colour `color` option or `opacity` option. The
 start offsets include a small z offset even for a flat field, as in CE.
+
+## Scene input events: `scene.on()`
+
+A scene keeps a list of input listeners, the base of ManimGL's `on_mouse_*` /
+`on_key_*` handlers. Event names follow the DOM: `pointerdown`, `pointermove`,
+`pointerup`, `wheel`, `keydown` and `keyup`; any other string works for events
+of your own.
+
+```js
+class Demo extends Scene {
+  async construct() {
+    const dot = new Dot();
+    this.add(dot);
+    const stop = this.on("pointermove", (event) => {
+      if (event.point) dot.moveTo(event.point);   // scene coordinates
+    });
+    this.on("keydown", (event) => { if (event.key === "Escape") stop(); });
+    await this.wait(10);
+  }
+}
+```
+
+- `on(type, handler)` returns a function that removes the listener;
+  `off(type, handler)` removes one, `off(type)` all of that type, and
+  `listenerCount(type)` counts them.
+- The handler gets one event object: `type`, `time` (scene time in seconds),
+  `scene`, and whatever applies of `point`, `pixel`, `button`, `buttons`,
+  `deltaX`, `deltaY`, `key`, `code`, the modifier keys and `originalEvent`.
+- `scene._emit(type, data)` delivers an event. It is what an input source
+  calls, and what a test calls to drive a listener by hand.
+
+**What is not built yet:** nothing turns real pointer or key input into these
+events. The browser player, `<manim-player>` and Studio do not emit them, and
+there are no mobject-level listeners (`mob.on("click")`); `onClick` / `onHover`
+of `attachInteractiveCamera` are unchanged. Until that wiring exists a listener
+only runs when your own code calls `_emit`. A Node render never emits, so
+listeners there do nothing and the output is the same with or without them.
+
+While a recording runs (`record`, `recordVideo`, `recordMp4`, `recordGif`, ...)
+events are ignored, so the file does not depend on what was pressed during the
+recording. Pass `liveInput: true` to the recorder to deliver them anyway. The
+switch is `scene.acceptsEvents`.
+
+`camera.fromPixel([px, py])` is the inverse of `camera.toPixel()` for a 2D
+camera: canvas pixels to scene coordinates on the z = 0 plane, with zoom, roll
+and camera effects taken into account. A `ThreeDCamera` returns `null`, because
+a pixel is a whole line of 3D points there; `camera.rayFromPixel([px, py])`
+returns that line as `{ origin, direction }`. A `MappingCamera` returns `null`.

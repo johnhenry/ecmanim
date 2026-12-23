@@ -35,6 +35,9 @@ export interface ThreeOptions {
   /** play() only: aborting stops playback (including `loop: true`) and
    *  rejects play() with `signal.reason`. */
   signal?: AbortSignal;
+  /** record() only: deliver input events to `scene.on()` listeners while
+   *  recording. Off by default, so a recording does not depend on live input. */
+  liveInput?: boolean;
   // Post-processing pass config (bloom/film/glitch/LUT/custom shaders) --
   // see src/renderer/three_post.ts. Loaded via enablePostProcessing() before
   // the render loop starts.
@@ -128,6 +131,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 
   const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  scene.acceptsEvents = options.liveInput === true;
   // MediaRecorder timestamps captured frames by real wall-clock time (there is
   // no way to hand it synthetic per-frame durations), so each frame must be
   // paced to its real target time — exactly like play() below — or rAF firing

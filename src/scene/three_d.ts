@@ -115,6 +115,41 @@ export class ThreeDCamera extends Camera {
     ];
   }
 
+  /**
+   * A pixel is a whole line of 3D points, so there is no single inverse of
+   * `toPixel()`: this returns null. Use `rayFromPixel()`.
+   */
+  fromPixel(_pixel: number[]): [number, number, number] | null {
+    return null;
+  }
+
+  /**
+   * The line of world points that `toPixel()` maps to `pixel`: `origin` is the
+   * point on the plane through `frameCenter` that faces the camera, and
+   * `direction` (unit length) points from the eye through it, away from the
+   * viewer. `origin + s * direction` projects to `pixel` for every `s` on the
+   * near side of the eye.
+   */
+  rayFromPixel(pixel: number[]): { origin: number[]; direction: number[] } {
+    const zoom = this.effectLogZoom === undefined ? this.zoom : this.zoom * Math.exp(this.effectLogZoom);
+    let x = ((pixel[0] / this.pixelWidth - 0.5) * this.frameWidth) / zoom;
+    let y = ((0.5 - pixel[1] / this.pixelHeight) * this.frameHeight) / zoom;
+    let gamma = this.gamma;
+    if (this.effectOffset !== undefined) {
+      x += this.effectOffset[0];
+      y += this.effectOffset[1];
+      gamma += this.effectRoll ?? 0;
+    }
+    // Camera space -> world: undo roll, tilt and spin, in that order.
+    const toWorld = (v: number[]): number[] => V.rotateVector(
+      V.rotateVector(V.rotateVector(v, gamma, Z_AXIS), this.phi, X_AXIS),
+      this.theta + 90 * V.DEGREES, Z_AXIS,
+    );
+    const origin = V.add(toWorld([x, y, 0]), this.frameCenter);
+    const direction = V.normalize(toWorld([x, y, -this.focalDistance]));
+    return { origin, direction };
+  }
+
   // Normalized world-space direction from the scene toward the light source.
   getLightDirection(): number[] {
     return V.normalize(this.lightSource);

@@ -170,6 +170,33 @@ export class Camera {
     ];
   }
 
+  /**
+   * Pixel coordinates -> world coordinates on the z = 0 plane: the inverse of
+   * `toPixel()` for this 2D camera, including zoom, roll and camera effects.
+   * Subclasses whose projection has no single inverse return null
+   * (`ThreeDCamera`, which has `rayFromPixel()` instead, and `MappingCamera`).
+   */
+  fromPixel(pixel: number[]): [number, number, number] | null {
+    let z = this.zoom ?? 1;
+    let rot = this.rotation ?? 0;
+    let ox = 0, oy = 0;
+    if (this.effectOffset !== undefined) {
+      ox = this.effectOffset[0];
+      oy = this.effectOffset[1];
+      rot += this.effectRoll ?? 0;
+      z *= Math.exp(this.effectLogZoom ?? 0);
+    }
+    let cx = (pixel[0] / this.pixelWidth - 0.5) * this.frameWidth * z;
+    let cy = (0.5 - pixel[1] / this.pixelHeight) * this.frameHeight * z;
+    if (rot !== 0) {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      const rx = cx * c - cy * s;
+      cy = cx * s + cy * c;
+      cx = rx;
+    }
+    return [cx + ox + this.frameCenter[0], cy + oy + this.frameCenter[1], 0];
+  }
+
   // Convert a manim stroke width (roughly px at 1080p) to this resolution.
   strokeScale(): number {
     return this.pixelHeight / 1080;

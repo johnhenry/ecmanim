@@ -878,7 +878,7 @@ export class Axes extends VGroup {
 
   private _axisLabel(label: any, axis: NumberLine, opts: AxisLabelOptions): VMobject {
     const lbl = this._mkLabel(label);
-    if (opts.rotation != null && opts.rotation !== 0) lbl.rotate(opts.rotation, opts.rotationAxis ?? V.OUT);
+    if (opts.rotation != null && opts.rotation !== 0) lbl.rotate(opts.rotation, { axis: opts.rotationAxis ?? V.OUT });
     // Live geometry (the Axes recenters itself after construction).
     const anchor = opts.edge ? axis.getEdgeCenter(opts.edge) : axis.axisLine.getEnd();
     lbl.nextTo(anchor, opts.direction ?? V.UR, opts.buff ?? 0.2);
