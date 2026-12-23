@@ -170,6 +170,7 @@ export class SVGRenderer {
       try {
         if (mob._isText) el = this.drawText(mob);
         else if (mob._isImage) el = this.drawImage(mob);
+        else if (mob._isDotCloud) el = this.drawDotCloud(mob);
         else el = this.drawVMobject(mob);
       } catch {
         // Never throw on a single mobject — skip it and continue.
@@ -351,6 +352,20 @@ export class SVGRenderer {
 
   // Emit an SVG <path> for a VMobject. Mirrors drawVMobject's style reads and
   // maps them to SVG paint attributes.
+  // A DotCloud (src/mobject/dot_cloud.ts): one <circle> per dot inside one <g>.
+  // The group carries the fill when every dot shares it.
+  drawDotCloud(mob: any): string | null {
+    const dots: Array<{ x: number; y: number; r: number; color: Color; alpha: number }> = mob._projectDots(this.camera);
+    if (!dots.length) return null;
+    const paint = (d: { color: Color; alpha: number }) =>
+      `fill="${d.color.toHex()}"` + (d.alpha < 1 ? ` fill-opacity="${this.n(d.alpha)}"` : "");
+    const shared = paint(dots[0]);
+    const uniform = dots.every((d) => paint(d) === shared);
+    const circles = dots.map((d) =>
+      `<circle cx="${this.n(d.x)}" cy="${this.n(d.y)}" r="${this.n(d.r)}"${uniform ? "" : " " + paint(d)}/>`);
+    return `<g${uniform ? " " + shared : ""}>${circles.join("")}</g>`;
+  }
+
   drawVMobject(mob: any): string | null {
     if (!mob.points || mob.points.length === 0) return null;
 

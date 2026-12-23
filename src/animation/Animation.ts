@@ -573,6 +573,39 @@ function fadeTargetPoint(target: number[] | Mobject): number[] {
   return [p[0], p[1], p[2] ?? 0];
 }
 
+
+/**
+ * Split the arguments of FadeIn / FadeOut: mobjects, then an optional config
+ * object last (manim's `FadeIn(*mobjects, **kwargs)`). One mobject is used as
+ * is; several are wrapped in a Group so they fade as one.
+ */
+function fadeArgs(name: string, args: Array<Mobject | FadeConfig | undefined>): { mobject: Mobject; mobjects: Mobject[]; config: FadeConfig } {
+  // A mobject, as opposed to a mobject spread into a config object by a
+  // subclass (see isMobjectLike): that copy has the fields but no methods, and
+  // the Animation constructor rejects it.
+  const isMobject = (v: any): boolean => isMobjectLike(v) && typeof v.getFamily === "function";
+  // (mobject, config?) is passed through untouched, as it always was.
+  if (args.length <= 2 && !isMobject(args[1])) {
+    const mobject = args[0] as Mobject;
+    return { mobject, mobjects: [mobject], config: (args[1] as FadeConfig | undefined) ?? {} };
+  }
+  const list = args.filter((a) => a != null);
+  let config: FadeConfig = {};
+  const last = list[list.length - 1];
+  if (typeof last === "object" && !Array.isArray(last) && !isMobjectLike(last)) config = list.pop() as FadeConfig;
+  for (const m of list) {
+    if (!isMobject(m)) throw new TypeError(`${name} takes mobjects, then an optional config object as the last argument.`);
+  }
+  const mobjects = list as Mobject[];
+  return { mobject: mobjects.length === 1 ? mobjects[0] : _groupOf(mobjects), mobjects, config };
+}
+
+/**
+ * Fade a mobject in. Several mobjects can be given before the optional config,
+ * `new FadeIn(a, b, c, { shift: UP })` (manim's `FadeIn(*mobjects)`): they fade
+ * as one Group, so `shift`, `scale` and `targetPosition` apply to the group as
+ * a whole, and each one is added to the scene as its own top-level mobject.
+ */
 export class FadeIn extends Animation {
   shiftVec: number[];
   scaleFactor: number;
@@ -581,12 +614,26 @@ export class FadeIn extends Animation {
   targetOpacities!: Array<{ fill: number; stroke: number; op: number }>;
   finalPoints!: number[][][];
   startPoints!: number[][][];
+  /** The mobjects as given: one, or the several that were grouped. */
+  fadeMobjects: Mobject[];
 
-  constructor(mobject: Mobject, config: FadeConfig = {}) {
+  constructor(mobject: Mobject, config?: FadeConfig);
+  constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
+  constructor(...args: Array<Mobject | FadeConfig | undefined>) {
+    const { mobject, mobjects, config } = fadeArgs("FadeIn", args);
     super(mobject, { ...config, introducer: true });
+    this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
     this.targetPosition = config.targetPosition ?? null;
+  }
+
+  getMobjectsToIntroduce(): Mobject[] {
+    return this.introducer ? [...this.fadeMobjects] : [];
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return this.remover ? [...this.fadeMobjects] : [];
   }
 
   setup(): void {
@@ -642,6 +689,11 @@ export class FadeIn extends Animation {
   }
 }
 
+/**
+ * Fade a mobject out and remove it from the scene. Several mobjects can be
+ * given before the optional config, `new FadeOut(a, b, c)` (manim's
+ * `FadeOut(*mobjects)`): they fade as one Group and each one is removed.
+ */
 export class FadeOut extends Animation {
   shiftVec: number[];
   scaleFactor: number;
@@ -650,9 +702,15 @@ export class FadeOut extends Animation {
   startOpacities!: Array<{ fill: number; stroke: number }>;
   startPoints!: number[][][];
   endPoints!: number[][][];
+  /** The mobjects as given: one, or the several that were grouped. */
+  fadeMobjects: Mobject[];
 
-  constructor(mobject: Mobject, config: FadeConfig = {}) {
+  constructor(mobject: Mobject, config?: FadeConfig);
+  constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
+  constructor(...args: Array<Mobject | FadeConfig | undefined>) {
+    const { mobject, mobjects, config } = fadeArgs("FadeOut", args);
     super(mobject, { ...config, remover: true });
+    this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
     this.targetPosition = config.targetPosition ?? null;
@@ -675,6 +733,14 @@ export class FadeOut extends Animation {
       c[1] + (p[1] - c[1]) * s + this.shiftVec[1],
       c[2] + (p[2] - c[2]) * s + this.shiftVec[2],
     ]));
+  }
+
+  getMobjectsToIntroduce(): Mobject[] {
+    return this.introducer ? [...this.fadeMobjects] : [];
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return this.remover ? [...this.fadeMobjects] : [];
   }
 
   interpolateMobject(alpha: number): void {

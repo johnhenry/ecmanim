@@ -38,8 +38,13 @@ export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.ts";
 export { VMobject, VGroup } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
-  Polygon, RegularPolygon, Triangle, Rectangle, Square,
+  Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
 } from "./mobject/geometry.ts";
+export type { VectorizedPointConfig } from "./mobject/geometry.ts";
+export { DotCloud } from "./mobject/dot_cloud.ts";
+export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
+export { VDict } from "./mobject/vdict.ts";
+export type { VDictConfig, VDictKey, VDictMapping } from "./mobject/vdict.ts";
 export * from "./mobject/tips.ts";
 export * from "./mobject/arcs.ts";
 export * from "./mobject/polygram.ts";
@@ -67,6 +72,8 @@ export {
 export type { TextShapingBackend, GlyphRunEntry, GlyphRunResult, BuildGlyphRunOptions } from "./mobject/text_shaping.ts";
 export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
 export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
+export { TexTemplate, extractTexDefinitions } from "./mobject/tex_template.ts";
+export type { TexTemplateConfig } from "./mobject/tex_template.ts";
 export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";

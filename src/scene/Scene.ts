@@ -688,6 +688,9 @@ export class Scene {
       for (const u of f?.updaters ?? []) {
         if (typeof u?.hashExtra === "function") updaterBits.push(u.hashExtra());
       }
+      // State the per-leaf signal above cannot see (a DotCloud's radii and
+      // per-dot colours). Mobjects without the hook contribute nothing.
+      if (typeof f?._fingerprintExtra === "function") bits.push(f._fingerprintExtra());
     }
     const updaterHash = updaterBits.length ? `:${updaterBits.join(";")}` : "";
     const content = bits.join(";");

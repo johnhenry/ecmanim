@@ -416,3 +416,62 @@ export class Square extends Rectangle {
     this.sideLength = side;
   }
 }
+
+/** Configuration for {@link VectorizedPoint}. */
+export interface VectorizedPointConfig extends VMobjectConfig {
+  /** Where the point is. Default the origin. */
+  location?: number[];
+  /** What `getWidth()` reports (CE `artificial_width`). Default 0.01. */
+  artificialWidth?: number;
+  /** What `getHeight()` reports (CE `artificial_height`). Default 0.01. */
+  artificialHeight?: number;
+}
+
+/**
+ * Manim CE's `VectorizedPoint`: a VMobject that is one location and draws
+ * nothing (no fill, no stroke). Use it as an anchor to place, group or track
+ * things by, or as the start or end of a `Transform`.
+ *
+ * ```ts
+ * const p = new VectorizedPoint([1, 2, 0]);   // or { location: [1, 2, 0] }
+ * p.getLocation();                            // [1, 2, 0]
+ * p.setLocation([0, 0, 0]);
+ * ```
+ *
+ * It holds a single point, as in CE, so `getCenter()` is the location and the
+ * bounding box has no size; `getWidth()` and `getHeight()` report the
+ * artificial sizes instead.
+ */
+export class VectorizedPoint extends VMobject {
+  artificialWidth: number;
+  artificialHeight: number;
+
+  constructor(location?: number[] | VectorizedPointConfig, config: VectorizedPointConfig = {}) {
+    const cfg: VectorizedPointConfig = Array.isArray(location) ? { ...config, location } : { ...(location ?? {}), ...config };
+    super({ fillOpacity: 0, strokeWidth: 0, ...cfg, color: cfg.color ?? "#000000" });
+    this.artificialWidth = cfg.artificialWidth ?? 0.01;
+    this.artificialHeight = cfg.artificialHeight ?? 0.01;
+    this.setLocation(cfg.location ?? V.ORIGIN);
+  }
+
+  getWidth(): number {
+    return this.artificialWidth;
+  }
+
+  getHeight(): number {
+    return this.artificialHeight;
+  }
+
+  /** The point's position (CE `get_location`). */
+  getLocation(): number[] {
+    const p = this.points[0];
+    return [p[0], p[1], p[2] ?? 0];
+  }
+
+  /** Move the point to `location` (CE `set_location`). */
+  setLocation(location: number[]): this {
+    this.points = [[location[0] ?? 0, location[1] ?? 0, location[2] ?? 0]];
+    this.subpathStarts = [0];
+    return this;
+  }
+}
