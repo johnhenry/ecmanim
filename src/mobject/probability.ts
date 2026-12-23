@@ -14,6 +14,7 @@ import { Text } from "./text/Text.ts";
 import { Brace } from "./brace.ts";
 import { Color, BLUE, GREEN, RED, YELLOW, WHITE } from "../core/color.ts";
 import type { ColorLike, Vec3 } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 const DEFAULT_BAR_COLORS: ColorLike[] = [BLUE, YELLOW, RED, GREEN];
 
@@ -112,8 +113,8 @@ export class BarChart extends Axes {
 
   // `bars` must name the copy's own bar group, not the original's: `.animate`
   // edits a copy, and changeBarValues() reshapes `this.bars` in place.
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     const i = this.submobjects.indexOf(this.bars);
     if (i !== -1) (c as any).bars = c.submobjects[i];
     (c as any).values = [...this.values];

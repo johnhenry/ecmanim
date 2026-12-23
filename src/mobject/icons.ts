@@ -11,6 +11,7 @@ import { Mobject } from "./Mobject.ts";
 import { Polygon } from "./geometry.ts";
 import * as V from "../core/math/vector.ts";
 import { GREEN, RED, WHITE, BLACK } from "../core/color.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 export interface IconConfig extends VMobjectConfig {
   /** Height in scene units (default 0.5, about one line of text). */
@@ -165,8 +166,8 @@ export class Bubble extends VMobject {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     const at = this.content ? this.submobjects.indexOf(this.content) : -1;
     c.content = at >= 0 ? c.submobjects[at] : null;
     return c;
