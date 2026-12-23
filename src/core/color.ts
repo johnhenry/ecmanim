@@ -207,6 +207,60 @@ export class Color {
     return new Color(r, g, b, a);
   }
 
+  /** Convert to HSL, each channel in [0, 1] (manim's `ManimColor.to_hsl`). */
+  toHsl(): [number, number, number] {
+    const { r, g, b } = this;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    const l = (max + min) / 2;
+    if (d === 0) return [0, 0, l];
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h: number;
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+    if (h < 0) h += 1;
+    return [h, s, l];
+  }
+
+  /** Build a Color from HSL, each channel in [0, 1] (manim's `ManimColor.from_hsl`). The hue wraps. */
+  static fromHsl(h: number, s: number, l: number, a = 1): Color {
+    if (s === 0) return new Color(l, l, l, a);
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const channel = (t: number): number => {
+      t = ((t % 1) + 1) % 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return new Color(channel(h + 1 / 3), channel(h), channel(h - 1 / 3), a);
+  }
+
+  /** The RGB complement (manim's `ManimColor.invert`). Alpha is kept unless `withAlpha` is true, which inverts it too. */
+  invert(withAlpha = false): Color {
+    return new Color(1 - this.r, 1 - this.g, 1 - this.b, withAlpha ? 1 - this.a : this.a);
+  }
+
+  /** The colour as a 24-bit integer 0xRRGGBB, alpha dropped (manim's `ManimColor.to_integer`). */
+  toInteger(): number {
+    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+    return (to255(this.r) << 16) | (to255(this.g) << 8) | to255(this.b);
+  }
+
+  /**
+   * A colour that reads on top of this one (manim's `ManimColor.contrasting`):
+   * `light` when this colour's luminance (0.2126 r + 0.7152 g + 0.0722 b) is
+   * below `threshold`, else `dark`. Defaults: threshold 0.5, white, black.
+   */
+  contrasting(threshold = 0.5, light: ColorLike | Color = "#FFFFFF", dark: ColorLike | Color = "#000000"): Color {
+    const luminance = 0.2126 * this.r + 0.7152 * this.g + 0.0722 * this.b;
+    return Color.parse(luminance < threshold ? light : dark);
+  }
+
   // Linear interpolation in RGB space (manim's default color interpolation).
   static lerp(c1: ColorLike | Color, c2: ColorLike | Color, t: number): Color {
     const a = Color.parse(c1);
@@ -241,6 +295,25 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /** Interpolate between two colors in RGB space. Alias for Color.lerp. */
 export function interpolateColor(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color {
   return Color.lerp(c1, c2, alpha);
+}
+
+/**
+ * Interpolate between two colors in HSL space (ManimGL's
+ * `interpolate_color_by_hsl`): each of hue, saturation and lightness moves
+ * linearly, so the hue does not take the shorter way round the wheel. Alpha
+ * is interpolated linearly too.
+ */
+export function interpolateColorByHsl(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color {
+  const a = Color.parse(c1);
+  const b = Color.parse(c2);
+  const [h1, s1, l1] = a.toHsl();
+  const [h2, s2, l2] = b.toHsl();
+  return Color.fromHsl(
+    h1 + (h2 - h1) * alpha,
+    s1 + (s2 - s1) * alpha,
+    l1 + (l2 - l1) * alpha,
+    a.a + (b.a - a.a) * alpha,
+  );
 }
 
 /** Produce `length` colors evenly interpolated across the given color stops. */

@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- Colour helpers (#147): `Color.toHsl()`, `Color.fromHsl(h, s, l, a?)`, `Color.invert(withAlpha?)`, `Color.toInteger()`, `Color.contrasting(threshold?, light?, dark?)` and `interpolateColorByHsl(c1, c2, alpha)`. See `docs/manim-helpers.md`.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added
