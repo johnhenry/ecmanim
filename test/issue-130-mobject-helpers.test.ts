@@ -258,6 +258,9 @@ test("addBackgroundRectangle puts a BackgroundRectangle behind the submobjects",
   assert.equal(hex(r2.fillColor), "#ff0000");
   assert.equal(r2.fillOpacity, 0.5);
   close(r2.getWidth(), 3);
+  const dup = g.copy();
+  assert.notEqual(dup.backgroundRectangle, rect, "a copy points at its own rectangle");
+  assert.equal(dup.backgroundRectangle, dup.submobjects[0]);
   assert.equal(new Square().backgroundRectangle, undefined);
   assert.ok(!Object.keys(new Square()).includes("backgroundRectangle"), "no new own property on mobjects that do not use it");
 });

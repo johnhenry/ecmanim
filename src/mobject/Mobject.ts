@@ -1351,6 +1351,12 @@ export class Mobject {
     // later mutation on the copy (e.g. animating a blur radius) can't
     // retroactively change the original.
     if (this.effects) c.effects = this.effects.map((e: Effect) => ({ ...e }));
+    // addBackgroundRectangle() keeps its rectangle in a named field too: point
+    // the copy's field at the copy's rectangle, not the original's.
+    if (this.backgroundRectangle) {
+      const i = this.submobjects.indexOf(this.backgroundRectangle);
+      if (i >= 0) c.backgroundRectangle = c.submobjects[i];
+    }
     return c;
   }
 

@@ -183,6 +183,8 @@ test("Wait does nothing for its run time", async () => {
   assert.equal(new Wait().runTime, 1);
   assert.equal(new Wait(2.5).runTime, 2.5);
   assert.equal(new Wait({ runTime: 0.75 }).runTime, 0.75);
+  assert.equal(new Wait(undefined, { runTime: 3 }).runTime, 3);
+  assert.equal(new Wait(2, { rateFunc: smooth }).rateFunc, smooth);
   const w = new Wait(2);
   assert.equal(w.mobject, null);
   assert.deepEqual(w.getMobjectsToIntroduce(), []);

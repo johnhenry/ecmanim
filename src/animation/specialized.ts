@@ -259,8 +259,10 @@ export class MaintainPositionRelativeTo extends Animation {
  * `stop_condition` and `frozen_frame` are not taken.
  */
 export class Wait extends Animation {
-  constructor(runTime: number | AnimationConfig = 1, config: AnimationConfig = {}) {
-    const cfg: AnimationConfig = typeof runTime === "object" && runTime !== null ? runTime : { ...config, runTime };
+  constructor(runTime?: number | AnimationConfig, config: AnimationConfig = {}) {
+    const cfg: AnimationConfig = typeof runTime === "number"
+      ? { ...config, runTime }
+      : { ...config, ...(runTime ?? {}) };
     super(null, { ...cfg, rateFunc: cfg.rateFunc ?? linear });
   }
 
