@@ -62,6 +62,18 @@ export interface PlayRecord {
   hash: string;        // content hash of the animation descriptors
   startFrame: number;  // frame count when this segment began
   endFrame: number;    // frame count when this segment ended
+  /** True for a segment that must be rendered every time (a `wait()` with a stop condition): never reuse a cached partial for it. */
+  uncached?: boolean;
+}
+
+/** Options of {@link Scene.wait}. */
+export interface WaitOptions {
+  /** Seconds to hold (the maximum, when `stopCondition` is given). Only read in the `wait({ ... })` form. Default 1. */
+  duration?: number;
+  /** Checked after each frame: the hold ends once it returns true. The hold is then not cached. */
+  stopCondition?: () => boolean;
+  /** true: hold the picture without running updaters or background tasks. Ignored with `stopCondition`. */
+  frozenFrame?: boolean;
 }
 
 /** Configuration accepted by the Scene constructor. */
@@ -254,8 +266,11 @@ export class Scene {
    * per-segment directives:
    *   { skip: true }  — don't render this segment's frames (still advance time)
    * Used by node.ts for caching and from/upto animation ranges.
+   * `rec.uncached` is true for a segment whose frames must not come from a
+   * cache (a `wait()` with a stop condition); skipping it for another reason
+   * (a frame range, another worker's segment) is still fine.
    */
-  onSegment?: (rec: { index: number; kind: string; hash: string; startFrame: number }) => { skip?: boolean } | undefined;
+  onSegment?: (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => { skip?: boolean } | undefined;
 
   /**
    * Optional observability hook. When set, the Scene emits lightweight,
@@ -998,8 +1013,32 @@ export class Scene {
     return this.mobjects.every(staticFamily);
   }
 
-  // Hold the current frame for `duration` seconds (runs updaters each frame).
-  async wait(duration = 1): Promise<this> {
+  /**
+   * Hold for `duration` seconds, running updaters each frame.
+   *
+   * `options.stopCondition` (Manim's `wait(stop_condition=...)`): called after
+   * each frame; the hold ends as soon as it returns true, and after `duration`
+   * at the latest. At least one frame is always held. Such a hold is never
+   * taken from the partial-movie cache, because its length is only known by
+   * running it: it is rendered every time, and `onSegment` gets
+   * `uncached: true` for it. On a skipped pass (a frame range, a parallel
+   * worker's unassigned segments, a seek) the condition is still evaluated,
+   * so the hold has the same length there.
+   *
+   * `options.frozenFrame: true` (Manim CE's `frozen_frame`): hold the picture
+   * as it is, without running updaters or background tasks; the scene clock
+   * still advances. Ignored when a `stopCondition` is given, as in Manim.
+   *
+   * `wait({ duration, stopCondition, frozenFrame })` is the same call with
+   * the duration inside the options.
+   */
+  async wait(duration: number | WaitOptions = 1, options: WaitOptions = {}): Promise<this> {
+    if (typeof duration === "object" && duration !== null) {
+      options = duration;
+      duration = options.duration ?? 1;
+    }
+    const stopCondition = typeof options.stopCondition === "function" ? options.stopCondition : null;
+    const frozen = !stopCondition && options.frozenFrame === true;
     const nFrames = this._anchorFrames ?? Math.max(1, Math.round(duration * this.fps));
     this._anchorFrames = null;
     const dt = duration / nFrames;
@@ -1014,25 +1053,36 @@ export class Scene {
     // within a single render. Include per-leaf position + paint + opacity.
     const fp = this._sceneContentFingerprint();
     const clock = this._clockFingerprint(duration);
-    const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}`);
-    const directive = this.onSegment?.({ index: playIndex, kind: "wait", hash, startFrame });
+    // A stop-condition hold is keyed by its place in the scene as well: two of
+    // them over the same picture can run for different lengths, so they must
+    // not share a partial. A frozen hold differs from a live one over the
+    // same picture. A plain wait keeps the key it always had.
+    const variant = stopCondition ? `:until#${playIndex}` : frozen ? ":frozen" : "";
+    const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}${variant}`);
+    const segment: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean } = { index: playIndex, kind: "wait", hash, startFrame };
+    if (stopCondition) segment.uncached = true;
+    const directive = this.onSegment?.(segment);
     const skip = !!directive?.skip;
 
     this.log("wait", `wait: ${duration}s`, { index: playIndex, duration, nFrames, startFrame });
-    const repeat = !skip && this.canRepeatWaitFrame();
+    const repeat = !skip && !stopCondition && this.canRepeatWaitFrame();
     this._notifySegmentStart({
       index: playIndex, kind: "wait", startFrame, time: this.time, runTime: duration,
-      animations: [], config: {}, skipped: skip,
+      animations: [], config: stopCondition ? { stopCondition: true } : frozen ? { frozenFrame: true } : {}, skipped: skip,
     });
 
     for (let f = 0; f < nFrames; f++) {
-      this.updateMobjects(dt);
-      this._tickTasks(dt);
+      if (!frozen) {
+        this.updateMobjects(dt);
+        this._tickTasks(dt);
+      }
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this.emitFrame(repeat && f > 0);
+      if (stopCondition && stopCondition()) break;
     }
     const waitRecord: PlayRecord = { index: playIndex, kind: "wait", hash, startFrame, endFrame: this.frameCount };
+    if (stopCondition) waitRecord.uncached = true;
     this.playRecords.push(waitRecord);
     this._notifySegmentEnd(waitRecord);
     return this;
@@ -1044,7 +1094,17 @@ export class Scene {
    * `fallbackDuration` — the config map is the editor-less equivalent of
    * MC's draggable events: retime a scene without touching construct().
    */
-  async waitUntil(name: string, fallbackDuration = 1): Promise<this> {
+  async waitUntil(name: string, fallbackDuration?: number): Promise<this>;
+  /**
+   * Hold until `stopCondition()` returns true, checked after each frame, and
+   * for `maxTime` seconds at the latest (ManimGL's `wait_until`; default 60).
+   * The same as `wait(maxTime, { stopCondition })`: see {@link Scene.wait}
+   * for how such a hold is cached (it is not) and skipped.
+   */
+  async waitUntil(stopCondition: () => boolean, maxTime?: number): Promise<this>;
+  async waitUntil(name: string | (() => boolean), fallbackDuration?: number): Promise<this> {
+    if (typeof name === "function") return this.wait(fallbackDuration ?? 60, { stopCondition: name });
+    fallbackDuration ??= 1;
     const duration = this.timeEvents[name] ?? fallbackDuration;
     this.timeEventRecords.push({ name, time: this.time, duration });
     this.log("waitUntil", `waitUntil: ${name} (${duration}s)`, { name, duration });

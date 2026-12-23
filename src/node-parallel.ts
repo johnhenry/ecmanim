@@ -25,7 +25,7 @@
 // caller should use node.ts render() for those.
 
 /// <reference types="node" />
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync, rmSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import os from "node:os";
@@ -270,6 +270,8 @@ export async function renderSegmentRange(
     }
     // Ours: check the cache. If the partial already exists, skip re-encoding.
     const partialPath = join(r.cacheDir, `${keyed(rec.hash)}.${r.partialExt}`);
+    // A hold with a stop condition is rendered every time: drop a partial an earlier render left under its key.
+    if (rec.uncached) rmSync(partialPath, { force: true });
     if (existsSync(partialPath)) {
       reused++;
       activeSeg = -2;

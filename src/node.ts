@@ -746,11 +746,13 @@ async function renderInner(
     // different config, even when the animation content hash is identical.
     const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
-    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => {
+    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => {
       activeSeg = rec.index;
       segHashes.set(rec.index, rec.hash);
       options.onProgress?.({ segmentsDone: rec.index, segmentsTotal: -1 });
       const partialPath = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
+      // A hold with a stop condition is rendered every time: drop a partial an earlier render left under its key.
+      if (rec.uncached) rmSync(partialPath, { force: true });
       const reuse = existsSync(partialPath);
       if (reuse) reusedPartials++;
       return reuse ? { skip: true } : undefined;
