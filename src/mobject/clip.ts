@@ -18,6 +18,7 @@
 // Without `duration` there is nothing to wrap/clamp against: local = raw
 // (clamped at 0 for once-*), and once-hide never hides.
 import { Group, Mobject } from "./Mobject.ts";
+import type { CopyOptions, Updater } from "./Mobject.ts";
 
 export type ClipMode = "loop" | "once-hold" | "once-hide" | "single-frame";
 
@@ -51,6 +52,7 @@ export class Clip extends Group {
   private _builders: ClipBuilder[] = [];
   /** Content stashed while a once-hide clip is hidden (renders nothing). */
   private _stash: Mobject[] | null = null;
+  private _driver: Updater | null = null;
 
   constructor(content: ClipContent | ClipContent[], config: ClipConfig = {}) {
     super();
@@ -75,8 +77,10 @@ export class Clip extends Group {
 
   /** The driver updater advances the clock and re-evaluates; hashExtra salts wait() fingerprints. */
   private _armDriver(): void {
+    const driver: Updater = (_m, dt) => { this.clock += dt; this._evaluate(); };
+    this._driver = driver;
     this.addUpdater(
-      (_m, dt) => { this.clock += dt; this._evaluate(); },
+      driver,
       { hashExtra: () => `clip:${this.mode}:${this.duration ?? ""}:${this.speed}:${this.startOffset}:${this.clock.toFixed(6)}:${this._stash ? "h" : "v"}` },
     );
   }
@@ -142,11 +146,12 @@ export class Clip extends Group {
   }
 
   /** Deep copy with an independent clock; `Mobject.copy()` alone drops the driver updater. */
-  override copy(): this {
-    const c = super.copy();
+  override copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     if (this._stash) c._stash = this._stash.map((m) => m.copy());
     c._builders = [...this._builders];
-    c.updaters = [];
+    // The copy gets its own driver; with `keepUpdaters` the caller's updaters stay.
+    c.updaters = c.updaters.filter((fn) => fn !== this._driver);
     c._armDriver();
     return c;
   }

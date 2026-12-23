@@ -16,6 +16,7 @@ import { Group } from "./Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
 import { ParticleSystem } from "./particles.ts";
 import type { ParticleSystemConfig } from "./particles.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 export interface ParticlePresetConfig {
   /** Look variant; see each preset's static `STYLES`. */
@@ -37,6 +38,7 @@ export abstract class ParticlePreset extends Group {
   protected readonly _seed: number;
   protected readonly _intensity: number;
   protected readonly _autoAdvance: boolean;
+  private _clock: ((m: any, dt: number) => void) | null = null;
   private _layerCount = 0;
 
   constructor(name: string, styles: readonly string[], config: ParticlePresetConfig) {
@@ -71,7 +73,8 @@ export abstract class ParticlePreset extends Group {
   }
 
   private _installClock(): void {
-    this.addUpdater((_m: any, dt: number) => { this.setTime(this.time + dt); });
+    this._clock = (_m: any, dt: number) => { this.setTime(this.time + dt); };
+    this.addUpdater(this._clock!);
   }
 
   /** Jump every layer to preset time `t` (seconds). Closed-form: any order. */
@@ -81,10 +84,12 @@ export abstract class ParticlePreset extends Group {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy() as any;
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options) as any;
     for (const m of c.submobjects) if (m._isParticles) m._presetOwner = c;
-    // Mobject.copy() drops updaters; re-arm the clock on the copy.
+    // Mobject.copy() drops updaters (or, with `keepUpdaters`, carries the
+    // original's clock, which advances the original); give the copy its own.
+    c.updaters = c.updaters.filter((fn: any) => fn !== this._clock);
     if (this._autoAdvance) c._installClock();
     return c;
   }
