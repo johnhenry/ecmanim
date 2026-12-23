@@ -79,7 +79,7 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "save_sections", "write",
-  "wait", "watch", "timeline", "sources",
+  "wait", "watch", "timeline", "sources", "draft",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -121,6 +121,10 @@ Render options:
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
       --workers <n>          Render segments across N worker threads (renderParallel)
+      --draft                Fast, low-quality mp4 (x264 ultrafast, crf 28)
+      --encoder_preset <p>   x264 preset for mp4: ultrafast ... veryslow  (default: medium)
+      --crf <n>              x264 quality for mp4, 0-51, lower is better  (default: 18)
+      --threads <n>          ffmpeg encoder threads (default: ffmpeg chooses)
   -v, --verbose              Verbose ffmpeg output
   -h, --help                 Show this help
 
@@ -505,6 +509,14 @@ async function cmdRender(args: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);
   }
+  let encoderSettingsOpt: { draft?: boolean; encoderPreset?: string; crf?: number; threads?: number };
+  try {
+    const { cliEncoderSettings } = await import(nodePath("../src/core/encoder_settings.ts"));
+    encoderSettingsOpt = cliEncoderSettings(args);
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
 
   // Choose output extension.
   const extFor = (fmt: string) => {
@@ -546,6 +558,7 @@ async function cmdRender(args: any) {
         quality,
         format,
         ...encoderOpt,
+        ...encoderSettingsOpt,
         resolution,
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
@@ -563,6 +576,7 @@ async function cmdRender(args: any) {
       quality,
       format,
       ...encoderOpt,
+      ...encoderSettingsOpt,
       resolution,
       background: args.bg ?? undefined,
       fps: args.fps ? Number(args.fps) : undefined,
