@@ -541,6 +541,15 @@ Deeper module map, rendering pipeline, and registry mechanics:
   RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
   builds the lines CE's way (same start points and anchors); the lines are still coloured by the
   average field strength along each line, not by CE's background image.
+- **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no
+  planar embedding is computed, so edges can cross) and `"shell"` without
+  `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring
+  layout. See [docs/manim-helpers.md](docs/manim-helpers.md#graph-layouts).
+- **`ShaderMobject` is not drawn yet.** It holds the shader source, uniforms and rectangle, but
+  no renderer draws it: Canvas and SVG never will (it needs a GPU) and the Three.js quad is not
+  built. Each renderer warns once. See [docs/renderers.md](docs/renderers.md#shadermobject).
+- **`copy()` drops updaters** (CE copies them). `copy({ keepUpdaters: true })` keeps them; the
+  updater functions are shared with the original, not cloned.
 - **`DecimalNumber` is raster-backed.** It extends `RasterText` (Canvas glyphs),
   not vector glyphs, so number labels are drawn as bitmap text rather than Béziers.
 - **`MathTex` / `VText` in the browser need a font/bundler.** They expect MathJax
@@ -590,6 +599,16 @@ npm run test:golden-parity     # test/golden/parity/ -- 33 real campaign demos, 
 
 See [test/golden/parity/README.md](test/golden/parity/README.md) for what's
 covered and how to regenerate goldens after an intentional visual change.
+
+Property tests (`test/property-*.test.ts`, run by `npm test`) use
+[fast-check](https://fast-check.dev) with the shared generators in
+`test/_strategies.ts`. The seed is fixed, so a run is the same everywhere; a
+failure prints the seed and a shrunk counterexample. `FC_SEED=123 npm test` tries
+other inputs and `FC_NUM_RUNS=5000` runs more of them.
+
+```bash
+npm run test:coverage          # the same suite with Node's built-in coverage table (printed, not published)
+```
 
 ### What the tests need
 

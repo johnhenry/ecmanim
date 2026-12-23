@@ -17,6 +17,7 @@ import {
 } from "../core/math/bezier.ts";
 import { shoelaceDirection } from "../core/math/vector.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 /** Anchor-handling mode used by changeAnchorMode. */
 export type AnchorMode = "jagged" | "smooth";
@@ -1030,8 +1031,8 @@ export class VMobject extends Mobject {
     return mobs.every((m) => m instanceof VMobject) ? new VGroup(...mobs) : super._makeGroup(mobs);
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     c.strokeColor = Color.parse(this.strokeColor);
     c.fillColor = Color.parse(this.fillColor);
     c.backgroundStrokeColor = Color.parse(this.backgroundStrokeColor);
