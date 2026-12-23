@@ -74,3 +74,24 @@ Both calls apply to the mobject and all its submobjects. The flag is read by
 the Canvas renderer's 3D z-buffer path only, the same as
 `addFixedInFrameMobjects`: a 2D camera, a 3D camera with `disableZBuffer`, and
 the Three/WebGL renderer draw the mobject through the camera as usual.
+
+## Scene z-order and mobject accessors
+
+A scene draws `scene.mobjects` in list order, later ones on top. These methods
+reorder or query that list; all return the scene except the two accessors.
+
+```js
+this.bringToFront(a, b);     // a and b drawn last, b on top (one mobject worked before; several is new)
+this.bringToBack(grid);      // grid drawn first, under everything
+this.removeAllExcept(title); // clear the scene, keep title
+this.replace(oldDot, newDot); // newDot takes oldDot's place in the draw order
+
+this.getTopLevelMobjects();      // scene mobjects not nested inside another scene mobject
+this.getMobjectFamilyMembers();  // every scene mobject and submobject, each once
+```
+
+`replace()` looks through the scene's mobjects and then their submobjects, and
+throws if the old mobject is not found. It does not move or restyle the new
+mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
+`bringToBack`, act on top-level scene mobjects only: unlike Manim Community
+they do not pull a mobject out of a group that holds it.

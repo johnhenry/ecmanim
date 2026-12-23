@@ -774,10 +774,56 @@ export class Scene {
     return this;
   }
 
-  bringToFront(mob: Mobject): this {
-    this.remove(mob);
-    this.mobjects.push(mob);
+  /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
+  bringToFront(...mobs: (Mobject | Mobject[])[]): this {
+    const list = mobs.flat().filter(Boolean);
+    this.remove(...list);
+    for (const m of list) if (!this.mobjects.includes(m)) this.mobjects.push(m);
     return this;
+  }
+
+  /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
+  bringToBack(...mobs: (Mobject | Mobject[])[]): this {
+    const list = [...new Set(mobs.flat().filter(Boolean))];
+    this.remove(...list);
+    this.mobjects = [...list, ...this.mobjects];
+    return this;
+  }
+
+  /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
+  removeAllExcept(...mobs: (Mobject | Mobject[])[]): this {
+    this.clear();
+    return this.add(...mobs);
+  }
+
+  /**
+   * Put `newMobject` where `oldMobject` is, keeping its place in the draw
+   * order (manim's `Scene.replace`). Looks through the scene's mobjects and
+   * then their submobjects, and replaces the first match. Throws if
+   * `oldMobject` is not in the scene. Neither mobject is moved or restyled.
+   */
+  replace(oldMobject: Mobject, newMobject: Mobject): this {
+    const swap = (list: Mobject[]): boolean => {
+      const i = list.indexOf(oldMobject);
+      if (i >= 0) { list[i] = newMobject; return true; }
+      return list.some((m) => swap(m.submobjects));
+    };
+    if (!swap(this.mobjects)) throw new Error("replace(): the mobject to replace is not in the scene");
+    const fg = this._foreground.indexOf(oldMobject);
+    if (fg >= 0) this._foreground[fg] = newMobject;
+    return this;
+  }
+
+  /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
+  getTopLevelMobjects(): Mobject[] {
+    const nested = new Set<Mobject>();
+    for (const m of this.mobjects) for (const f of m.getFamily()) if (f !== m) nested.add(f);
+    return this.mobjects.filter((m) => !nested.has(m));
+  }
+
+  /** Every scene mobject with all its submobjects, depth-first in draw order, each listed once (manim's `get_mobject_family_members`). */
+  getMobjectFamilyMembers(): Mobject[] {
+    return [...new Set(this.mobjects.flatMap((m) => m.getFamily()))];
   }
 
   clear(): this {

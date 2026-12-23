@@ -34,6 +34,7 @@ compatibility rules" section of `AGENTS.md`.
 - Colour helpers (#147): `Color.toHsl()`, `Color.fromHsl(h, s, l, a?)`, `Color.invert(withAlpha?)`, `Color.toInteger()`, `Color.contrasting(threshold?, light?, dark?)` and `interpolateColorByHsl(c1, c2, alpha)`. See `docs/manim-helpers.md`.
 - `ThreeDCamera` accessors (#148): `getPhi`/`setPhi`, `getTheta`/`setTheta`, `getGamma`/`setGamma`, `getZoom`/`setZoom`, `getFocalDistance`/`setFocalDistance`, and `incrementTheta`/`incrementPhi`/`incrementGamma`. They read and write the existing fields.
 - `Mobject.fixInFrame()`, `unfixFromFrame()` and `isFixedInFrame()` (#160): set, clear and read the flag `ThreeDScene.addFixedInFrameMobjects()` sets, on the mobject and its family. Read by the Canvas renderer's 3D z-buffer path only, as before.
+- `Scene` z-order helpers and accessors (#144): `bringToFront()` takes several mobjects (one works as before), plus `bringToBack(...mobs)`, `removeAllExcept(...mobs)`, `replace(old, new)`, `getTopLevelMobjects()` and `getMobjectFamilyMembers()`.
 
 ## 0.20.0 — 2026-12-19
 
