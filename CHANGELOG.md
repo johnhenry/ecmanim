@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 - `alwaysShift(mobject, direction, rate)` and `alwaysRotate(mobject, rate, opts)`; `addUpdater` takes `index` (insert at a position) and `callUpdater` (run once now with `dt = 0`). Refs #131.
 - `Matrix.getRow`, `Matrix.getColumn`, `Matrix.setRowColors`; `Table.setRowColors`, `Table.setColumnColors`, `Table.getLabels`, `Table.getEntriesWithoutLabels`. Refs #135.
 - `getPartsByTex`, `getPartByTex`, `setColorByTex` and `setOpacityByTex` also take a `RegExp` or an array of substrings and `RegExp`s (`TexSelector`); a string works as before. `TexText` is an alias of `Tex`, for ManimGL ports. Refs #136.
+- `NumberLine`: `getTickMarks`, `getTick`, `getNumberMobject`, `getNumberMobjects`, `addNumbers`, `getUnitVector`, `rotateAboutNumber`, `rotateAboutZero`. Refs #138.
 - `docs/manim-helpers.md` documents the helpers above.
 
 ## 0.20.0 — 2026-12-19

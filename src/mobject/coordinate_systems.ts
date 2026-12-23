@@ -226,6 +226,85 @@ export class NumberLine extends VGroup {
     this.add(this.numbers);
   }
 
+  // --- public tick / number API (CE number_line.py, #138) -------------------
+  /** CE `get_tick_marks()`: the group of tick marks built at construction. */
+  getTickMarks(): VGroup { return this.ticks; }
+
+  /**
+   * CE `get_tick(x, size)`: a new tick mark at `x`, perpendicular to the line
+   * as it is now (so it is right after a rotate/shift), `2 * size` long. Not
+   * added to the line.
+   */
+  getTick(x: number, size: number = this.tickSize): Line {
+    const p = this.numberToPoint(x);
+    const d = V.normalize(V.sub(this.axisLine.getEnd(), this.axisLine.getStart()));
+    const perp = [-d[1], d[0], 0];
+    return new Line(
+      [p[0] - perp[0] * size, p[1] - perp[1] * size, p[2] ?? 0],
+      [p[0] + perp[0] * size, p[1] + perp[1] * size, p[2] ?? 0],
+      { color: this.color, strokeColor: this.color },
+    );
+  }
+
+  /**
+   * CE `get_number_mobject(x)`: the label for `x`, built and placed exactly as
+   * `includeNumbers` does. Not added to the line.
+   */
+  getNumberMobject(x: number, opts: { fontSize?: number; color?: ColorLike } = {}): Text {
+    const fontSize = opts.fontSize ?? this.fontSize;
+    const p = this.numberToPoint(x);
+    return new Text(this._formatNumber(x), {
+      fontSize,
+      color: opts.color ?? this.color,
+      point: [p[0], p[1] - this.tickSize - fontSize, 0],
+    });
+  }
+
+  /** GL `get_number_mobjects(*numbers)`: labels for the given values (default: the tick range minus `numbersToExclude`). Not added. */
+  getNumberMobjects(...numbers: number[]): VGroup {
+    const values = numbers.length
+      ? numbers
+      : this.getTickRange().filter((x) => !this.numbersToExclude.some((e) => Math.abs(e - x) < 1e-9));
+    const group = new VGroup();
+    for (const x of values) group.add(this.getNumberMobject(x));
+    return group;
+  }
+
+  /**
+   * CE `add_numbers(x_values=None, excluding=None)`: (re)build the number
+   * labels and add them, replacing any existing ones. `xValues` defaults to
+   * `numbersToInclude` or the tick range; `excluding` defaults to
+   * `numbersToExclude`. The labels are then `this.numbers`.
+   */
+  addNumbers(xValues?: number[] | null, opts: { excluding?: number[] } = {}): this {
+    const saved = this.numbersToExclude;
+    if (opts.excluding) this.numbersToExclude = opts.excluding;
+    try {
+      this._addNumbers(xValues ?? undefined);
+    } finally {
+      this.numbersToExclude = saved;
+    }
+    return this;
+  }
+
+  /** CE `NumberLine.get_unit_vector()`: the world-space step for one unit along the line as it is now. */
+  getUnitVector(): Vec3 {
+    const span = V.sub(this.axisLine.getEnd(), this.axisLine.getStart());
+    const range = this._sMax - this._sMin;
+    const v = range === 0 ? V.normalize(span) : V.scale(span, 1 / range);
+    return [v[0], v[1], v[2] ?? 0];
+  }
+
+  /** CE `rotate_about_number(number, angle, axis=OUT)`: rotate the whole line about the point for `number`. */
+  rotateAboutNumber(number: number, angle: number, axis: number[] = V.OUT): this {
+    return this.rotate(angle, { axis, aboutPoint: this.numberToPoint(number) });
+  }
+
+  /** CE `rotate_about_zero(angle, axis=OUT)`. */
+  rotateAboutZero(angle: number, axis: number[] = V.OUT): this {
+    return this.rotateAboutNumber(0, angle, axis);
+  }
+
   _formatNumber(x: number): string {
     // Trim floating noise; drop trailing zeros.
     const r = Math.round(x * 1e6) / 1e6;

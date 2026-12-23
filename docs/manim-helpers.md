@@ -86,3 +86,17 @@ A part is one of the strings the `MathTex` was built from, so a selector picks w
 parts. Selecting a span inside one string is not supported.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
+
+## NumberLine
+
+| Method | Does |
+|---|---|
+| `getTickMarks()` | Returns the tick group built at construction. |
+| `getTick(x, size)` | Builds a tick at `x`, perpendicular to the line as it is now. Not added. |
+| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. |
+| `addNumbers(xValues, { excluding })` | Builds the labels and adds them, replacing earlier ones. |
+| `getUnitVector()` | The world-space step for one unit along the line as it is now. |
+| `rotateAboutNumber(x, angle, axis)`, `rotateAboutZero(angle, axis)` | Rotate the line about the point for a number. |
+
+Labels are still placed below a horizontal line; they do not follow CE's `labelDirection`
+on a rotated line.
