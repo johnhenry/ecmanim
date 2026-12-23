@@ -11,6 +11,7 @@ import * as V from "../core/math/vector.ts";
 import { Arrow } from "./geometry.ts";
 import { Vector } from "./vectors.ts";
 import { Color, BLUE_E, GREEN, YELLOW, RED } from "../core/color.ts";
+import { FRAME_WIDTH, FRAME_HEIGHT } from "../core/constants.ts";
 import type { ColorLike, Vec3 } from "../core/types.ts";
 import { Animation, Create } from "../animation/Animation.ts";
 import { AnimationGroup } from "../animation/composition.ts";
@@ -219,6 +220,22 @@ export interface StreamLinesConfig extends VectorFieldConfig {
   virtualTime?: number;
   nRepeats?: number;
   noisePad?: number;
+  /**
+   * How each line is integrated. `"rk4"` (the default) is ecmanim's own
+   * 4th-order Runge-Kutta over `xRange` / `yRange`. `"euler"` reproduces Manim
+   * CE's `StreamLines`: start points on the grid with seeded noise, forward
+   * Euler steps of `dt`, a line stops when it leaves the box padded by
+   * `padding`, and the kept points are joined with a smooth curve.
+   */
+  integrator?: "rk4" | "euler" | (string & {});
+  /** Euler only. CE `noise_factor`: size of the random offset of each start point. Default `yRange[2] / 2`. */
+  noiseFactor?: number;
+  /** Euler only. CE `padding`: how far outside the ranges a line may run before it stops. Default 3. */
+  padding?: number;
+  /** Euler only. CE `z_range`: start points in depth too. Default one layer at z = 0. */
+  zRange?: number[];
+  /** Euler only. CE `three_dimensions`: use `yRange` as the z range when `zRange` is not given. */
+  threeDimensions?: boolean;
   [key: string]: any;
 }
 
@@ -232,11 +249,47 @@ export class StreamLines extends VectorField {
   virtualTime: number;
   nRepeats: number;
   streamLines: VMobject[];
+  /** `"rk4"` (default) or `"euler"` (Manim CE's stepping). Set at construction. */
+  integrator: string;
+  /** Euler only: CE `noise_factor`. */
+  noiseFactor?: number;
+  /** Euler only: CE `padding`. */
+  padding?: number;
+  /** Euler only: CE `z_range` as `[min, max, step]`. */
+  zRange?: number[];
 
   constructor(func: FieldFunc, config: StreamLinesConfig = {}) {
     super(func, config);
 
     this.step = config.step ?? 0.5;
+    this.integrator = config.integrator ?? "rk4";
+    if (this.integrator !== "rk4" && this.integrator !== "euler") {
+      throw new RangeError(`StreamLines: integrator must be "rk4" or "euler", got ${JSON.stringify(config.integrator)}`);
+    }
+    if (this.integrator === "euler") {
+      // CE defaults: the frame, rounded outwards to whole units.
+      this.xRange = (config.xRange ?? [Math.floor(-FRAME_WIDTH / 2), Math.ceil(FRAME_WIDTH / 2)]).slice();
+      this.yRange = (config.yRange ?? [Math.floor(-FRAME_HEIGHT / 2), Math.ceil(FRAME_HEIGHT / 2)]).slice();
+      if (this.xRange[2] == null) this.xRange[2] = this.step;
+      if (this.yRange[2] == null) this.yRange[2] = this.step;
+      this.zRange = config.zRange ? config.zRange.slice() : config.threeDimensions ? this.yRange.slice() : [0, 0];
+      if (this.zRange[2] == null) this.zRange[2] = this.step;
+      for (const [name, r] of [["xRange", this.xRange], ["yRange", this.yRange], ["zRange", this.zRange]] as const) {
+        if (!(r[2] > 0) || !Number.isFinite(r[0]) || !Number.isFinite(r[1])) {
+          throw new RangeError(`StreamLines: ${name} must be [min, max, step > 0], got ${JSON.stringify(r)}`);
+        }
+      }
+      this.strokeWidth = config.strokeWidth ?? 1;
+      this.maxAnchorsPerLine = config.maxAnchorsPerLine ?? 100;
+      this.dt = config.dt ?? 0.05;
+      this.virtualTime = config.virtualTime ?? 3;
+      this.nRepeats = config.nRepeats ?? 1;
+      this.noiseFactor = config.noiseFactor ?? this.yRange[2] / 2;
+      this.padding = config.padding ?? 3;
+      this.streamLines = [];
+      this._buildLinesEuler();
+      return;
+    }
     this.xRange = config.xRange ?? [-3, 3, this.step];
     this.yRange = config.yRange ?? [-3, 3, this.step];
     if (this.xRange[2] == null) this.xRange = [this.xRange[0], this.xRange[1], this.step];
@@ -307,6 +360,68 @@ export class StreamLines extends VectorField {
           (line as any).duration = (Math.ceil(this.virtualTime / this.dt) + 1) * this.dt;
           this.streamLines.push(line);
           this.add(line);
+        }
+      }
+    }
+  }
+
+  /**
+   * Manim CE's construction (`vector_field.py`, `StreamLines.__init__`):
+   * start points on the grid `arange(min, max + step, step)` per axis, each
+   * moved by `noiseFactor * (random - 0.5)` per coordinate from NumPy's
+   * generator seeded with 0; forward Euler steps `p + dt * func(p)` for at
+   * most `ceil(virtualTime / dt) + 1` steps, stopping before the first point
+   * outside the ranges grown by `padding`; every k-th point kept so that at
+   * most about `maxAnchorsPerLine` remain; a smooth curve through those.
+   */
+  private _buildLinesEuler(): void {
+    const noise = this.noiseFactor!;
+    const padding = this.padding!;
+    const dt = this.dt;
+    // CE grows each range's upper end by one step, then samples it half-open.
+    const ranges = [this.xRange, this.yRange, this.zRange!].map(([lo, hi, st]) => [lo, hi + st, st]);
+    const [xs, ys, zs] = ranges.map(([lo, hi, st]) => {
+      const n = Math.max(0, Math.ceil((hi - lo) / st));
+      return Array.from({ length: n }, (_, i) => lo + i * st);
+    });
+    const outsideBox = (p: Vec3): boolean =>
+      p[0] < ranges[0][0] - padding || p[0] > ranges[0][1] + padding - ranges[0][2] ||
+      p[1] < ranges[1][0] - padding || p[1] > ranges[1][1] + padding - ranges[1][2] ||
+      p[2] < ranges[2][0] - padding || p[2] > ranges[2][1] + padding - ranges[2][2];
+    const halfNoise = noise / 2;
+    const random = numpyRandom(0);
+    const maxSteps = Math.ceil(this.virtualTime / dt) + 1;
+
+    for (let rep = 0; rep < this.nRepeats; rep++) {
+      for (const x of xs) {
+        for (const y of ys) {
+          for (const z of zs) {
+            const start: Vec3 = [
+              x - halfNoise + noise * random(),
+              y - halfNoise + noise * random(),
+              z - halfNoise + noise * random(),
+            ];
+            const points: Vec3[] = [start];
+            for (let s = 0; s < maxSteps; s++) {
+              const last = points[points.length - 1];
+              const v = this.func(last);
+              const next: Vec3 = [last[0] + dt * v[0], last[1] + dt * v[1], last[2] + dt * v[2]];
+              // A non-finite point compares false with every bound; stop there too.
+              if (outsideBox(next) || !Number.isFinite(next[0] + next[1] + next[2])) break;
+              points.push(next);
+            }
+            const every = Math.max(1, Math.trunc(points.length / this.maxAnchorsPerLine));
+            const anchors = points.filter((_, i) => i % every === 0);
+
+            const line = new VMobject({ strokeWidth: this.strokeWidth });
+            line.setPointsSmoothly(anchors);
+            line.fillOpacity = 0;
+            this._colorLineByLength(line, anchors);
+            (line as any).seedPoint = [x, y, z];
+            (line as any).duration = maxSteps * dt;
+            this.streamLines.push(line);
+            this.add(line);
+          }
         }
       }
     }
@@ -465,6 +580,62 @@ function mulberry32(seed: number): () => number {
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * NumPy's `np.random.default_rng(seed).random()` stream: a PCG64 generator
+ * (128-bit LCG, XSL-RR output) whose state comes from `SeedSequence(seed)`,
+ * one 53-bit double per 64-bit output. CE seeds it with 0 for the stream-line
+ * start points; reproducing it is what makes the Euler lines start where
+ * CE's do. `seed` is one unsigned 32-bit integer.
+ */
+function numpyRandom(seed: number): () => number {
+  // SeedSequence: mix the entropy into a pool of four 32-bit words...
+  let hashConst = 0x43b0d7e5;
+  const hashmix = (value: number): number => {
+    value = (value ^ hashConst) >>> 0;
+    hashConst = Math.imul(hashConst, 0x931e8875) >>> 0;
+    value = Math.imul(value, hashConst) >>> 0;
+    return (value ^ (value >>> 16)) >>> 0;
+  };
+  const mix = (x: number, y: number): number => {
+    const r = (Math.imul(0xca01f9dd, x) - Math.imul(0x4973f715, y)) >>> 0;
+    return (r ^ (r >>> 16)) >>> 0;
+  };
+  const entropy = [seed >>> 0];
+  const pool = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) pool[i] = hashmix(entropy[i] ?? 0);
+  for (let src = 0; src < 4; src++) {
+    for (let dst = 0; dst < 4; dst++) {
+      if (src !== dst) pool[dst] = mix(pool[dst], hashmix(pool[src]));
+    }
+  }
+  // ...then draw eight words from it: four 64-bit values, low word first.
+  hashConst = 0x8b51f9dd;
+  const words: bigint[] = [];
+  for (let i = 0; i < 8; i++) {
+    let v = (pool[i % 4] ^ hashConst) >>> 0;
+    hashConst = Math.imul(hashConst, 0x58f38ded) >>> 0;
+    v = Math.imul(v, hashConst) >>> 0;
+    words.push(BigInt((v ^ (v >>> 16)) >>> 0));
+  }
+  const u64 = (i: number): bigint => (words[2 * i + 1] << 32n) | words[2 * i];
+  const MASK128 = (1n << 128n) - 1n;
+  const MASK64 = (1n << 64n) - 1n;
+  const MULT = 0x2360ed051fc65da44385df649fccf645n;
+  const inc = ((((u64(2) << 64n) | u64(3)) << 1n) | 1n) & MASK128;
+  let state = 0n;
+  const step = (): void => { state = (state * MULT + inc) & MASK128; };
+  step();
+  state = (state + ((u64(0) << 64n) | u64(1))) & MASK128;
+  step();
+  return () => {
+    step();
+    const x = ((state >> 64n) ^ state) & MASK64;
+    const rot = state >> 122n;
+    const out = rot === 0n ? x : ((x >> rot) | (x << (64n - rot))) & MASK64;
+    return Number(out >> 11n) / 9007199254740992;
   };
 }
 

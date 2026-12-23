@@ -526,8 +526,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`StreamLines` is not a line-for-line port.** The `create` / `startAnimation` / `endAnimation`
   animations follow CE, but random choices (shuffle order, flow start offsets) use a seeded
   generator so renders are repeatable, `endAnimation` is closed-form in its progress instead of
-  accumulating a fixed `1 / frame_rate`, and the lines themselves are still integrated with RK4
-  over `xRange`/`yRange` rather than CE's Euler steps over the frame.
+  accumulating a fixed `1 / frame_rate`, and by default the lines themselves are integrated with
+  RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
+  builds the lines CE's way (same start points and anchors); the lines are still coloured by the
+  average field strength along each line, not by CE's background image.
 - **`DecimalNumber` is raster-backed.** It extends `RasterText` (Canvas glyphs),
   not vector glyphs, so number labels are drawn as bitmap text rather than Béziers.
 - **`MathTex` / `VText` in the browser need a font/bundler.** They expect MathJax

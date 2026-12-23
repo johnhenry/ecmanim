@@ -31,6 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `StreamLines` option `integrator: "euler"` (#129): builds the lines as Manim CE does (start points on the grid with CE's seeded noise, forward Euler steps of `dt`, stop on leaving the ranges grown by `padding`, every k-th point kept, smooth curve), with CE's defaults for the ranges, and the options `noiseFactor`, `padding`, `zRange` and `threeDimensions`. The default stays `"rk4"` and builds the same lines as before. See `docs/manim-helpers.md`.
 - Colour helpers (#147): `Color.toHsl()`, `Color.fromHsl(h, s, l, a?)`, `Color.invert(withAlpha?)`, `Color.toInteger()`, `Color.contrasting(threshold?, light?, dark?)` and `interpolateColorByHsl(c1, c2, alpha)`. See `docs/manim-helpers.md`.
 - `ThreeDCamera` accessors (#148): `getPhi`/`setPhi`, `getTheta`/`setTheta`, `getGamma`/`setGamma`, `getZoom`/`setZoom`, `getFocalDistance`/`setFocalDistance`, and `incrementTheta`/`incrementPhi`/`incrementGamma`. They read and write the existing fields.
 - `Mobject.fixInFrame()`, `unfixFromFrame()` and `isFixedInFrame()` (#160): set, clear and read the flag `ThreeDScene.addFixedInFrameMobjects()` sets, on the mobject and its family. Read by the Canvas renderer's 3D z-buffer path only, as before.

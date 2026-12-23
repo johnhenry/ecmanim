@@ -405,3 +405,37 @@ The state may have any length. It is a pure function, so a curve built from it
 is the same on every run and at any seek position. Integration is fixed-step
 4th-order Runge-Kutta with step `dt` (default 0.01); ManimGL uses SciPy's
 adaptive RK45, so the two agree to solver accuracy, not bit for bit.
+
+## `StreamLines` with CE's Euler stepping
+
+`StreamLines` integrates each line with 4th-order Runge-Kutta over `xRange` /
+`yRange` (default -3 to 3). `integrator: "euler"` builds the lines the way
+Manim CE does instead, so a ported scene gets the same curves:
+
+```js
+import { StreamLines } from "@johnhenry/ecmanim";
+
+const field = ([x, y]) => [Math.sin(y / 2), Math.cos(x / 2), 0];
+const lines = new StreamLines(field, { integrator: "euler", strokeWidth: 2 });
+```
+
+With `"euler"`:
+
+- `xRange` and `yRange` default to the frame rounded outwards (-8 to 8 and -4 to
+  4), with step 0.5, and include their upper end.
+- Each start point is moved by up to `noiseFactor / 2` per coordinate
+  (`noiseFactor` defaults to half the y step). The offsets come from the same
+  generator CE uses (NumPy's `default_rng(0)`), so they are the same on every
+  run and equal to CE's.
+- A line takes steps of `p + dt * func(p)` for `virtualTime`, and stops before
+  the first point further than `padding` (default 3) outside the ranges.
+- At most about `maxAnchorsPerLine` points are kept, joined by a smooth curve.
+- `zRange`, or `threeDimensions: true`, starts lines at several depths.
+
+`noiseFactor`, `padding`, `zRange` and `threeDimensions` are read only with
+`"euler"`. The default integrator is unchanged.
+
+**Differences from CE that remain:** each line has one colour, from the average
+field strength along it (CE samples a background image, or colours per anchor
+in 3D), and there is no single-colour `color` option or `opacity` option. The
+start offsets include a small z offset even for a flat field, as in CE.
