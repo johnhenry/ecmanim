@@ -83,6 +83,11 @@ TTS with word timings) via `registerTTSProvider`
 
 The project is developed primarily on Linux; two gaps show up on macOS.
 
+- `resolveFontPath(pattern = "sans-serif")` in `@johnhenry/ecmanim/node` returns
+  the `.ttf` / `.otf` file that `loadVectorFont(pattern)` would load, or `null`
+  when it finds none: use it to see which font a render will pick up. It asks
+  `fc-match` first and scans the common font directories when that gives no
+  usable file.
 - **Vector-text glyph outlines (`VText`, `MathTex`, `VectorDecimalNumber`) need a
   concrete `.ttf`/`.otf` file** for `opentype.js` to extract paths from —
   `loadVectorFont()` resolves one via `fc-match sans-serif`, then falls back to

@@ -534,6 +534,95 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
   });
 }
 
+/** Where one play()/wait() segment ends. */
+export interface SegmentEnd {
+  /** The segment's index, as in `MotionReport.segments`. */
+  index: number;
+  kind: "play" | "wait";
+  /** Scene time at which the segment ends: the next segment's start, or the scene's duration for the last one. */
+  time: number;
+  /** The segment's last frame, or null when it has none (see `frames`) or its end is not known. */
+  frame: number | null;
+  /** Frames in the segment (0 for a segment that produced none, such as a skipped wait); null when not known. */
+  frames: number | null;
+  source: string | null;
+  animations: string[];
+}
+
+/**
+ * The end of every captured segment. A captured segment records where it
+ * starts; it ends where the next one starts, and the last one ends with the
+ * scene (`sceneDuration`, from the same report). Without a duration the last
+ * segment is left out, because its end is not known. `lastFrame` is the index
+ * of the scene's final frame when you have it; it only fills in the last
+ * segment's `frame` and `frames`.
+ */
+export function segmentEnds(
+  segments: ReadonlyArray<CapturedSegment>, sceneDuration?: number | null, lastFrame?: number | null,
+): SegmentEnd[] {
+  const out: SegmentEnd[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    const next = segments[i + 1];
+    if (!next && sceneDuration == null) break;
+    const endFrame = next ? next.startFrame - 1 : lastFrame ?? null;
+    const frames = endFrame == null ? null : Math.max(0, endFrame - s.startFrame + 1);
+    out.push({
+      index: s.index, kind: s.kind, time: next ? next.time : sceneDuration as number,
+      frame: frames ? endFrame : null, frames,
+      source: s.source, animations: [...s.animations],
+    });
+  }
+  return out;
+}
+
+/** One picture of a storyboard: which frame to draw and what to caption it with. */
+export interface StoryboardFrame {
+  /** Index of the play()/wait() segment the frame belongs to (-1 when the report has no segments). */
+  index: number;
+  frame: number;
+  time: number;
+  /** `file:line` of that segment's play()/wait() call, or null when it is not known. */
+  source: string | null;
+}
+
+/**
+ * The frames a storyboard of `report` shows. With `times` sampling (`-t`) it
+ * is the sampled frames, as asked for (`explicit: true`). Otherwise it is the
+ * last frame of every play() and wait() segment, which needs the report's
+ * `segments` (`sources` on, the default). A state that has no frame of its own
+ * (something add()ed after the last play/wait, reported as a `final` sample)
+ * cannot be drawn and is left out.
+ */
+export function storyboardFrames(report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration">): { explicit: boolean; frames: StoryboardFrame[] } {
+  const segments = report.segments ?? [];
+  const drawn = report.samples.filter((s) => !s.final);
+  const containing = (frame: number): CapturedSegment | undefined => {
+    let hit: CapturedSegment | undefined;
+    for (const s of segments) { if (s.startFrame <= frame) hit = s; else break; }
+    return hit;
+  };
+  if (report.sampling.mode === "times" || segments.length === 0) {
+    return {
+      explicit: report.sampling.mode === "times",
+      frames: drawn.map((s) => {
+        const seg = containing(s.frame);
+        return { index: seg ? seg.index : -1, frame: s.frame, time: s.time, source: seg?.source ?? null };
+      }),
+    };
+  }
+  // The scene's final frame is the last drawn sample when the scene ran to its end.
+  const last = report.sceneDuration != null && drawn.length ? drawn[drawn.length - 1] : null;
+  const frames: StoryboardFrame[] = [];
+  for (const end of segmentEnds(segments, report.sceneDuration, last?.frame)) {
+    if (end.frame == null) continue;
+    // The clock time of the frame itself: the sample's when it was measured, else the segment's end.
+    const sample = drawn.find((s) => s.frame === end.frame);
+    frames.push({ index: end.index, frame: end.frame, time: sample ? sample.time : end.time, source: end.source });
+  }
+  return { explicit: false, frames };
+}
+
 /**
  * Diagnostic overlay for a report: a red outline for the bounds of each
  * problem at its `first`, `last` or `worst` occurrence, as an ordinary VGroup.

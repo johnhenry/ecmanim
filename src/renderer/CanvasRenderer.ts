@@ -11,6 +11,7 @@ import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
 import type { Vec3, Ctx2D, ColorLike } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { work } from "../core/work.ts";
 
 const to255 = (c: { r: number; g: number; b: number }): [number, number, number] => [
   Math.round(Math.max(0, Math.min(1, c.r)) * 255),
@@ -342,6 +343,7 @@ export class CanvasRenderer {
   }
 
   renderScene(mobjects: any[]): void {
+    if (work) work.framesRasterized++;
     // Sync the viewport to an animatable camera frame (no-op when unset).
     this.camera.preRender?.();
     // Remember the frame's full top-level list so a zoomed display can
@@ -665,6 +667,7 @@ export class CanvasRenderer {
     for (const m of mobjects) collect(m, 0, undefined);
     // Ascending depth = far -> near (nearer draws last, on top).
     flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
+    if (work) work.drawCalls += flat.length;
     for (const { mob, effects } of flat) {
       const op = mob.compositeOperation;
       const savedOp = op ? this.ctx.globalCompositeOperation : undefined;

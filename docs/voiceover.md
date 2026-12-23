@@ -45,6 +45,36 @@ any remaining audio so scene time reaches the clip's end. The tracker exposes
 `silent`). Register your own with `registerTTSProvider({ name, available, synthesize })`
 — `synthesize(text) → { file, durationSeconds, wordBoundaries? }`.
 
+The four built-in providers are also exported from `@johnhenry/ecmanim/node` as
+objects, each with `name`, `available()` and `synthesize(text, opts)`:
+`silentProvider`, `systemProvider`, `openaiProvider` and `elevenLabsProvider`.
+Use one directly to synthesize a clip outside a scene, to test for a key or a
+TTS program before rendering, or as the base of a provider of your own:
+
+```js
+import { systemProvider, silentProvider, registerTTSProvider } from "@johnhenry/ecmanim/node";
+
+const tts = (await systemProvider.available()) ? systemProvider : silentProvider;
+const { file, durationSeconds } = await tts.synthesize("Hello.", { cacheDir: "media/voiceovers" });
+
+registerTTSProvider({ ...systemProvider, name: "narrator", synthesize: (text, opts) => systemProvider.synthesize(text, { ...opts, voice: "Samantha" }) });
+```
+
+`synthesize` options are `voice`, `model` (the two network providers), `speed`
+(words per second for the `silent` estimate, default 2.6) and `cacheDir`. A clip
+is written once per text and settings and reused after that. Neither network
+provider returns word timings.
+
+`parseBookmarks(text)` is the parser `voiceover()` uses for the script. It
+returns `{ clean, bookmarks }`: the text with the `<bookmark mark="name"/>` tags
+removed and trimmed, and one `{ name, charIndex }` per tag, where `charIndex` is
+the position in the tag-free text where the tag stood.
+
+```js
+parseBookmarks("First a circle <bookmark mark='sq'/> then a square.");
+// { clean: "First a circle  then a square.", bookmarks: [{ name: "sq", charIndex: 15 }] }
+```
+
 ### The `system` provider needs an external TTS program
 
 `say` (macOS, built in) and `espeak-ng` (Linux, **not** built in — install it:

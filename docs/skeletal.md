@@ -451,6 +451,24 @@ sync and pure of I/O like `loadLottie`: read the file yourself.
   Renderer matrix: the result is an ordinary `Skeleton`, so Canvas-2D, SVG and
   WebGL behave as for any Skeleton.
 
+## Constants and small helpers
+
+Three more names are exported from `@johnhenry/ecmanim/skeletal`:
+
+| Export | Value or signature | What it is for |
+|---|---|---|
+| `ROOT_JOINT` | `"root"` | The reserved joint id of the skeleton origin, where parent-less bones start. Use it wherever a joint id is accepted (`jointPosition(ROOT_JOINT)`, a constraint's `origin`) instead of the bare string. A bone may not use it as its id: `new SkeletonModel(...)` throws. |
+| `wrapAngle(a)` | `(a: number) => number` | Wraps an angle difference in radians into `(-PI, PI]`, so `wrapAngle(target - current)` is the shortest way round. The IK solvers and the rig constraints use it. |
+| `MAX_WEIGHTED_ANCHORS` | `16` | The most anchors one `weighted` constraint may have. `addConstraint` throws above it. |
+
+```js
+import { ROOT_JOINT, wrapAngle, MAX_WEIGHTED_ANCHORS } from "@johnhenry/ecmanim/skeletal";
+
+fig.model.jointPosition(ROOT_JOINT);        // the figure's origin, [x, y]
+wrapAngle(3 * Math.PI / 2);                  // -PI / 2
+anchors.length <= MAX_WEIGHTED_ANCHORS;      // check before addConstraint
+```
+
 ## Honest divergences / limits
 
 - 2D only (z is dropped; the model is x/y).

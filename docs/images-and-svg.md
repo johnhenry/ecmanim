@@ -1,0 +1,107 @@
+---
+title: "Loading images and SVG files"
+description: "Load a bitmap or an SVG file into a scene in Node and in the browser: loadImage, imageMobject, imageFromArray and loadSVG, and what each backend accepts."
+---
+
+# Loading images and SVG files
+
+`ImageMobject` takes a bitmap that is already decoded, and `SVGMobject` takes
+SVG source text. Decoding a file and reading a file are different in Node and
+in the browser, so the loaders live on the backend entry points, under the same
+names on both:
+
+| Loader | `@johnhenry/ecmanim/node` | `@johnhenry/ecmanim/browser` |
+|---|---|---|
+| `loadImage(src)` | yes | yes |
+| `loadSVG(pathOrUrl, config?)` | yes (reads a file) | yes (fetches a URL) |
+| `imageMobject(src, config?)` | yes | no |
+| `imageFromArray(array)` | yes | no |
+
+All of them are async. Load before you build the scene, or `await` inside
+`construct()`.
+
+## `loadImage(src)`
+
+Decodes an image and resolves to a bitmap that `new ImageMobject(bitmap, config)`
+accepts.
+
+- **Node:** `src` is whatever `@napi-rs/canvas`'s own `loadImage` takes: a file
+  path, a URL, or a `Buffer`. `@napi-rs/canvas` is an optional dependency, and
+  the call rejects with an install hint when it is missing.
+- **Browser:** `src` is a URL or a `Blob`. A `Blob` becomes an `ImageBitmap`. A
+  URL is loaded through an `<img>` with `crossOrigin = "anonymous"`, so an
+  image from another origin needs CORS headers, or drawing it will taint the
+  canvas and recording will fail.
+
+```js
+import { ImageMobject } from "@johnhenry/ecmanim";
+import { loadImage } from "@johnhenry/ecmanim/node";
+
+const photo = new ImageMobject(await loadImage("assets/photo.png"), { height: 3 });
+```
+
+`ImageMobject` config: `height` or `width` in scene units (default `height: 2`;
+the other side follows the bitmap's aspect ratio), `point` for the centre, and
+`pixelated` (default true for a bitmap under 64 by 64 pixels, so pixel art
+scales up as blocks).
+
+## `imageMobject(src, config?)` (Node)
+
+`loadImage` and `new ImageMobject` in one call:
+
+```js
+import { imageMobject } from "@johnhenry/ecmanim/node";
+
+const photo = await imageMobject("assets/photo.png", { height: 3 });
+```
+
+## `imageFromArray(array)` (Node)
+
+Builds a bitmap from raw pixel values, as manim's `ImageMobject(np.uint8([[...]]))`
+does. `array` is a 2D array of numbers (greyscale, one number per pixel) or a 3D
+array `[row][column][3 or 4]` (RGB or RGBA). Values are rounded and clamped to
+0 to 255. It resolves to a canvas, which is used like a loaded image:
+
+```js
+import { ImageMobject } from "@johnhenry/ecmanim";
+import { imageFromArray } from "@johnhenry/ecmanim/node";
+
+const gradient = new ImageMobject(await imageFromArray([
+  [0, 64, 128, 255],
+  [255, 128, 64, 0],
+]), { height: 2 });
+```
+
+In the browser, draw the pixels to a canvas yourself (`putImageData`) and pass
+the canvas to `ImageMobject`.
+
+## `loadSVG(pathOrUrl, config?)`
+
+Reads SVG source and returns `new SVGMobject(source, config)`: a group of
+vector mobjects that can be animated like any other.
+
+- **Node:** reads the file at `path` (resolved against the working directory)
+  as UTF-8.
+- **Browser:** fetches `url` and uses the response text. A failed fetch that
+  still returns a body (a 404 page) is parsed as if it were SVG, so check the
+  URL when the result is empty.
+
+```js
+import { loadSVG } from "@johnhenry/ecmanim/node";
+
+const logo = await loadSVG("assets/logo.svg", { height: 2 });
+scene.add(logo);
+```
+
+`config` is `SVGMobject`'s: `height`, `width`, `point`, `fillColor`,
+`strokeColor` and `color`. If you already have the SVG text, skip the loader
+and call `new SVGMobject(text, config)`, which is exported from the root entry
+and works on every backend.
+
+## What is not here
+
+- No loader caches: calling `loadImage` twice decodes twice. Keep the bitmap and
+  build several `ImageMobject`s from it (copies of an `ImageMobject` share
+  their bitmap).
+- Video files go through `loadVideo` (see [VideoMobject](video.md)), and
+  timeline media through `loadMedia` (see [Timeline](timeline.md)).
