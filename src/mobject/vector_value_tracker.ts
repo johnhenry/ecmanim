@@ -7,7 +7,7 @@ import { VMobject, VGroup } from "./VMobject.ts";
 import { Color } from "../core/color.ts";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.ts";
 import { glyphPathData } from "./text_shaping.ts";
-import { getDefaultFont } from "./vectorized_text.ts";
+import { getDefaultFont, getRegisteredFont } from "./vectorized_text.ts";
 import type { ColorLike } from "../core/types.ts";
 
 export interface VectorDecimalNumberConfig {
@@ -54,7 +54,7 @@ export class VectorDecimalNumber extends VGroup {
     this.fontSize = config.fontSize ?? 0.7;
     this.edgeToFix = config.edgeToFix ?? [-1, 0, 0];
     this._cfg = config;
-    this._font = config.font ?? getDefaultFont();
+    this._font = (typeof config.font === "string" ? getRegisteredFont(config.font) ?? config.font : config.font) ?? getDefaultFont();
     this.fillColor = Color.parse(config.color ?? config.fillColor ?? "#FFFFFF");
     this.strokeColor = Color.parse(config.strokeColor ?? config.color ?? "#FFFFFF");
     this._layout(this._format(value));

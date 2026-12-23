@@ -56,6 +56,10 @@ export class ThreeRenderer {
   // Mobjects already warned about (see _warnUnsupported() below) -- a WeakSet
   // so a long render doesn't log the same warning once per frame.
   private _warnedUnsupported = new WeakSet<object>();
+  // The default directional + ambient pair (_addLights), and the group holding
+  // the Three lights built from light mobjects (_syncLights).
+  private _defaultLights: any[] = [];
+  private _lightGroup: any = null;
 
   constructor(THREE: any, opts: ThreeRendererOptions = {}) {
     this.THREE = THREE;
@@ -90,7 +94,76 @@ export class ThreeRenderer {
     // Light points toward the origin from the LIGHT_DIR side.
     dir.position.set(LIGHT_DIR[0], LIGHT_DIR[1], LIGHT_DIR[2]);
     this.scene.add(dir);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    this.scene.add(ambient);
+    this._defaultLights = [dir, ambient];
+  }
+
+  // Light mobjects (src/mobject/lights.ts) in the scene replace the default
+  // pair above for as long as there are any; with none, the default pair is
+  // used exactly as before. The Three lights are rebuilt each frame from the
+  // mobjects, so a light can be moved, recoloured and animated like any other
+  // mobject. Without `lit`, fills use an unlit material and lights can do
+  // nothing: warn once per light.
+  _syncLights(mobjects: any[]): void {
+    let lights: any[] | null = null;
+    for (const root of mobjects) {
+      if (!root) continue;
+      // Cheap for the common case: only walk a family that can hold a light.
+      if (!root._isLight && !(root.submobjects && root.submobjects.length)) continue;
+      const family = typeof root.getFamily === "function" ? root.getFamily() : [root];
+      for (const m of family) if (m && m._isLight) (lights ??= []).push(m);
+    }
+    if (!this.lit) {
+      if (lights) {
+        for (const l of lights) {
+          if (this._warnedUnsupported.has(l)) continue;
+          this._warnedUnsupported.add(l);
+          console.warn(
+            `[ecmanim] ThreeRenderer (WebGL): ${l.constructor?.name ?? "light"} has no effect because the renderer was ` +
+            "created without `lit: true` (see docs/renderers.md).",
+          );
+        }
+      }
+      return;
+    }
+    const useDefault = !lights;
+    for (const d of this._defaultLights) d.visible = useDefault;
+    if (!lights) {
+      if (this._lightGroup) this._lightGroup.clear();
+      return;
+    }
+    const { THREE } = this;
+    if (!this._lightGroup) {
+      this._lightGroup = new THREE.Group();
+      this.scene.add(this._lightGroup);
+    }
+    this._lightGroup.clear();
+    for (const l of lights) {
+      const c = l.color ?? { r: 1, g: 1, b: 1 };
+      const color = new THREE.Color(c.r ?? 1, c.g ?? 1, c.b ?? 1);
+      // A light's opacity scales its brightness, so FadeIn / FadeOut work on it.
+      const intensity = l.intensity * (l.opacity ?? 1);
+      let light: any;
+      if (l.lightType === "ambient") {
+        light = new THREE.AmbientLight(color, intensity);
+      } else if (l.lightType === "sun") {
+        light = new THREE.DirectionalLight(color, intensity);
+      } else if (l.lightType === "point") {
+        light = new THREE.PointLight(color, intensity, l.distance, l.decay);
+      } else if (l.lightType === "spot") {
+        light = new THREE.SpotLight(color, intensity, l.distance, l.angle, l.penumbra, l.decay);
+      } else {
+        continue;
+      }
+      if (l.lightType !== "ambient") light.position.set(l.position[0], l.position[1], l.position[2]);
+      if (light.target && (l.lightType === "sun" || l.lightType === "spot")) {
+        light.target.position.set(l.lookAt[0], l.lookAt[1], l.lookAt[2]);
+        // The target must be in the scene graph for its world matrix to update.
+        this._lightGroup.add(light.target);
+      }
+      this._lightGroup.add(light);
+    }
   }
 
   is3D(): boolean {
@@ -161,6 +234,7 @@ export class ThreeRenderer {
 
   render(mobjects: any[], dt = 1 / 60): void {
     this._warnUnsupported(mobjects);
+    this._syncLights(mobjects);
     const buf = collectBuffers(mobjects);
     this._clearGroup();
 

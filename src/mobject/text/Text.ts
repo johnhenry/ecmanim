@@ -17,7 +17,7 @@ import type { MobjectConfig } from "../Mobject.ts";
 import { VMobject, VGroup } from "../VMobject.ts";
 import { Color } from "../../core/color.ts";
 import * as V from "../../core/math/vector.ts";
-import { getDefaultFont } from "../vectorized_text.ts";
+import { getDefaultFont, getRegisteredFont } from "../vectorized_text.ts";
 import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.ts";
 import type { ColorLike } from "../../core/types.ts";
 
@@ -293,7 +293,11 @@ export class Text extends VGroup {
     this.strokeWidth = config.strokeWidth ?? 0;
     this.opacity = config.opacity ?? 1;
 
-    const font = config.font && typeof config.font !== "string" ? config.font : getDefaultFont();
+    // A string `font` that names a registered family (registerFont, #137) uses
+    // that font's outlines; any other string keeps the default font, as before.
+    const font = config.font && typeof config.font !== "string"
+      ? config.font
+      : (typeof config.font === "string" ? getRegisteredFont(config.font) : undefined) ?? getDefaultFont();
 
     if (config.width != null) {
       // Real glyph-advance measurement when a vector font is available (so

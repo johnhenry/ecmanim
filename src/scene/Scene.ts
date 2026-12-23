@@ -14,6 +14,7 @@ import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
+import { SceneState } from "./scene_state.ts";
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
 export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
@@ -831,6 +832,65 @@ export class Scene {
 
   clear(): this {
     this.mobjects = [];
+    return this;
+  }
+
+  // --- Scene state (ManimGL's SceneState, #159) ---
+  /**
+   * True while a backend is writing this scene's frames to an output (a video
+   * or image file). Set by the render backends; `restoreState()` refuses to
+   * run then, because frames already written cannot be taken back.
+   */
+  writingFrames = false;
+  private _savedState: SceneState | null = null;
+
+  /**
+   * Take a snapshot of the scene: a copy of every mobject, the draw order,
+   * the camera and the scene clock (ManimGL's `SceneState`). Returns the
+   * state and also remembers it as the scene's latest one.
+   *
+   * It copies every mobject, so call it where you need a checkpoint, not
+   * every frame. The copies do not use up mobject ids.
+   */
+  saveState(): SceneState {
+    return (this._savedState = new SceneState(this, this._foreground));
+  }
+
+  /**
+   * Rewind the scene to `state` (default: the latest `saveState()`): mobjects,
+   * draw order, camera and the scene clock (`time`, `frameCount`,
+   * `playCount`, and the play / time-event / sound records made since).
+   *
+   * The ORIGINAL mobjects are kept and get their saved data back, member by
+   * member, so references held by the scene code (also to children of a
+   * group) stay valid and updaters stay attached. Mobjects added since the
+   * save leave the scene; removed ones come back.
+   *
+   * Throws while a render is writing frames (`writingFrames`): the frames
+   * already written cannot be rewound. Not restored: sections, background
+   * tasks (`spawn`), observers, function tracks and markers.
+   */
+  restoreState(state?: SceneState): this {
+    const st = state ?? this._savedState;
+    if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
+    if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
+    if (this.writingFrames) {
+      throw new Error(
+        "restoreState(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
+        "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.",
+      );
+    }
+    st._restoreMobjects();
+    this.mobjects = [...st._order];
+    this._foreground = [...st._foreground];
+    st._restoreCamera(this.camera);
+    this.time = st.time;
+    this.frameCount = st.frameCount;
+    this.playCount = st.playCount;
+    this.playRecords.length = Math.min(this.playRecords.length, st._lengths.playRecords);
+    this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
+    this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
+    this._anchorFrames = null;
     return this;
   }
 

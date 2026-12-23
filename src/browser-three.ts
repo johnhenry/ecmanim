@@ -135,6 +135,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   // clip into a fraction of its intended runTime.
   const start = performance.now();
   let frame = 0;
+  scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.render(mobjects);
     if (track.requestFrame) track.requestFrame();

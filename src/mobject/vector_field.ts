@@ -178,35 +178,159 @@ export class ArrowVectorField extends VectorField {
     const eps = 1e-9;
     for (let x = x0; x <= x1 + eps; x += dx) {
       for (let y = y0; y <= y1 + eps; y += dy) {
-        const point: Vec3 = [x, y, 0];
-        const v = this.func(point);
-        const norm = V.length(v);
-        const color = this.colorForPoint(point).toHex();
-
-        // Scale the drawn vector length via the saturating length function.
-        let drawn: Vec3;
-        if (norm < eps) {
-          drawn = [0, 0, 0];
-        } else {
-          const targetLen = this.lengthFunc(norm);
-          drawn = V.scale(V.normalize(v), targetLen);
-        }
-        const end: Vec3 = [x + drawn[0], y + drawn[1], drawn[2]];
-
-        const arrow = new Arrow(point, end, {
-          color,
-          strokeColor: color,
-          buff: 0,
-          strokeWidth: config.strokeWidth ?? 2,
-          tipLength: Math.min(0.2, this.step * 0.4),
-          ...(config.vectorConfig ?? {}),
-        });
-        (arrow as any).fieldPoint = point;
-        (arrow as any).fieldVector = v;
-        this.add(arrow);
+        this.add(this._arrowAt([x, y, 0], config));
       }
     }
   }
+
+  /** Build the arrow for one grid point from the field's current function. */
+  protected _arrowAt(point: Vec3, config: ArrowVectorFieldConfig): Arrow {
+    const eps = 1e-9;
+    const [x, y] = point;
+    const v = this.func(point);
+    const norm = V.length(v);
+    const color = this.colorForPoint(point).toHex();
+
+    // Scale the drawn vector length via the saturating length function.
+    let drawn: Vec3;
+    if (norm < eps) {
+      drawn = [0, 0, 0];
+    } else {
+      const targetLen = this.lengthFunc(norm);
+      drawn = V.scale(V.normalize(v), targetLen);
+    }
+    const end: Vec3 = [x + drawn[0], y + drawn[1], drawn[2]];
+
+    const arrow = new Arrow(point, end, {
+      color,
+      strokeColor: color,
+      buff: 0,
+      strokeWidth: config.strokeWidth ?? 2,
+      tipLength: Math.min(0.2, this.step * 0.4),
+      ...(config.vectorConfig ?? {}),
+    });
+    (arrow as any).fieldPoint = point;
+    (arrow as any).fieldVector = v;
+    return arrow;
+  }
+}
+
+/** A clock for `TimeVaryingVectorField`'s `time` option: a `ValueTracker` (anything with `getValue()`) or a function. */
+export type FieldClock = { getValue(): number } | (() => number);
+
+export interface TimeVaryingVectorFieldConfig extends ArrowVectorFieldConfig {
+  /**
+   * Where the field's time comes from.
+   *
+   * Omitted (default, as ManimGL): the field keeps its own `time`, starting at
+   * 0 and advanced by an updater that adds each frame's `dt`. Drop-in for
+   * ported code, but the state depends on every earlier frame, so seeking
+   * replays from the start.
+   *
+   * A `ValueTracker` or a `() => number`: the field is a pure function of
+   * that clock. Each frame it reads the clock and draws the field at that
+   * time, whatever happened before, so it is seek-safe if the clock is.
+   */
+  time?: FieldClock;
+}
+
+/**
+ * An arrow field whose function also takes a time: `func(point, time)`
+ * (ManimGL's `TimeVaryingVectorField`). The arrows are redrawn in place when
+ * the time changes; each arrow keeps its place in `submobjects`.
+ */
+export class TimeVaryingVectorField extends ArrowVectorField {
+  /** The field function, `(point, time) => vector`. */
+  timeFunc: (point: number[], time: number) => number[];
+  /** True when the field reads a clock passed as `time` (the pure, seek-safe mode). */
+  readonly usesClock: boolean;
+  private _clock: { t: number };
+  private _source: (() => number) | null;
+  private _arrowConfig: ArrowVectorFieldConfig;
+
+  constructor(timeFunc: (point: number[], time: number) => number[], config: TimeVaryingVectorFieldConfig = {}) {
+    if (typeof timeFunc !== "function") throw new TypeError("TimeVaryingVectorField: expected a function (point, time) => vector");
+    const { time: source, ...arrowConfig } = config;
+    let read: (() => number) | null = null;
+    if (source !== undefined && source !== null) {
+      if (typeof source === "function") read = source;
+      else if (typeof (source as any).getValue === "function") read = () => (source as { getValue(): number }).getValue();
+      else throw new TypeError("TimeVaryingVectorField: `time` must be a ValueTracker (an object with getValue()) or a function returning a number");
+    }
+    // The arrows are built inside super(), before `this` exists, so the time
+    // the field function reads lives in a holder created first.
+    const clock = { t: read ? finiteTime(read()) : 0 };
+    super((p: number[]) => timeFunc(p, clock.t), arrowConfig);
+    this.timeFunc = timeFunc;
+    this._clock = clock;
+    this._source = read;
+    this._arrowConfig = arrowConfig;
+    this.usesClock = read !== null;
+    this._installTimeUpdater();
+  }
+
+  private _installTimeUpdater(): void {
+    const read = this._source;
+    if (read) {
+      // Pure mode: the drawn state is a function of the clock alone.
+      this.addUpdater(() => { this.setTime(read()); }, { hashExtra: () => `tvvf:${read()}` });
+    } else {
+      // ManimGL mode: accumulate dt. hashExtra keeps a cached hold from being
+      // reused for a different accumulated time.
+      this.addUpdater((_m: any, dt: number) => { this.incrementTime(dt); }, { hashExtra: () => `tvvf:${this._clock.t}` });
+    }
+  }
+
+  /**
+   * A copy has its own time (starting at this field's current time) and its
+   * own time updater. Other updaters are not copied, as for any mobject.
+   */
+  copy(): this {
+    const c = super.copy();
+    const clock = { t: this._clock.t };
+    const timeFunc = this.timeFunc;
+    c._clock = clock;
+    c.func = (point: any): Vec3 => {
+      const out = timeFunc([point[0], point[1] ?? 0, point[2] ?? 0], clock.t);
+      return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
+    };
+    // The default colour scheme reads the field function; point it at the copy's.
+    if (this._arrowConfig.colorScheme === undefined) c.colorScheme = (p: number[]) => V.length(c.func(p));
+    c._installTimeUpdater();
+    return c;
+  }
+
+  /** The time the arrows are currently drawn at. */
+  get time(): number { return this._clock.t; }
+  set time(t: number) { this.setTime(t); }
+
+  /** Draw the field at time `t`. In clock mode the next frame reads the clock again. */
+  setTime(t: number): this {
+    const next = finiteTime(t);
+    if (next === this._clock.t) return this;
+    this._clock.t = next;
+    return this.updateVectors();
+  }
+
+  /** Advance the field's time by `dt` (ManimGL's `increment_time`). */
+  incrementTime(dt: number): this {
+    return this.setTime(this._clock.t + dt);
+  }
+
+  /** Redraw every arrow from the field function at the current time. */
+  updateVectors(): this {
+    for (const arrow of this.submobjects as any[]) {
+      const point = arrow.fieldPoint as Vec3 | undefined;
+      if (!point) continue;
+      arrow.become(this._arrowAt(point, this._arrowConfig));
+    }
+    return this;
+  }
+}
+
+function finiteTime(t: unknown): number {
+  if (typeof t !== "number" || !Number.isFinite(t)) throw new TypeError(`TimeVaryingVectorField: time must be a finite number (got ${String(t)})`);
+  return t;
 }
 
 export interface StreamLinesConfig extends VectorFieldConfig {

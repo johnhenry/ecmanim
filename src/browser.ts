@@ -178,6 +178,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   // pacing in `ecmanim/browser-three`'s `record()`.
   const start = performance.now();
   let frame = 0;
+  scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     // Push exactly one frame into the capture stream.
@@ -237,6 +238,7 @@ async function driveFrames(
 
   let frame = 0;
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  scene.writingFrames = true; // every frame is handed to onFrame: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     await onFrame(ctx, canvas, frame);

@@ -115,6 +115,7 @@ Render options:
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache
       --flush_cache          Delete the media/partial cache before rendering
+      --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
   -c, --config <file>        Load a manim.config.{js,json}
@@ -526,6 +527,14 @@ async function cmdRender(args: any) {
   const { from: fromAnimationNumber, upto: uptoAnimationNumber } =
     args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
   const disableCaching = !!args.disable_caching;
+  // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
+  const maxFilesCachedOpt = args.max_files_cached !== undefined && args.max_files_cached !== true
+    ? { maxFilesCached: Number(args.max_files_cached) }
+    : {};
+  if (args.max_files_cached === true || ("maxFilesCached" in maxFilesCachedOpt && !Number.isInteger(maxFilesCachedOpt.maxFilesCached))) {
+    console.error("render: --max_files_cached needs an integer (use -1 for no limit)");
+    process.exit(1);
+  }
   const saveSections = !!args.save_sections;
   let encoderOpt: { encoder?: "ffmpeg" | "js" };
   try {
@@ -589,6 +598,7 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        ...maxFilesCachedOpt,
         ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
       });
@@ -611,6 +621,7 @@ async function cmdRender(args: any) {
       fromAnimationNumber,
       uptoAnimationNumber,
       disableCaching,
+      ...maxFilesCachedOpt,
       saveSections,
       ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,

@@ -61,9 +61,96 @@ registerTTSProvider({ ...systemProvider, name: "narrator", synthesize: (text, op
 ```
 
 `synthesize` options are `voice`, `model` (the two network providers), `speed`
-(words per second for the `silent` estimate, default 2.6) and `cacheDir`. A clip
-is written once per text and settings and reused after that. Neither network
-provider returns word timings.
+(words per second for the `silent` estimate, default 2.6), `cacheDir`,
+`readableNames` and `timestamps` (ElevenLabs). A clip is written once per text
+and settings and reused after that. By default neither network provider returns
+word timings; ElevenLabs does with `timestamps: true` (see below).
+
+## The clip cache
+
+Clips are cached in `<os temp dir>/ecmanim-voiceover` unless you pass
+`cacheDir`. The file name is a hash of the provider, the text and the settings
+that change the audio (`voice`, `model`, the `silent` provider's `speed`). The
+API key is never part of it.
+
+### Keeping clips in the project
+
+To build in CI or on a machine without an API key, cache into the project and
+commit the directory:
+
+```js
+const voice = { provider: "elevenlabs", cacheDir: "voice", readableNames: true };
+await voiceover(this, "First a circle, then a square.", async (vt) => { /* ... */ }, voice);
+```
+
+- `cacheDir` is relative to the working directory. The default stays the temp
+  directory: nothing is written into your project unless you ask.
+- `readableNames: true` names new clips `<slug>-<hash>.<ext>`
+  (`first-a-circle-then-a-square-3f2a9c1d0b7e4a55.mp3`) so committed clips can
+  be told apart. It is off by default (`<hash>.<ext>`). A clip already cached
+  under the plain hash name is still used.
+- With the clip in the cache, the provider makes no request, so no key is
+  needed. The clip's length is read with `ffprobe`.
+
+### Word timings beside the clip
+
+When a provider returns `wordBoundaries`, `voiceover()` writes them to
+`<clip name>.json` beside the clip, and reads them back when a later call gets
+the cached clip without timings. A provider of your own gets this for free if it
+puts its clips in `cacheDir`; nothing is written beside a clip that lives
+anywhere else.
+
+```json
+{ "version": 1, "file": "3f2a9c1d0b7e4a55.mp3", "durationSeconds": 2.4,
+  "wordBoundaries": [{ "word": "First", "startMs": 0, "endMs": 310 }] }
+```
+
+`file` names the audio the timings belong to; a JSON whose `file` is another
+audio file is ignored, and one without `file` applies to any clip of that name.
+You can write this file by hand. `readTimingSidecar(audioFile)`,
+`writeTimingSidecar(audioFile, { durationSeconds, wordBoundaries })` and
+`timingSidecarPath(audioFile)` are exported from `@johnhenry/ecmanim/node`.
+
+### Using your own recording
+
+Put a recording in the cache directory with the clip's name and a different
+audio extension (`wav`, `flac`, `mp3`, `m4a`, `aac`, `ogg` or `opus`), and it is
+used instead of synthesis:
+
+```
+voice/first-a-circle-then-a-square-3f2a9c1d0b7e4a55.mp3    synthesized
+voice/first-a-circle-then-a-square-3f2a9c1d0b7e4a55.wav    your recording: this one is used
+```
+
+- Either name works for the recording: `<hash>.<ext>` or `<slug>-<hash>.<ext>`.
+- The result has `recorded: true`, and its length comes from `ffprobe`.
+- **Bookmark timing on a recording is approximate.** Nothing re-times the script
+  from the audio, so bookmarks are placed proportionally by character offset
+  over the recording's real length, the same estimate used for any clip without
+  word timings. For exact bookmarks, write a timing JSON for the recording (see
+  above); it wins over the estimate.
+- A recording with the same extension as the synthesized clip simply replaces
+  that file. That works for every provider except `silent`, which reports its
+  estimated length without reading the file: give a recording for a `silent`
+  clip another extension.
+- `.aiff` is not treated as a recording (the `system` provider leaves its own
+  intermediate `.aiff` beside the clip on macOS).
+
+### ElevenLabs word timings
+
+`timestamps: true` makes the `elevenlabs` provider call the
+`/with-timestamps` endpoint, group the character timings into words and return
+them as `wordBoundaries`, so bookmarks are word-exact:
+
+```js
+await voiceover(this, "First <bookmark mark='sq'/> then a square.", cb, { provider: "elevenlabs", timestamps: true });
+```
+
+The timings are kept in the clip's JSON, so a cache hit needs no request. A
+clip that was cached without timings is requested once more to get them. It is
+off by default: without it the provider makes the same request as before and
+returns no timings. `wordsFromCharacterTimings(alignment)` is exported for
+providers of your own that get character timings.
 
 `parseBookmarks(text)` is the parser `voiceover()` uses for the script. It
 returns `{ clean, bookmarks }`: the text with the `<bookmark mark="name"/>` tags
@@ -97,9 +184,11 @@ stripped from what's spoken and its position becomes a cue you can wait for.
 ## Bookmark timing accuracy — important
 
 Bookmarks are only *word-exact* when the provider returns `wordBoundaries`.
-**None of the built-in providers do** — the OpenAI and ElevenLabs adapters use
-plain audio endpoints that return no word timings, and `system`/`silent` have
-none either. Without word boundaries, a bookmark's time is **estimated
+**None of the built-in providers do by default** — the OpenAI and ElevenLabs
+adapters use plain audio endpoints that return no word timings, and
+`system`/`silent` have none either. The exceptions are ElevenLabs with
+`timestamps: true` and any clip that has a timing JSON beside it (see "The clip
+cache"). Without word boundaries, a bookmark's time is **estimated
 proportionally from its character offset** in the text. Real speech pace varies,
 so expect drift — typically up to a few hundred milliseconds, more on long
 sentences with pauses.

@@ -138,6 +138,43 @@ function repointFamilyReferences(orig: Mobject, copy: Mobject, pending: any[]): 
 }
 
 /**
+ * Write the state of `source` into `target` member by member, keeping the
+ * identity (and updaters) of every member of `target`'s family. This is what
+ * `Scene.restoreState()` uses: `become()` copies the top mobject's data but
+ * replaces its children with copies, which would detach every child the scene
+ * code still holds.
+ *
+ * `source` must be a throwaway copy with the tree shape `target` had when
+ * `children` was recorded (`children` maps a member to its submobject list at
+ * that time). Data and extra fields are taken from `source` (not copied
+ * again), each member gets its recorded children back, and properties that
+ * name a family member (`axes.xAxis`) are pointed at `target`'s own members.
+ * Where the shapes no longer line up, that subtree takes `source`'s children,
+ * as `become()` does. Internal: not exported from the package entry points.
+ */
+export function transplantFamilyState(target: Mobject, source: Mobject, children: Map<Mobject, Mobject[]>): void {
+  const pending: any[] = [];
+  const walk = (o: Mobject, f: Mobject): void => {
+    o.points = f.points;
+    (o as any)._color = (f as any)._color;
+    copyMemberwiseStyle(o, f);
+    for (const key of Object.keys(f)) {
+      const value = (f as any)[key];
+      if (typeof value === "object" && value !== null && mayReferenceMobjects(value) && !COPY_REPOINT_SKIP.has(key)) pending.push(o, key);
+    }
+    const kids = children.get(o);
+    if (kids && kids.length === f.submobjects.length) {
+      o.submobjects = kids.slice();
+      for (let i = 0; i < kids.length; i++) walk(kids[i], f.submobjects[i]);
+    } else {
+      o.submobjects = f.submobjects;
+    }
+  };
+  walk(target, source);
+  if (pending.length > 0) repointFamilyReferences(source, target, pending);
+}
+
+/**
  * Could this own-property value hold a reference to a mobject? True for a
  * Mobject, a Map, a Set, a plain object, and an array of objects that is not
  * a list of points. Colours, numbers, strings, functions, point lists and
