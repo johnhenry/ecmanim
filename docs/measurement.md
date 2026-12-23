@@ -384,8 +384,8 @@ scene gets no "layout: not checked" line, and there are no before/after pairs.
 A state that has no frame of its own (an `add()` after the last play() or
 wait(), the report's `final` sample) is not drawn. A caption too long for its
 tile loses the start of its path, not the line number. Captions are drawn in
-the `sans-serif` family the Node backend registers a system font under; on a
-machine with no font at all they are blank.
+a system sans-serif font unless `captionFontFamily` names one; on a machine
+with no font at all they are blank.
 
 Structural fixtures for other libraries (for Constrain) live in
 `test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object

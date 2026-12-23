@@ -36,7 +36,7 @@ export interface ContactSheetOptions {
   captionColor?: string;
   /** Caption font size in pixels (default 24). */
   captionFontSize?: number;
-  /** Caption font family (default "sans-serif", the family the Node backend registers a system font under). */
+  /** Caption font family (default: a system sans-serif font). */
   captionFontFamily?: string;
   /** Also return each sheet's RGBA pixels as `data`. */
   raw?: boolean;
@@ -123,6 +123,9 @@ export async function loadContactSheetCanvas(importer: () => Promise<any> = () =
 }
 
 /** Shorten `text` from the left (keeping the end, where the line number is) until it fits `maxWidth`. */
+/** The name the default caption font is registered under. */
+const CAPTION_FAMILY = "ecmanim-caption";
+
 function fitCaption(ctx: any, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   // Keep the `#idx t=` head and the tail of the location: "#3 t=1.50 ...intro.ts:42".
@@ -152,12 +155,15 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
   if (pages.length === 0) return [];
   const canvasModule = opts.canvasModule ?? await loadContactSheetCanvas();
   const { createCanvas } = canvasModule;
-  if (frames.some((f) => f.caption)) {
-    // Where the canvas sees no system fonts (some Linux setups) text draws as nothing until one is
-    // registered; this is the registration render() does. Without any font the captions stay blank.
+  let captionFamily = opts.captionFontFamily ?? "sans-serif";
+  if (!opts.captionFontFamily && frames.some((f) => f.caption)) {
+    // The generic "sans-serif" does not resolve everywhere (on some Linux setups text then draws as
+    // nothing), so the default caption font is a system font file registered under a name of its own.
+    // That leaves every family other code draws with as it was. Without any font file the generic stays.
     try {
-      const { autoRegisterFonts } = await import("../renderer/fonts-node.ts");
-      autoRegisterFonts(canvasModule.GlobalFonts);
+      const { resolveFontPath } = await import("../renderer/fonts-node.ts");
+      const path = resolveFontPath("sans-serif");
+      if (path && canvasModule.GlobalFonts?.registerFromPath(path, CAPTION_FAMILY)) captionFamily = `"${CAPTION_FAMILY}", sans-serif`;
     } catch { /* no font layer here: draw what the canvas can */ }
   }
   const background = opts.background ?? "#111111";
@@ -181,7 +187,7 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
       ctx.drawImage(src, tile.x + Math.round((tile.width - w) / 2), tile.y + Math.round((tile.height - h) / 2), w, h);
       if (f.caption && tile.caption.height > 0) {
         ctx.fillStyle = opts.captionColor ?? "#ffffff";
-        ctx.font = `${fontSize}px ${opts.captionFontFamily ?? "sans-serif"}`;
+        ctx.font = `${fontSize}px ${captionFamily}`;
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
         const pad = Math.min(8, Math.floor(tile.caption.width / 20));
