@@ -82,6 +82,17 @@ npm pkg set type=module          # scene files use `import`
 > were skipped so the two names line up. See the era table at the top of
 > [CHANGELOG.md](CHANGELOG.md).
 
+**Install with a prompt.** To have a coding agent set it up, paste:
+
+```text
+Install @johnhenry/ecmanim in this project, read node_modules/@johnhenry/ecmanim/llms.txt, then write and render a short animation that explains <your topic>.
+```
+
+[`llms.txt`](llms.txt) is a short primer for agents (install, a first scene,
+placement, animation, graphs, checking a frame before a full render) with links
+to the guides as Markdown. It ships in the npm package, and the test suite
+type-checks and runs every program in it.
+
 `@napi-rs/canvas` ships prebuilt binaries — **no system Cairo required**, so it
 works on NixOS out of the box. Run `npx -p @johnhenry/ecmanim ecmanim checkhealth` to verify node,
 ffmpeg, ffprobe, canvas, and fonts — plus the optional tools (system TTS, TeX,

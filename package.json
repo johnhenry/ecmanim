@@ -78,6 +78,7 @@
     "bin",
     "packages",
     "skills",
+    "llms.txt",
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
