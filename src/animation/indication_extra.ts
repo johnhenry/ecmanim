@@ -1,8 +1,11 @@
 // Additional indication animations mirroring ManimCommunity
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 
-import { Animation } from "./Animation.ts";
+import { Animation, Create, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import { Succession } from "./composition.ts";
+import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";
+import { YELLOW } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -269,5 +272,61 @@ export class Blink extends Animation {
     });
     this.finished = true;
     return this;
+  }
+}
+
+/** Config of {@link FlashAround} and {@link FlashUnder}. */
+export interface FlashAroundConfig extends PassingFlashConfig {
+  /** Gap between the mobject and the path (default 0.1). */
+  buff?: number;
+  /** Path colour (default YELLOW). */
+  color?: any;
+  /** Path stroke width (default 4). */
+  strokeWidth?: number;
+}
+
+/**
+ * FlashAround (ManimGL): a flash runs once around a rectangle drawn about
+ * `mobject`. The rectangle is a temporary path (`.path`), added when the
+ * animation starts and removed when it ends; the mobject itself is not
+ * changed. `timeWidth` defaults to 1, as in ManimGL, so the whole outline is
+ * lit mid-way. ManimGL's `taper_width` is not ported: the flash has one
+ * stroke width along its length.
+ */
+export class FlashAround extends ShowPassingFlash {
+  /** The temporary path the flash runs along. */
+  path: any;
+
+  constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
+    const { buff = 0.1, color = YELLOW, strokeWidth = 4, ...rest } = config;
+    const path = new.target.buildPath(mobject, buff, color, strokeWidth);
+    if ((mobject as any)._fixedInFrame) path._fixedInFrame = true;
+    if ((mobject as any)._fixedOrientation) path._fixedOrientation = true;
+    super(path, { timeWidth: 1, ...rest, introducer: true });
+    this.path = path;
+  }
+
+  /** The path for `mobject`: a surrounding rectangle here, an underline in {@link FlashUnder}. */
+  static buildPath(mobject: Mobject, buff: number, color: any, strokeWidth: number): any {
+    return new SurroundingRectangle(mobject, { buff, color, strokeWidth });
+  }
+}
+
+/** FlashUnder (ManimGL): {@link FlashAround} along a line under the mobject. */
+export class FlashUnder extends FlashAround {
+  static buildPath(mobject: Mobject, buff: number, color: any, strokeWidth: number): any {
+    return new Underline(mobject, { buff, color, strokeWidth });
+  }
+}
+
+/**
+ * ShowCreationThenFadeOut (ManimGL): draw the mobject, then fade it out, and
+ * remove it from the scene at the end. A `Succession` of `Create` and
+ * `FadeOut`, each with its own default run time (so 2 s in all unless
+ * `runTime` is given, which the two share in proportion).
+ */
+export class ShowCreationThenFadeOut extends Succession {
+  constructor(mobject: Mobject, config: AnimationConfig = {}) {
+    super([new Create(mobject), new FadeOut(mobject)], config);
   }
 }

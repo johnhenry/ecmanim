@@ -34,6 +34,8 @@ export class AnimationGroup extends Animation {
     this._buildTimings();
     if (this.groupRunTime == null) this.runTime = this.maxEnd;
     else this.runTime = this.groupRunTime;
+    // A group's own timeSpan (never set by default): its run time is at least the window's end.
+    if (this.timeSpan) this.runTime = Math.max(this.runTime, this.timeSpan[1]);
   }
 
   _buildTimings(): void {
@@ -98,7 +100,7 @@ export class AnimationGroup extends Animation {
    *  other's cached clips). */
   _hashExtra(): string {
     return this.animations
-      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra() : ""}`)
+      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra() : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
       .join(";");
   }
 }

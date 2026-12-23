@@ -622,7 +622,9 @@ export class Scene {
       const paint = fam.length
         ? `${fam[0]?.fillColor?.toHex?.() ?? ""}${fam[fam.length - 1]?.fillColor?.toHex?.() ?? ""}`
         : "";
-      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}`);
+      // Only an animation with a timeSpan adds its window: every other key is as it was.
+      const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
+      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}`);
     }
     // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
     // families — their hash would be scene-blind, so two different scenes
@@ -916,6 +918,13 @@ export class Scene {
 
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
+      // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
+      if (a.timeSpan) {
+        if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
+          throw new Error(`play(): until ${JSON.stringify(config.until)} leaves ${(runTimeOverride ?? 0).toFixed(4)}s, less than an animation's timeSpan end (${a.timeSpan[1]}s)`);
+        }
+        a.runTime = Math.max(a.runTime, a.timeSpan[1]);
+      }
       // Suspend the target's updaters while the animation runs so an updater and
       // the animation don't fight over the same mobject (manim's default).
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();

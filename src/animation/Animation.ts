@@ -23,7 +23,29 @@ export interface AnimationConfig {
   pathFunc?: PathFunc;
   /** When true (default), Scene.play suspends the mobject's updaters while the anim runs. */
   suspendMobjectUpdating?: boolean;
+  /**
+   * `[start, end]` in seconds (ManimGL's `time_span`): the animation does its
+   * whole motion inside that window of its run time. Before `start` it stays
+   * at its beginning, after `end` at its end, and the rate function is spread
+   * over the window. The run time is at least `end`: `max(runTime, end)`,
+   * also when `play(..., { runTime })` overrides it, so the window is never
+   * cut short. Default: none (the whole run time, as before).
+   */
+  timeSpan?: [number, number];
   [key: string]: any;
+}
+
+/**
+ * The progress an animation with a `timeSpan` is at when its run time is at
+ * `alpha` (0..1): 0 until the window starts, 1 once it has ended, linear in
+ * between (ManimGL's `time_spanned_alpha`). `runTime` shorter than the
+ * window's end is treated as the end. Without a `timeSpan`, `alpha` unchanged.
+ */
+export function timeSpannedAlpha(alpha: number, runTime: number, timeSpan?: readonly [number, number] | null): number {
+  if (!timeSpan) return alpha;
+  const [start, end] = timeSpan;
+  const total = Math.max(runTime, end);
+  return Math.max(0, Math.min(1, (total * alpha - start) / (end - start)));
 }
 
 // Duck-typed rather than `instanceof Mobject` to avoid adding a value import
@@ -122,6 +144,8 @@ export class Animation {
   started: boolean;
   finished: boolean;
   startState: any;
+  /** The `timeSpan` option, when one was given: see {@link AnimationConfig.timeSpan}. Read-only after construction. */
+  declare timeSpan?: [number, number];
 
   // `null` is allowed for group/composite animations whose own mobject is a
   // stand-in (AnimationGroup delegates all real work to its children).
@@ -147,6 +171,25 @@ export class Animation {
     this.suspendMobjectUpdating = config.suspendMobjectUpdating ?? true;
     this.started = false;
     this.finished = false;
+    if (config.timeSpan != null) this._applyTimeSpan(config.timeSpan);
+  }
+
+  // Only reached with a `timeSpan`: an animation without one is built exactly as before.
+  private _applyTimeSpan(span: [number, number]): void {
+    const [start, end] = Array.isArray(span) ? span : [NaN, NaN];
+    if (!(Array.isArray(span) && span.length === 2 && Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start)) {
+      throw new RangeError(`Animation timeSpan must be [start, end] in seconds with 0 <= start < end, got ${JSON.stringify(span)}`);
+    }
+    this.timeSpan = [start, end];
+    this.runTime = Math.max(this.runTime, end);
+    // Remap here, on the instance, so every driver (Scene.play, spawned tasks,
+    // groups, timelines, a hand-driven begin/interpolate/finish) and every
+    // subclass that overrides interpolate() gets the window.
+    const inner = this.interpolate;
+    Object.defineProperty(this, "interpolate", {
+      configurable: true, writable: true, enumerable: false,
+      value: (alpha: number) => inner.call(this, timeSpannedAlpha(alpha, this.runTime, this.timeSpan)),
+    });
   }
 
   // manim's Animation.get_sub_alpha. With lag L and n submobjects the total
@@ -217,12 +260,12 @@ export class Animation {
   // --- manim Animation helpers (CE animation.py) ----------------------------
   /** CE `get_run_time()`: the duration in seconds. */
   getRunTime(): number {
-    return this.runTime;
+    return this.timeSpan ? Math.max(this.runTime, this.timeSpan[1]) : this.runTime;
   }
 
-  /** CE `set_run_time(run_time)`. Call it before the animation is played. */
+  /** CE `set_run_time(run_time)`. Call it before the animation is played. With a `timeSpan`, never less than the window's end. */
   setRunTime(runTime: number): this {
-    this.runTime = runTime;
+    this.runTime = this.timeSpan ? Math.max(runTime, this.timeSpan[1]) : runTime;
     return this;
   }
 
