@@ -71,6 +71,10 @@ export function collectBuffers(mobjects: any[]): CollectedBuffers {
       // fan-triangulation path below, which would otherwise draw that proxy
       // box as if it were the actual mesh.
       meshes.push(m);
+    } else if (m._isShader) {
+      // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
+      // rectangle's corners, not a path. Its quad is not built yet (#161), so
+      // nothing is collected; ThreeRenderer warns about it.
     } else if (m.points && m.points.length) {
       if (m._isText) {
         texts.push(m);

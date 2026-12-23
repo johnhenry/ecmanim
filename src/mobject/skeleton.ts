@@ -20,6 +20,7 @@ import type { RigConstraint, ConstraintSetOptions } from "./skeleton_constraints
 import { PoseLibrary } from "../animation/pose.ts";
 import type { KeyframeTrack } from "../animation/keyframe_track.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 export interface HeadSpec {
   /** Joint id (a bone id or "root") the circle is centred on. */
@@ -264,8 +265,8 @@ export class Skeleton extends VGroup {
 
   // --- copy / interpolate ---------------------------------------------------
   /** Deep copy: independent model, pose library and part list; the pose track is shared. */
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     c.model = this.model.clone();
     c.poses = this.poses.clone();
     c._constraints = this._constraints ? this._constraints.cloneFor(c.model) : null;
