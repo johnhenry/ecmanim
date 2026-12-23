@@ -30,3 +30,28 @@ the threshold (default 0.5), as Manim Community's `ManimColor.contrasting`
 does. `interpolateColorByHsl` moves hue, saturation and lightness linearly, as
 ManimGL's `interpolate_color_by_hsl` does, so the hue does not take the shorter
 way round the colour wheel; `Color.lerp` and `interpolateColor` stay in RGB.
+
+## 3D camera accessors
+
+`ThreeDCamera` keeps `phi`, `theta`, `gamma`, `zoom` and `focalDistance` as
+plain fields. The manim-style accessors read and write the same fields, so
+ported code runs unchanged. Angles are radians.
+
+```js
+import { ThreeDScene, DEGREES } from "@johnhenry/ecmanim";
+
+class Demo extends ThreeDScene {
+  async construct() {
+    this.setCameraOrientation({ phi: 70 * DEGREES, theta: -45 * DEGREES });
+    this.camera.getPhi();                       // 70 * DEGREES
+    this.camera.setZoom(1.5).setFocalDistance(12);
+    this.camera.incrementTheta(10 * DEGREES);   // ManimGL's increment_theta
+  }
+}
+```
+
+Getters and setters: `getPhi`/`setPhi`, `getTheta`/`setTheta`,
+`getGamma`/`setGamma`, `getZoom`/`setZoom`,
+`getFocalDistance`/`setFocalDistance`. Increments: `incrementTheta`,
+`incrementPhi`, `incrementGamma`. The setters change the camera at once; to
+animate a camera move use `moveCamera()`.
