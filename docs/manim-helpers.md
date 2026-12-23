@@ -58,3 +58,15 @@ Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
   `straightPath()`, `pathAlongArc(angle, axis)`, `clockwisePath()`,
   `counterclockwisePath()`, `pathAlongCircles(angle, circlesCenters, axis)` and
   `spiralPath(angle, axis)`.
+
+## Matrix and Table
+
+- `Matrix.getRow(i)` and `Matrix.getColumn(j)` return one row or column (0-based) as a
+  `VGroup`, and throw a `RangeError` when out of range. `Matrix.setRowColors(...colors)`
+  colours row `i` with `colors[i]`, as `setColumnColors` does for columns.
+- `Table.setRowColors(...colors)` and `Table.setColumnColors(...colors)` colour whole
+  rows and columns, labels included.
+- `Table.getLabels()` returns the top-left entry (if one was given), then the column
+  labels, then the row labels. `Table.getEntriesWithoutLabels()` returns the body
+  entries; `getEntriesWithoutLabels([row, col])` returns one of them, counted from 1
+  within the body.

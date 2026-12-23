@@ -182,6 +182,28 @@ export class Matrix extends VGroup {
     return this.mob_matrix;
   }
 
+  /** Row `i` (0-based) as a VGroup of its entries: `getRows().submobjects[i]`. Throws when out of range. */
+  getRow(i: number): VGroup {
+    const row = this.mob_matrix[i];
+    if (!row) throw new RangeError(`Matrix.getRow(${i}): the matrix has ${this.mob_matrix.length} row(s)`);
+    return new VGroup(...row);
+  }
+
+  /** Column `j` (0-based) as a VGroup of its entries: `getColumns().submobjects[j]`. Throws when out of range. */
+  getColumn(j: number): VGroup {
+    const nCols = this.mob_matrix.length > 0 ? this.mob_matrix[0].length : 0;
+    if (!Number.isInteger(j) || j < 0 || j >= nCols) throw new RangeError(`Matrix.getColumn(${j}): the matrix has ${nCols} column(s)`);
+    return new VGroup(...this.mob_matrix.map((row) => row[j]));
+  }
+
+  /** CE `set_row_colors(*colors)`: colour row `i` with `colors[i]`; extra rows or colours are ignored. */
+  setRowColors(...colors: any[]): this {
+    for (let i = 0; i < this.mob_matrix.length && i < colors.length; i++) {
+      for (const mob of this.mob_matrix[i]) mob.setColor(colors[i]);
+    }
+    return this;
+  }
+
   // Set the color of every entry (not the brackets).
   setColumnColors(...colors: any[]): this {
     const cols = this.getColumns();
