@@ -20,6 +20,7 @@ import * as V from "../../core/math/vector.ts";
 import { getDefaultFont, getRegisteredFont } from "../vectorized_text.ts";
 import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.ts";
 import type { ColorLike } from "../../core/types.ts";
+import type { CopyOptions } from "../Mobject.ts";
 
 /** Configuration accepted by the raster Text mobject. */
 export interface TextConfig extends MobjectConfig {
@@ -214,8 +215,8 @@ export class RasterText extends Mobject {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     c.fillColor = Color.parse(this.fillColor);
     return c;
   }
@@ -700,8 +701,8 @@ export class Text extends VGroup {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     // Rebuild the chars VGroup to reference the copied submobjects (order-preserved).
     const nc = new VGroup();
     for (const s of (c as any).submobjects) nc.add(s);

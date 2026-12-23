@@ -31,6 +31,11 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- Updater helpers (#131): `always(mobject, "method", ...args)` and `fAlways(mobject, "method", ...argGenerators)` (CE's `always` / `f_always`, with the method given by name and type-checked), `Mobject.matchUpdaters(other)`, `getFamilyUpdaters()` and `hasTimeBasedUpdater()`, and `copy({ keepUpdaters: true })`. `copy()` without the option drops updaters as before. See `docs/manim-helpers.md`.
+- Graph layout `"shell"` with `layout_config.nlist` (#141): the multi-ring layout of networkx's `shell_layout`, with an optional `rotate`. `"shell"` without `nlist` and `"planar"` build exactly what they did; that they are the circular and spring layouts is now documented.
+- `ThreeDCamera` field of view (#148): `getFovy()`, `setFovy(radians)` and a `fovy` constructor option, converted to and from `focalDistance` as ManimGL does (`frameHeight / (2 * tan(fovy / 2))`). The default focal distance stays 20.
+- `ShaderMobject` (#161), data model only: fragment and vertex shader source, uniforms (`setUniform`, `setUniforms`, `getUniform`) and a rectangle. No renderer draws it yet; the Canvas, SVG and Three.js renderers each warn once per mobject type. See `docs/renderers.md`.
+- Development only: `fast-check` as a devDependency with property tests for the rate functions and the Bezier helpers, shared generators in `test/_strategies.ts`, and an `npm run test:coverage` script (#177). A `mobjectsVisited` work counter and growth-law tests for the cost laws (#170). Nothing in the published package changes.
 - Colour helpers (#147): `Color.toHsl()`, `Color.fromHsl(h, s, l, a?)`, `Color.invert(withAlpha?)`, `Color.toInteger()`, `Color.contrasting(threshold?, light?, dark?)` and `interpolateColorByHsl(c1, c2, alpha)`. See `docs/manim-helpers.md`.
 - `ThreeDCamera` accessors (#148): `getPhi`/`setPhi`, `getTheta`/`setTheta`, `getGamma`/`setGamma`, `getZoom`/`setZoom`, `getFocalDistance`/`setFocalDistance`, and `incrementTheta`/`incrementPhi`/`incrementGamma`. They read and write the existing fields.
 - `Mobject.fixInFrame()`, `unfixFromFrame()` and `isFixedInFrame()` (#160): set, clear and read the flag `ThreeDScene.addFixedInFrameMobjects()` sets, on the mobject and its family. Read by the Canvas renderer's 3D z-buffer path only, as before.

@@ -29,6 +29,12 @@ export interface ThreeDCameraConfig extends CameraConfig {
   theta?: number;
   gamma?: number;
   focalDistance?: number;
+  /**
+   * Vertical field of view in radians (GL `fovy`). Sets `focalDistance` to
+   * `frameHeight / (2 * tan(fovy / 2))`. Ignored when `focalDistance` is also
+   * given. Leave both out for the default focal distance of 20.
+   */
+  fovy?: number;
   zoom?: number;
   lightSource?: number[];
 }
@@ -67,6 +73,7 @@ export class ThreeDCamera extends Camera {
     this.zoom = config.zoom ?? 1;
     this.frameCenter = config.frameCenter ?? [0, 0, 0];
     this.lightSource = config.lightSource ?? DEFAULT_LIGHT_SOURCE;
+    if (config.fovy != null && config.focalDistance == null) this.setFovy(config.fovy);
   }
 
   // Rotate a world point into camera space. The reference orientation
@@ -133,6 +140,23 @@ export class ThreeDCamera extends Camera {
   setZoom(value: number): this { this.zoom = value; return this; }
   getFocalDistance(): number { return this.focalDistance; }
   setFocalDistance(value: number): this { this.focalDistance = value; return this; }
+  /**
+   * The vertical field of view in radians (GL `get_field_of_view`): the angle
+   * the frame height subtends from the focal distance,
+   * `2 * atan(frameHeight / (2 * focalDistance))`. `zoom` is not part of it:
+   * here zoom scales the projected picture and leaves the focal distance alone.
+   */
+  getFovy(): number { return 2 * Math.atan(this.frameHeight / (2 * this.focalDistance)); }
+  /**
+   * Set the focal distance from a vertical field of view in radians (GL
+   * `set_field_of_view`): `focalDistance = frameHeight / (2 * tan(fovy / 2))`.
+   * `fovy` must be between 0 and pi, exclusive.
+   */
+  setFovy(fovy: number): this {
+    if (!(fovy > 0 && fovy < Math.PI)) throw new RangeError(`ThreeDCamera.setFovy: fovy must be in (0, pi) radians, got ${fovy}`);
+    this.focalDistance = this.frameHeight / (2 * Math.tan(fovy / 2));
+    return this;
+  }
   /** Add `dTheta` radians to the azimuth (GL `increment_theta`). */
   incrementTheta(dTheta: number): this { this.theta += dTheta; return this; }
   /** Add `dPhi` radians to the polar angle (GL `increment_phi`). Not clamped. */

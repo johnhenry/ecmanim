@@ -10,6 +10,11 @@
 //   mobjectUpdates    updater functions run (Mobject.update and
 //                     updateAfterPlacement). The per-frame walk over the
 //                     family that finds no updater is not counted.
+//   mobjectsVisited   mobjects the update walk reaches (every Mobject.update
+//                     and updateAfterPlacement call, family-deep), whether or
+//                     not they have an updater. A known cost, not a law: the
+//                     scene walks the whole family once per frame of a hold,
+//                     also when nothing has an updater.
 //   pointsComputed    points written by a transform (Mobject.applyToPoints)
 //                     or by the base Mobject.interpolate.
 //   bytesHashed       characters fed to the content fingerprint
@@ -22,6 +27,7 @@
 
 export interface WorkCounters {
   mobjectUpdates: number;
+  mobjectsVisited: number;
   pointsComputed: number;
   bytesHashed: number;
   drawCalls: number;
@@ -31,7 +37,7 @@ export interface WorkCounters {
 /** The live counters, or null when nothing is counting. Read it as `if (work) work.x += n`. */
 export let work: WorkCounters | null = null;
 
-const zero = (): WorkCounters => ({ mobjectUpdates: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 });
+const zero = (): WorkCounters => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 });
 
 /** Start counting from zero and return the live counters (replacing any already running). */
 export function startWorkCount(): WorkCounters {

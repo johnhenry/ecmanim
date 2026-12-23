@@ -1,0 +1,181 @@
+// #161 (slice 1): ShaderMobject is a data-only mobject. No renderer draws it
+// yet; the Canvas and SVG renderers (which never will: it needs a GPU) and the
+// Three backend each warn once per mobject type instead of dropping it silently.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createCanvas } from "@napi-rs/canvas";
+import * as root from "../src/index.ts";
+import { ShaderMobject } from "../src/mobject/shader_mobject.ts";
+import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
+import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
+import { ThreeRenderer } from "../src/renderer/ThreeRenderer.ts";
+import { collectBuffers } from "../src/renderer/geometry_util.ts";
+import { ThreeDCamera } from "../src/scene/three_d.ts";
+import { Square } from "../src/mobject/geometry.ts";
+import { VGroup } from "../src/mobject/VMobject.ts";
+import { Group } from "../src/mobject/Mobject.ts";
+
+const FRAG = "uniform float uTime; void main() { gl_FragColor = vec4(uTime, 0.0, 0.0, 1.0); }";
+const W = 160, H = 90;
+
+/** Run `fn` and return what it sent to console.warn. */
+function warnings(fn: () => void): string[] {
+  const seen: string[] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => { seen.push(args.join(" ")); };
+  try { fn(); } finally { console.warn = original; }
+  return seen;
+}
+
+const pixels = (mobjects: any[], camera: any = new Camera({ pixelWidth: W, pixelHeight: H })): { data: Buffer; warned: string[] } => {
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext("2d");
+  const renderer = new CanvasRenderer(ctx as any, camera);
+  const warned = warnings(() => { renderer.renderScene(mobjects); });
+  return { data: Buffer.from(ctx.getImageData(0, 0, W, H).data), warned };
+};
+
+test("ShaderMobject is exported and holds its source, uniforms and a rectangle", () => {
+  assert.equal((root as any).ShaderMobject, ShaderMobject);
+  const s = new ShaderMobject({ fragmentShader: FRAG, uniforms: { uTime: 0, uScale: [1, 2] }, width: 6, height: 2 });
+  assert.equal(s._isShader, true);
+  assert.equal(s.fragmentShader, FRAG);
+  assert.equal(s.vertexShader, null);
+  assert.deepEqual(s.points, [[-3, 1, 0], [3, 1, 0], [3, -1, 0], [-3, -1, 0]]);
+  assert.equal(s.getWidth(), 6);
+  assert.equal(s.getHeight(), 2);
+  assert.deepEqual(s.getCenter(), [0, 0, 0]);
+  const d = new ShaderMobject({ fragmentShader: FRAG, vertexShader: "void main() {}" });
+  assert.equal(d.vertexShader, "void main() {}");
+  assert.equal(d.getWidth(), 4);
+  assert.equal(d.getHeight(), 4);
+  assert.deepEqual(d.uniforms, {});
+});
+
+test("it moves and scales like any mobject", () => {
+  const s = new ShaderMobject({ fragmentShader: FRAG, width: 2, height: 2 });
+  s.shift([1, 2, 0]).scale(2);
+  assert.deepEqual(s.getCenter(), [1, 2, 0]);
+  assert.equal(s.getWidth(), 4);
+  s.nextTo(new Square(), [1, 0, 0]);
+  assert.ok(s.getCenter()[0] > 1);
+});
+
+test("setUniform / setUniforms / getUniform validate and copy values", () => {
+  const scale = [1, 2];
+  const s = new ShaderMobject({ fragmentShader: FRAG, uniforms: { uScale: scale } });
+  scale[0] = 99;
+  assert.deepEqual(s.getUniform("uScale"), [1, 2], "the constructor copies arrays");
+  assert.equal(s.setUniform("uTime", 1.5), s, "chainable");
+  assert.equal(s.getUniform("uTime"), 1.5);
+  s.setUniforms({ uOn: true, uColor: [1, 0, 0, 1] });
+  assert.equal(s.getUniform("uOn"), true);
+  const color = s.getUniform("uColor") as number[];
+  color[0] = 0;
+  assert.deepEqual(s.getUniform("uColor"), [1, 0, 0, 1], "getUniform returns a copy");
+  assert.equal(s.getUniform("missing"), undefined);
+  assert.throws(() => s.setUniform("uTime", NaN), /must be finite/);
+  assert.throws(() => s.setUniform("uTime", "1" as any), /finite number, a boolean or a non-empty array/);
+  assert.throws(() => s.setUniform("uV", [] as any), /non-empty array/);
+  assert.throws(() => s.setUniform("uV", [1, "2"] as any), /non-empty array/);
+  assert.throws(() => s.setUniform("", 1), /non-empty string/);
+  assert.equal(s.getUniform("uTime"), 1.5, "a rejected value changes nothing");
+});
+
+test("the constructor rejects a missing shader and a bad size", () => {
+  assert.throws(() => new ShaderMobject({} as any), /`fragmentShader` \(GLSL source\) is required/);
+  assert.throws(() => new ShaderMobject({ fragmentShader: "  " }), /is required/);
+  assert.throws(() => new ShaderMobject({ fragmentShader: FRAG, vertexShader: 3 as any }), /`vertexShader` must be a string/);
+  assert.throws(() => new ShaderMobject({ fragmentShader: FRAG, width: 0 }), RangeError);
+  assert.throws(() => new ShaderMobject({ fragmentShader: FRAG, height: -1 }), RangeError);
+  assert.throws(() => new ShaderMobject({ fragmentShader: FRAG, uniforms: { u: NaN } }), /must be finite/);
+});
+
+test("copy() gives the copy its own uniforms", () => {
+  const s = new ShaderMobject({ fragmentShader: FRAG, uniforms: { uTime: 1, uScale: [1, 2] } });
+  const c = s.copy();
+  assert.ok(c instanceof ShaderMobject);
+  c.setUniform("uTime", 2);
+  (c.uniforms.uScale as number[])[0] = 7;
+  assert.equal(s.getUniform("uTime"), 1);
+  assert.deepEqual(s.getUniform("uScale"), [1, 2]);
+  assert.equal(c.fragmentShader, FRAG);
+});
+
+test("CanvasRenderer draws nothing for it and warns once per mobject type", () => {
+  const camera = new Camera({ pixelWidth: W, pixelHeight: H });
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext("2d");
+  const renderer = new CanvasRenderer(ctx as any, camera);
+  const a = new ShaderMobject({ fragmentShader: FRAG });
+  const b = new ShaderMobject({ fragmentShader: FRAG }).shift([1, 0, 0]);
+  const warned = warnings(() => {
+    renderer.renderScene([a, new Group(b)]);
+    renderer.renderScene([a, new Group(b)]);
+  });
+  assert.equal(warned.length, 1, warned.join("\n"));
+  assert.match(warned[0], /CanvasRenderer: ShaderMobject is not supported and will not render/);
+  assert.match(warned[0], /docs\/renderers\.md/);
+
+  // Same pixels as the scene without it.
+  const square = () => new Square({ fillColor: "#e62918", fillOpacity: 1 }).shift([-2, 0, 0]);
+  const withShader = pixels([square(), new ShaderMobject({ fragmentShader: FRAG }), new VGroup(square().shift([3, 0, 0]))]);
+  const without = pixels([square(), new VGroup(square().shift([3, 0, 0]))]);
+  assert.ok(withShader.data.equals(without.data), "identical pixels");
+  assert.equal(withShader.warned.length, 1);
+  assert.equal(without.warned.length, 0, "no warning without a ShaderMobject");
+  assert.ok(without.data.some((v, i) => i % 4 === 0 && v > 200), "the squares were drawn");
+});
+
+test("a subclass gets its own warning (once per type)", () => {
+  class Mandelbrot extends ShaderMobject {}
+  const canvas = createCanvas(W, H);
+  const renderer = new CanvasRenderer(canvas.getContext("2d") as any, new Camera({ pixelWidth: W, pixelHeight: H }));
+  const warned = warnings(() => {
+    renderer.renderScene([new ShaderMobject({ fragmentShader: FRAG }), new Mandelbrot({ fragmentShader: FRAG }), new Mandelbrot({ fragmentShader: FRAG })]);
+  });
+  assert.equal(warned.length, 2);
+  assert.match(warned[1], /Mandelbrot is not supported/);
+});
+
+test("the Canvas 3D (z-buffer) path skips it and warns as well", () => {
+  const camera = new ThreeDCamera({ pixelWidth: W, pixelHeight: H, phi: 1, theta: -1 });
+  const withShader = pixels([new Square({ fillColor: "#3080ff", fillOpacity: 1 }), new ShaderMobject({ fragmentShader: FRAG })], camera);
+  const without = pixels([new Square({ fillColor: "#3080ff", fillOpacity: 1 })], new ThreeDCamera({ pixelWidth: W, pixelHeight: H, phi: 1, theta: -1 }));
+  assert.ok(withShader.data.equals(without.data));
+  assert.equal(withShader.warned.length, 1);
+  assert.match(withShader.warned[0], /ShaderMobject is not supported/);
+});
+
+test("SVGRenderer writes nothing for it and warns once per mobject type", () => {
+  const camera = new Camera({ pixelWidth: W, pixelHeight: H });
+  const renderer = new SVGRenderer(camera as any);
+  const square = () => new Square({ fillColor: "#e62918", fillOpacity: 1 });
+  let withShader = "", without = "";
+  const warned = warnings(() => {
+    withShader = renderer.renderToString([square(), new ShaderMobject({ fragmentShader: FRAG }), new Group(new ShaderMobject({ fragmentShader: FRAG }))]);
+    renderer.renderToString([new ShaderMobject({ fragmentShader: FRAG })]);
+  });
+  assert.equal(warned.length, 1, warned.join("\n"));
+  assert.match(warned[0], /SVGRenderer: ShaderMobject is not supported and will not render/);
+  const quiet = warnings(() => { without = new SVGRenderer(camera as any).renderToString([square()]); });
+  assert.equal(quiet.length, 0);
+  assert.equal(withShader, without, "identical SVG");
+});
+
+test("the Three backend collects nothing for it and says it is not drawn yet", () => {
+  const buf = collectBuffers([new ShaderMobject({ fragmentShader: FRAG })]);
+  assert.equal(buf.opaque.positions.length, 0);
+  assert.equal(buf.transparent.length, 0);
+  assert.equal(buf.lines.positions.length, 0);
+  assert.equal(buf.meshes.length, 0);
+  // _warnUnsupported needs no GL context: call it on a bare instance.
+  const bare = Object.create(ThreeRenderer.prototype);
+  bare._warnedUnsupported = new WeakSet();
+  bare._warnedShaderTypes = new Set();
+  const mobs = [new ShaderMobject({ fragmentShader: FRAG }), new ShaderMobject({ fragmentShader: FRAG })];
+  const warned = warnings(() => { bare._warnUnsupported(mobs); bare._warnUnsupported(mobs); });
+  assert.equal(warned.length, 1, warned.join("\n"));
+  assert.match(warned[0], /ThreeRenderer \(WebGL\): ShaderMobject is not drawn yet and will not render/);
+});

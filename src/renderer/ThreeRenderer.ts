@@ -60,6 +60,7 @@ export class ThreeRenderer {
   // the Three lights built from light mobjects (_syncLights).
   private _defaultLights: any[] = [];
   private _lightGroup: any = null;
+  private _warnedShaderTypes = new Set<string>();
 
   constructor(THREE: any, opts: ThreeRendererOptions = {}) {
     this.THREE = THREE;
@@ -486,7 +487,17 @@ export class ThreeRenderer {
         // Preset children (Aura/Explosion/...) share one warning, keyed on the preset.
         const owner = m._isParticles ? (m._presetOwner ?? m) : m;
         if (this._warnedUnsupported.has(owner)) continue;
-        if (m._isParticles) {
+        if (m._isShader) {
+          this._warnedUnsupported.add(m);
+          const type = m.constructor?.name ?? "ShaderMobject";
+          if (!this._warnedShaderTypes.has(type)) {
+            this._warnedShaderTypes.add(type);
+            console.warn(
+              `[ecmanim] ThreeRenderer (WebGL): ${type} is not drawn yet and will not render ` +
+              "(the shader quad is not implemented; see docs/renderers.md).",
+            );
+          }
+        } else if (m._isParticles) {
           this._warnedUnsupported.add(owner);
           console.warn(
             `[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +

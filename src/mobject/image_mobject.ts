@@ -6,6 +6,7 @@
 
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 /** Configuration accepted by ImageMobject. */
 export interface ImageMobjectConfig extends MobjectConfig {
@@ -57,8 +58,8 @@ export class ImageMobject extends Mobject {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     c.image = this.image; // share the bitmap
     return c;
   }

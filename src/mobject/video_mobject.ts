@@ -13,6 +13,7 @@
 import { ImageMobject } from "./image_mobject.ts";
 import type { ImageMobjectConfig } from "./image_mobject.ts";
 import type { Chapter } from "../metadata.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 /** A backend-agnostic source of decoded video frames. */
 export interface VideoFrameProvider {
@@ -126,8 +127,8 @@ export class VideoMobject extends ImageMobject {
 
   dispose(): void { this.provider.dispose?.(); }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     (c as any).provider = this.provider; // share the (already-decoded) provider
     return c;
   }
