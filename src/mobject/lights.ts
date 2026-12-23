@@ -14,7 +14,7 @@
 // points, so it does not move a light inside the group.
 
 import { Mobject } from "./Mobject.ts";
-import type { MobjectConfig } from "./Mobject.ts";
+import type { CopyOptions, MobjectConfig } from "./Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
 
 export type LightType = "ambient" | "sun" | "point" | "spot";
@@ -94,8 +94,8 @@ export class LightMobject extends Mobject {
     return this;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     c.position = [...this.position];
     c.lookAt = [...this.lookAt];
     return c;

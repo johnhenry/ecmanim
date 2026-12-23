@@ -7,6 +7,7 @@
 // points to trace flow paths.
 
 import { VMobject, VGroup } from "./VMobject.ts";
+import type { CopyOptions } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
 import { Arrow } from "./geometry.ts";
 import { Vector } from "./vectors.ts";
@@ -269,24 +270,28 @@ export class TimeVaryingVectorField extends ArrowVectorField {
     this._installTimeUpdater();
   }
 
-  private _installTimeUpdater(): void {
+  private _installTimeUpdater(index?: number): void {
     const read = this._source;
-    if (read) {
-      // Pure mode: the drawn state is a function of the clock alone.
-      this.addUpdater(() => { this.setTime(read()); }, { hashExtra: () => `tvvf:${read()}` });
-    } else {
-      // ManimGL mode: accumulate dt. hashExtra keeps a cached hold from being
-      // reused for a different accumulated time.
-      this.addUpdater((_m: any, dt: number) => { this.incrementTime(dt); }, { hashExtra: () => `tvvf:${this._clock.t}` });
-    }
+    // Pure mode: the drawn state is a function of the clock alone.
+    // ManimGL mode: accumulate dt; hashExtra keeps a cached hold from being
+    // reused for a different accumulated time.
+    const fn = read
+      ? () => { this.setTime(read()); }
+      : (_m: any, dt: number) => { this.incrementTime(dt); };
+    timeUpdaters.add(fn);
+    this.addUpdater(fn, { hashExtra: () => `tvvf:${read ? read() : this._clock.t}`, index });
   }
 
   /**
    * A copy has its own time (starting at this field's current time) and its
-   * own time updater. Other updaters are not copied, as for any mobject.
+   * own time updater. Other updaters are copied only with `keepUpdaters`, as
+   * for any mobject.
    */
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
+    // A kept time updater would drive the original: replace it in place.
+    const at = c.updaters.findIndex((fn) => timeUpdaters.has(fn));
+    if (at >= 0) c.updaters.splice(at, 1);
     const clock = { t: this._clock.t };
     const timeFunc = this.timeFunc;
     c._clock = clock;
@@ -296,7 +301,7 @@ export class TimeVaryingVectorField extends ArrowVectorField {
     };
     // The default colour scheme reads the field function; point it at the copy's.
     if (this._arrowConfig.colorScheme === undefined) c.colorScheme = (p: number[]) => V.length(c.func(p));
-    c._installTimeUpdater();
+    c._installTimeUpdater(at >= 0 ? at : undefined);
     return c;
   }
 
@@ -327,6 +332,9 @@ export class TimeVaryingVectorField extends ArrowVectorField {
     return this;
   }
 }
+
+/** The updaters TimeVaryingVectorField installs itself. */
+const timeUpdaters = new WeakSet<object>();
 
 function finiteTime(t: unknown): number {
   if (typeof t !== "number" || !Number.isFinite(t)) throw new TypeError(`TimeVaryingVectorField: time must be a finite number (got ${String(t)})`);

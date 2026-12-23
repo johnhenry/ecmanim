@@ -133,6 +133,37 @@ test("copy(): the copy has its own time and keeps animating; the original is unt
   assert.deepEqual(colors(copy), colors(new TimeVaryingVectorField(swirl, grid).setTime(1.5)));
 });
 
+test("copy({ keepUpdaters: true }): one time updater, which drives the copy, in its old place", () => {
+  const field = new TimeVaryingVectorField(swirl, grid);
+  const seen: Array<[boolean, number]> = [];
+  let copy: TimeVaryingVectorField | null = null;
+  field.addUpdater((m: any) => { seen.push([m === copy, m.time]); });
+  copy = field.copy({ keepUpdaters: true });
+  assert.equal(copy.updaters.length, 2);
+  copy.update(0.5);
+  assert.deepEqual(seen, [[true, 0.5]], "the time updater still runs first");
+  assert.equal(copy.time, 0.5);
+  assert.equal(field.time, 0, "the original is not driven by the copy");
+});
+
+test("scene.restoreState() rewinds a field, which then keeps animating", async () => {
+  const scene = new Scene({ fps: 10 });
+  const field = new TimeVaryingVectorField(swirl, grid);
+  scene.add(field);
+  await scene.wait(0.5);
+  const state = scene.saveState(), at = field.time, drawn = snapshot(field);
+  await scene.wait(1);
+  const after = field.time, drawnAfter = snapshot(field);
+  for (let i = 0; i < 2; i++) { // a state can be restored more than once
+    scene.restoreState(state);
+    assert.equal(field.time, at);
+    assert.deepEqual(snapshot(field), drawn);
+    await scene.wait(1);
+    assert.equal(field.time, after);
+    assert.deepEqual(snapshot(field), drawnAfter);
+  }
+});
+
 test("ArrowVectorField is unchanged: same arrows and the same number of mobject ids", () => {
   const f = (p: number[]) => [p[1], p[0], 0];
   const id0 = new Mobject().id;

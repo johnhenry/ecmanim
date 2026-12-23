@@ -406,7 +406,7 @@ await play(async (scene) => {
   pair (a directional light of intensity 1 and an ambient one of 0.35). With no
   light mobject the default pair is used, as before. `lit` itself is off by
   default: fills are unlit.
-- A light is a mobject with no geometry. `position` (and `lookAt` for
+- A light is a mobject with no geometry (all four extend `LightMobject`). `position` (and `lookAt` for
   `SunLight` and `SpotLight`) place it; `shift`, `moveTo`, `rotate`, `.animate`
   and updaters move it. Its `opacity` scales its intensity, so `FadeIn` and
   `FadeOut` work.
