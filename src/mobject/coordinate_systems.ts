@@ -4,7 +4,7 @@
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import * as V from "../core/math/vector.ts";
-import { Line, Arrow, Dot, Circle, Polygon, Rectangle } from "./geometry.ts";
+import { Line, DashedLine, Arrow, Dot, Circle, Polygon, Rectangle } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { MathTex } from "./mathtex.ts";
 import { LinearBase } from "./graphing_scale.ts";
@@ -70,6 +70,27 @@ export interface PlotConfig {
   xRange?: number[];
   color?: ColorLike;
   [key: string]: any;
+}
+
+/** Options of the Axes helpers that draw a line from an axis to a point. */
+export interface AxisLineOptions {
+  color?: ColorLike;
+  /** The line class to build (CE `line_func`), e.g. `DashedLine`. */
+  lineFunc?: new (start: any, end: any, config?: any) => Line;
+  /** Extra options for the line's constructor (CE `line_config`). */
+  lineConfig?: Record<string, any>;
+}
+
+/** Options of `getXAxisLabel` / `getYAxisLabel`. */
+export interface AxisLabelOptions {
+  direction?: number[];
+  buff?: number;
+  /** Place the label beside this edge of the axis (CE `edge`), e.g. `UR`. */
+  edge?: number[];
+  /** Turn the label by this angle in radians before placing it. */
+  rotation?: number;
+  /** Axis of `rotation`; default out of the screen. */
+  rotationAxis?: number[];
 }
 
 /** Config for NumberPlane. */
@@ -807,7 +828,13 @@ export class Axes extends VGroup {
   getGraphLabel(
     graph: any,
     label: any,
-    opts: { x?: number; xVal?: number; direction?: number[]; buff?: number; color?: ColorLike; dotColor?: ColorLike } = {}
+    opts: {
+      x?: number; xVal?: number; direction?: number[]; buff?: number; color?: ColorLike; dotColor?: ColorLike;
+      /** CE `dot=True`: add a `Dot` on the graph where the label points; it is `label.dot`. */
+      dot?: boolean;
+      /** CE `dot_config`: options for that dot. */
+      dotConfig?: Record<string, any>;
+    } = {}
   ): VMobject {
     const lbl = this._mkLabel(label, opts.color);
     const direction = opts.direction ?? V.RIGHT;
@@ -819,6 +846,12 @@ export class Axes extends VGroup {
     }
     const anchor = this.inputToGraphPoint(x, graph);
     lbl.nextTo(anchor, direction, buff);
+    if (opts.dot) {
+      const dotConfig = { ...(opts.dotColor != null ? { color: opts.dotColor } : {}), ...(opts.dotConfig ?? {}) };
+      const dot = new Dot({ point: anchor, ...dotConfig });
+      lbl.add(dot);
+      (lbl as any).dot = dot;
+    }
     return lbl;
   }
 
@@ -828,18 +861,27 @@ export class Axes extends VGroup {
     return g;
   }
 
-  getXAxisLabel(label: any, opts: { direction?: number[]; buff?: number } = {}): VMobject {
-    const lbl = this._mkLabel(label);
-    // Live geometry (the Axes recenters itself after construction).
-    const end = this.xAxis.axisLine.getEnd();
-    lbl.nextTo(end, opts.direction ?? V.UR, opts.buff ?? 0.2);
-    return lbl;
+  /**
+   * `edge` (CE `get_x_axis_label(edge=...)`) places the label beside that edge
+   * of the axis's bounding box instead of the end of the axis line;
+   * `rotation` (radians, about `rotationAxis`, default out of the screen)
+   * turns the label before it is placed. With neither, the label is built as
+   * before.
+   */
+  getXAxisLabel(label: any, opts: AxisLabelOptions = {}): VMobject {
+    return this._axisLabel(label, this.xAxis, opts);
   }
 
-  getYAxisLabel(label: any, opts: { direction?: number[]; buff?: number } = {}): VMobject {
+  getYAxisLabel(label: any, opts: AxisLabelOptions = {}): VMobject {
+    return this._axisLabel(label, this.yAxis, opts);
+  }
+
+  private _axisLabel(label: any, axis: NumberLine, opts: AxisLabelOptions): VMobject {
     const lbl = this._mkLabel(label);
-    const end = this.yAxis.axisLine.getEnd();
-    lbl.nextTo(end, opts.direction ?? V.UR, opts.buff ?? 0.2);
+    if (opts.rotation != null && opts.rotation !== 0) lbl.rotate(opts.rotation, opts.rotationAxis ?? V.OUT);
+    // Live geometry (the Axes recenters itself after construction).
+    const anchor = opts.edge ? axis.getEdgeCenter(opts.edge) : axis.axisLine.getEnd();
+    lbl.nextTo(anchor, opts.direction ?? V.UR, opts.buff ?? 0.2);
     return lbl;
   }
 
@@ -1027,24 +1069,59 @@ export class Axes extends VGroup {
     return group;
   }
 
-  getHorizontalLine(point: number[], opts: { color?: ColorLike } = {}): Line {
+  getHorizontalLine(point: number[], opts: AxisLineOptions = {}): Line {
     const [, y] = this.pointToCoords(point);
     const start = this.coordsToPoint(0, y);
     const color = opts.color ?? this.color;
-    return new Line(start, [point[0], start[1], 0], { color, strokeColor: color });
+    const LineCtor: any = opts.lineFunc ?? Line;
+    return new LineCtor(start, [point[0], start[1], 0], { color, strokeColor: color, ...(opts.lineConfig ?? {}) });
   }
 
-  getVerticalLineToPoint(point: number[], opts: { color?: ColorLike } = {}): Line {
+  getVerticalLineToPoint(point: number[], opts: AxisLineOptions = {}): Line {
     const [x] = this.pointToCoords(point);
     const start = this.coordsToPoint(x, 0);
     const color = opts.color ?? this.color;
-    return new Line(start, [start[0], point[1], 0], { color, strokeColor: color });
+    const LineCtor: any = opts.lineFunc ?? Line;
+    return new LineCtor(start, [start[0], point[1], 0], { color, strokeColor: color, ...(opts.lineConfig ?? {}) });
   }
 
-  getLinesToPoint(point: number[], opts: { color?: ColorLike } = {}): VGroup {
+  getLinesToPoint(point: number[], opts: AxisLineOptions = {}): VGroup {
     const g = new VGroup();
     g.add(this.getHorizontalLine(point, opts), this.getVerticalLineToPoint(point, opts));
     return g;
+  }
+
+  /**
+   * Manim CE `get_line_from_axis_to_point(index, point, line_config, line_func,
+   * color, stroke_width)`: a line from the foot of `point` on an axis (0 for
+   * the x-axis, 1 for the y-axis) to `point`. As in CE it is a `DashedLine`,
+   * white, stroke width 2, unless the options say otherwise; `lineConfig` is
+   * passed to the line's constructor. `getHorizontalLine` and
+   * `getVerticalLineToPoint` are the older helpers for the same two lines
+   * and stay solid and axis-coloured by default.
+   */
+  getLineFromAxisToPoint(
+    index: number,
+    point: number[],
+    opts: AxisLineOptions & { strokeWidth?: number } = {},
+  ): Line {
+    if (index !== 0 && index !== 1) throw new RangeError(`getLineFromAxisToPoint: index must be 0 (x-axis) or 1 (y-axis), got ${index}`);
+    const axis = index === 0 ? this.xAxis : this.yAxis;
+    const a = axis.axisLine.getStart();
+    const b = axis.axisLine.getEnd();
+    const dir = V.sub(b, a);
+    const len2 = V.dot(dir, dir);
+    const p: Vec3 = [point[0], point[1], point[2] ?? 0];
+    const t = len2 > 0 ? V.dot(V.sub(p, a), dir) / len2 : 0;
+    const foot = V.add(a, V.scale(dir, t));
+    const color = opts.color ?? "#FFFFFF";
+    const LineCtor: any = opts.lineFunc ?? DashedLine;
+    return new LineCtor(foot, p, {
+      ...(opts.lineConfig ?? {}),
+      color,
+      strokeColor: color,
+      strokeWidth: opts.strokeWidth ?? 2,
+    });
   }
 
   getTLabel(x: number, graph: any, label: any): VMobject {

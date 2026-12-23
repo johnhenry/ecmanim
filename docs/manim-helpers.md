@@ -252,6 +252,22 @@ CE's minus-sign alignment ([#138](https://github.com/johnhenry/ecmanim/issues/13
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
 curve when the x and y unit sizes differ.
 
+Lines from an axis to a point, and label options:
+
+- `getLineFromAxisToPoint(index, point, { lineFunc, lineConfig, color, strokeWidth })`
+  draws a line from the foot of `point` on the x-axis (`index` 0) or the y-axis
+  (`index` 1) to `point`. As in CE it is a white `DashedLine` of stroke width 2
+  unless the options say otherwise.
+- `getHorizontalLine`, `getVerticalLineToPoint` and `getLinesToPoint` take
+  `lineFunc` (a line class such as `DashedLine`) and `lineConfig` (options for
+  it), as `getVerticalLine` already did. Without them they build a solid `Line`
+  in the axes' colour, as before; CE's default for these is a dashed line.
+- `getXAxisLabel` and `getYAxisLabel` take `edge` (place the label beside that
+  edge of the axis, for example `{ edge: LEFT, direction: LEFT }`) and
+  `rotation` in radians, with `rotationAxis`.
+- `getGraphLabel(graph, label, { dot: true, dotConfig })` adds a `Dot` on the
+  graph at the labelled point and sets it as `label.dot`.
+
 ## ComplexPlane
 
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
