@@ -162,6 +162,7 @@ export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
 export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.ts";
+export { alwaysShift, alwaysRotate } from "./mobject/updater_utils.ts";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
 export { FlexGroup, isYogaLoaded } from "./mobject/flex_group.ts";
 export type { FlexGroupConfig, FlexChildConfig, FlexDirection, JustifyContent, AlignItems } from "./mobject/flex_group.ts";

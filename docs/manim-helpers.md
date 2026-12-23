@@ -30,6 +30,26 @@ one mobject to another:
 b.setStyle({ ...a.getStyle(), family: false });
 ```
 
+## Updaters
+
+```ts
+import { alwaysShift, alwaysRotate, Square, RIGHT, PI } from "@johnhenry/ecmanim";
+
+const square = alwaysShift(new Square(), RIGHT, 0.5); // 0.5 units per second
+alwaysRotate(square, PI / 4);                         // 45 degrees per second
+```
+
+- `alwaysShift(mobject, direction = RIGHT, rate = 0.1)` moves the mobject along the
+  normalized `direction` at `rate` units per second.
+- `alwaysRotate(mobject, rate = 20 degrees, { axis, aboutPoint })` rotates it at `rate`
+  radians per second.
+- `addUpdater(fn, { index, callUpdater })`: `index` inserts the updater at that position
+  instead of appending it; `callUpdater: true` also runs it once straight away with
+  `dt = 0`.
+
+Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
+`clearUpdaters()`.
+
 ## Animations and paths
 
 - `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. It is a

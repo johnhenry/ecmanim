@@ -33,6 +33,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - `straightPath`, `pathAlongArc`, `clockwisePath`, `counterclockwisePath`, `pathAlongCircles` and `spiralPath` (with the `PathFunc` type) are exported from the package root, for `Transform`'s `pathFunc` option. `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. Refs #142.
 - `Mobject`: `getCriticalPoint`, `getEdgeCenter`, `getZenith`, `getNadir`, `getNumPoints`, `hasPoints`, `hasNoPoints`, `familyMembersWithPoints`, `nonemptySubmobjects`. `VMobject`: `getFillColor`, `getFillOpacity`, `getStrokeColor`, `getStrokeWidth`, `getStrokeOpacity` (each stroke getter takes `background`) and `getStyle`. All read-only. Refs #130.
+- `alwaysShift(mobject, direction, rate)` and `alwaysRotate(mobject, rate, opts)`; `addUpdater` takes `index` (insert at a position) and `callUpdater` (run once now with `dt = 0`). Refs #131.
 - `docs/manim-helpers.md` documents the helpers above.
 
 ## 0.20.0 — 2026-12-19
