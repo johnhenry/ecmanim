@@ -117,16 +117,18 @@ test("an unknown integrator is an error", () => {
 
 // The default must not move: these fingerprints were taken on main before the
 // option existed (lines, points, colour, duration and seed point of each line).
+// The field is a polynomial: Math.sin / Math.cos can differ in the last bit
+// between CPU architectures, which would change the hash.
 test("default (rk4) output is unchanged, with and without integrator: 'rk4'", () => {
-  const field = ([x, y]: number[]) => [Math.sin(y) - 0.3 * x, Math.cos(x) + 0.2 * y, 0];
+  const field = ([x, y]: number[]) => [y - 0.3 * x, 1 - 0.5 * x * x + 0.2 * y, 0];
   const fingerprint = (cfg: Record<string, unknown>): string => {
     const s = new StreamLines(field, cfg);
     const data = s.getLines().map((l: any) => [l.points, l.strokeColor.toHex(), l.duration, l.seedPoint]);
     return `${s.getLines().length}:${createHash("sha256").update(JSON.stringify(data)).digest("hex")}`;
   };
   const custom = { xRange: [-2, 2, 1], yRange: [-1, 1], dt: 0.1, virtualTime: 2, nRepeats: 2, maxAnchorsPerLine: 12 };
-  const a = "169:413527466bbc48323a504c601416c4cdab6af81b7f014dce913ba87e01afaf9a";
-  const b = "50:8ea99a41d0d271fa5a6841fbd81531235538ab3d57d029368d2d6f938ee0ad95";
+  const a = "169:98933dfec264d9af01968fa36aba50a84c6fbe9e16de64ff7eca0eceb1eeb480";
+  const b = "50:78cacae8da247ef924fc3c9ecc9ffc9c60cbbb5340d5fbc17b77fe1aff4e68f2";
   assert.equal(fingerprint({}), a);
   assert.equal(fingerprint(custom), b);
   assert.equal(fingerprint({ integrator: "rk4" }), a);
