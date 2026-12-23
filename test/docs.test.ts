@@ -139,6 +139,37 @@ test("every skill directory has a SKILL.md and is listed in skills/README.md", (
   expectGaps(unlisted, KNOWN_UNLISTED_SKILLS, "skills not linked from skills/README.md");
 });
 
+/** Top-level `key: value` pairs of a SKILL.md's leading `---` block (nested keys, such as metadata.tags, are skipped). */
+const frontMatter = (text: string): Record<string, string> | null => {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+  if (!m) return null;
+  const out: Record<string, string> = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+    if (kv) out[kv[1]] = kv[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return out;
+};
+
+test("every SKILL.md has front matter an agent can load: name equals its folder, description of 1 to 1024 characters", () => {
+  const problems: string[] = [];
+  for (const dir of readdirSync(join(ROOT, "skills")).filter((n) => existsSync(join(ROOT, "skills", n, "SKILL.md")))) {
+    const fm = frontMatter(read(`skills/${dir}/SKILL.md`));
+    if (!fm) { problems.push(`${dir}: no front matter block on the first line`); continue; }
+    if (fm.name !== dir) problems.push(`${dir}: name is "${fm.name ?? ""}", the folder is "${dir}"`);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(dir) || dir.length > 64) problems.push(`${dir}: a skill name is lowercase letters, digits and single hyphens, 64 characters at most`);
+    const length = [...(fm.description ?? "")].length;
+    if (length < 1 || length > 1024) problems.push(`${dir}: description is ${length} characters (1 to 1024)`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test("the SKILL.md front matter check reports a wrong name, a missing block and an over-long description", () => {
+  assert.equal(frontMatter("# Title\n\n---\nname: x\n---\n"), null);
+  assert.deepEqual(frontMatter("---\nname: a-b\ndescription: \"Does: things\"\nmetadata:\n  tags: x, y\n---\n# T\n"), { name: "a-b", description: "Does: things", metadata: "" });
+  assert.equal(frontMatter("---\r\nname: a\r\n---\r\n")?.name, "a");
+});
+
 test("README's 'N individually-runnable recreations' is the number of numbered parity demos", () => {
   const claimed = Number(/\*\*(\d+) individually-runnable/.exec(read("README.md"))?.[1]);
   const actual = readdirSync(join(ROOT, "examples"))
