@@ -29,6 +29,17 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- **`voiceover()` bookmarks line up with the provider's word timings when the
+  words are not split at the script's spaces** (#174). The bookmark's word was
+  found by counting whitespace-separated tokens in the script, so a
+  free-standing `,` or `-`, a number the provider reports as two words (`3.14`
+  as `3` and `14`) and any text without spaces (Chinese, Japanese) put every
+  later bookmark on the wrong word. The script and the provider's words are now
+  matched by their letters and digits. Scripts whose words are separated by
+  spaces get the same times as before.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added

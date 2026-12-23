@@ -80,3 +80,9 @@ segments short (drift scales with segment length), place bookmarks near the
 start of sentences, or register a custom provider for a TTS API that returns
 timings (e.g. Azure Speech's word-boundary events or ElevenLabs'
 `/with-timestamps` endpoint) and pass them through as `wordBoundaries`.
+
+The provider's words do not have to match the script's spacing. A bookmark is
+matched to the provider's words by letters and digits, so free-standing
+punctuation, a number the provider splits (`3.14` as `3` and `14`) or spells out
+(`3` as `three`), and text without spaces (Chinese, Japanese) all land on the
+word that follows the bookmark.
