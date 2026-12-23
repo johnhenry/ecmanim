@@ -401,10 +401,11 @@ title.unfixFromFrame();   // back to a normal 3D mobject
 title.isFixedInFrame();   // false
 ```
 
-Both calls apply to the mobject and all its submobjects. The flag is read by
-the Canvas renderer's 3D z-buffer path only, the same as
-`addFixedInFrameMobjects`: a 2D camera, a 3D camera with `disableZBuffer`, and
-the Three/WebGL renderer draw the mobject through the camera as usual.
+Both calls apply to the mobject and all its submobjects. The flag is read
+under a 3D camera by the Canvas renderer's z-buffer path and by the Three/WebGL
+renderer, the same as `addFixedInFrameMobjects`. A 2D camera, and a 3D camera
+with `disableZBuffer` on the Canvas renderer, draw the mobject through the
+camera as usual.
 
 ## Scene z-order and mobject accessors
 

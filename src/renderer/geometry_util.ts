@@ -50,7 +50,9 @@ const avg = (pts: number[][]): number[] => {
 // Collect GPU-ready buffers from the mobject tree. Colors are 0..1 RGB.
 //   { opaque:{positions,colors}, transparent:[{alpha,positions,colors}],
 //     lines:{positions,colors}, texts:[mob,...] }
-export function collectBuffers(mobjects: any[]): CollectedBuffers {
+// `skip`: mobjects whose own geometry the caller draws some other way (their
+// submobjects are still visited). Omitted, every mobject is collected.
+export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
   const opaque: VertexBuffer = { positions: [], colors: [] };
   const tBuckets = new Map<number, TransparentBuffer>(); // alpha(rounded) -> {alpha, positions, colors}
   const lines: VertexBuffer = { positions: [], colors: [] };
@@ -64,7 +66,9 @@ export function collectBuffers(mobjects: any[]): CollectedBuffers {
   };
 
   const walk = (m: any): void => {
-    if (m._isMesh3D) {
+    if (skip && skip.has(m)) {
+      // drawn by the caller
+    } else if (m._isMesh3D) {
       // Mesh3D's own `points` is only a cheap 8-corner bounding-box proxy
       // (src/mobject/mesh3d.ts), not real face geometry -- route it to its
       // own bucket instead of falling into the generic VMobject
