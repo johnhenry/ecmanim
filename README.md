@@ -71,15 +71,16 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 ## Install
 
 ```bash
-npm install            # pulls @napi-rs/canvas + three + harfbuzzjs + yoga-layout as optional deps
+npm install @johnhenry/ecmanim   # @napi-rs/canvas, three, harfbuzzjs and yoga-layout come as optional deps
+npm pkg set type=module          # scene files use `import`
 # ffmpeg (and ffprobe) must be on PATH for Node video output
+```
 
 > Also published as unscoped **`ecmanim`**, with identical contents and the
 > same version from 0.12.0 on. Use either name, but not both in one app. The
 > scoped package restarted its version line at 0.0.0, and versions 0.3–0.11
 > were skipped so the two names line up. See the era table at the top of
 > [CHANGELOG.md](CHANGELOG.md).
-```
 
 `@napi-rs/canvas` ships prebuilt binaries — **no system Cairo required**, so it
 works on NixOS out of the box. Run `npx -p @johnhenry/ecmanim ecmanim checkhealth` to verify node,
@@ -126,6 +127,8 @@ npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
 
   const canvas = document.getElementById("stage");
   await play(Demo, { canvas, quality: "medium" });      // real-time playback
+  // To stop playback early (needed with `loop: true`), pass an AbortSignal:
+  // play(Demo, { canvas, loop: true, signal }) rejects with signal.reason on abort.
   const blob = await record(Demo, { quality: "high" }); // -> WebM Blob for download
 </script>
 ```
@@ -574,6 +577,25 @@ npm run test:golden-parity     # test/golden/parity/ -- 33 real campaign demos, 
 See [test/golden/parity/README.md](test/golden/parity/README.md) for what's
 covered and how to regenerate goldens after an intentional visual change.
 
+### What the tests need
+
+`npm install` does not provide any of these. CI (`.github/workflows/ci.yml`)
+runs on `ubuntu-latest` with Node 24 and installs `ffmpeg` before `npm ci`.
+
+| Need | Required? | Used by | When missing |
+|------|-----------|---------|--------------|
+| Node 24 or newer, and npm | required | everything (`engines.node`); the `.ts` sources run directly | — |
+| `ffmpeg` and `ffprobe` on `PATH` | required for `npm test` | every render-to-file test | some files skip (`video-node.test.ts`, `ffmpeg-single-stream-crash.test.ts`), but `raw-rgba.test.ts`, `hold-render.test.ts`, `media.test.ts` and `render-config-cache.test.ts` call them directly and fail with `spawnSync ffmpeg ENOENT` |
+| `git`, `ps`, `mkfifo` | required for `npm test` | `docs.test.ts` and `measure-compare-fixtures.test.ts` (`git`), `raw-rgba.test.ts` and `ffmpeg-single-stream-crash.test.ts` (`ps`), `mcp/render-image.test.ts` (`mkfifo`) | the `ps` and `mkfifo` tests fail with `ENOENT`; the changelog-hash check skips in a shallow clone |
+| A sans-serif `.ttf` or `.otf` font | optional | vector text (`Text`, `VText`, `MathTex`). Found with `fc-match` (fontconfig) when it is installed, otherwise by scanning the system font directories for DejaVu Sans, Liberation Sans, Noto Sans or Arial (`src/renderer/fonts-node.ts`) | `text-whitespace-box.test.ts` and `measure-text-metrics.test.ts` skip with "no vector font available" |
+| `DejaVuSans.ttf` | optional | the recorded numbers in `measure-compare-fixtures.test.ts`. CI's demo and browser jobs install `fonts-dejavu-core` | those tests skip; point `ECMANIM_PINNED_FONT` at the file when it is installed where the scan does not look |
+| Chromium | optional | `measure-browser.test.ts`, `measure-compare-browser.test.ts`, `player-canvas-size-browser.test.ts` and `studio-corrections-browser.test.ts`. Install with `npx playwright-core install chromium`, or set `ECMANIM_CHROME` to an existing binary | they skip with the reason printed; `ECMANIM_REQUIRE_BROWSER=1` (CI's `browser-measure` job) makes that a failure |
+
+On NixOS the nixpkgs attributes are `ffmpeg git procps coreutils fontconfig dejavu_fonts chromium`.
+
+The programs the library itself calls at run time (TTS, TeX, Chrome for
+`renderGL`) are listed in [docs/external-tools.md](docs/external-tools.md).
+
 ## Building
 
 ```bash
@@ -583,10 +605,10 @@ npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundl
 
 Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
-and browser bundlers via the package `exports` map, which has 12 entry points: `.`, `./node`,
+and browser bundlers via the package `exports` map, which has 13 entry points: `.`, `./node`,
 `./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
-`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d` and
-`./physics/rapier3d` (see the [Backends and entry points](#backends) table).
+`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d`,
+`./physics/rapier3d` and `./mcp` (see the [Backends and entry points](#backends) table).
 
 ## License
 

@@ -44,6 +44,17 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `BarChart.changeBarValues` reshapes the existing bars when the number of values is unchanged, instead of replacing the bar group, and `BarChart.copy()` gives the copy its own `bars`. `chart.animate.changeBarValues(values)` now interpolates the bar heights; it used to leave the old bars in place and add a second set. New option `updateColors` (default true, as in CE). Refs #141.
+- Encoder settings for faster preview renders (#169): `render()` and `renderParallel()` take `encoderPreset` (x264 `ultrafast` ... `veryslow`), `crf` (0 to 51), `threads` and `draft` (shortcut for `ultrafast` + CRF 28; an explicit `encoderPreset` or `crf` wins). CLI: `--draft`, `--encoder_preset`, `--crf`, `--threads`, also with `--workers`. Preset and CRF apply to `mp4` only; `threads` applies to every ffmpeg frame encode. With none set the ffmpeg command line is unchanged (`medium`, CRF 18). A non-default preset or CRF gets its own partial-movie cache files, so draft and full-quality segments are never mixed; default cache keys are unchanged. A bad value is refused before rendering starts. Not read from `manim.config`, and `renderGL` does not take them. See "Draft encodes" in `docs/cli.md`.
+- `play()` in the browser and browser-three backends accepts `signal` (`AbortSignal`). Aborting stops playback, including `loop: true`, and rejects `play()` with `signal.reason`; browser `play()` also pauses the sounds it started.
+- `ServiceWorker` option `progressTimeoutMs` (default 30000).
+
+### Fixed
+
+- The ASS golden-frame tests (`test/ass-mobject.test.ts`) load the font their goldens were drawn with, DejaVu Sans 2.37, by name (or `ECMANIM_PINNED_FONT=<path>`) instead of the machine's default sans. On a machine whose default sans is another font (Noto Sans on NixOS, Helvetica on macOS) 20 of them failed with 1-3% pixel differences. Without that font they skip with the reason printed; in CI, or with `ECMANIM_REQUIRE_PINNED_FONT=1`, a missing font is a failure, and CI installs `fonts-dejavu-core` for the main test job. Test-only; no golden changed.
+- `ecmanim init` and the `py2ts` command import from the package name they were installed under, so their output resolves with `@johnhenry/ecmanim`. The `py2ts()` function's default is unchanged.
+- `renderGL` scene modules may import `@johnhenry/ecmanim/browser-three`.
+- The render-service worker no longer waits forever on a progress report that never settles (#190).
+- The `ecmanim-practical-authoring` skill's `layout.ts` imports `@johnhenry/ecmanim/node`.
 
 ## 0.20.0 — 2026-12-19
 
