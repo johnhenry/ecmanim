@@ -13,6 +13,7 @@ import { retargetAfterHold } from "../animation/retarget.ts";
 import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
+import { work } from "../core/work.ts";
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
 export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
@@ -689,7 +690,9 @@ export class Scene {
       }
     }
     const updaterHash = updaterBits.length ? `:${updaterBits.join(";")}` : "";
-    return `${m?.constructor?.name ?? "m"}:${npts}:${fnv1a(bits.join(";"))}${updaterHash}`;
+    const content = bits.join(";");
+    if (work) work.bytesHashed += content.length;
+    return `${m?.constructor?.name ?? "m"}:${npts}:${fnv1a(content)}${updaterHash}`;
   }
 
   // Schedule an audio clip. Defaults to the current animation time, so calling

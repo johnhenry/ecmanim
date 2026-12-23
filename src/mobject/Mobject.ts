@@ -8,6 +8,7 @@ import { copyMemberwiseStyle } from "./copy_style.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
+import { work } from "../core/work.ts";
 
 let _idCounter = 0;
 
@@ -299,6 +300,7 @@ export class Mobject {
   applyToPoints(fn: (p: number[]) => number[]): this {
     for (const m of this.getFamily()) {
       for (let i = 0; i < m.points.length; i++) m.points[i] = fn(m.points[i]);
+      if (work) work.pointsComputed += m.points.length;
     }
     return this;
   }
@@ -661,6 +663,7 @@ export class Mobject {
     for (const fn of this.updaters) {
       if ((fn as any).stage !== "after-placement") {
         fn(this, dt);
+        if (work) work.mobjectUpdates++;
       }
     }
     for (const m of this.submobjects) m.update(dt);
@@ -673,6 +676,7 @@ export class Mobject {
     for (const fn of this.updaters) {
       if ((fn as any).stage === "after-placement") {
         fn(this, dt);
+        if (work) work.mobjectUpdates++;
       }
     }
     for (const m of this.submobjects) m.updateAfterPlacement(dt);
@@ -1221,6 +1225,7 @@ export class Mobject {
     for (let i = 0; i < n; i++) {
       this.points[i] = V.lerp(start.points[i], target.points[i], alpha);
     }
+    if (work) work.pointsComputed += n;
     this._color = Color.lerp(start.color, target.color, alpha);
     this.opacity = start.opacity + (target.opacity - start.opacity) * alpha;
     if (start.effects || target.effects) {
