@@ -39,6 +39,12 @@ compatibility rules" section of `AGENTS.md`.
   later bookmark on the wrong word. The script and the provider's words are now
   matched by their letters and digits. Scripts whose words are separated by
   spaces get the same times as before.
+- **Changing a voiceover's `voice`, `model` or `speed` no longer replays the
+  clip cached for the old setting** (#175). The clip cache was keyed on the
+  provider and the text only, so the same sentence with another voice returned
+  the first voice's file. Those settings are now part of the key. A call that
+  sets none of them keeps its old file name, so existing caches still hit; the
+  API key is not hashed.
 
 ## 0.20.0 — 2026-12-19
 

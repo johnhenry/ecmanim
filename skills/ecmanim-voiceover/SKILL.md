@@ -115,9 +115,12 @@ Built-ins, in the order `resolveTTSProvider(preferred)` tries them
 just moves that name to the front of the try order — it still falls through to
 `silent` if that provider reports itself unavailable.
 
-Synthesized files are cached by a hash of `provider + text` under
-`os.tmpdir()/ecmanim-voiceover` (or `opts.cacheDir`), so re-running the same
-narration text is a no-op after the first synthesis.
+Synthesized files are cached by a hash of the provider, the text and the
+settings that change the audio (`voice`, `model`, and `speed` for `silent`)
+under `os.tmpdir()/ecmanim-voiceover` (or `opts.cacheDir`), so re-running the
+same narration is a no-op after the first synthesis and changing the voice
+makes a new clip. API keys are never part of the hash. Pass a `cacheDir` inside
+your project to keep the clips beside the scene.
 
 ### Registering a custom provider
 

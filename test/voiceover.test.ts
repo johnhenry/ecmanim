@@ -160,3 +160,26 @@ test("bookmarks stay aligned around a word the provider spells differently from 
     [2, 4, 5],
   );
 });
+
+// ---- clip cache key (#175) ----------------------------------------------------------------------------------------
+
+test("the clip cache keys on the settings that change the audio, and keeps the old name when none is set", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join, basename } = await import("node:path");
+  const { createHash } = await import("node:crypto");
+  const cacheDir = mkdtempSync(join(tmpdir(), "ecmanim-voice-key-"));
+  try {
+    const text = "one two three four five six";
+    const plain = await silentProvider.synthesize(text, { cacheDir });
+    const slow = await silentProvider.synthesize(text, { cacheDir, speed: 1 });
+    // A slower clip is a different clip: before, both calls shared one file, so whichever ran first was replayed.
+    assert.notEqual(slow.file, plain.file);
+    assert.ok(slow.durationSeconds > plain.durationSeconds);
+    assert.equal((await silentProvider.synthesize(text, { cacheDir, speed: 1 })).file, slow.file, "same settings, same file");
+    // No setting given: the name is the one earlier releases wrote, so existing caches still hit.
+    assert.equal(basename(plain.file), createHash("sha1").update("silent|" + text).digest("hex").slice(0, 16) + ".wav");
+  } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
