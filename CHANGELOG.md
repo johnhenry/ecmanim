@@ -37,6 +37,7 @@ compatibility rules" section of `AGENTS.md`.
 - `Scene` z-order helpers and accessors (#144): `bringToFront()` takes several mobjects (one works as before), plus `bringToBack(...mobs)`, `removeAllExcept(...mobs)`, `replace(old, new)`, `getTopLevelMobjects()` and `getMobjectFamilyMembers()`.
 - `withConfig(overrides, fn)` in `@johnhenry/ecmanim/node` (#146): runs `fn` with the overrides merged into `config` and restores `config` afterwards, also when `fn` throws or its promise rejects (manim's `tempconfig`).
 - `Code` option `lineNumbersFrom` (#154): the number shown beside the first line. Default 1, which builds the same mobject as before.
+- `odeSolutionPoints(func, state0, time, dt?)` (#164): samples the solution of `dstate/dt = func(state)` with fixed-step RK4 (ManimGL's `ode_solution_points`).
 
 ## 0.20.0 — 2026-12-19
 

@@ -48,7 +48,7 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | [Physics](physics.md) | Analytic fields, waves, rigid bodies |
 | [Skeletal animation](skeletal.md) | Rigs, poses, pose tweens |
 | [FlexGroup](flex-group.md) | Flexbox layout for mobjects |
-| [Manim helper methods](manim-helpers.md) | Colour conversions, scene z-order and accessors, 3D camera accessors, `fixInFrame`, `withConfig`, `Code` line-number offsets |
+| [Manim helper methods](manim-helpers.md) | Colour conversions, scene z-order and accessors, 3D camera accessors, `fixInFrame`, `withConfig`, `Code` line-number offsets, `odeSolutionPoints` |
 | [VideoMobject](video.md) | Playing an external clip inside a scene |
 
 ## Audio, captions and text

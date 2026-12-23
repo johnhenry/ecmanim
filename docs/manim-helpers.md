@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small manim (Community and ManimGL) helper methods ported to ecmanim: colour conversions, scene z-order and accessors, 3D camera accessors, fixInFrame, withConfig and Code line-number offsets."
+description: "Small manim (Community and ManimGL) helper methods ported to ecmanim: colour conversions, scene z-order and accessors, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints."
 ---
 
 # Manim helper methods
@@ -131,3 +131,22 @@ new Code(excerpt, { language: "ts", lineNumbersFrom: 120 }); // 120, 121, 122, .
 
 It has no effect with `lineNumbers: false`. `setCode()` and the edit
 animations keep the offset.
+
+## `odeSolutionPoints`
+
+ManimGL's `ode_solution_points`: sample the solution of
+`dstate/dt = func(state)` from a starting state. It returns the state at
+`t = 0, dt, 2dt, ...` for every `t < time`.
+
+```js
+import { odeSolutionPoints, VMobject } from "@johnhenry/ecmanim";
+
+const lorenz = ([x, y, z]) => [10 * (y - x), x * (28 - z) - y, x * y - (8 / 3) * z];
+const points = odeSolutionPoints(lorenz, [10, 10, 10], 10, 0.01); // 1000 points
+const curve = new VMobject().setPointsAsCorners(points);
+```
+
+The state may have any length. It is a pure function, so a curve built from it
+is the same on every run and at any seek position. Integration is fixed-step
+4th-order Runge-Kutta with step `dt` (default 0.01); ManimGL uses SciPy's
+adaptive RK45, so the two agree to solver accuracy, not bit for bit.
