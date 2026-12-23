@@ -80,35 +80,44 @@ export class BarChart extends Axes {
     return colors[index % colors.length];
   }
 
+  // One bar for slot `i`: base on y=0, top at y=value, centred on the slot.
+  private _makeBar(i: number, value: number): Rectangle {
+    const barWidth = this._unitWidth() * this.barWidthRatio;
+    const xCenter = i + 0.5;
+    const base = this.coordsToPoint(xCenter, 0);
+    const top = this.coordsToPoint(xCenter, value);
+    const height = Math.abs(top[1] - base[1]);
+    const color = this._colorFor(i);
+
+    const bar = new Rectangle({
+      width: barWidth,
+      height: height <= 0 ? 1e-6 : height,
+      fillColor: color,
+      fillOpacity: this.barFillOpacity,
+      strokeColor: color,
+      strokeWidth: this.barStrokeWidth,
+    });
+    // Position: horizontally centered on the slot, resting on the axis.
+    const cy = (base[1] + top[1]) / 2;
+    bar.moveTo([base[0], cy, 0]);
+    (bar as any).barValue = value;
+    return bar;
+  }
+
   private _addBars(values: number[]): void {
     this.bars = new VGroup();
-    const slot = this._unitWidth();
-    const barWidth = slot * this.barWidthRatio;
-
-    for (let i = 0; i < values.length; i++) {
-      const value = values[i];
-      // Base sits on y=0, top at y=value. Center x at the middle of slot i.
-      const xCenter = i + 0.5;
-      const base = this.coordsToPoint(xCenter, 0);
-      const top = this.coordsToPoint(xCenter, value);
-      const height = Math.abs(top[1] - base[1]);
-      const color = this._colorFor(i);
-
-      const bar = new Rectangle({
-        width: barWidth,
-        height: height <= 0 ? 1e-6 : height,
-        fillColor: color,
-        fillOpacity: this.barFillOpacity,
-        strokeColor: color,
-        strokeWidth: this.barStrokeWidth,
-      });
-      // Position: horizontally centered on the slot, resting on the axis.
-      const cy = (base[1] + top[1]) / 2;
-      bar.moveTo([base[0], cy, 0]);
-      (bar as any).barValue = value;
-      this.bars.add(bar);
-    }
+    for (let i = 0; i < values.length; i++) this.bars.add(this._makeBar(i, values[i]));
     this.add(this.bars);
+  }
+
+  // `bars` must name the copy's own bar group, not the original's: `.animate`
+  // edits a copy, and changeBarValues() reshapes `this.bars` in place.
+  copy(): this {
+    const c = super.copy();
+    const i = this.submobjects.indexOf(this.bars);
+    if (i !== -1) (c as any).bars = c.submobjects[i];
+    (c as any).values = [...this.values];
+    return c;
   }
 
   getBars(): VGroup {
@@ -133,13 +142,34 @@ export class BarChart extends Axes {
     return labels;
   }
 
-  // Rebuild the bars in-place from a new set of values, preserving the axes.
-  changeBarValues(values: number[]): this {
+  /**
+   * CE `change_bar_values(values, update_colors=True)`: give the bars new
+   * values. With the same number of values the existing bar mobjects are
+   * reshaped in place (so references to them stay valid and
+   * `chart.animate.changeBarValues(...)` interpolates the heights);
+   * `updateColors` (default true) re-applies `barColors`. A different number
+   * of values rebuilds the bar group.
+   */
+  changeBarValues(values: number[], opts: { updateColors?: boolean } = {}): this {
     this.values = [...values];
-    // Remove old bars from submobjects.
-    const idx = this.submobjects.indexOf(this.bars);
-    if (idx !== -1) this.submobjects.splice(idx, 1);
-    this._addBars(this.values);
+    const bars = this.bars.submobjects as any[];
+    if (values.length !== bars.length) {
+      // Remove old bars from submobjects.
+      const idx = this.submobjects.indexOf(this.bars);
+      if (idx !== -1) this.submobjects.splice(idx, 1);
+      this._addBars(this.values);
+      return this;
+    }
+    for (let i = 0; i < bars.length; i++) {
+      const fresh = this._makeBar(i, values[i]);
+      bars[i].points = fresh.points;
+      bars[i].subpathStarts = fresh.subpathStarts;
+      bars[i].barValue = values[i];
+      if (opts.updateColors ?? true) {
+        bars[i].fillColor = fresh.fillColor;
+        bars[i].strokeColor = fresh.strokeColor;
+      }
+    }
     return this;
   }
 }

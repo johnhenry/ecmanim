@@ -41,6 +41,7 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | Page | Covers |
 |---|---|
 | [Primitives](primitives.md) | Expression drivers, a GSAP-style Timeline, keyframe tracks, timing presets, vector numbers, style presets, stills |
+| [Manim helper methods](manim-helpers.md) | Getters, updater helpers, `GrowArrow`, path functions, matrix, table, Tex, number line, axes and bar chart helpers ported from manim |
 | [Timeline](timeline.md) | Seek to any time, markers, keyframe tracks, JSON timeline readback, media layers |
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |

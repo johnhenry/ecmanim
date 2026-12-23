@@ -692,6 +692,55 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  // --- style getters (CE vectorized_mobject.py get_fill_color ... get_style) --
+  // Each reads this mobject only (not the family) and returns a copy of the colour.
+  /** CE `get_fill_color()`. */
+  getFillColor(): Color { return Color.parse(this.fillColor); }
+  /** CE `get_fill_opacity()`. */
+  getFillOpacity(): number { return this.fillOpacity; }
+  /** CE `get_stroke_color(background=False)`. */
+  getStrokeColor(background = false): Color {
+    return Color.parse(background ? this.backgroundStrokeColor : this.strokeColor);
+  }
+  /** CE `get_stroke_width(background=False)`: never negative. */
+  getStrokeWidth(background = false): number {
+    return Math.max(0, background ? this.backgroundStrokeWidth : this.strokeWidth);
+  }
+  /** CE `get_stroke_opacity(background=False)`. */
+  getStrokeOpacity(background = false): number {
+    return background ? this.backgroundStrokeOpacity : this.strokeOpacity;
+  }
+  /**
+   * CE `get_style()`: this mobject's own style as a plain object. The first
+   * five keys are the ones `setStyle` takes, so
+   * `b.setStyle({ ...a.getStyle(), family: false })` copies fill and stroke.
+   */
+  getStyle(): {
+    fillColor: Color;
+    fillOpacity: number;
+    strokeColor: Color;
+    strokeWidth: number;
+    strokeOpacity: number;
+    backgroundStrokeColor: Color;
+    backgroundStrokeWidth: number;
+    backgroundStrokeOpacity: number;
+    sheenFactor: number;
+    sheenDirection: number[];
+  } {
+    return {
+      fillColor: this.getFillColor(),
+      fillOpacity: this.getFillOpacity(),
+      strokeColor: this.getStrokeColor(),
+      strokeWidth: this.getStrokeWidth(),
+      strokeOpacity: this.getStrokeOpacity(),
+      backgroundStrokeColor: this.getStrokeColor(true),
+      backgroundStrokeWidth: this.getStrokeWidth(true),
+      backgroundStrokeOpacity: this.getStrokeOpacity(true),
+      sheenFactor: this.sheenFactor,
+      sheenDirection: [...this.sheenDirection],
+    };
+  }
+
   setOpacity(o: number): this {
     this.fillOpacity = o;
     this.strokeOpacity = o;

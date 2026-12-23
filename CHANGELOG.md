@@ -31,6 +31,19 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `straightPath`, `pathAlongArc`, `clockwisePath`, `counterclockwisePath`, `pathAlongCircles` and `spiralPath` (with the `PathFunc` type) are exported from the package root, for `Transform`'s `pathFunc` option. `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. Refs #142.
+- `Mobject`: `getCriticalPoint`, `getEdgeCenter`, `getZenith`, `getNadir`, `getNumPoints`, `hasPoints`, `hasNoPoints`, `familyMembersWithPoints`, `nonemptySubmobjects`. `VMobject`: `getFillColor`, `getFillOpacity`, `getStrokeColor`, `getStrokeWidth`, `getStrokeOpacity` (each stroke getter takes `background`) and `getStyle`. All read-only. Refs #130.
+- `alwaysShift(mobject, direction, rate)` and `alwaysRotate(mobject, rate, opts)`; `addUpdater` takes `index` (insert at a position) and `callUpdater` (run once now with `dt = 0`). Refs #131.
+- `Matrix.getRow`, `Matrix.getColumn`, `Matrix.setRowColors`; `Table.setRowColors`, `Table.setColumnColors`, `Table.getLabels`, `Table.getEntriesWithoutLabels`. Refs #135.
+- `getPartsByTex`, `getPartByTex`, `setColorByTex` and `setOpacityByTex` also take a `RegExp` or an array of substrings and `RegExp`s (`TexSelector`); a string works as before. `TexText` is an alias of `Tex`, for ManimGL ports. Refs #136.
+- `NumberLine`: `getTickMarks`, `getTick`, `getNumberMobject`, `getNumberMobjects`, `addNumbers`, `getUnitVector`, `rotateAboutNumber`, `rotateAboutZero`. Refs #138.
+- `Axes`: `plotDerivativeGraph`, `plotAntiderivativeGraph`, `getTangentLine`. `plotDerivativeGraph` differentiates in data space (CE uses the on-screen tangent angle). Refs #139.
+- `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
+- `docs/manim-helpers.md` documents the helpers above.
+
+### Fixed
+
+- `BarChart.changeBarValues` reshapes the existing bars when the number of values is unchanged, instead of replacing the bar group, and `BarChart.copy()` gives the copy its own `bars`. `chart.animate.changeBarValues(values)` now interpolates the bar heights; it used to leave the old bars in place and add a second set. New option `updateColors` (default true, as in CE). Refs #141.
 - Encoder settings for faster preview renders (#169): `render()` and `renderParallel()` take `encoderPreset` (x264 `ultrafast` ... `veryslow`), `crf` (0 to 51), `threads` and `draft` (shortcut for `ultrafast` + CRF 28; an explicit `encoderPreset` or `crf` wins). CLI: `--draft`, `--encoder_preset`, `--crf`, `--threads`, also with `--workers`. Preset and CRF apply to `mp4` only; `threads` applies to every ffmpeg frame encode. With none set the ffmpeg command line is unchanged (`medium`, CRF 18). A non-default preset or CRF gets its own partial-movie cache files, so draft and full-quality segments are never mixed; default cache keys are unchanged. A bad value is refused before rendering starts. Not read from `manim.config`, and `renderGL` does not take them. See "Draft encodes" in `docs/cli.md`.
 - `play()` in the browser and browser-three backends accepts `signal` (`AbortSignal`). Aborting stops playback, including `loop: true`, and rejects `play()` with `signal.reason`; browser `play()` also pauses the sounds it started.
 - `ServiceWorker` option `progressTimeoutMs` (default 30000).

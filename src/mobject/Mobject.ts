@@ -301,6 +301,30 @@ export class Mobject {
   getRight(): Vec3 { return this.getBoundaryPoint(V.RIGHT); }
   getCorner(dir: number[]): Vec3 { return this.getBoundaryPoint(dir); }
 
+  // --- manim bounding-box getters (CE mobject.py get_critical_point & co) ---
+  /** CE `get_critical_point(direction)`: the bounding-box point picked per axis by the sign of `direction` (min, centre or max). */
+  getCriticalPoint(direction: number[]): Vec3 { return this.getBoundaryPoint(direction); }
+  /** CE `get_edge_center(direction)`: the centre of the bounding-box edge (or face) in `direction`. */
+  getEdgeCenter(direction: number[]): Vec3 { return this.getBoundaryPoint(direction); }
+  /** CE `get_zenith()`: the centre of the bounding box's +z face. */
+  getZenith(): Vec3 { return this.getBoundaryPoint(V.OUT); }
+  /** CE `get_nadir()`: the centre of the bounding box's -z face. */
+  getNadir(): Vec3 { return this.getBoundaryPoint(V.IN); }
+
+  // --- manim point-count queries (own points only, not the family's) -------
+  /** CE `get_num_points()`: how many points this mobject itself has. */
+  getNumPoints(): number { return this.points.length; }
+  /** CE `has_points()`. */
+  hasPoints(): boolean { return this.points.length > 0; }
+  /** CE `has_no_points()`. */
+  hasNoPoints(): boolean { return this.points.length === 0; }
+  /** CE `family_members_with_points()`: the family members that have points of their own. */
+  familyMembersWithPoints(): Mobject[] { return this.getFamily().filter((m) => m.points.length > 0); }
+  /** CE `nonempty_submobjects()`: direct submobjects that have points or submobjects. */
+  nonemptySubmobjects(): Mobject[] {
+    return this.submobjects.filter((m) => m.submobjects.length !== 0 || m.points.length !== 0);
+  }
+
   setWidth(w: number, stretch = false): this {
     return this.rescaleToFit(w, 0, stretch);
   }
@@ -467,7 +491,17 @@ export class Mobject {
    * deliberately NOT done here for performance (see the play()-hash fix in
    * hashAnimations() for the same tradeoff reasoning).
    */
-  addUpdater(fn: Updater, config?: { hashExtra?: () => string; stage?: "update" | "after-placement" }): this {
+  addUpdater(
+    fn: Updater,
+    config?: {
+      hashExtra?: () => string;
+      stage?: "update" | "after-placement";
+      /** CE `add_updater(index=...)`: insert at this position in the updater list instead of appending (negative counts from the end, as `Array.prototype.splice`). */
+      index?: number;
+      /** CE `add_updater(call_updater=True)`: also run the updater once now, with `dt = 0`. */
+      callUpdater?: boolean;
+    },
+  ): this {
     if (config?.hashExtra) (fn as any).hashExtra = config.hashExtra;
     // `stage: "after-placement"` runs the updater after the placement hook
     // (see `attachPlacementHook`), so it reads placed geometry (a leader line
@@ -478,7 +512,9 @@ export class Mobject {
       (fn as any).stage = "after-placement";
       afterPlacementClock.count++;
     }
-    this.updaters.push(fn);
+    if (config?.index == null) this.updaters.push(fn);
+    else this.updaters.splice(config.index, 0, fn);
+    if (config?.callUpdater) fn(this, 0);
     return this;
   }
 

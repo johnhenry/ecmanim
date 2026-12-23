@@ -531,6 +531,9 @@ function countGlyphs(texString: string, config: MathTexConfig): number {
   }
 }
 
+/** What the `...ByTex` part selectors accept: a substring, a RegExp, or an array of either. */
+export type TexSelector = string | RegExp | ReadonlyArray<string | RegExp>;
+
 export class MathTex extends VGroup {
   tex: string;
   texStrings: string[];
@@ -658,19 +661,30 @@ export class MathTex extends VGroup {
   }
 
   // --- part API (mirrors manim) ---------------------------------------------
-  getPartsByTex(tex: string): VGroup[] {
-    const needle = String(tex);
+  // A selector is a substring, a RegExp tested against each part's TeX source,
+  // or an array of either (a part matches when any of them does), as in
+  // ManimGL's string_mobject selectors. A plain string behaves as before.
+  private _partMatches(i: number, selector: TexSelector): boolean {
+    if (Array.isArray(selector)) return selector.some((s) => this._partMatches(i, s));
+    if (selector instanceof RegExp) {
+      selector.lastIndex = 0; // a /g or /y regex would otherwise remember the previous part
+      return selector.test(this._partTex[i]);
+    }
+    return this._partTex[i].includes(String(selector));
+  }
+
+  getPartsByTex(tex: TexSelector): VGroup[] {
     const out: VGroup[] = [];
     for (let i = 0; i < this.parts.length; i++) {
-      if (this._partTex[i].includes(needle)) out.push(this.parts[i]);
+      if (this._partMatches(i, tex)) out.push(this.parts[i]);
     }
     return out;
   }
 
-  getPartByTex(tex: string, config: { substringToIsolate?: string } = {}): VGroup | null {
-    const needle = config.substringToIsolate ?? String(tex);
+  getPartByTex(tex: TexSelector, config: { substringToIsolate?: string } = {}): VGroup | null {
+    const needle: TexSelector = config.substringToIsolate ?? tex;
     for (let i = 0; i < this.parts.length; i++) {
-      if (this._partTex[i].includes(needle)) return this.parts[i];
+      if (this._partMatches(i, needle)) return this.parts[i];
     }
     return null;
   }
@@ -684,7 +698,7 @@ export class MathTex extends VGroup {
     return part;
   }
 
-  setColorByTex(tex: string, color: ColorLike): this {
+  setColorByTex(tex: TexSelector, color: ColorLike): this {
     for (const part of this.getPartsByTex(tex)) {
       (part as any).setColor(color);
     }
@@ -698,7 +712,7 @@ export class MathTex extends VGroup {
     return this;
   }
 
-  setOpacityByTex(tex: string, opacity = 0.5): this {
+  setOpacityByTex(tex: TexSelector, opacity = 0.5): this {
     for (const part of this.getPartsByTex(tex)) {
       (part as any).setOpacity(opacity);
     }
@@ -776,6 +790,14 @@ export class Tex extends MathTex {
     return toTextMode(tex);
   }
 }
+
+/**
+ * ManimGL's name for the text-mode class. In ManimGL `Tex` is math mode and
+ * `TexText` is text mode; here (as in Manim CE) `MathTex` is math mode and
+ * `Tex` is text mode, so a GL scene's `TexText(...)` is this library's `Tex`.
+ */
+export const TexText = Tex;
+export type TexText = Tex;
 
 // Wrap a command-free prose run in \text{...}, hoisting TeX control
 // sequences (\LaTeX, \alpha, ...) OUT of the wrapper -- base MathJax does

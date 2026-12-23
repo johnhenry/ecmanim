@@ -65,8 +65,8 @@ export {
 } from "./mobject/text_shaping.ts";
 export type { TextShapingBackend, GlyphRunEntry, GlyphRunResult, BuildGlyphRunOptions } from "./mobject/text_shaping.ts";
 export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
-export { MathTex, Tex, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
-export type { MatchTexResult } from "./mobject/mathtex.ts";
+export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
+export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";
 export { MathTexImage, mathTexImage } from "./mobject/mathtex_image.ts";
@@ -162,6 +162,7 @@ export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
 export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.ts";
+export { alwaysShift, alwaysRotate } from "./mobject/updater_utils.ts";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
 export { FlexGroup, isYogaLoaded } from "./mobject/flex_group.ts";
 export type { FlexGroupConfig, FlexChildConfig, FlexDirection, JustifyContent, AlignItems } from "./mobject/flex_group.ts";
@@ -196,12 +197,17 @@ export {
   Create, Write, Uncreate, FadeIn, FadeOut,
   ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor,
 } from "./animation/Animation.ts";
+// Path functions for Transform's `pathFunc` (manim utils/paths.py).
+export {
+  straightPath, pathAlongArc, clockwisePath, counterclockwisePath, pathAlongCircles, spiralPath,
+} from "./core/math/paths.ts";
+export type { PathFunc } from "./core/math/paths.ts";
 export {
   AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder,
 } from "./animation/composition.ts";
 export type { AnimateOptions, AnimateFn } from "./animation/composition.ts";
 export {
-  GrowFromPoint, GrowFromCenter, GrowFromEdge, SpinInFromNothing, ShrinkToCenter,
+  GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
 } from "./animation/extra.ts";
 export {

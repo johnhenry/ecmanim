@@ -207,6 +207,49 @@ export class Table extends VGroup {
     return new VGroup(...this.elements);
   }
 
+  /** CE `set_row_colors(*colors)`: colour row `i` (labels included) with `colors[i]`; extras are ignored. */
+  setRowColors(...colors: any[]): this {
+    for (let i = 0; i < this._nRows && i < colors.length; i++) {
+      for (const mob of this.mob_table[i]) mob.setColor(colors[i]);
+    }
+    return this;
+  }
+
+  /** CE `set_column_colors(*colors)`: colour column `j` (labels included) with `colors[j]`; extras are ignored. */
+  setColumnColors(...colors: any[]): this {
+    for (let j = 0; j < this._nCols && j < colors.length; j++) {
+      for (let i = 0; i < this._nRows; i++) this.mob_table[i][j].setColor(colors[j]);
+    }
+    return this;
+  }
+
+  /** CE `get_labels()`: the top-left entry (if one was given), then the column labels, then the row labels. */
+  getLabels(): VGroup {
+    const labels = new VGroup();
+    if (this.top_left_entry) labels.add(this.top_left_entry);
+    for (const group of [this.col_labels, this.row_labels]) if (group) labels.add(...group);
+    return labels;
+  }
+
+  /**
+   * CE `get_entries_without_labels(pos=None)`: the body entries in row-major
+   * order, without row labels, column labels or the top-left entry. With
+   * `pos = [row, col]` (1-based, counted within the body) it returns that entry.
+   */
+  getEntriesWithoutLabels(): VGroup;
+  getEntriesWithoutLabels(pos: [number, number]): Mobject;
+  getEntriesWithoutLabels(pos?: [number, number]): VGroup | Mobject {
+    const r0 = this.col_labels ? 1 : 0;
+    const c0 = this.row_labels ? 1 : 0;
+    const body = this.mob_table.slice(r0).map((row) => row.slice(c0));
+    if (pos) {
+      const entry = body[pos[0] - 1]?.[pos[1] - 1];
+      if (!entry) throw new RangeError(`Table.getEntriesWithoutLabels([${pos}]): the body is ${body.length} x ${body[0]?.length ?? 0}`);
+      return entry;
+    }
+    return new VGroup(...body.flat());
+  }
+
   getHorizontalLines(): VGroup {
     return this.horizontal_lines;
   }
