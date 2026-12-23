@@ -58,7 +58,7 @@ export * from "./mobject/text/tex_extras.ts";
 export * from "./mobject/text/text_list.ts";
 export * from "./mobject/text/code.ts";
 export * from "./mobject/text/variable.ts";
-export { ChangingDecimal, ChangeDecimalToValue } from "./animation/numbers.ts";
+export { ChangingDecimal, ChangeDecimalToValue, CountInFrom } from "./animation/numbers.ts";
 export { VText, setDefaultFont, setDefaultFontSync, getDefaultFont } from "./mobject/vectorized_text.ts";
 export {
   setTextShapingBackend, getTextShapingBackend, isTextShapingBackendActive,
@@ -198,6 +198,8 @@ export {
   Create, Write, Uncreate, FadeIn, FadeOut,
   ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor,
 } from "./animation/Animation.ts";
+export type { AnimationConfig, FadeConfig } from "./animation/Animation.ts";
+export { FadeInFromPoint, FadeOutToPoint, VFadeIn, VFadeOut, VFadeInThenOut } from "./animation/fading_extra.ts";
 // Path functions for Transform's `pathFunc` (manim utils/paths.py).
 export {
   straightPath, pathAlongArc, clockwisePath, counterclockwisePath, pathAlongCircles, spiralPath,
@@ -237,7 +239,7 @@ export type { ScrollBindingOptions, ScrollBinding, ScrollProgressInput } from ".
 export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from "./animation/movement.ts";
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
-export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc } from "./animation/specialized.ts";
+export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";
 export * as rate_functions from "./animation/rate_functions.ts";
 

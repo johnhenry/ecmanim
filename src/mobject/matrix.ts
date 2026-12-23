@@ -8,6 +8,8 @@ import { Mobject, Group } from "./Mobject.ts";
 import { MathTex } from "./mathtex.ts";
 import { DecimalNumber, Integer } from "./value_tracker.ts";
 import * as V from "../core/math/vector.ts";
+import { _addEntryBackground } from "./entry_background.ts";
+import type { ColorLike } from "../core/types.ts";
 
 /** Configuration for the Matrix family of mobjects. */
 export interface MatrixConfig {
@@ -23,7 +25,30 @@ export interface MatrixConfig {
   element_to_mobject?: (element: any) => Mobject;
   element_to_mobject_config?: Record<string, any>;
   bracket_config?: Record<string, any>;
+  // camelCase spellings of the keys above; the snake_case one wins when both are given.
+  vBuff?: number;
+  hBuff?: number;
+  bracketHBuff?: number;
+  bracketVBuff?: number;
+  leftBracket?: string;
+  rightBracket?: string;
+  elementAlignmentCorner?: number[];
+  elementToMobject?: (element: any) => Mobject;
+  elementToMobjectConfig?: Record<string, any>;
   [key: string]: any;
+}
+
+/**
+ * CE `matrix_to_tex_string(matrix)`: the LaTeX source for a bracketed array,
+ * e.g. `\\left[ \\begin{array}{cc}1 & 2 \\\\ 3 & 4\\end{array} \\right]` as a
+ * JavaScript string literal. A flat list is a column.
+ */
+export function matrixToTexString(matrix: any[][] | any[]): string {
+  const rows: any[][] = (matrix as any[]).map((row) => (Array.isArray(row) ? row : [row]));
+  const nCols = rows.length ? rows[0].length : 0;
+  const prefix = `\\left[ \\begin{array}{${"c".repeat(nCols)}}`;
+  const suffix = "\\end{array} \\right]";
+  return prefix + rows.map((row) => row.map(String).join(" & ")).join(" \\\\ ") + suffix;
 }
 
 const DEFAULT_V_BUFF = 0.8;
@@ -52,14 +77,14 @@ export class Matrix extends VGroup {
 
   constructor(rows: any[][], config: MatrixConfig = {}) {
     super();
-    this.v_buff = config.v_buff ?? DEFAULT_V_BUFF;
-    this.h_buff = config.h_buff ?? DEFAULT_H_BUFF;
-    this.bracket_h_buff = config.bracket_h_buff ?? DEFAULT_BRACKET_H_BUFF;
-    this.bracket_v_buff = config.bracket_v_buff ?? DEFAULT_BRACKET_V_BUFF;
-    this.element_alignment_corner = config.element_alignment_corner ?? V.DR;
+    this.v_buff = config.v_buff ?? config.vBuff ?? DEFAULT_V_BUFF;
+    this.h_buff = config.h_buff ?? config.hBuff ?? DEFAULT_H_BUFF;
+    this.bracket_h_buff = config.bracket_h_buff ?? config.bracketHBuff ?? DEFAULT_BRACKET_H_BUFF;
+    this.bracket_v_buff = config.bracket_v_buff ?? config.bracketVBuff ?? DEFAULT_BRACKET_V_BUFF;
+    this.element_alignment_corner = config.element_alignment_corner ?? config.elementAlignmentCorner ?? V.DR;
 
-    const toMob = config.element_to_mobject ?? this.elementToMobject.bind(this);
-    const elemConfig = config.element_to_mobject_config ?? {};
+    const toMob = config.element_to_mobject ?? config.elementToMobject ?? this.elementToMobject.bind(this);
+    const elemConfig = config.element_to_mobject_config ?? config.elementToMobjectConfig ?? {};
 
     // Build the 2D matrix of element mobjects.
     const nRows = rows.length;
@@ -90,8 +115,8 @@ export class Matrix extends VGroup {
 
     // Build and add the brackets.
     this.addBrackets(
-      config.left_bracket ?? "[",
-      config.right_bracket ?? "]",
+      config.left_bracket ?? config.leftBracket ?? "[",
+      config.right_bracket ?? config.rightBracket ?? "]",
     );
     this.center();
   }
@@ -212,7 +237,91 @@ export class Matrix extends VGroup {
     }
     return this;
   }
+
+  /**
+   * CE `add_background_to_entries()`: put a `BackgroundRectangle` (black,
+   * opacity 0.75 unless given) behind every entry, kept as the entry's
+   * `backgroundRectangle`. For a vector entry (the default `MathTex`) it is
+   * the entry's first submobject, as in CE; for an entry that draws itself
+   * (the raster numbers of `DecimalMatrix` / `IntegerMatrix`, a shape) it is
+   * added to the back of the matrix.
+   */
+  addBackgroundToEntries(color: ColorLike = "#000000", opacity = 0.75): this {
+    for (const entry of [...this.mob_matrix.flat()].reverse()) _addEntryBackground(this, entry, { color, fillOpacity: opacity });
+    return this;
+  }
+
+  /** Entries replaced by dots, in the order they were swapped (ManimGL `ellipses`). */
+  declare ellipses?: Mobject[];
+
+  /**
+   * ManimGL `swap_entry_for_dots(entry, dots)`: `entry` becomes a copy of
+   * `dots` at its own position. It leaves `getEntries()` and is listed by
+   * {@link getEllipses}; it keeps its slot in the rows and columns.
+   */
+  swapEntryForDots(entry: Mobject, dots: Mobject): this {
+    dots.moveTo(entry.getCenter());
+    entry.become(dots);
+    this.elements = this.elements.filter((m) => m !== entry);
+    const list = this.ellipses ?? (this.ellipses = []);
+    if (!list.includes(entry)) list.push(entry);
+    return this;
+  }
+
+  /**
+   * ManimGL `swap_entries_for_ellipses(row_index, col_index)`: replace row
+   * `rowIndex` with vertical dots and / or column `colIndex` with horizontal
+   * dots (the entry where they cross becomes diagonal dots). Indices are
+   * 0-based and may be negative to count from the end; `null` or an index out
+   * of range leaves that direction alone. The dots are `heightRatio` of the
+   * average row height tall and `widthRatio` of the average column width wide.
+   */
+  swapEntriesForEllipses(
+    rowIndex?: number | null,
+    colIndex?: number | null,
+    { heightRatio = 0.65, widthRatio = 0.4 }: { heightRatio?: number; widthRatio?: number } = {},
+  ): this {
+    const nRows = this.mob_matrix.length;
+    const nCols = nRows > 0 ? this.mob_matrix[0].length : 0;
+    if (nRows === 0 || nCols === 0) return this;
+    const vdotsHeight = heightRatio * (this.getRows().getHeight() / nRows);
+    const hdotsWidth = widthRatio * (this.getColumns().getWidth() / nCols);
+    const inRange = (i: number | null | undefined, n: number): i is number =>
+      i != null && Number.isInteger(i) && -n <= i && i < n;
+    const useVdots = inRange(rowIndex, nRows);
+    const useHdots = inRange(colIndex, nCols);
+    const r = useVdots ? ((rowIndex as number) + nRows) % nRows : -1;
+    const c = useHdots ? ((colIndex as number) + nCols) % nCols : -1;
+    if (useVdots) {
+      for (let j = 0; j < nCols; j++) {
+        const dots = new MathTex("\\vdots");
+        dots.setHeight(vdotsHeight);
+        this.swapEntryForDots(this.mob_matrix[r][j], dots);
+      }
+    }
+    if (useHdots) {
+      for (let i = 0; i < nRows; i++) {
+        const dots = new MathTex("\\cdots");
+        dots.setWidth(hdotsWidth);
+        this.swapEntryForDots(this.mob_matrix[i][c], dots);
+      }
+    }
+    if (useVdots && useHdots) this.mob_matrix[r][c].rotate(-Math.PI / 4);
+    return this;
+  }
+
+  /** ManimGL `get_ellipses()`: the entries replaced by dots. */
+  getEllipses(): VGroup {
+    return new VGroup(...(this.ellipses ?? []));
+  }
 }
+
+/**
+ * ManimGL's `TexMatrix`: a matrix of TeX strings. `Matrix` already builds its
+ * entries as `MathTex`, so this is the same class.
+ */
+export const TexMatrix = Matrix;
+export type TexMatrix = Matrix;
 
 // Elements coerced to DecimalNumber mobjects.
 export class DecimalMatrix extends Matrix {

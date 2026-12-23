@@ -31,6 +31,59 @@ one mobject to another:
 b.setStyle({ ...a.getStyle(), family: false });
 ```
 
+`b.matchStyle(a)` does that and also copies the background stroke and the sheen. With
+submobjects on both sides it pairs them up and matches each pair (the shorter list is
+stretched over the longer, as CE's `make_even` does); `matchStyle(a, false)` styles only
+`b` itself. `setCapStyle("butt" | "round" | "square")` sets how this mobject's stroke ends
+are drawn (`getCapStyle()` reads it; the default is `"round"`), and
+`setBackstroke(color = black, width = 3)` is ManimGL's short form of `setBackgroundStroke`.
+
+| Method | Returns |
+|---|---|
+| `getStart()`, `getEnd()` | Copies of the mobject's own first and last points. Throws when it has no points of its own (a group), as manim does. `Line`, `Arc` and the other classes that already had these keep their own. |
+| `getAllCorners()` | The eight corners of the bounding box, in ManimGL's order: the four with the lowest y first, and within those min-x min-z, min-x max-z, max-x min-z, max-x max-z. |
+| `getBoundingBoxPoint(direction)` | ManimGL's name for `getCriticalPoint(direction)`. |
+| `pfp(alpha)` | ManimGL's short name for `pointFromProportion(alpha)`. |
+| `lengthOverDim(dim)` | The bounding-box size along axis 0, 1 or 2. |
+
+## Mobject placement and sizing
+
+Frame-relative helpers use the standard 14.222 x 8 frame unless given
+`{ width, height }`, as `toEdge` does.
+
+| Method | Does |
+|---|---|
+| `alignOnBorder(direction, buff = 0.5, frame)` | Moves the edge or corner in `direction` to `buff` inside that frame edge. Only the axes `direction` is non-zero on move. |
+| `shiftOntoScreen({ buff = 0.5, frame })` | Moves the mobject back inside each frame edge it sticks out past. |
+| `isOffScreen(frame)` | True when the bounding box is wholly outside the frame. |
+| `spaceOutSubmobjects(factor = 1.5)` | Scales the mobject, then scales each direct submobject back, so they move apart at their own size. |
+| `stretchAboutPoint(factor, dim, point)`, `stretchInPlace(factor, dim)` | `stretch` about a point, or about the centre. |
+| `applyToFamily(fn)` | Calls `fn` on every family member that has points. |
+| `applyFunctionToPosition(fn)`, `applyFunctionToSubmobjectPositions(fn)` | Moves the centre (or each direct submobject's centre) to `fn(centre)` without changing the shape. |
+| `repeat(count)` | Repeats each family member's points `count` times; the drawing is the same. |
+| `surround(mobject, { dimToMatch = 0, stretch = false, buff = 0.25 })` | `replace(mobject)`, then scales up so it is `buff` larger along `dimToMatch`. |
+| `setDepth(d, stretch)` | As `setWidth`, along z. |
+| `setMaxWidth(w)`, `setMaxHeight(h)`, `setMaxDepth(d)` | Shrinks to the limit if larger; otherwise does nothing. A second argument `true` stretches that axis only. |
+| `setMinWidth(w)`, `setMinHeight(h)`, `setMinDepth(d)` | Grows to the limit if smaller. |
+| `setShape(width, height, depth)` | Stretches to each size given; `null` leaves that axis alone. |
+| `arrangeToFitWidth(width, aboutEdge)`, `arrangeToFitHeight`, `arrangeToFitDepth`, `arrangeToFitDim(length, dim, aboutEdge)` | Lays the direct submobjects out along one axis with equal gaps so the whole spans the length. The point at `aboutEdge` (default the centre) stays put. |
+| `replicate(n)` | A group of `n` copies: a `VGroup` for a `VMobject`, otherwise a `Group`. |
+| `getGrid(nRows, nCols, { height, width, groupByRows, groupByCols, buff, ... })` | That many copies laid out with `arrangeInGrid`. `groupByRows` / `groupByCols` return a group of row or column groups. |
+
+`addBackgroundRectangle({ color, opacity = 0.75, buff })` puts a `BackgroundRectangle`
+sized to the mobject behind its submobjects and keeps it in `backgroundRectangle`.
+`addBackgroundRectangleToSubmobjects()` and
+`addBackgroundRectangleToFamilyMembersWithPoints()` do that for each direct submobject, or
+for each family member with points. The rectangle is a submobject, and submobjects are
+drawn after their parent, so on a mobject that draws something itself (a shape with points,
+raster text) the rectangle covers it. Manim has the same limit. Use it on groups, `MathTex`
+and vector `Text`.
+
+Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
+and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
+generic `putStartAndEndOn` is not ported; it is `Line`-only
+([#130](https://github.com/johnhenry/ecmanim/issues/130)).
+
 ## Updaters
 
 ```ts
@@ -59,6 +112,39 @@ Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
   `straightPath()`, `pathAlongArc(angle, axis)`, `clockwisePath()`,
   `counterclockwisePath()`, `pathAlongCircles(angle, circlesCenters, axis)` and
   `spiralPath(angle, axis)`.
+- Every animation has `getRunTime()`, `setRunTime(seconds)`, `getRateFunc()`,
+  `setRateFunc(fn or name)`, `isRemover()`, `isIntroducer()`, `cleanUpFromScene(scene)`
+  and `copy()`. `copy()` is deep: the mobject, a `Transform`'s target and a group's
+  children are copied too, so playing the copy leaves the original's mobject alone.
+  Functions are shared, so a callback that closes over the original mobject still points
+  at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
+- `FadeIn` and `FadeOut` take `targetPosition`, a point or a mobject (its centre): `FadeIn`
+  starts there and moves into place, `FadeOut` ends there. It replaces `shift`. Manim's
+  `FadeIn(a, b, c)` is not taken: a second positional mobject throws a `TypeError`, so wrap
+  them, `new FadeIn(new Group(a, b, c))`.
+- `FadeInFromPoint(mobject, point)` and `FadeOutToPoint(mobject, point)` (ManimGL) fade
+  while growing out of, or shrinking into, a point.
+- `VFadeIn(mobject)`, `VFadeOut(mobject)` and `VFadeInThenOut(mobject)` (ManimGL) change
+  fill and stroke opacity only. They do not touch the points and leave the mobject's
+  updaters running, so they can play while something else moves the mobject. The two that
+  end invisible remove the mobject and then put its opacities back, as `FadeOut` does.
+- `MaintainPositionRelativeTo(mobject, tracked)` keeps `mobject` at the offset from
+  `tracked` it had when the animation was built. List it after the animation that moves
+  `tracked` in the same `play()`.
+- `CountInFrom(decimal, sourceNumber = 0)` (ManimGL) counts a `DecimalNumber` or
+  `ValueTracker` from `sourceNumber` to the value it has now.
+- `Wait(runTime = 1)` does nothing for that long, for a pause inside a `Succession`.
+  `Add(...mobjects)` adds mobjects without animating them (run time 0), for a "now show
+  this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A group adds
+  its children's mobjects to the scene when the group starts, so `Add` keeps its mobjects
+  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on `Wait` are not
+  taken.
+- Rate functions: ManimGL's `overshoot(t, pullFactor = 1.5)` (also by name,
+  `rateFunc: "overshoot"`), and `rushInto(t, inflection = 10)` / `rushFrom(t, inflection = 10)`
+  take CE's `inflection`. They are in the `rate_functions` namespace.
+
+Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
+([#142](https://github.com/johnhenry/ecmanim/issues/142)).
 
 ## Matrix and Table
 
@@ -71,6 +157,46 @@ Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
   labels, then the row labels. `Table.getEntriesWithoutLabels()` returns the body
   entries; `getEntriesWithoutLabels([row, col])` returns one of them, counted from 1
   within the body.
+- `Table.create(options)` returns the animation that builds a table up, as in CE: the
+  grid lines are drawn (`Create`), then the body entries (`Create`), then the labels
+  (`Write`), then anything else in the table such as highlighted cells (`FadeIn`).
+
+  ```ts
+  const table = new Table([["a", "b"], ["c", "d"]], { rowLabels: ["r1", "r2"] });
+  await this.play(table.create());
+  ```
+
+  Options: `lagRatio` (default 1), `lineAnimation`, `elementAnimation`, `labelAnimation`
+  and `entryAnimation` (each an animation class or a function `(mobject, config) =>
+  animation`), and `elementZIndex`; anything else (`runTime`, `rateFunc`) goes to every
+  step. The returned `TableCreation` adds the table itself to the scene, so it does not
+  matter whether the table was added before. Unlike CE it does not change the entries'
+  z-index unless `elementZIndex` is given (CE always sets 2).
+- `Table.getHighlightedCell(pos, color, opacity)` returns the highlight that
+  `addHighlightedCell` adds, without adding it.
+- `Table.addBackgroundToEntries(color = black, opacity = 0.75)` and
+  `Matrix.addBackgroundToEntries(color, opacity)` put a `BackgroundRectangle` behind every
+  entry and keep it as the entry's `backgroundRectangle`. For a vector entry (`MathTex`,
+  vector `Text`) it is the entry's first submobject, as in CE. For an entry that draws
+  itself (raster text such as `DecimalMatrix` numbers) it is added to the back of the table
+  or matrix instead, so that it is not drawn over the entry.
+- `table.scale(factor, { scaleStroke: true })` also scales the grid lines' stroke widths.
+  `Table.getCell()` after a `scale()` still pads the cell with the unscaled `h_buff` /
+  `v_buff`; CE rescales them.
+- `Table` and `Matrix` take camelCase config keys as well as the snake_case ones:
+  `vBuff`, `hBuff`, `rowLabels`, `colLabels`, `topLeftEntry`, `includeOuterLines`,
+  `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
+  `elementAlignmentCorner`, `elementToMobject`, `elementToMobjectConfig`. If both
+  spellings are given the snake_case one is used.
+- `matrixToTexString(rows)` returns the LaTeX for a bracketed array (CE
+  `matrix_to_tex_string`). `TexMatrix` is ManimGL's name for a matrix of TeX strings and is
+  the same class as `Matrix`.
+- `Matrix.swapEntriesForEllipses(rowIndex, colIndex, { heightRatio, widthRatio })`
+  (ManimGL) replaces a row with vertical dots and / or a column with horizontal dots; the
+  entry where they cross becomes diagonal dots. Indices are 0-based, negative counts from
+  the end, and `null` skips that direction. `swapEntryForDots(entry, dots)` replaces one
+  entry, and `getEllipses()` returns the replaced entries, which leave `getEntries()`.
+  The horizontal dots are `\cdots`.
 
 ## Tex parts
 
@@ -94,13 +220,23 @@ parts. Selecting a span inside one string is not supported.
 |---|---|
 | `getTickMarks()` | Returns the tick group built at construction. |
 | `getTick(x, size)` | Builds a tick at `x`, perpendicular to the line as it is now. Not added. |
-| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. |
+| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. `getNumberMobject(x, { direction, buff })` places the label beside the point with `nextTo` instead (`direction` defaults to DOWN, `buff` to 0.25). |
 | `addNumbers(xValues, { excluding })` | Builds the labels and adds them, replacing earlier ones. |
+| `addLabels({ value: label }, { direction, buff, fontSize, color, labelConstructor })` | Puts a custom label beside the line at each value and keeps them in `labels`, replacing earlier ones. A mobject is used as it is, a string becomes `MathTex`, a number becomes `Text`; `labelConstructor(label)` overrides that. A `Map` works too. |
+| `addTicks()` | Rebuilds the tick marks for the line as it is now (after a rotation, or a change to `tickSize`), replacing the current ones. |
 | `getUnitVector()` | The world-space step for one unit along the line as it is now. |
 | `rotateAboutNumber(x, angle, axis)`, `rotateAboutZero(angle, axis)` | Rotate the line about the point for a number. |
 
-Labels are still placed below a horizontal line; they do not follow CE's `labelDirection`
-on a rotated line.
+Config keys: `includeTicks` (default true), `longerTickMultiple` (default 2, the length
+of the `numbersWithElongatedTicks` ticks), `unitSize` (default 1, used when `length` is
+not given), and `labelDirection` / `lineToNumberBuff`. With neither of the last two set,
+number labels are placed as before: centred `tickSize + fontSize` below the point, which
+does not follow a rotated line. With either set they are placed with `nextTo` on that side
+(`labelDirection` defaults to DOWN, `lineToNumberBuff` to 0.25), and `addLabels` uses them
+as its defaults. `Axes` builds its y-axis labels itself and does not read them.
+
+Not ported: `rotation`, `labelConstructor` and `decimalNumberConfig` as config keys, and
+CE's minus-sign alignment ([#138](https://github.com/johnhenry/ecmanim/issues/138)).
 
 ## Axes
 

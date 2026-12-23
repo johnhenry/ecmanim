@@ -9,6 +9,11 @@ import { MathTex } from "./mathtex.ts";
 import { DecimalNumber, Integer } from "./value_tracker.ts";
 import { Line, Polygon } from "./geometry.ts";
 import * as V from "../core/math/vector.ts";
+import { _addEntryBackground } from "./entry_background.ts";
+import { Create, Write, FadeIn } from "../animation/Animation.ts";
+import type { Animation, AnimationConfig } from "../animation/Animation.ts";
+import { AnimationGroup } from "../animation/composition.ts";
+import type { ColorLike } from "../core/types.ts";
 
 /** Configuration for the Table family of mobjects. */
 export interface TableConfig {
@@ -24,6 +29,16 @@ export interface TableConfig {
   element_to_mobject?: (element: any) => Mobject;
   element_to_mobject_config?: Record<string, any>;
   arrange_in_grid_config?: Record<string, any>;
+  // camelCase spellings of the keys above; the snake_case one wins when both are given.
+  rowLabels?: any[];
+  colLabels?: any[];
+  topLeftEntry?: any;
+  vBuff?: number;
+  hBuff?: number;
+  includeOuterLines?: boolean;
+  lineConfig?: Record<string, any>;
+  elementToMobject?: (element: any) => Mobject;
+  elementToMobjectConfig?: Record<string, any>;
   [key: string]: any;
 }
 
@@ -33,6 +48,62 @@ const DEFAULT_H_BUFF = 1.3;
 function defaultElementToMobject(element: any, config: Record<string, any> = {}): Mobject {
   if (element instanceof Mobject) return element;
   return new Text(String(element), config);
+}
+
+/** An animation class (`Create`) or a function `(mobject, config) => animation`. */
+export type TableAnimationFactory = (new (mobject: any, config?: any) => Animation) | ((mobject: any, config?: any) => Animation);
+
+/** Options for {@link Table.create}. Keys not listed here are passed to every animation as its config (`runTime`, `rateFunc`, ...). */
+export interface TableCreateOptions extends AnimationConfig {
+  /** Lag ratio between the steps. Default 1: one after another. */
+  lagRatio?: number;
+  /** Animation for the grid lines. Default `Create`. */
+  lineAnimation?: TableAnimationFactory;
+  /** Animation for the row / column labels and the top-left entry. Default `Write`. */
+  labelAnimation?: TableAnimationFactory;
+  /** Animation for the body entries. Default `Create`. */
+  elementAnimation?: TableAnimationFactory;
+  /** Animation for anything else in the table: highlighted cells, entry backgrounds. Default `FadeIn`. */
+  entryAnimation?: TableAnimationFactory;
+  /** Set this z-index on the body entries first (CE's `create()` always sets 2). Default: leave it. */
+  elementZIndex?: number;
+}
+
+function buildTableAnimation(factory: TableAnimationFactory, mobject: Mobject, config: AnimationConfig): Animation {
+  const proto = (factory as any).prototype;
+  if (proto && typeof proto.interpolate === "function") return new (factory as any)(mobject, config);
+  return (factory as any)(mobject, config);
+}
+
+/**
+ * The animation {@link Table.create} returns: an AnimationGroup over parts of
+ * the table that introduces the table itself, so the scene ends up holding the
+ * table (once) and not the temporary groups the steps animate.
+ */
+export class TableCreation extends AnimationGroup {
+  table: Table;
+  options: TableCreateOptions;
+
+  constructor(table: Table, animations: Animation[], options: TableCreateOptions) {
+    super(animations, { lagRatio: options.lagRatio ?? 1 });
+    this.table = table;
+    this.options = options;
+  }
+
+  getMobjectsToIntroduce(): Mobject[] {
+    return [this.table];
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return [];
+  }
+
+  // A copy animates a copy of the table, built the same way.
+  _copyWith(memo: Map<any, any>): this {
+    const c = this.table.copy().create(this.options) as this;
+    memo.set(this, c);
+    return c;
+  }
 }
 
 export class Table extends VGroup {
@@ -53,23 +124,26 @@ export class Table extends VGroup {
 
   constructor(table: any[][], config: TableConfig = {}) {
     super();
-    this.v_buff = config.v_buff ?? DEFAULT_V_BUFF;
-    this.h_buff = config.h_buff ?? DEFAULT_H_BUFF;
-    this.include_outer_lines = config.include_outer_lines ?? false;
-    this.line_config = config.line_config ?? {};
+    this.v_buff = config.v_buff ?? config.vBuff ?? DEFAULT_V_BUFF;
+    this.h_buff = config.h_buff ?? config.hBuff ?? DEFAULT_H_BUFF;
+    this.include_outer_lines = config.include_outer_lines ?? config.includeOuterLines ?? false;
+    this.line_config = config.line_config ?? config.lineConfig ?? {};
 
-    const toMob = config.element_to_mobject ?? this.elementToMobject.bind(this);
-    const elemConfig = config.element_to_mobject_config ?? {};
+    const toMob = config.element_to_mobject ?? config.elementToMobject ?? this.elementToMobject.bind(this);
+    const elemConfig = config.element_to_mobject_config ?? config.elementToMobjectConfig ?? {};
+    const rowLabels = config.row_labels ?? config.rowLabels;
+    const colLabels = config.col_labels ?? config.colLabels;
+    const topLeftEntry = config.top_left_entry !== undefined ? config.top_left_entry : config.topLeftEntry;
 
     // Assemble the full grid of raw values, prepending labels where given.
     const rawRows: any[][] = table.map((r) => [...r]);
 
     // Row labels prepend a leading column; col labels prepend a leading row.
-    this.row_labels = config.row_labels
-      ? config.row_labels.map((l) => (l instanceof Mobject ? l : toMob(l, elemConfig)))
+    this.row_labels = rowLabels
+      ? rowLabels.map((l) => (l instanceof Mobject ? l : toMob(l, elemConfig)))
       : null;
-    this.col_labels = config.col_labels
-      ? config.col_labels.map((l) => (l instanceof Mobject ? l : toMob(l, elemConfig)))
+    this.col_labels = colLabels
+      ? colLabels.map((l) => (l instanceof Mobject ? l : toMob(l, elemConfig)))
       : null;
     this.top_left_entry = null;
 
@@ -90,12 +164,12 @@ export class Table extends VGroup {
     if (this.col_labels) {
       const headerRow: Mobject[] = [...this.col_labels];
       if (this.row_labels) {
-        const tl = config.top_left_entry !== undefined
-          ? (config.top_left_entry instanceof Mobject
-            ? config.top_left_entry
-            : toMob(config.top_left_entry, elemConfig))
+        const tl = topLeftEntry !== undefined
+          ? (topLeftEntry instanceof Mobject
+            ? topLeftEntry
+            : toMob(topLeftEntry, elemConfig))
           : new Text("");
-        this.top_left_entry = config.top_left_entry !== undefined ? tl : null;
+        this.top_left_entry = topLeftEntry !== undefined ? tl : null;
         headerRow.unshift(tl);
       }
       mobRows.unshift(headerRow);
@@ -288,13 +362,87 @@ export class Table extends VGroup {
     return new Polygon(corners);
   }
 
-  // Add a filled highlight polygon behind a given cell.
-  addHighlightedCell(pos: [number, number], color: any = "#FFFF00", opacity = 0.5): Polygon {
+  /**
+   * CE `get_highlighted_cell(pos, color)`: the filled highlight polygon for a
+   * cell (1-indexed, labels counted), not added to the table. It is what
+   * {@link addHighlightedCell} adds.
+   */
+  getHighlightedCell(pos: [number, number], color: any = "#FFFF00", opacity = 0.5): Polygon {
     const cell = this.getCell(pos);
     cell.setFill(color, opacity);
     cell.setStroke(color, 0, 0);
+    return cell;
+  }
+
+  // Add a filled highlight polygon behind a given cell.
+  addHighlightedCell(pos: [number, number], color: any = "#FFFF00", opacity = 0.5): Polygon {
+    const cell = this.getHighlightedCell(pos, color, opacity);
     this.addToBack(cell);
     return cell;
+  }
+
+  /**
+   * CE `add_background_to_entries(color=BLACK)`: put a `BackgroundRectangle`
+   * (opacity 0.75) behind every entry, labels included. Each is kept as the
+   * entry's `backgroundRectangle`. For a vector entry (the default `MathTex`
+   * of a `MathTable`, vector `Text`) the rectangle is the entry's first
+   * submobject, as in CE; for an entry that draws itself (raster text, a
+   * shape) it is added to the back of the table.
+   */
+  addBackgroundToEntries(color: ColorLike = "#000000", opacity = 0.75): this {
+    for (const entry of [...this.elements].reverse()) _addEntryBackground(this, entry, { color, fillOpacity: opacity });
+    return this;
+  }
+
+  /**
+   * As `VGroup.scale`, and with `scaleStroke: true` the grid lines' stroke
+   * widths are scaled by the same factor (CE `Table.scale(scale_stroke=True)`).
+   */
+  scale(factor: number, opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {}): this {
+    super.scale(factor, opts);
+    if (opts.scaleStroke) {
+      const k = Math.abs(factor);
+      for (const group of [this.horizontal_lines, this.vertical_lines]) {
+        for (const line of (group?.getFamily() ?? []) as any[]) {
+          if (line === group || typeof line.strokeWidth !== "number") continue;
+          line.strokeWidth *= k;
+          if (typeof line.backgroundStrokeWidth === "number") line.backgroundStrokeWidth *= k;
+        }
+      }
+    }
+    return this;
+  }
+
+  /**
+   * CE `Table.create()`: an animation that builds the table up: the grid
+   * lines are drawn (`Create`), then the body entries (`Create`), then the
+   * labels (`Write`), then anything else in the table such as highlighted
+   * cells or entry backgrounds (`FadeIn`). `await scene.play(table.create())`.
+   *
+   * The table itself is what gets added to the scene, so it does not matter
+   * whether it was added before, and `scene.remove(table)` removes all of it.
+   * Other options (`runTime`, `rateFunc`, ...) go to every step. CE also sets
+   * z-index 2 on the body entries; here that happens only with
+   * `elementZIndex`.
+   */
+  create(options: TableCreateOptions = {}): TableCreation {
+    const {
+      lagRatio: _lagRatio, lineAnimation = Create, labelAnimation = Write, elementAnimation = Create,
+      entryAnimation = FadeIn, elementZIndex, ...animConfig
+    } = options;
+    const body = this.getEntriesWithoutLabels();
+    if (elementZIndex != null) body.setZIndex(elementZIndex);
+    const animations: Animation[] = [
+      buildTableAnimation(lineAnimation, new VGroup(this.vertical_lines, this.horizontal_lines), { ...animConfig }),
+      buildTableAnimation(elementAnimation, body, { ...animConfig }),
+    ];
+    const labels = this.getLabels();
+    if (labels.submobjects.length) animations.push(buildTableAnimation(labelAnimation, labels, { ...animConfig }));
+    const builtIn = new Set<Mobject>([this._entriesGroup, this.horizontal_lines, this.vertical_lines]);
+    for (const extra of this.submobjects) {
+      if (!builtIn.has(extra)) animations.push(buildTableAnimation(entryAnimation, extra, { ...animConfig }));
+    }
+    return new TableCreation(this, animations, options);
   }
 }
 

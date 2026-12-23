@@ -768,6 +768,59 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  /** ManimGL `set_backstroke(color=BLACK, width=3)`: {@link setBackgroundStroke} with GL's defaults, on the whole family. */
+  setBackstroke(color: ColorLike = "#000000", width = 3): this {
+    return this.setBackgroundStroke({ color, width });
+  }
+
+  /** CE `set_cap_style(cap_style)`: how this mobject's own stroke ends are drawn (`"butt"`, `"round"` or `"square"`; the default is `"round"`). */
+  setCapStyle(capStyle: CanvasLineCap): this {
+    this.lineCap = capStyle;
+    return this;
+  }
+
+  /** CE `get_cap_style()` (`cap_style`). */
+  getCapStyle(): CanvasLineCap {
+    return this.lineCap;
+  }
+
+  /**
+   * CE `match_style(vmobject, family=True)`: copy `vmobject`'s fill, stroke,
+   * background stroke and sheen onto this mobject. With `family`, the direct
+   * submobjects are then paired up with `vmobject`'s (the shorter list is
+   * stretched to the longer, CE's `make_even`; a `vmobject` without
+   * submobjects pairs with every one) and matched the same way, recursively.
+   */
+  matchStyle(vmobject: Mobject, family = true): this {
+    const src = vmobject as any;
+    if (typeof src.getStyle === "function") {
+      const st = src.getStyle();
+      this.setStyle({
+        fillColor: st.fillColor, fillOpacity: st.fillOpacity,
+        strokeColor: st.strokeColor, strokeWidth: st.strokeWidth, strokeOpacity: st.strokeOpacity,
+        family: false,
+      });
+      this.setBackgroundStroke({
+        color: st.backgroundStrokeColor, width: st.backgroundStrokeWidth, opacity: st.backgroundStrokeOpacity, family: false,
+      });
+      this.sheenFactor = st.sheenFactor;
+      this.sheenDirection = [...st.sheenDirection];
+      this.gradientColors = src.gradientColors ? src.gradientColors.map((g: Color) => Color.parse(g)) : undefined;
+    }
+    if (family) {
+      const mine = this.submobjects;
+      if (mine.length === 0) return this;
+      const theirs = vmobject.submobjects.length === 0 ? [vmobject] : vmobject.submobjects;
+      const length = Math.max(mine.length, theirs.length);
+      for (let n = 0; n < length; n++) {
+        const a = mine[Math.floor((n * mine.length) / length)] as any;
+        const b = theirs[Math.floor((n * theirs.length) / length)];
+        if (typeof a.matchStyle === "function") a.matchStyle(b);
+      }
+    }
+    return this;
+  }
+
   // Add a linear sheen (gradient) from the base color toward a lightened tint.
   setSheen(factor: number, direction?: number[], family = true): this {
     if (family) {
@@ -962,6 +1015,19 @@ export class VMobject extends Mobject {
     const sn = Math.min(this.submobjects.length, start.submobjects.length, target.submobjects.length);
     for (let i = 0; i < sn; i++) this.submobjects[i].interpolate(start.submobjects[i], target.submobjects[i], alpha);
     return this;
+  }
+
+  _repeatOwnPoints(count: number): void {
+    const n = this.points.length;
+    const starts = this.subpathStarts.length ? this.subpathStarts : [0];
+    super._repeatOwnPoints(count);
+    const out: number[] = [];
+    for (let k = 0; k < count; k++) for (const s of starts) out.push(s + k * n);
+    this.subpathStarts = out;
+  }
+
+  _makeGroup(mobs: Mobject[]): Mobject {
+    return mobs.every((m) => m instanceof VMobject) ? new VGroup(...mobs) : super._makeGroup(mobs);
   }
 
   copy(): this {

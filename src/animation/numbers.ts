@@ -38,3 +38,23 @@ export class ChangeDecimalToValue extends ChangingDecimal {
     this.targetValue = targetValue;
   }
 }
+
+/**
+ * ManimGL `CountInFrom(decimal_mob, source_number=0)`: the number counts from
+ * `sourceNumber` up (or down) to the value it has when the animation is built,
+ * and ends on exactly that value.
+ */
+export class CountInFrom extends ChangingDecimal {
+  sourceNumber: number;
+  targetValue: number;
+
+  constructor(decimalMob: any, sourceNumber = 0, config: AnimationConfig = {}) {
+    const targetValue = decimalMob.getValue();
+    super(decimalMob, (a: number) => {
+      const t = Math.max(0, Math.min(1, a));
+      return sourceNumber + (targetValue - sourceNumber) * t;
+    }, config);
+    this.sourceNumber = sourceNumber;
+    this.targetValue = targetValue;
+  }
+}

@@ -43,6 +43,72 @@ function isMobjectLike(v: any): boolean {
     typeof v.opacity === "number";
 }
 
+/** @internal True for a Mobject (see the note above on why this is duck-typed). */
+export function _isMobjectLike(v: any): boolean {
+  return isMobjectLike(v);
+}
+
+// Group is defined in Mobject.ts, which this file must not import as a value
+// (see above), so Mobject.ts hands its Group constructor over when it loads.
+// Anything that passes several mobjects to an animation has loaded Mobject.ts.
+let groupFactory: ((mobs: Mobject[]) => Mobject) | null = null;
+
+/** @internal Called once by Mobject.ts. */
+export function _registerGroupFactory(fn: (mobs: Mobject[]) => Mobject): void {
+  groupFactory = fn;
+}
+
+/** @internal A plain Group around `mobs` (manim's `Group(*mobjects)`). */
+export function _groupOf(mobs: Mobject[]): Mobject {
+  if (!groupFactory) throw new Error("No Group class is registered; import a Mobject before grouping animations' mobjects.");
+  return groupFactory(mobs);
+}
+
+// Deep copy for Animation.copy(): mobjects through their own copy(), nested
+// animations through theirs, arrays / plain objects / Maps / Sets structurally.
+// Functions and other class instances (Color, a scene) are shared. `memo`
+// keeps one copy per original, so two fields that held the same mobject (or
+// one of its family members) still hold the same copy.
+function cloneForCopy(v: any, memo: Map<any, any>): any {
+  if (v === null || typeof v !== "object") return v;
+  if (memo.has(v)) return memo.get(v);
+  if (v instanceof Animation) return v._copyWith(memo);
+  if (isMobjectLike(v) && typeof v.copy === "function") {
+    const c = v.copy();
+    memo.set(v, c);
+    const from = typeof v.getFamily === "function" ? v.getFamily() : [v];
+    const to = typeof c.getFamily === "function" ? c.getFamily() : [c];
+    if (from.length === to.length) from.forEach((m: any, i: number) => { if (!memo.has(m)) memo.set(m, to[i]); });
+    return c;
+  }
+  if (Array.isArray(v)) {
+    const out: any[] = [];
+    memo.set(v, out);
+    for (const x of v) out.push(cloneForCopy(x, memo));
+    return out;
+  }
+  if (v instanceof Map) {
+    const out = new Map();
+    memo.set(v, out);
+    for (const [k, x] of v) out.set(cloneForCopy(k, memo), cloneForCopy(x, memo));
+    return out;
+  }
+  if (v instanceof Set) {
+    const out = new Set();
+    memo.set(v, out);
+    for (const x of v) out.add(cloneForCopy(x, memo));
+    return out;
+  }
+  const proto = Object.getPrototypeOf(v);
+  if (proto === Object.prototype || proto === null) {
+    const out: any = Object.create(proto);
+    memo.set(v, out);
+    for (const k of Object.keys(v)) out[k] = cloneForCopy(v[k], memo);
+    return out;
+  }
+  return v;
+}
+
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -146,6 +212,72 @@ export class Animation {
 
   getMobjectsToRemove(): Mobject[] {
     return this.remover ? [this.mobject] : [];
+  }
+
+  // --- manim Animation helpers (CE animation.py) ----------------------------
+  /** CE `get_run_time()`: the duration in seconds. */
+  getRunTime(): number {
+    return this.runTime;
+  }
+
+  /** CE `set_run_time(run_time)`. Call it before the animation is played. */
+  setRunTime(runTime: number): this {
+    this.runTime = runTime;
+    return this;
+  }
+
+  /** CE `get_rate_func()`. */
+  getRateFunc(): RateFunc {
+    return this.rateFunc;
+  }
+
+  /**
+   * CE `set_rate_func(rate_func)`: a function, or a registered name such as
+   * `"linear"`. It replaces the current one as given, so a `reverseRateFunc`
+   * from the constructor no longer applies.
+   */
+  setRateFunc(rateFunc: RateFunc | string): this {
+    this.rateFunc = running(rateFunc as RateFunc);
+    return this;
+  }
+
+  /** CE `is_remover()`: whether the mobject leaves the scene when the animation ends. */
+  isRemover(): boolean {
+    return this.remover;
+  }
+
+  /** CE `is_introducer()`: whether the mobject is added to the scene when the animation starts. */
+  isIntroducer(): boolean {
+    return this.introducer;
+  }
+
+  /**
+   * CE `clean_up_from_scene(scene)`: remove from `scene` what this animation
+   * removes when it ends ({@link getMobjectsToRemove}). For code that drives
+   * an animation by hand with `begin()` / `interpolate()` / `finish()`;
+   * `Scene.play()` already does this.
+   */
+  cleanUpFromScene(scene: { remove(...mobjects: any[]): unknown }): void {
+    for (const m of this.getMobjectsToRemove()) scene.remove(m);
+  }
+
+  /**
+   * CE `copy()`: a deep copy. The mobject (and any other mobject or animation
+   * this one holds, such as a Transform's target or a group's children) is
+   * copied too, so playing the copy leaves the original's mobject alone.
+   * Functions are shared, so a callback that closes over the original mobject
+   * still points at it.
+   */
+  copy(): this {
+    return this._copyWith(new Map());
+  }
+
+  /** @internal */
+  _copyWith(memo: Map<any, any>): this {
+    const c = Object.create(Object.getPrototypeOf(this));
+    memo.set(this, c);
+    for (const key of Object.keys(this)) c[key] = cloneForCopy((this as any)[key], memo);
+    return c;
   }
 }
 
@@ -421,17 +553,40 @@ export class Uncreate extends Create {
 }
 
 // --- fading ----------------------------------------------------------------
+/** Configuration for {@link FadeIn} and {@link FadeOut} (CE `_Fade`). */
+export interface FadeConfig extends AnimationConfig {
+  /** Vector the mobject moves by while fading: in along it, out along it. */
+  shift?: number[];
+  /** Size, relative to the mobject, it fades in from or out to. Default 1. */
+  scale?: number;
+  /**
+   * CE `target_position`: a point, or a mobject (its centre is used). FadeIn
+   * starts there and moves into place; FadeOut ends there. Overrides `shift`.
+   * Read when the animation begins.
+   */
+  targetPosition?: number[] | Mobject;
+}
+
+
+function fadeTargetPoint(target: number[] | Mobject): number[] {
+  const p = isMobjectLike(target) ? (target as Mobject).getCenter() : (target as number[]);
+  return [p[0], p[1], p[2] ?? 0];
+}
+
 export class FadeIn extends Animation {
   shiftVec: number[];
   scaleFactor: number;
+  /** CE `target_position`; when set it replaces `shiftVec` at begin(). */
+  targetPosition: number[] | Mobject | null;
   targetOpacities!: Array<{ fill: number; stroke: number; op: number }>;
   finalPoints!: number[][][];
   startPoints!: number[][][];
 
-  constructor(mobject: Mobject, config: AnimationConfig & { shift?: number[]; scale?: number } = {}) {
+  constructor(mobject: Mobject, config: FadeConfig = {}) {
     super(mobject, { ...config, introducer: true });
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
+    this.targetPosition = config.targetPosition ?? null;
   }
 
   setup(): void {
@@ -445,6 +600,8 @@ export class FadeIn extends Animation {
     // The mobject fades in from a state scaled by `scale` about its center and
     // shifted by `-shift` (manim's _Fade). Precompute that start geometry.
     const c = this.mobject.getCenter();
+    // CE target_position: start AT the target, i.e. shifted by (target - center).
+    if (this.targetPosition != null) this.shiftVec = V.sub(c, fadeTargetPoint(this.targetPosition));
     const s = this.scaleFactor;
     this.startPoints = this.finalPoints.map((pts) => pts.map((p) => [
       c[0] + (p[0] - c[0]) * s - this.shiftVec[0],
@@ -488,14 +645,17 @@ export class FadeIn extends Animation {
 export class FadeOut extends Animation {
   shiftVec: number[];
   scaleFactor: number;
+  /** CE `target_position`; when set it replaces `shiftVec` at begin(). */
+  targetPosition: number[] | Mobject | null;
   startOpacities!: Array<{ fill: number; stroke: number }>;
   startPoints!: number[][][];
   endPoints!: number[][][];
 
-  constructor(mobject: Mobject, config: AnimationConfig & { shift?: number[]; scale?: number } = {}) {
+  constructor(mobject: Mobject, config: FadeConfig = {}) {
     super(mobject, { ...config, remover: true });
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
+    this.targetPosition = config.targetPosition ?? null;
   }
 
   setup(): void {
@@ -507,6 +667,8 @@ export class FadeOut extends Animation {
     this.startPoints = fam.map((m: any) => m.points.map((p: number[]) => [...p]));
     // Fades out toward a state scaled by `scale` about center and shifted by `shift`.
     const c = this.mobject.getCenter();
+    // CE target_position: end AT the target.
+    if (this.targetPosition != null) this.shiftVec = V.sub(fadeTargetPoint(this.targetPosition), c);
     const s = this.scaleFactor;
     this.endPoints = this.startPoints.map((pts) => pts.map((p) => [
       c[0] + (p[0] - c[0]) * s + this.shiftVec[0],

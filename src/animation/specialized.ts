@@ -1,7 +1,7 @@
 // Specialized animations mirroring ManimCommunity manim/animation/specialized.py
 // (Broadcast) and manim/animation/speedmodifier.py (ChangeSpeed).
 
-import { Animation } from "./Animation.ts";
+import { Animation, _groupOf, _isMobjectLike } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { LaggedStart, AnimationGroup } from "./composition.ts";
 import { Transform } from "./Animation.ts";
@@ -220,5 +220,127 @@ export class UpdateFromAlphaFunc extends Animation {
 
   interpolateMobject(alpha: number): void {
     this.updateFunction(this.mobject, alpha);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MaintainPositionRelativeTo, Wait, Add (manim parity, #142)
+// ---------------------------------------------------------------------------
+
+/**
+ * CE `MaintainPositionRelativeTo(mobject, tracked_mobject)`: while it plays,
+ * `mobject` keeps the offset from `trackedMobject`'s centre that it had when
+ * the animation was built, so it follows whatever moves the tracked mobject
+ * in the same `play()`. List it after the animation that moves the tracked
+ * mobject.
+ */
+export class MaintainPositionRelativeTo extends Animation {
+  trackedMobject: any;
+  diff: number[];
+
+  constructor(mobject: any, trackedMobject: any, config: AnimationConfig = {}) {
+    super(mobject, config);
+    this.trackedMobject = trackedMobject;
+    this.diff = V.sub(mobject.getCenter(), trackedMobject.getCenter());
+  }
+
+  interpolateMobject(_alpha: number): void {
+    const target = this.trackedMobject.getCenter();
+    const location = this.mobject.getCenter();
+    this.mobject.shift(V.add(V.sub(target, location), this.diff));
+  }
+}
+
+/**
+ * CE `Wait(run_time=1)`: an animation that does nothing for `runTime` seconds.
+ * For a pause inside a `Succession` / `AnimationGroup`, or beside other
+ * animations in one `play()`; on its own, `scene.wait()` is the same thing.
+ * `new Wait(2)` and `new Wait({ runTime: 2 })` are equivalent. CE's
+ * `stop_condition` and `frozen_frame` are not taken.
+ */
+export class Wait extends Animation {
+  constructor(runTime?: number | AnimationConfig, config: AnimationConfig = {}) {
+    const cfg: AnimationConfig = typeof runTime === "number"
+      ? { ...config, runTime }
+      : { ...config, ...(runTime ?? {}) };
+    super(null, { ...cfg, rateFunc: cfg.rateFunc ?? linear });
+  }
+
+  begin(): this {
+    this.started = true;
+    return this;
+  }
+
+  interpolate(_alpha: number): void {}
+
+  finish(): this {
+    this.finished = true;
+    return this;
+  }
+}
+
+/**
+ * CE `Add(*mobjects, run_time=0)`: adds the mobjects to the scene without
+ * animating them, so that "now show this" can be a step in a `Succession` or
+ * sit beside other animations in one `play()`. Several mobjects go before the
+ * optional config: `new Add(a, b, { runTime: 0.5 })`.
+ *
+ * A group adds its children's mobjects to the scene when the group starts, so
+ * until this animation's own turn comes the mobjects are kept invisible
+ * (opacities at 0) and then set back to what they were.
+ */
+export class Add extends Animation {
+  addMobjects: Mobject[];
+  private _saved: Array<{ m: any; opacity: any; fill: any; stroke: any }> | null = null;
+
+  constructor(...args: Array<Mobject | AnimationConfig | undefined>) {
+    const list = args.filter((a) => a != null);
+    let config: AnimationConfig = {};
+    const last = list[list.length - 1];
+    if (list.length && typeof last === "object" && !Array.isArray(last) && !_isMobjectLike(last)) config = list.pop() as AnimationConfig;
+    if (list.length === 0) throw new TypeError("Add needs at least one mobject.");
+    for (const m of list) {
+      if (!_isMobjectLike(m)) throw new TypeError("Add takes mobjects, then an optional config object as the last argument.");
+    }
+    const mobjects = list as Mobject[];
+    super(mobjects.length === 1 ? mobjects[0] : _groupOf(mobjects), {
+      ...config, runTime: config.runTime ?? 0, rateFunc: config.rateFunc ?? linear, introducer: true,
+    });
+    this.addMobjects = mobjects;
+  }
+
+  getMobjectsToIntroduce(): Mobject[] {
+    return this.introducer ? [...this.addMobjects] : [];
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return this.remover ? [...this.addMobjects] : [];
+  }
+
+  begin(): this {
+    this.started = true;
+    this._saved = this.mobject.getFamily().map((m: any) => ({
+      m, opacity: m.opacity, fill: m.fillOpacity, stroke: m.strokeOpacity,
+    }));
+    this.interpolate(0);
+    return this;
+  }
+
+  // Raw progress, not the eased one: hidden at exactly 0, shown after.
+  interpolate(alpha: number): void {
+    if (!this._saved) return;
+    const show = alpha > 0;
+    for (const s of this._saved) {
+      if (s.opacity !== undefined) s.m.opacity = show ? s.opacity : 0;
+      if (s.fill !== undefined) s.m.fillOpacity = show ? s.fill : 0;
+      if (s.stroke !== undefined) s.m.strokeOpacity = show ? s.stroke : 0;
+    }
+  }
+
+  finish(): this {
+    this.interpolate(1);
+    this._saved = null;
+    this.finished = true;
+    return this;
   }
 }
