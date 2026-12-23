@@ -160,6 +160,39 @@ Options: `precision` (coordinate decimal places, default 2) and `background`
 
 ---
 
+## Parallel rendering from code (Node)
+
+`renderParallel(sceneModulePath, sceneExportName, options)` in
+`@johnhenry/ecmanim/node` is what the CLI's `--workers` runs: it finds the
+scene's `play()` / `wait()` segments, shares them out between worker threads,
+renders each worker's share to partial movie files and joins them. It takes the
+scene as a module path plus an export name, not a class, because each worker
+imports the module itself. It resolves to
+`{ outPath, segments, workers, reused }`.
+
+The three steps are exported too, for a scheduler of your own (other machines, a
+job queue):
+
+| Export | Signature | What it does |
+|---|---|---|
+| `discoverSegments` | `(sceneFactory, sceneInput, { fps, camera?, params? }) => Promise<SegmentRecord[]>` | Runs `construct()` without drawing anything and returns one record per segment: `{ index, kind, hash, startFrame, endFrame }`. `sceneFactory` is a function that returns a `Scene` subclass, a `Scene` instance or a construct function. Frame numbers are absolute, and `hash` is the segment's content hash (the partial-file cache key) |
+| `partitionSegments` | `(records, workers) => number[][]` | Shares segment indices between `workers` buckets, balanced by frame count: longest segment first, each to the least loaded bucket. Every index appears once; the result is the same for the same input |
+| `renderSegmentRange` | `(sceneModulePath, sceneExportName, assignedIndices, options) => Promise<{ encoded, reused }>` | Renders only the listed segments to their partial files, with the options `renderParallel` takes. A segment whose partial file is already in the cache is counted in `reused` and not rendered again |
+
+```js
+import { discoverSegments, partitionSegments, renderSegmentRange } from "@johnhenry/ecmanim/node";
+import { MyScene } from "./scenes/my-scene.ts";
+
+const records = await discoverSegments(() => MyScene, undefined, { fps: 30 });
+const [mine] = partitionSegments(records, 4);                 // this machine's share
+await renderSegmentRange("scenes/my-scene.ts", "MyScene", mine, { fps: 30, quality: "medium" });
+```
+
+`renderSegmentRange` writes partial files only. Joining them into the final
+video is the part of `renderParallel` that is not exported.
+
+---
+
 ## Headless GPU (`renderGL`, Node)
 
 The GPU-quality alternative to the CPU renderer: it runs the existing
@@ -211,6 +244,24 @@ google-chrome --headless=new --remote-debugging-port=9222 \
 If no CDP endpoint is reachable, `renderGL` throws with an actionable message
 (and the default CPU `render(...)` needs none). `probeCDP(cdpUrl)` is exported
 from `ecmanim/node` for a graceful check.
+
+`connectCDP(cdpUrl)`, also from `@johnhenry/ecmanim/node`, is the connection
+`renderGL` itself uses, for driving that Chrome yourself. It opens a new
+`about:blank` page and resolves to a session for it. It throws if the endpoint
+is unreachable, so call `probeCDP` first when Chrome is optional.
+
+```js
+import { probeCDP, connectCDP } from "@johnhenry/ecmanim/node";
+
+if (await probeCDP("http://localhost:9222")) {
+  const page = await connectCDP("http://localhost:9222");
+  await page.navigate("http://localhost:8080/harness.html");
+  await page.waitForLoad();                                   // rejects after 30 s
+  const r = await page.evaluate("document.title", { returnByValue: true });
+  await page.send("Page.bringToFront");                       // any DevTools Protocol method
+  await page.close();                                         // closes the page and the socket
+}
+```
 
 ### Determinism
 

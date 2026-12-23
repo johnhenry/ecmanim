@@ -8,6 +8,7 @@ import { copyMemberwiseStyle } from "./copy_style.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
+import { work } from "../core/work.ts";
 
 let _idCounter = 0;
 
@@ -19,6 +20,138 @@ let _idCounter = 0;
 export function preserveMobjectIds<T>(fn: () => T): T {
   const saved = _idCounter;
   try { return fn(); } finally { _idCounter = saved; }
+}
+
+// Nesting depth of Mobject.copy() calls: copy() recurses into submobjects,
+// and only the outermost call repoints family references.
+let _copyDepth = 0;
+// [copy, key, copy, key, ...] noted during the outermost copy() in progress.
+let _copyPending: any[] = [];
+
+// Own properties that never hold a reference to a family member to repoint:
+// the tree itself, numeric data, callbacks, and the two slots that hold a
+// separate copy of the whole mobject.
+const COPY_REPOINT_SKIP = new Set(["submobjects", "points", "updaters", "effects", "savedState", "target"]);
+// How deep to look inside arrays, plain objects, Maps and Sets. `mob_matrix`
+// is an array of arrays; nothing in the library nests further.
+const COPY_REPOINT_DEPTH = 3;
+
+/**
+ * After `copy` was made from `orig` (same tree shape), make every own
+ * property on a member of the copy that references a member of the
+ * original's family reference the matching member of the copy instead.
+ * Looks inside arrays, plain objects, Maps and Sets, and inside "view
+ * groups": a Mobject that is not in the family but whose members all are
+ * (`axes.coordinateLabels`, `code.codeTokens`). A container is replaced by a
+ * new one only when something in it changed, so data the copy shared with
+ * the original before is still shared. References to anything outside the
+ * family are left alone.
+ */
+function repointFamilyReferences(orig: Mobject, copy: Mobject, pending: any[]): void {
+  const map = new Map<Mobject, Mobject>();
+  const pair = (a: Mobject, b: Mobject) => {
+    map.set(a, b);
+    // A subclass copy() may rebuild its children; only pair trees that still line up.
+    if (a.submobjects.length !== b.submobjects.length) return;
+    for (let i = 0; i < a.submobjects.length; i++) pair(a.submobjects[i], b.submobjects[i]);
+  };
+  pair(orig, copy);
+  const views = new Map<Mobject, Mobject | null>();
+
+  // A Mobject outside the family whose leaves are all family members: return
+  // a shallow clone holding the copy's members, or null if it is not one.
+  const remapView = (v: Mobject): Mobject | null => {
+    const hit = map.get(v);
+    if (hit) return hit;
+    if (views.has(v)) return views.get(v)!;
+    views.set(v, null); // guards against a cycle while we look inside
+    if (v.submobjects.length === 0) return null;
+    const subs: Mobject[] = [];
+    for (const s of v.submobjects) {
+      const r = remapView(s);
+      if (!r) return null;
+      subs.push(r);
+    }
+    // Keeps the view's id: it is not a scene member, and taking a new id
+    // would shift the ids of every mobject created afterwards.
+    const clone = Object.create(Object.getPrototypeOf(v));
+    Object.assign(clone, v);
+    clone.submobjects = subs;
+    views.set(v, clone);
+    return clone;
+  };
+
+  const remap = (v: any, depth: number): any => {
+    if (v === null || typeof v !== "object") return v;
+    if (v instanceof Mobject) return map.get(v) ?? remapView(v) ?? v;
+    if (depth >= COPY_REPOINT_DEPTH) return v;
+    if (Array.isArray(v)) {
+      if (v.length === 0) return v;
+      // Numeric data (a point, a point list, a value grid): nothing to repoint.
+      const first = v[0];
+      if (typeof first !== "object" || first === null) return v;
+      if (Array.isArray(first) && (first.length === 0 || typeof first[0] === "number")) return v;
+      let out: any[] | undefined;
+      for (let i = 0; i < v.length; i++) {
+        const r = remap(v[i], depth + 1);
+        if (r !== v[i]) (out ??= v.slice())[i] = r;
+      }
+      return out ?? v;
+    }
+    if (v instanceof Map) {
+      let changed = false;
+      const entries: [any, any][] = [];
+      for (const [k, x] of v) {
+        const rk = remap(k, depth + 1), rx = remap(x, depth + 1);
+        if (rk !== k || rx !== x) changed = true;
+        entries.push([rk, rx]);
+      }
+      return changed ? new Map(entries) : v;
+    }
+    if (v instanceof Set) {
+      let changed = false;
+      const items: any[] = [];
+      for (const x of v) {
+        const r = remap(x, depth + 1);
+        if (r !== x) changed = true;
+        items.push(r);
+      }
+      return changed ? new Set(items) : v;
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return v; // a class instance: not ours to rewrite
+    let out: Record<string, any> | undefined;
+    for (const k of Object.keys(v)) {
+      const r = remap(v[k], depth + 1);
+      if (r !== v[k]) (out ??= Object.assign(Object.create(proto), v))[k] = r;
+    }
+    return out ?? v;
+  };
+
+  for (let i = 0; i < pending.length; i += 2) {
+    const own = pending[i], key = pending[i + 1];
+    const value = own[key];
+    const r = remap(value, 0);
+    if (r !== value) own[key] = r;
+  }
+}
+
+/**
+ * Could this own-property value hold a reference to a mobject? True for a
+ * Mobject, a Map, a Set, a plain object, and an array of objects that is not
+ * a list of points. Colours, numbers, strings, functions, point lists and
+ * other class instances are not.
+ */
+function mayReferenceMobjects(v: object): boolean {
+  if (Array.isArray(v)) {
+    if (v.length === 0) return false;
+    const first = v[0];
+    if (typeof first !== "object" || first === null) return false;
+    return !(Array.isArray(first) && (first.length === 0 || typeof first[0] === "number"));
+  }
+  if (v instanceof Mobject) return true;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null || proto === Map.prototype || proto === Set.prototype;
 }
 
 /** Base configuration accepted by every Mobject constructor. */
@@ -167,6 +300,7 @@ export class Mobject {
   applyToPoints(fn: (p: number[]) => number[]): this {
     for (const m of this.getFamily()) {
       for (let i = 0; i < m.points.length; i++) m.points[i] = fn(m.points[i]);
+      if (work) work.pointsComputed += m.points.length;
     }
     return this;
   }
@@ -526,7 +660,12 @@ export class Mobject {
 
   update(dt: number): this {
     if (this.updatingSuspended) return this;
-    for (const fn of this.updaters) if ((fn as any).stage !== "after-placement") fn(this, dt);
+    for (const fn of this.updaters) {
+      if ((fn as any).stage !== "after-placement") {
+        fn(this, dt);
+        if (work) work.mobjectUpdates++;
+      }
+    }
     for (const m of this.submobjects) m.update(dt);
     return this;
   }
@@ -534,7 +673,12 @@ export class Mobject {
   /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
   updateAfterPlacement(dt: number): this {
     if (this.updatingSuspended) return this;
-    for (const fn of this.updaters) if ((fn as any).stage === "after-placement") fn(this, dt);
+    for (const fn of this.updaters) {
+      if ((fn as any).stage === "after-placement") {
+        fn(this, dt);
+        if (work) work.mobjectUpdates++;
+      }
+    }
     for (const m of this.submobjects) m.updateAfterPlacement(dt);
     return this;
   }
@@ -1030,16 +1174,47 @@ export class Mobject {
   // --- copy / interpolate -------------------------------------------------
   copy(): this {
     const c = Object.create(Object.getPrototypeOf(this));
-    Object.assign(c, this);
+    // Object.assign(c, this), written out as a loop so the same pass can note
+    // which properties might name a family member (repointFamilyReferences
+    // below). Same keys, same order, same [[Get]]/[[Set]] as Object.assign.
+    const outermost = _copyDepth === 0;
+    const pending: any[] = outermost ? (_copyPending = []) : _copyPending;
+    const keys = Object.keys(this);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const value = (this as any)[key];
+      c[key] = value;
+      if (typeof value === "object" && value !== null && mayReferenceMobjects(value) && !COPY_REPOINT_SKIP.has(key)) {
+        pending.push(c, key);
+      }
+    }
+    const symbols = Object.getOwnPropertySymbols(this);
+    for (let i = 0; i < symbols.length; i++) {
+      if (Object.prototype.propertyIsEnumerable.call(this, symbols[i])) c[symbols[i]] = (this as any)[symbols[i]];
+    }
     c.id = _idCounter++;
     c.points = this.points.map((p) => [p[0], p[1], p[2]]);
     c._color = Color.parse(this.color);
     c.updaters = [];
-    c.submobjects = this.submobjects.map((m) => m.copy());
+    _copyDepth++;
+    try {
+      c.submobjects = this.submobjects.map((m) => m.copy());
+    } finally {
+      _copyDepth--;
+    }
     // Object.assign copies the effects ARRAY by reference -- deep-clone so a
     // later mutation on the copy (e.g. animating a blur radius) can't
     // retroactively change the original.
     if (this.effects) c.effects = this.effects.map((e: Effect) => ({ ...e }));
+    // Object.assign also copies every property that names a child
+    // (`axes.xAxis`, `arrow.tip`, `matrix.mob_matrix`, ...) by reference, so
+    // on the copy it would still name the ORIGINAL's child (#237). Once the
+    // whole family is copied (the outermost call), point those at the copy's
+    // own members.
+    if (outermost) {
+      _copyPending = [];
+      if (pending.length > 0) repointFamilyReferences(this, c, pending);
+    }
     return c;
   }
 
@@ -1050,6 +1225,7 @@ export class Mobject {
     for (let i = 0; i < n; i++) {
       this.points[i] = V.lerp(start.points[i], target.points[i], alpha);
     }
+    if (work) work.pointsComputed += n;
     this._color = Color.lerp(start.color, target.color, alpha);
     this.opacity = start.opacity + (target.opacity - start.opacity) * alpha;
     if (start.effects || target.effects) {

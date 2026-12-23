@@ -18,6 +18,10 @@ import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor 
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
+import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
+import type { ContactSheet, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
+import { storyboardFrames } from "./measure/motion.ts";
+import type { MotionReport, StoryboardFrame } from "./measure/motion.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
@@ -46,6 +50,9 @@ export type { SegmentRecord } from "./scene/render_frame.ts";
 export { renderGL } from "./node-gl.ts";
 export type { RenderGLOptions } from "./node-gl.ts";
 export { probeCDP, connectCDP } from "./renderer/cdp.ts";
+// Inspection storyboards (#173): contact sheets of frames, drawn with @napi-rs/canvas.
+export { contactSheets, contactSheetLayout, storyboardCaption } from "./measure/contact_sheet.ts";
+export type { ContactSheet, ContactSheetFrame, ContactSheetOptions, ContactSheetPage, ContactSheetTile } from "./measure/contact_sheet.ts";
 // VideoMobject (Node): ffmpeg-backed frame extraction + decode cache.
 export { loadVideo } from "./video-node.ts";
 export type { LoadVideoOptions } from "./video-node.ts";
@@ -254,6 +261,95 @@ export async function renderFrameAt(
     writeFileSync(output, buffer);
   }
   return { buffer, frame: snap.frame, time: snap.time, output, pixelWidth: p.pixelWidth, pixelHeight: p.pixelHeight, fps: p.fps };
+}
+
+/** Options for {@link renderStoryboard}: render()'s options plus the sheet layout. */
+export interface StoryboardOptions extends RenderOptions {
+  /** Layout of each sheet (tile size, grid, caption strip). The tile size is also the default render size. */
+  sheet?: ContactSheetOptions;
+  /**
+   * Drop a frame whose pixels equal those of the frame before it. Default:
+   * true for segment-end frames, false when the report sampled explicit times.
+   */
+  dropIdentical?: boolean;
+}
+
+/** One frame of a rendered storyboard. */
+export interface StoryboardEntry extends StoryboardFrame {
+  /** The caption drawn under it. */
+  caption: string;
+  /** Which sheet it is on (0-based) and where, or null when it was dropped. */
+  sheet: number | null;
+  tile: ContactSheetTile | null;
+  /** Why it is not on a sheet: its pixels equal the previous frame's, or the scene has no such frame. */
+  dropped?: "identical" | "no-such-frame";
+}
+
+export interface Storyboard {
+  /** The sheets, in order, as PNG bytes with their tile layout. */
+  sheets: ContactSheet[];
+  /** Every frame the report asked for, in order, dropped ones included. */
+  frames: StoryboardEntry[];
+  fps: number;
+  pixelWidth: number;
+  pixelHeight: number;
+}
+
+/**
+ * Draw a storyboard for an inspection report (#173): the frame at the end of
+ * every play() and wait() (or at the report's explicit times), tiled six to a
+ * sheet, each captioned `#idx t=1.50 file:line`. `report` comes from
+ * `inspectMotion()` of the same scene (`@johnhenry/ecmanim/measure`); the
+ * scene is run once more, at the report's fps, and only the wanted frames are
+ * drawn. Returns PNG bytes; writes nothing.
+ *
+ * ```ts
+ * const report = await inspectMotion(MyScene, { sampling: { mode: "segments" } });
+ * const { sheets } = await renderStoryboard(MyScene, report);
+ * sheets.forEach((s, i) => writeFileSync(`storyboard-${i + 1}.png`, s.png));
+ * ```
+ */
+export async function renderStoryboard(
+  sceneOrConstruct: any,
+  report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration" | "fps">,
+  options: StoryboardOptions = {},
+): Promise<Storyboard> {
+  const { sheet = {}, dropIdentical, ...renderOptions } = options;
+  // Fail on a bad layout or a missing canvas before the scene is run.
+  contactSheetLayout(0, sheet);
+  const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
+  const { explicit, frames } = storyboardFrames(report);
+  const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
+  const seeker = await createFrameSeeker(sceneOrConstruct, {
+    ...renderOptions,
+    ...(sized ? {} : { pixelWidth: sheet.tileWidth ?? 960, pixelHeight: sheet.tileHeight ?? 540 }),
+    fps: report.fps,
+    keep: frames.map((f) => f.frame),
+  });
+  const drop = dropIdentical ?? !explicit;
+  const entries: StoryboardEntry[] = [];
+  const shown: ContactSheetFrame[] = [];
+  const shownEntries: StoryboardEntry[] = [];
+  let previous: Uint8ClampedArray | null = null;
+  for (const f of frames) {
+    const entry: StoryboardEntry = { ...f, caption: storyboardCaption(f), sheet: null, tile: null };
+    entries.push(entry);
+    if (f.frame >= seeker.frameCount) { entry.dropped = "no-such-frame"; continue; }
+    const data = await seeker.renderFrameRGBA(f.frame);
+    if (drop && previous && sameBytes(previous, data)) { entry.dropped = "identical"; continue; }
+    previous = data;
+    shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption });
+    shownEntries.push(entry);
+  }
+  const sheets = await contactSheets(shown, { ...sheet, canvasModule });
+  sheets.forEach((s, i) => { for (const tile of s.tiles) { shownEntries[tile.frame].sheet = i; shownEntries[tile.frame].tile = tile; } });
+  return { sheets, frames: entries, fps: seeker.fps, pixelWidth: seeker.pixelWidth, pixelHeight: seeker.pixelHeight };
+}
+
+function sameBytes(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 // Render a single still frame (by frame index or time in seconds) to a PNG.

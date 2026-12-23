@@ -148,6 +148,8 @@ Inspect (layout checks without rendering):
       --min-text-px <n>      small-text threshold in px at 1080p (default 20)
       --fail-on <level>      error (default) | warning | note: lowest severity that exits 1
       --json                 Print the versioned JSON report instead of text
+      --storyboard <dir>     Also write contact sheets (storyboard-01.png, ...): the frame at the end of each
+                             play/wait, six to a sheet, captioned #idx t= file:line. With -t: those frames
       --output <file>        Write the report there instead of stdout
                              Exit status: 0 clean, 1 problems, 2 could not run
 
@@ -395,7 +397,7 @@ async function cmdInspect(): Promise<number> {
   const flag: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"];
+    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard"];
     const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
     if (VALUE.includes(name)) {
       flag[name] = argv[++i] ?? "";
@@ -417,6 +419,9 @@ async function cmdInspect(): Promise<number> {
   if (flag["every-frame"] && flag["times"] !== undefined) return fail("-t and --every-frame cannot be combined: -t picks the times, --every-frame measures every frame");
   const failOn = (flag["fail-on"] as string | undefined) ?? "error";
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
+  if (flag["storyboard"] !== undefined && (typeof flag["storyboard"] !== "string" || !flag["storyboard"])) return fail("--storyboard needs a directory to write the sheets to");
+  if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait, or the -t times");
+  if (flag["storyboard"] !== undefined && (flag["from"] !== undefined || flag["to"] !== undefined)) return fail("--storyboard cannot be combined with --from/--to: use -t to pick the frames");
 
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const measure: any = await import(nodePath("../src/measure/index.ts"));
@@ -453,6 +458,20 @@ async function cmdInspect(): Promise<number> {
   const text = flag["json"] ? JSON.stringify(report, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
   if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
   else console.log(text);
+  if (typeof flag["storyboard"] === "string") {
+    // Pictures of the same frames the report describes, six to a sheet (#173).
+    const { renderStoryboard } = await import(nodePath("../src/node.ts"));
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    let board: any;
+    try { board = await renderStoryboard(target, report, { verbose: false }); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    const dir = resolve(flag["storyboard"]);
+    mkdirSync(dir, { recursive: true });
+    board.sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `storyboard-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
+    const shown = board.frames.filter((f: any) => f.sheet !== null).length;
+    const same = board.frames.filter((f: any) => f.dropped === "identical").length;
+    console.error(`Wrote ${board.sheets.length} storyboard sheet${board.sheets.length === 1 ? "" : "s"} (${shown} frame${shown === 1 ? "" : "s"}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
+  }
   return measure.inspectExitCode(report, failOn);
 }
 

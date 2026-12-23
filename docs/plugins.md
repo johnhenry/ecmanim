@@ -125,6 +125,23 @@ A `manim.config.{js,mjs}` may export `{ config, plugins }`; the loader merges
 `config` into the layered settings. Import and `use()` your plugins alongside it
 (or from the config module) so they are registered before rendering.
 
+`loadPlugins(config?)` in `@johnhenry/ecmanim/node` registers a list of plugins in
+one call and returns the registry. `config` is an object `{ plugins: [...] }`, or
+the path of a `.js` / `.mjs` module that default-exports one, or of a `.json`
+file. The default path is `manim.config.js`. Each entry is a plugin object or a
+module specifier whose default export is the plugin:
+
+```js
+import { loadPlugins } from "@johnhenry/ecmanim/node";
+
+const registry = await loadPlugins({ plugins: [heartPlugin, "my-ecmanim-plugin"] });
+registry.get("mobject", "Heart");
+```
+
+A module specifier is imported as it is, so a relative one resolves against
+ecmanim's own files, not your project: pass a package name or an absolute
+`file:` URL.
+
 ---
 
 ## 2. Portable manifests (`loadManifest`)
