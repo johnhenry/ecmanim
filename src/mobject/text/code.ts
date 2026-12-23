@@ -19,6 +19,8 @@ export interface CodeConfig extends TextConfig {
   language?: string;
   tabWidth?: number;
   lineNumbers?: boolean;
+  /** Number shown beside the first line (manim's `line_numbers_from`). Default 1. */
+  lineNumbersFrom?: number;
   lineSpacing?: number;
   style?: Record<string, string>;
   background?: "rectangle" | "window";
@@ -248,6 +250,7 @@ export class Code extends VGroup {
     this.codeString = code;
 
     const lineSpacing = config.lineSpacing ?? 0.1;
+    const lineNumbersFrom = config.lineNumbersFrom ?? 1;
     const tab = " ".repeat(this.tabWidth);
     const rawLines = code.replace(/\t/g, tab).split("\n");
 
@@ -289,7 +292,7 @@ export class Code extends VGroup {
       lineMobs.push(lineGroup);
 
       if (this.showLineNumbers) {
-        const num = new Text(String(idx + 1), { ...config, color: this.style.comment, align: "left" } as TextConfig);
+        const num = new Text(String(idx + lineNumbersFrom), { ...config, color: this.style.comment, align: "left" } as TextConfig);
         this.lineNumbers.add(num);
       }
     });

@@ -119,3 +119,15 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 - `config` is one shared object, so two overlapping async `withConfig()` calls
   see each other's values. Run them one after the other, or pass per-call
   options to `render()` instead.
+
+## `Code` line numbers from an offset
+
+`lineNumbersFrom` (manim's `line_numbers_from`) sets the number shown beside
+the first line, for an excerpt from the middle of a file. The default is 1.
+
+```js
+new Code(excerpt, { language: "ts", lineNumbersFrom: 120 }); // 120, 121, 122, ...
+```
+
+It has no effect with `lineNumbers: false`. `setCode()` and the edit
+animations keep the offset.
