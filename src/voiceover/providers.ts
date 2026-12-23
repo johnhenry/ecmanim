@@ -83,11 +83,24 @@ function estimateDuration(text: string, wordsPerSecond = 2.6): number {
   return Math.max(0.4, words / wordsPerSecond);
 }
 
-async function cacheFile(text: string, provider: string, ext: string, cacheDir?: string): Promise<string> {
+/**
+ * The cache path of one clip. `settings` are the options that change the audio (voice, model, speed): a clip made
+ * with one voice must not be handed back for another. Settings left undefined are not hashed, so a call that sets
+ * none keeps the name it had before settings were part of the key. Never pass a secret (an API key) here.
+ */
+async function cacheFile(
+  text: string,
+  provider: string,
+  ext: string,
+  cacheDir?: string,
+  settings: Record<string, unknown> = {},
+): Promise<string> {
   const { fs, os, path, crypto } = await nodeMods();
   const dir = cacheDir ?? path.join(os.tmpdir(), "ecmanim-voiceover");
   fs.mkdirSync(dir, { recursive: true });
-  const hash = crypto.createHash("sha1").update(provider + "|" + text).digest("hex").slice(0, 16);
+  const set = Object.keys(settings).filter((k) => settings[k] !== undefined).sort();
+  const suffix = set.length ? "|" + JSON.stringify(set.map((k) => [k, settings[k]])) : "";
+  const hash = crypto.createHash("sha1").update(provider + "|" + text + suffix).digest("hex").slice(0, 16);
   return path.join(dir, `${hash}.${ext}`);
 }
 
@@ -100,7 +113,7 @@ export const silentProvider: TTSProvider = {
   async synthesize(text, opts = {}) {
     const { cp, fs } = await nodeMods();
     const duration = estimateDuration(text, opts.speed ?? 2.6);
-    const file = await cacheFile(text, "silent", "wav", opts.cacheDir);
+    const file = await cacheFile(text, "silent", "wav", opts.cacheDir, { speed: opts.speed });
     if (!fs.existsSync(file)) {
       try {
         cp.execSync(
@@ -122,7 +135,7 @@ export const systemProvider: TTSProvider = {
   },
   async synthesize(text, opts = {}) {
     const { cp, fs } = await nodeMods();
-    const file = await cacheFile(text, "system", "wav", opts.cacheDir);
+    const file = await cacheFile(text, "system", "wav", opts.cacheDir, { voice: opts.voice });
     if (!fs.existsSync(file)) {
       // escape ", $, `, \ -- execSync runs this through a shell, and `text` is
       // caller-supplied narration prose, not a fixed string.
@@ -155,7 +168,7 @@ export const openaiProvider: TTSProvider = {
   available() { return !!process.env.OPENAI_API_KEY; },
   async synthesize(text, opts = {}) {
     const { fs } = await nodeMods();
-    const file = await cacheFile(text, "openai", "mp3", opts.cacheDir);
+    const file = await cacheFile(text, "openai", "mp3", opts.cacheDir, { voice: opts.voice, model: opts.model });
     if (!fs.existsSync(file)) {
       const resp = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
@@ -175,7 +188,7 @@ export const elevenLabsProvider: TTSProvider = {
   available() { return !!process.env.ELEVENLABS_API_KEY; },
   async synthesize(text, opts = {}) {
     const { fs } = await nodeMods();
-    const file = await cacheFile(text, "elevenlabs", "mp3", opts.cacheDir);
+    const file = await cacheFile(text, "elevenlabs", "mp3", opts.cacheDir, { voice: opts.voice, model: opts.model });
     if (!fs.existsSync(file)) {
       const voice = opts.voice ?? "21m00Tcm4TlvDq8ikWAM";
       const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}`, {

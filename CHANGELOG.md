@@ -31,6 +31,39 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- **Explainer icons `Checkmark`, `Exmark`, `SpeechBubble` and `ThoughtBubble`**
+  (#165), with their shared `Bubble` base class. They are vector paths built in
+  code, with no SVG asset, font or TeX. A bubble fits its body to `content`,
+  takes the side its tail leaves on as `direction`, and has `getTip()`,
+  `getBodyCenter()`, `moveTipTo()`, `pinTo()`, `addContent()` and
+  `positionMobjectInside()`. See [docs/icons.md](docs/icons.md), which also
+  lists what is not built yet (the body does not resize for later content,
+  `pinTo()` does not flip the bubble, and the remaining ManimGL drawings).
+
+- **Docs: [Render service API](docs/service.md)**, a page for the 18 exports of
+  `@johnhenry/ecmanim/service` (start a coordinator and a worker from code,
+  validate a job, verify a webhook signature, swap the job store or the
+  artifact storage), and the four helper exports of `./encoders`
+  (`createFrameEncoder`, `encodePng`, `msToDelay`, `crc32Update`) in
+  [docs/encoders.md](docs/encoders.md) (#222). Both entry points are now out of
+  the docs coverage baseline.
+
+### Fixed
+
+- **`voiceover()` bookmarks line up with the provider's word timings when the
+  words are not split at the script's spaces** (#174). The bookmark's word was
+  found by counting whitespace-separated tokens in the script, so a
+  free-standing `,` or `-`, a number the provider reports as two words (`3.14`
+  as `3` and `14`) and any text without spaces (Chinese, Japanese) put every
+  later bookmark on the wrong word. The script and the provider's words are now
+  matched by their letters and digits. Scripts whose words are separated by
+  spaces get the same times as before.
+- **Changing a voiceover's `voice`, `model` or `speed` no longer replays the
+  clip cached for the old setting** (#175). The clip cache was keyed on the
+  provider and the text only, so the same sentence with another voice returned
+  the first voice's file. Those settings are now part of the key. A call that
+  sets none of them keeps its old file name, so existing caches still hit; the
+  API key is not hashed.
 - `straightPath`, `pathAlongArc`, `clockwisePath`, `counterclockwisePath`, `pathAlongCircles` and `spiralPath` (with the `PathFunc` type) are exported from the package root, for `Transform`'s `pathFunc` option. `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. Refs #142.
 - `Mobject`: `getCriticalPoint`, `getEdgeCenter`, `getZenith`, `getNadir`, `getNumPoints`, `hasPoints`, `hasNoPoints`, `familyMembersWithPoints`, `nonemptySubmobjects`. `VMobject`: `getFillColor`, `getFillOpacity`, `getStrokeColor`, `getStrokeWidth`, `getStrokeOpacity` (each stroke getter takes `background`) and `getStyle`. All read-only. Refs #130.
 - `alwaysShift(mobject, direction, rate)` and `alwaysRotate(mobject, rate, opts)`; `addUpdater` takes `index` (insert at a position) and `callUpdater` (run once now with `dt = 0`). Refs #131.

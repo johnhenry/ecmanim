@@ -89,7 +89,6 @@
       "IntegerTable",
       "JumpSpring",
       "LARGE_BUFF",
-      "LEFT",
       "LEFT_SIDE",
       "LIGHTER_GRAY",
       "LIGHTER_GREY",
@@ -438,7 +437,6 @@
       "IntegerTable",
       "JumpSpring",
       "LARGE_BUFF",
-      "LEFT",
       "LEFT_SIDE",
       "LIGHTER_GRAY",
       "LIGHTER_GREY",
@@ -798,7 +796,6 @@
       "IntegerTable",
       "JumpSpring",
       "LARGE_BUFF",
-      "LEFT",
       "LEFT_SIDE",
       "LIGHTER_GRAY",
       "LIGHTER_GREY",
@@ -1063,12 +1060,6 @@
       "waitForRender",
       "zoomInTransition"
     ],
-    "./encoders": [
-      "crc32Update",
-      "createFrameEncoder",
-      "encodePng",
-      "msToDelay"
-    ],
     "./measure": [
       "SpaceConverter"
     ],
@@ -1156,7 +1147,6 @@
       "IntegerTable",
       "JumpSpring",
       "LARGE_BUFF",
-      "LEFT",
       "LEFT_SIDE",
       "LIGHTER_GRAY",
       "LIGHTER_GREY",
@@ -1445,26 +1435,6 @@
     ],
     "./physics/rapier3d": [
       "Rapier3DEngine"
-    ],
-    "./service": [
-      "DEFAULT_MAX_ATTEMPTS",
-      "FsStorage",
-      "JOB_STATES",
-      "MemoryJobStore",
-      "RENDER_OPTION_ALLOWLIST",
-      "SIGNATURE_HEADER",
-      "ServiceWorker",
-      "SqliteJobStore",
-      "WEBHOOK_BACKOFF_MS",
-      "WebhookScheduler",
-      "artifactExtension",
-      "createS3Storage",
-      "isUnsafeScenePath",
-      "sanitizeRenderOptions",
-      "signWebhook",
-      "startCoordinator",
-      "validateJobSpec",
-      "verifyWebhook"
     ],
     "./skeletal": [
       "MAX_WEIGHTED_ANCHORS",

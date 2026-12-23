@@ -44,6 +44,7 @@ export * from "./mobject/tips.ts";
 export * from "./mobject/arcs.ts";
 export * from "./mobject/polygram.ts";
 export * from "./mobject/shape_matchers.ts";
+export * from "./mobject/icons.ts";
 export * from "./mobject/vectors.ts";
 export * from "./mobject/labeled.ts";
 export * from "./mobject/boolean_ops.ts";

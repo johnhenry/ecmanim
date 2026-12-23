@@ -19,6 +19,7 @@ on the documentation site.
 | Install, render a first scene, pick a backend | [README](../README.md) |
 | Understand how the pieces fit | [Architecture](architecture.md) |
 | Render from the command line, cache, split into sections | [CLI reference](cli.md) |
+| Run the render service from your own program, verify its webhooks | [Render service API](service.md) |
 | Know what an optional capability needs (ffmpeg, TeX, Chrome, ...) | [External tools](external-tools.md) |
 | Choose where a scene renders | [Renderers](renderers.md) |
 
@@ -46,6 +47,7 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |
 | [Geometry figures](geometry-figures.md) | Textbook geometry from a declarative spec |
+| [Explainer icons](icons.md) | `Checkmark`, `Exmark`, `SpeechBubble`, `ThoughtBubble` |
 | [Particles](particles.md) | `ParticleSystem` and its presets |
 | [Physics](physics.md) | Analytic fields, waves, rigid bodies |
 | [Skeletal animation](skeletal.md) | Rigs, poses, pose tweens |
