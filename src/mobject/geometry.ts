@@ -203,8 +203,56 @@ export class DashedLine extends Line {
     return this;
   }
 
-  getStart() { return this.start; }
-  getEnd() { return this.end; }
+  // The last point of a dashed path is the end of the last dash, not the
+  // line's end, so the ends cannot simply be read off the points as Line
+  // does. `start`/`end` hold the ends `_dashify` last laid the dashes
+  // between; transforms move the points but not those fields (#238). While
+  // the points are still the ones `_dashify` produced, return the fields
+  // unchanged. Once they have moved, work the ends out from the first and
+  // last dash, which is exact for any affine transform (shift, rotate,
+  // scale, stretch) and for interpolating between two dashed lines with the
+  // same layout.
+  getStart(): number[] {
+    return this._dashEnds()?.[0] ?? this.start;
+  }
+
+  getEnd(): number[] {
+    return this._dashEnds()?.[1] ?? this.end;
+  }
+
+  // CE's DashedLine keeps its dashes under put_start_and_end_on; relaying
+  // them between the new ends does the same here. (Line's version would
+  // replace the dashes with one solid segment.)
+  putStartAndEndOn(start: number[], end: number[]): this {
+    this.start = [...start];
+    this.end = [...end];
+    return this._dashify(this.numDashes, this.dashedRatio);
+  }
+
+  /** Current [start, end] derived from the points, or undefined when the
+   *  points are exactly where `_dashify` put them (the fields are right). */
+  private _dashEnds(): [number[], number[]] | undefined {
+    const pts = this.points;
+    if (pts.length === 0) return undefined;
+    const first = pts[0], last = pts[pts.length - 1];
+    const n = this.numDashes;
+    // No dashes (n <= 0), or a point list that is no longer `n` dashes: the
+    // path is its own ends, as for Line.
+    if (!(n > 0) || pts.length !== 4 * n) return [first, last];
+    // Where `_dashify` put the first and last points for the stored ends.
+    const aLast = Math.min(1, (n - 1) / n + this.dashedRatio / n);
+    const first0 = this.start, last0 = V.lerp(this.start, this.end, aLast);
+    if (samePoint(first, first0) && samePoint(last, last0)) return undefined;
+    // The last dash ends a fraction `aLast` of the way along the line.
+    if (aLast > 1e-12) return [first, V.add(first, V.scale(V.sub(last, first), 1 / aLast))];
+    // One zero-length dash at the start: only the start is recoverable from
+    // the points, so carry the stored direction along (exact for a shift).
+    return [first, V.add(first, V.sub(this.end, this.start))];
+  }
+}
+
+function samePoint(a: number[], b: number[]): boolean {
+  return a[0] === b[0] && a[1] === b[1] && (a[2] ?? 0) === (b[2] ?? 0);
 }
 
 export interface ArrowConfig extends LineConfig {
