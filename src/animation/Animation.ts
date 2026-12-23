@@ -567,20 +567,6 @@ export interface FadeConfig extends AnimationConfig {
   targetPosition?: number[] | Mobject;
 }
 
-// FadeIn(a, b, c, { ... }) / FadeOut(a, b, c, { ... }): split the arguments
-// into the mobjects and the (optional, last) config.
-function fadeArgs(first: any, rest: any[]): { mobject: any; mobjects: any[] | null; config: FadeConfig } {
-  const args = rest.filter((a) => a != null);
-  let config: FadeConfig = {};
-  const last = args[args.length - 1];
-  if (args.length && typeof last === "object" && !Array.isArray(last) && !isMobjectLike(last)) config = args.pop();
-  for (const a of args) {
-    if (!isMobjectLike(a)) throw new TypeError("FadeIn / FadeOut take mobjects, then an optional config object as the last argument.");
-  }
-  if (args.length === 0) return { mobject: first, mobjects: null, config };
-  const mobjects = [first, ...args];
-  return { mobject: _groupOf(mobjects), mobjects, config };
-}
 
 function fadeTargetPoint(target: number[] | Mobject): number[] {
   const p = isMobjectLike(target) ? (target as Mobject).getCenter() : (target as number[]);
@@ -592,32 +578,15 @@ export class FadeIn extends Animation {
   scaleFactor: number;
   /** CE `target_position`; when set it replaces `shiftVec` at begin(). */
   targetPosition: number[] | Mobject | null;
-  /** The mobjects given, when more than one was (`mobject` is then a Group of them). */
-  fadeMobjects: Mobject[] | null;
   targetOpacities!: Array<{ fill: number; stroke: number; op: number }>;
   finalPoints!: number[][][];
   startPoints!: number[][][];
 
-  /**
-   * `new FadeIn(mobject, config?)`, or several mobjects before the config
-   * (`new FadeIn(a, b, c, { shift: UP })`), which fade in together as one
-   * group; each one is added to the scene on its own.
-   */
-  constructor(mobject: Mobject, ...rest: Array<Mobject | FadeConfig | undefined>) {
-    const { mobject: target, mobjects, config } = fadeArgs(mobject, rest);
-    super(target, { ...config, introducer: true });
+  constructor(mobject: Mobject, config: FadeConfig = {}) {
+    super(mobject, { ...config, introducer: true });
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
     this.targetPosition = config.targetPosition ?? null;
-    this.fadeMobjects = mobjects;
-  }
-
-  getMobjectsToIntroduce(): Mobject[] {
-    return this.fadeMobjects ? (this.introducer ? [...this.fadeMobjects] : []) : super.getMobjectsToIntroduce();
-  }
-
-  getMobjectsToRemove(): Mobject[] {
-    return this.fadeMobjects ? (this.remover ? [...this.fadeMobjects] : []) : super.getMobjectsToRemove();
   }
 
   setup(): void {
@@ -678,32 +647,15 @@ export class FadeOut extends Animation {
   scaleFactor: number;
   /** CE `target_position`; when set it replaces `shiftVec` at begin(). */
   targetPosition: number[] | Mobject | null;
-  /** The mobjects given, when more than one was (`mobject` is then a Group of them). */
-  fadeMobjects: Mobject[] | null;
   startOpacities!: Array<{ fill: number; stroke: number }>;
   startPoints!: number[][][];
   endPoints!: number[][][];
 
-  /**
-   * `new FadeOut(mobject, config?)`, or several mobjects before the config
-   * (`new FadeOut(a, b, c)`), which fade out together as one group; each one
-   * is removed from the scene.
-   */
-  constructor(mobject: Mobject, ...rest: Array<Mobject | FadeConfig | undefined>) {
-    const { mobject: target, mobjects, config } = fadeArgs(mobject, rest);
-    super(target, { ...config, remover: true });
+  constructor(mobject: Mobject, config: FadeConfig = {}) {
+    super(mobject, { ...config, remover: true });
     this.shiftVec = config.shift ?? [0, 0, 0];
     this.scaleFactor = config.scale ?? 1;
     this.targetPosition = config.targetPosition ?? null;
-    this.fadeMobjects = mobjects;
-  }
-
-  getMobjectsToIntroduce(): Mobject[] {
-    return this.fadeMobjects ? (this.introducer ? [...this.fadeMobjects] : []) : super.getMobjectsToIntroduce();
-  }
-
-  getMobjectsToRemove(): Mobject[] {
-    return this.fadeMobjects ? (this.remover ? [...this.fadeMobjects] : []) : super.getMobjectsToRemove();
   }
 
   setup(): void {

@@ -119,9 +119,9 @@ Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
   Functions are shared, so a callback that closes over the original mobject still points
   at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
 - `FadeIn` and `FadeOut` take `targetPosition`, a point or a mobject (its centre): `FadeIn`
-  starts there and moves into place, `FadeOut` ends there. It replaces `shift`. They also
-  take several mobjects before the config, `new FadeIn(a, b, c, { shift: UP })`, which fade
-  as one group; each mobject is added to (or removed from) the scene on its own.
+  starts there and moves into place, `FadeOut` ends there. It replaces `shift`. Manim's
+  `FadeIn(a, b, c)` is not taken: a second positional mobject throws a `TypeError`, so wrap
+  them, `new FadeIn(new Group(a, b, c))`.
 - `FadeInFromPoint(mobject, point)` and `FadeOutToPoint(mobject, point)` (ManimGL) fade
   while growing out of, or shrinking into, a point.
 - `VFadeIn(mobject)`, `VFadeOut(mobject)` and `VFadeInThenOut(mobject)` (ManimGL) change

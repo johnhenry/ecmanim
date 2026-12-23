@@ -281,7 +281,6 @@ test("FadeIn / FadeOut with one mobject are unchanged by the new arguments", () 
   });
   assert.equal(frames[0][0][1], 0);
   assert.equal(frames[1][0][1], 0.25);
-  assert.equal(anim.fadeMobjects, null);
   assert.deepEqual(anim.getMobjectsToIntroduce(), [m]);
   assert.deepEqual(new FadeOut(m).getMobjectsToRemove(), [m]);
   // An undefined config (optional argument forwarded by a wrapper) is still fine.
@@ -312,32 +311,12 @@ test("FadeIn starts at targetPosition; FadeOut ends there (CE target_position)",
   nearPts(pts(m), final); // geometry is put back once it has left, as before
 });
 
-test("FadeIn / FadeOut take several mobjects and fade them as one group", async () => {
-  const a = new Circle().shift([-2, 0, 0]), b = new Square().shift([2, 0, 0]), c = new Dot();
-  const finals = [pts(a), pts(b), pts(c)];
-  const fin = new FadeIn(a, b, c, { shift: [0, 1, 0], rateFunc: linear });
-  assert.ok(fin.mobject instanceof Group);
-  assert.deepEqual(fin.mobject.submobjects, [a, b, c]);
-  assert.deepEqual(fin.fadeMobjects, [a, b, c]);
-  assert.deepEqual(fin.getMobjectsToIntroduce(), [a, b, c]);
-  assert.deepEqual(fin.shiftVec, [0, 1, 0]);
-  fin.begin();
-  for (const m of [a, b, c]) assert.equal(m.strokeOpacity, 0);
-  near(a.getCenter(), [-2, -1, 0]);
-  near(b.getCenter(), [2, -1, 0]);
-  fin.finish();
-  [a, b, c].forEach((m, i) => nearPts(pts(m), finals[i]));
-
-  // No config: every argument is a mobject.
-  assert.deepEqual(new FadeIn(a, b).fadeMobjects, [a, b]);
-  assert.throws(() => new (FadeIn as any)(a, { shift: [1, 0, 0] }, b), TypeError);
-
-  const scene = new Scene();
-  await scene.play(new FadeIn(a, b, c, { runTime: 0.2 }));
-  assert.deepEqual(scene.mobjects, [a, b, c], "each one is added to the scene, not a wrapper group");
-  await scene.play(new FadeOut(a, c, { runTime: 0.2 }));
-  assert.deepEqual(scene.mobjects, [b], "each one is removed");
-  assert.equal(a.strokeOpacity, 1, "opacity restored after leaving, as with one mobject");
+test("FadeIn / FadeOut still reject a second positional mobject (#7)", () => {
+  const a = new Circle(), b = new Square();
+  assert.throws(() => new (FadeIn as any)(a, b), TypeError);
+  assert.throws(() => new (FadeOut as any)(a, b, { shift: [1, 0, 0] }), TypeError);
+  // Several mobjects fade as one through a group, as before.
+  assert.doesNotThrow(() => new FadeIn(new Group(a, b), { shift: [0, 1, 0] }));
 });
 
 test("other animations still reject a mobject in the config slot", () => {
