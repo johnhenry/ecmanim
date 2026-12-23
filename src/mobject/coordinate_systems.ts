@@ -816,6 +816,54 @@ export class Axes extends VGroup {
     return new Line(V.sub(p, half), V.add(p, half), { color, strokeColor: color });
   }
 
+  /**
+   * GL `get_scatterplot(x_values, y_values, **dot_config)`: one `Dot` per pair
+   * of data values, in order, in a `VGroup`. `dotConfig` goes to each `Dot`
+   * (`radius`, `color`, ...). GL returns a `DotCloud`; here the dots are
+   * separate mobjects. A pair with a non-finite value gets no dot.
+   */
+  getScatterplot(xValues: ArrayLike<number>, yValues: ArrayLike<number>, dotConfig: Record<string, any> = {}): VGroup {
+    if (xValues.length !== yValues.length) {
+      throw new RangeError(`getScatterplot: xValues and yValues must have the same length, got ${xValues.length} and ${yValues.length}`);
+    }
+    const dots = new VGroup();
+    for (let i = 0; i < xValues.length; i++) {
+      const x = xValues[i], y = yValues[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      dots.add(new Dot({ ...dotConfig, point: this.coordsToPoint(x, y) }));
+    }
+    return dots;
+  }
+
+  /**
+   * GL `bind_graph_to_func(graph, func, jagged=False)`: redraw `graph` from
+   * `func` now and on every frame, so a function that reads a `ValueTracker`
+   * (or anything else that changes) keeps its graph up to date. The x values
+   * are the ones the graph was sampled at when it was bound. Points are
+   * joined by a smooth curve, or by straight segments with `jagged: true`;
+   * the graph becomes one path. Returns `graph`; its `underlyingFunction` is
+   * set to `func`, so `inputToGraphPoint` and the label helpers follow it.
+   */
+  bindGraphToFunc<T extends VMobject>(graph: T, func: (x: number) => number, opts: { jagged?: boolean } = {}): T {
+    const g = graph as any;
+    const xs: number[] = g._domainSamples
+      ? g._domainSamples.map((d: number[]) => d[0])
+      : graph.getAnchors().map((p) => this.xAxis.pointToNumber(p));
+    g.underlyingFunction = func;
+    graph.addUpdater((mob: any) => {
+      const samples: Array<[number, number]> = [];
+      for (const x of xs) {
+        const y = func(x);
+        if (Number.isFinite(y)) samples.push([x, y]);
+      }
+      const points = samples.map(([x, y]) => this.coordsToPoint(x, y));
+      if (opts.jagged || points.length < 3) mob.setPointsAsCorners(points);
+      else mob.setPointsSmoothly(points);
+      mob._domainSamples = samples;
+    }, { callUpdater: true });
+    return graph;
+  }
+
   // --- Labels --------------------------------------------------------------
   private _mkLabel(label: any, color?: ColorLike): VMobject {
     if (label instanceof VMobject) return label;

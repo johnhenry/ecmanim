@@ -312,6 +312,30 @@ Lines from an axis to a point, and label options:
 - `getGraphLabel(graph, label, { dot: true, dotConfig })` adds a `Dot` on the
   graph at the labelled point and sets it as `label.dot`.
 
+Scatter plots, live graphs and surfaces:
+
+- `getScatterplot(xValues, yValues, dotConfig)` (ManimGL) returns a `VGroup` with one
+  `Dot` per pair of data values. ManimGL returns a `DotCloud`; here the dots are separate
+  mobjects, so very large data sets are slower. A pair with a non-finite value gets no dot.
+- `bindGraphToFunc(graph, func, { jagged })` (ManimGL) redraws `graph` from `func` now and
+  on every frame, at the x values it was sampled at, so a function that reads a
+  `ValueTracker` keeps its graph up to date. The points are joined by a smooth curve, or by
+  straight segments with `jagged: true`. ManimGL's `get_discontinuities` is not
+  supported: the graph is one path.
+- `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)
+  returns the `Surface` z = `func(x, y)` in the axes' coordinates. The ranges default to
+  the axes' x and y ranges, `colorscale` colours the faces by height (or by x or y with
+  `colorscaleAxis` 0 or 1), and other options go to `Surface`. It is on `ThreeDAxes` only.
+
+```js
+import { Axes, ValueTracker } from "@johnhenry/ecmanim";
+
+const axes = new Axes({ xRange: [-3, 3, 1], yRange: [-2, 2, 1] });
+const a = new ValueTracker(1);
+const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValue() * x));
+// in construct(): this.add(axes, wave); await this.play(a.animate.setValue(3));
+```
+
 ## ComplexPlane
 
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
