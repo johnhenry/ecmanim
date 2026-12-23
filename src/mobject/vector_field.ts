@@ -33,6 +33,49 @@ function colorFromRamp(colors: ColorLike[], alpha: number): Color {
   return Color.lerp(colors[lo], colors[hi], scaled - lo);
 }
 
+/**
+ * Sample the solution of the autonomous system `dstate/dt = func(state)`
+ * starting from `state0` (ManimGL's `ode_solution_points`). Returns the state
+ * at t = 0, dt, 2dt, ... for every t < `time`, so the first entry is a copy
+ * of `state0` and there are ceil(time / dt) entries.
+ *
+ * The state may have any length (a 3D point, or a longer phase-space vector).
+ * Integration is fixed-step 4th-order Runge-Kutta with step `dt`; ManimGL
+ * uses SciPy's adaptive RK45, so results agree to the solver's accuracy, not
+ * bit for bit. A pure function: the same inputs give the same points.
+ */
+export function odeSolutionPoints(
+  func: (state: number[]) => number[],
+  state0: number[],
+  time: number,
+  dt = 0.01,
+): number[][] {
+  if (!(dt > 0) || !Number.isFinite(dt)) throw new RangeError(`odeSolutionPoints: dt must be a positive number, got ${dt}`);
+  if (!Number.isFinite(time)) throw new RangeError(`odeSolutionPoints: time must be finite, got ${time}`);
+  const count = Math.max(0, Math.ceil(time / dt - 1e-9));
+  const n = state0.length;
+  const axpy = (y: number[], k: number[], h: number): number[] => {
+    const out = new Array<number>(n);
+    for (let i = 0; i < n; i++) out[i] = y[i] + h * (k[i] ?? 0);
+    return out;
+  };
+  const out: number[][] = [];
+  let y = state0.slice();
+  for (let step = 0; step < count; step++) {
+    out.push(y.slice());
+    const k1 = func(y);
+    const k2 = func(axpy(y, k1, dt / 2));
+    const k3 = func(axpy(y, k2, dt / 2));
+    const k4 = func(axpy(y, k3, dt));
+    const next = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+      next[i] = y[i] + (dt / 6) * ((k1[i] ?? 0) + 2 * (k2[i] ?? 0) + 2 * (k3[i] ?? 0) + (k4[i] ?? 0));
+    }
+    y = next;
+  }
+  return out;
+}
+
 export interface VectorFieldConfig {
   colorScheme?: (point: number[]) => number; // maps point -> scalar to color by
   minColorScheme?: number;

@@ -31,6 +31,13 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- Colour helpers (#147): `Color.toHsl()`, `Color.fromHsl(h, s, l, a?)`, `Color.invert(withAlpha?)`, `Color.toInteger()`, `Color.contrasting(threshold?, light?, dark?)` and `interpolateColorByHsl(c1, c2, alpha)`. See `docs/manim-helpers.md`.
+- `ThreeDCamera` accessors (#148): `getPhi`/`setPhi`, `getTheta`/`setTheta`, `getGamma`/`setGamma`, `getZoom`/`setZoom`, `getFocalDistance`/`setFocalDistance`, and `incrementTheta`/`incrementPhi`/`incrementGamma`. They read and write the existing fields.
+- `Mobject.fixInFrame()`, `unfixFromFrame()` and `isFixedInFrame()` (#160): set, clear and read the flag `ThreeDScene.addFixedInFrameMobjects()` sets, on the mobject and its family. Read by the Canvas renderer's 3D z-buffer path only, as before.
+- `Scene` z-order helpers and accessors (#144): `bringToFront()` takes several mobjects (one works as before), plus `bringToBack(...mobs)`, `removeAllExcept(...mobs)`, `replace(old, new)`, `getTopLevelMobjects()` and `getMobjectFamilyMembers()`.
+- `withConfig(overrides, fn)` in `@johnhenry/ecmanim/node` (#146): runs `fn` with the overrides merged into `config` and restores `config` afterwards, also when `fn` throws or its promise rejects (manim's `tempconfig`).
+- `Code` option `lineNumbersFrom` (#154): the number shown beside the first line. Default 1, which builds the same mobject as before.
+- `odeSolutionPoints(func, state0, time, dt?)` (#164): samples the solution of `dstate/dt = func(state)` with fixed-step RK4 (ManimGL's `ode_solution_points`).
 - **Explainer icons `Checkmark`, `Exmark`, `SpeechBubble` and `ThoughtBubble`**
   (#165), with their shared `Bubble` base class. They are vector paths built in
   code, with no SVG asset, font or TeX. A bubble fits its body to `content`,

@@ -120,6 +120,26 @@ export class ThreeDCamera extends Camera {
     return V.normalize(this.lightSource);
   }
 
+  // --- Accessors (CE three_d_camera.py get_phi/set_phi ..., GL camera_frame
+  // increment_theta ...). Thin wrappers over the plain fields above; angles
+  // are radians.
+  getPhi(): number { return this.phi; }
+  setPhi(value: number): this { this.phi = value; return this; }
+  getTheta(): number { return this.theta; }
+  setTheta(value: number): this { this.theta = value; return this; }
+  getGamma(): number { return this.gamma; }
+  setGamma(value: number): this { this.gamma = value; return this; }
+  getZoom(): number { return this.zoom; }
+  setZoom(value: number): this { this.zoom = value; return this; }
+  getFocalDistance(): number { return this.focalDistance; }
+  setFocalDistance(value: number): this { this.focalDistance = value; return this; }
+  /** Add `dTheta` radians to the azimuth (GL `increment_theta`). */
+  incrementTheta(dTheta: number): this { this.theta += dTheta; return this; }
+  /** Add `dPhi` radians to the polar angle (GL `increment_phi`). Not clamped. */
+  incrementPhi(dPhi: number): this { this.phi += dPhi; return this; }
+  /** Add `dGamma` radians to the roll (GL `increment_gamma`). */
+  incrementGamma(dGamma: number): this { this.gamma += dGamma; return this; }
+
   setOrientation({ phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation = {}): this {
     if (phi != null) this.phi = phi;
     if (theta != null) this.theta = theta;

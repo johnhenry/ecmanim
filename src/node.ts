@@ -36,7 +36,7 @@ export * from "./index.ts";
 // so this is no longer required just to avoid the raster/estimate fallback.
 export { loadVectorFont, loadVectorFontSync, resolveFontPath };
 export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.ts";
-export { config, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
+export { config, resolveConfig, loadConfigFile, withConfig, QUALITY_PRESETS } from "./_config.ts";
 // Parallel segment rendering (worker_threads over the partial-movie cache).
 export { renderParallel, renderSegmentRange } from "./node-parallel.ts";
 export { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
