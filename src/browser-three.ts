@@ -13,6 +13,7 @@ import { ThreeDCamera } from "./scene/three_d.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
+import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
@@ -31,6 +32,9 @@ export interface ThreeOptions {
   antialias?: boolean;
   bitrate?: number;
   three?: any;
+  /** play() only: aborting stops playback (including `loop: true`) and
+   *  rejects play() with `signal.reason`. */
+  signal?: AbortSignal;
   // Post-processing pass config (bloom/film/glitch/LUT/custom shaders) --
   // see src/renderer/three_post.ts. Loaded via enablePostProcessing() before
   // the render loop starts.
@@ -57,8 +61,9 @@ function resolveCamera(options: ThreeOptions, pixelWidth: number, pixelHeight: n
 
 // Live real-time playback on a canvas, GPU-rendered.
 export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
-  const { canvas, background = "#000000", loop = false } = options;
+  const { canvas, background = "#000000", loop = false, signal } = options;
   if (!canvas) throw new Error("browser-three play() requires an options.canvas element");
+  signal?.throwIfAborted();
   const THREE = await loadThree(options);
 
   const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
@@ -71,20 +76,28 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
   const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
-  const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
-  do {
-    const scene = makeScene(sceneOrConstruct, { fps, camera });
-    const start = performance.now();
-    let frame = 0;
-    scene.frameHandler = async (mobjects: any) => {
-      renderer.render(mobjects);
-      frame++;
-      const target = start + (frame * 1000) / fps;
-      while (performance.now() < target) await nextFrame();
-    };
-    await runConstruct(sceneOrConstruct, scene);
-  } while (loop);
+  try {
+    do {
+      const scene = makeScene(sceneOrConstruct, { fps, camera });
+      const start = performance.now();
+      let frame = 0;
+      scene.frameHandler = async (mobjects: any) => {
+        signal?.throwIfAborted();
+        renderer.render(mobjects);
+        frame++;
+        const target = start + (frame * 1000) / fps;
+        while (performance.now() < target) await abortableFrame(signal);
+      };
+      await runConstruct(sceneOrConstruct, scene);
+      // Also covers a construct() that caught the rejection itself.
+      signal?.throwIfAborted();
+    } while (loop);
+  } catch (e) {
+    // A rejected caller never receives the renderer, so free it here.
+    if (signal?.aborted) renderer.dispose();
+    throw e;
+  }
 
   return { canvas, renderer };
 }

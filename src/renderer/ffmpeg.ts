@@ -8,6 +8,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync } from "node:fs";
 import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
+import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
+import type { EncoderSettings } from "../core/encoder_settings.ts";
 
 // Process- and thread-unique, monotonically-increasing suffix for temp partial
 // files (see encodeFrames() below). worker_threads share one process.pid, so
@@ -34,15 +36,15 @@ export function tempPathFor(outPath: string): string {
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
-// Start an ffmpeg process reading PNGs (default) or straight-alpha RGBA from
-// stdin. Keep PNG input for existing callers; Node video renderers select RGBA.
-// Codec/pixel-format is chosen by `format` ("webm" | "gif" | "mov" |
-// otherwise mp4/h264). `transparent` is accepted for signature compatibility but
-// unused here — transparency is decided upstream by picking the .mov (prores)
-// container, since h264 cannot store an alpha channel.
-export function startFfmpeg(
-  { fps, pixelWidth, pixelHeight, outPath, format, verbose, inputFormat = "png" }: any,
-) {
+// The ffmpeg argument vector for a frame encode reading PNGs (default) or
+// straight-alpha RGBA from stdin. Pure. Codec/pixel-format is chosen by
+// `format` ("webm" | "gif" | "mov" | otherwise mp4/h264). `encoderSettings`
+// (see core/encoder_settings.ts) replaces the h264 preset / CRF and adds
+// `-threads`; without it the arguments are exactly the long-standing defaults.
+export function ffmpegEncodeArgs(
+  { fps, pixelWidth, pixelHeight, outPath, format, inputFormat = "png", encoderSettings }: any,
+): string[] {
+  const settings: EncoderSettings = encoderSettings ?? {};
   const input = inputFormat === "rgba"
     ? ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${pixelWidth}x${pixelHeight}`,
       // @napi-rs/canvas's PNGs carry sRGB tags. Rawvideo has no header, so
@@ -66,10 +68,23 @@ export function startFfmpeg(
     args.push("-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le");
   } else {
     // mp4 / h264. h264 cannot store alpha; transparency uses the .mov fallback.
-    args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "18", "-movflags", "+faststart");
+    args.push(
+      "-c:v", "libx264", "-pix_fmt", "yuv420p",
+      "-preset", settings.encoderPreset ?? DEFAULT_ENCODER_PRESET,
+      "-crf", String(settings.crf ?? DEFAULT_CRF),
+      "-movflags", "+faststart",
+    );
   }
+  if (settings.threads !== undefined) args.push("-threads", String(settings.threads));
   args.push(outPath);
-  return spawn("ffmpeg", args, { stdio: ["pipe", "inherit", verbose ? "inherit" : "ignore"] });
+  return args;
+}
+
+// Start an ffmpeg process for ffmpegEncodeArgs(). `transparent` is accepted for
+// signature compatibility but unused here — transparency is decided upstream by
+// picking the .mov (prores) container, since h264 cannot store an alpha channel.
+export function startFfmpeg(opts: any) {
+  return spawn("ffmpeg", ffmpegEncodeArgs(opts), { stdio: ["pipe", "inherit", opts.verbose ? "inherit" : "ignore"] });
 }
 
 // Await the write callback so at most one frame is pending, even for large

@@ -42,6 +42,8 @@ import type { SegmentRecord } from "./scene/render_frame.ts";
 import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
+import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
+import type { EncoderPreset, EncoderSettings } from "./core/encoder_settings.ts";
 
 export interface RenderParallelOptions {
   fps?: number;
@@ -59,6 +61,13 @@ export interface RenderParallelOptions {
   verbose?: boolean;
   disableCaching?: boolean;
   camera?: any;
+  /** libx264 preset / CRF for mp4 output, ffmpeg `-threads`, and the `draft`
+   *  shortcut (ultrafast + crf 28). Same contract as RenderOptions; workers
+   *  encode with them and non-default partials are cached apart. */
+  encoderPreset?: EncoderPreset | (string & {});
+  crf?: number;
+  threads?: number;
+  draft?: boolean;
   /** Scene params, validated by the scene's static `schema` (same contract
    *  as node.ts render()). Salted into the partial cache key — personalized
    *  renders never collide on cached partials. */
@@ -97,6 +106,9 @@ interface Resolved {
   partialExt: string;
   outPath: string;
   cacheDir: string;
+  encoderSettings: EncoderSettings;
+  /** Partial cache-key suffix for non-default encoder settings ("" by default). */
+  encoderSalt: string;
 }
 
 function resolveRender(options: RenderParallelOptions): Resolved {
@@ -119,7 +131,9 @@ function resolveRender(options: RenderParallelOptions): Resolved {
 
   const outPath = resolve(options.outPath ?? options.output ?? (format === "apng" || format === "zip" ? `output.${format}` : "output.mp4"));
   const cacheDir = join(dirname(outPath), "partial");
-  return { fps, pixelWidth, pixelHeight, background, format, partialExt, outPath, cacheDir };
+  const encoderSettings = resolveEncoderSettings(options);
+  const encoderSalt = encoderCacheSalt(format, encoderSettings);
+  return { fps, pixelWidth, pixelHeight, background, format, partialExt, outPath, cacheDir, encoderSettings, encoderSalt };
 }
 
 // ---------------------------------------------------------------------------
@@ -233,7 +247,7 @@ export async function renderSegmentRange(
   const params = await resolveParams(target, options.params);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "");
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   mkdirSync(r.cacheDir, { recursive: true });
@@ -243,7 +257,7 @@ export async function renderSegmentRange(
   // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
   // this worker are skipped (frames not emitted) but time still advances — so the
   // scene state entering each assigned segment is identical to a full render.
-  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, verbose });
+  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, verbose, encoderSettings: r.encoderSettings });
   const segHashes = new Map<number, string>();
   let activeSeg = -2; // -2 = no active assigned segment; -1 = init bucket
   let reused = 0;
@@ -306,7 +320,7 @@ export async function renderParallel(
   const params = await resolveParams(target, options.params);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "");
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   const manifest: SegmentRecord[] = await discoverSegments(
@@ -341,6 +355,7 @@ export async function renderParallel(
       params: options.params,
       onProgress: options.onProgress,
       ...(options.timeline ? { timeline: options.timeline } : {}),
+      ...r.encoderSettings,
     });
     return {
       outPath: res.output ?? r.outPath,
