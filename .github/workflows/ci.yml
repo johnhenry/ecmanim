@@ -15,8 +15,10 @@ jobs:
       os: '["ubuntu-latest"]'
       # ffmpeg is a system dependency the JS test/build suite needs; folded
       # into install-command since the reusable workflow's install step is
-      # the only hook that runs before the gate.
-      install-command: sudo apt-get update && sudo apt-get install -y ffmpeg && npm ci
+      # the only hook that runs before the gate. fonts-dejavu-core is the
+      # font test/golden/ass/ was drawn with (test/ass-mobject.test.ts fails
+      # here, not skips, when it is missing).
+      install-command: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core && npm ci
       gate-commands: |
         git fetch --unshallow --quiet || true
         npm run type-check

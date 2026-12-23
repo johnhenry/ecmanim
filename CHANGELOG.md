@@ -37,6 +37,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- The ASS golden-frame tests (`test/ass-mobject.test.ts`) load the font their goldens were drawn with, DejaVu Sans 2.37, by name (or `ECMANIM_PINNED_FONT=<path>`) instead of the machine's default sans. On a machine whose default sans is another font (Noto Sans on NixOS, Helvetica on macOS) 20 of them failed with 1-3% pixel differences. Without that font they skip with the reason printed; in CI, or with `ECMANIM_REQUIRE_PINNED_FONT=1`, a missing font is a failure, and CI installs `fonts-dejavu-core` for the main test job. Test-only; no golden changed.
 - `ecmanim init` and the `py2ts` command import from the package name they were installed under, so their output resolves with `@johnhenry/ecmanim`. The `py2ts()` function's default is unchanged.
 - `renderGL` scene modules may import `@johnhenry/ecmanim/browser-three`.
 - The render-service worker no longer waits forever on a progress report that never settles (#190).
