@@ -229,3 +229,56 @@ test("ShowCreationThenFadeOut draws, fades and removes the mobject", async () =>
   assert.equal(s.mobjects.includes(c), false);
   assert.equal(new ShowCreationThenFadeOut(new Circle(), { runTime: 1 }).runTime, 1);
 });
+
+import {
+  ShowCreationThenDestruction, ShowPassingFlashAround, ShowCreationThenDestructionAround, ShowCreationThenFadeAround,
+  CircleIndicate, WiggleOutThenIn, Wiggle,
+} from "../src/index.ts";
+
+test("ShowCreationThenDestruction draws the path whole by mid-way, then erases it from its start", async () => {
+  const s = new Scene({ fps: 10 });
+  const c = new Circle();
+  const windows: number[][] = [];
+  s.frameHandler = async () => { windows.push([c.strokeStart, c.strokeEnd]); };
+  await s.play(new ShowCreationThenDestruction(c, { rateFunc: linear, runTime: 1.2 }));
+  near(windows[1][0], 0); near(windows[1][1], 0.5, 1e-8);
+  near(windows[5][0], 0); near(windows[5][1], 1);
+  near(windows[9][0], 0.5, 1e-8); near(windows[9][1], 1);
+  assert.equal(s.mobjects.includes(c), false);
+  assert.deepEqual([c.strokeStart, c.strokeEnd], [0, 1], "the stroke is whole again for a later use");
+});
+
+test("the *Around animations and CircleIndicate use a temporary path; the mobject is untouched", async () => {
+  const cases: Array<[any, number]> = [[ShowPassingFlashAround, 2.2], [ShowCreationThenDestructionAround, 2.2], [ShowCreationThenFadeAround, 2.2], [CircleIndicate, 2.5 / 1.2]];
+  for (const [Cls, width] of cases) {
+    const s = new Scene({ fps: 10 });
+    const sq = new Square({ sideLength: 2, strokeWidth: 0 }).moveTo([1, 1, 0]);
+    s.add(sq);
+    const before = JSON.stringify([sq.points, sq.strokeWidth, sq.strokeOpacity]);
+    const anim = new Cls(sq);
+    near(anim.path.getWidth(), width, 1e-3);
+    let shown = 0;
+    s.frameHandler = async (mobs: any[]) => { if (mobs.includes(anim.path)) shown++; };
+    await s.play(anim);
+    assert.ok(shown > 0, `${Cls.name}: path shown`);
+    assert.deepEqual(s.mobjects, [sq], `${Cls.name}: only the mobject is left`);
+    assert.equal(JSON.stringify([sq.points, sq.strokeWidth, sq.strokeOpacity]), before, Cls.name);
+    const fixed = new Square();
+    (fixed as any)._fixedInFrame = true;
+    assert.equal(new Cls(fixed).path._fixedInFrame, true, Cls.name);
+  }
+  assert.equal(new ShowPassingFlashAround(new Square()).timeWidth, 0.1);
+  assert.equal(new ShowCreationThenDestructionAround(new Square(), { timeWidth: 1.5 }).timeWidth, 1.5);
+  assert.equal(WiggleOutThenIn, Wiggle);
+});
+
+test("CircleIndicate grows by scaleFactor to its full size mid-way and back", async () => {
+  const s = new Scene({ fps: 10 });
+  const sq = new Square({ sideLength: 2 });
+  const anim = new CircleIndicate(sq, { rateFunc: (t: number) => 1 - Math.abs(2 * t - 1), buff: 0.5, scaleFactor: 1.5, strokeWidth: 6 });
+  const seen: number[][] = [];
+  s.frameHandler = async () => { seen.push([anim.path.getWidth(), anim.path.strokeWidth]); };
+  await s.play(anim);
+  near(seen[4][0], 3, 1e-3); near(seen[4][1], 6, 1e-6);
+  near(seen[9][0], 2, 1e-3); near(seen[9][1], 0, 1e-6);
+});

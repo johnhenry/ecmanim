@@ -211,7 +211,14 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   (yellow), `strokeWidth` (4), `timeWidth` (1), and the animation options. The path is
   temporary: added when the animation starts, removed when it ends. ManimGL's `taper_width`
   is not ported. `ShowCreationThenFadeOut(mobject)` draws the mobject, fades it out and
-  removes it.
+  removes it; `ShowCreationThenDestruction(mobject)` draws it and then erases it from its
+  start. `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and
+  `ShowCreationThenFadeAround` do the same with a rectangle about the mobject, and
+  `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
+  again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
+  the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
+  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
+  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
 
 Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
 ([#142](https://github.com/johnhenry/ecmanim/issues/142)).
@@ -311,6 +318,23 @@ whole formula is scaled to, not a per-glyph size, as for its option. Unlike Mani
 value read back is the size last given: `scale()` does not change it. `RasterText` (and so
 `DecimalNumber`) keeps `fontSize` as a plain field. `measureText()` reports `fontSize: 0`
 for a formula, as before.
+
+## Typed `.animate` and closed option types
+
+`mob.animate` is typed `any`. `animateOf(mob)` is the same builder typed as `Animate<M>`:
+the mobject's own methods with their parameter types, so a misspelled method is an error.
+
+`NumberLineConfig`, `AxesConfig` and `NumberPlaneConfig` accept any key, so a misspelled
+option is ignored. `StrictNumberLineConfig`, `StrictAxesConfig` and `StrictNumberPlaneConfig`
+list only the options that are read; opt in with `satisfies`:
+
+```ts
+animateOf(circle, { runTime: 2 }).shift([1, 0, 0]).scale(2);
+new NumberLine({ xRange: [0, 5], includeNumbers: true } satisfies StrictNumberLineConfig);
+```
+
+`ClosedOptions<T>` removes the index signature from any options type. All of these are
+types only, except `animateOf`.
 
 ## NumberLine
 

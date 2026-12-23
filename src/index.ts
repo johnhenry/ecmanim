@@ -247,8 +247,11 @@ export { Player, bindScroll, bindPlayerToScroll, computeScrollProgress } from ".
 export type { ScrollBindingOptions, ScrollBinding, ScrollProgressInput } from "./player.ts";
 export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from "./animation/movement.ts";
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
-export { FlashAround, FlashUnder, ShowCreationThenFadeOut } from "./animation/indication_extra.ts";
-export type { FlashAroundConfig } from "./animation/indication_extra.ts";
+export {
+  FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+} from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";

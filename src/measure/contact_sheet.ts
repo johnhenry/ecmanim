@@ -16,6 +16,17 @@ export interface ContactSheetFrame {
   height: number;
   /** Text for the strip under the tile. */
   caption?: string;
+  /** Outlines drawn over the picture, in the frame's own pixels (top-left origin). */
+  boxes?: ReadonlyArray<ContactSheetBox>;
+}
+
+/** An outline on a frame, with an optional label on a filled tag at its top-left corner. */
+export interface ContactSheetBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label?: string;
 }
 
 export interface ContactSheetOptions {
@@ -38,6 +49,8 @@ export interface ContactSheetOptions {
   captionFontSize?: number;
   /** Caption font family (default: a system sans-serif font). */
   captionFontFamily?: string;
+  /** Colour of the outlines and tags of a frame's `boxes` (default "#ff3b30"). */
+  boxColor?: string;
   /** Also return each sheet's RGBA pixels as `data`. */
   raw?: boolean;
   /** An already-imported `@napi-rs/canvas` module (tests, custom builds). */
@@ -136,6 +149,48 @@ function fitCaption(ctx: any, text: string, maxWidth: number): string {
   return `${head}...${tail}`;
 }
 
+/** Outlines in pixels of the tile, kept inside it: a box past the edge is cut at the edge, one wholly outside lies along it. */
+function drawBoxes(
+  ctx: any, boxes: ReadonlyArray<ContactSheetBox>, area: { x: number; y: number; width: number; height: number },
+  scale: number, color: string, font: { size: number; family: string },
+): void {
+  const line = 3, inset = line / 2;
+  const cx = (v: number) => Math.min(area.x + area.width - inset, Math.max(area.x + inset, v));
+  const cy = (v: number) => Math.min(area.y + area.height - inset, Math.max(area.y + inset, v));
+  const drawn = boxes.map((b) => {
+    // A few pixels of room, so the outline of a thin line is still a box.
+    const x0 = cx(area.x + b.x * scale - 4), x1 = cx(area.x + (b.x + b.width) * scale + 4);
+    const y0 = cy(area.y + b.y * scale - 4), y1 = cy(area.y + (b.y + b.height) * scale + 4);
+    return { x0, y0, x1, y1, label: b.label };
+  });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  for (const b of drawn) ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  // Tags last, so no outline crosses a number, and each beside the tags already there.
+  ctx.font = `bold ${font.size}px ${font.family}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  const tags: Array<{ x: number; y: number; w: number; h: number }> = [];
+  for (const b of drawn) {
+    if (!b.label) continue;
+    const h = font.size + 6, w = Math.max(h, Math.ceil(ctx.measureText(b.label).width) + 10);
+    const right = area.x + area.width - w, bottom = area.y + area.height - h;
+    const x0 = Math.max(area.x, Math.min(right, b.x0 - inset));
+    let x = x0, y = Math.max(area.y, Math.min(bottom, b.y0 - inset - h));
+    const clash = () => tags.find((t) => x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h);
+    for (let hit = clash(), tries = 0; hit && tries < 200; hit = clash(), tries++) {
+      x = hit.x + hit.w + 1;
+      if (x > right) { x = x0; y = y + h + 1; if (y > bottom) y = area.y; }
+    }
+    x = Math.max(area.x, Math.min(right, x));
+    tags.push({ x, y, w, h });
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(b.label, x + w / 2, y + h / 2);
+  }
+}
+
 /**
  * Tile frames onto contact sheets: `columns` by `rows` per sheet (3 by 2 by
  * default), each frame scaled to fit a `tileWidth` by `tileHeight` tile (960
@@ -156,7 +211,7 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
   const canvasModule = opts.canvasModule ?? await loadContactSheetCanvas();
   const { createCanvas } = canvasModule;
   let captionFamily = opts.captionFontFamily ?? "sans-serif";
-  if (!opts.captionFontFamily && frames.some((f) => f.caption)) {
+  if (!opts.captionFontFamily && frames.some((f) => f.caption || f.boxes?.some((b) => b.label))) {
     // The generic "sans-serif" does not resolve everywhere (on some Linux setups text then draws as
     // nothing), so the default caption font is a system font file registered under a name of its own.
     // That leaves every family other code draws with as it was. Without any font file the generic stays.
@@ -184,7 +239,9 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
       sctx.putImageData(image, 0, 0);
       const scale = Math.min(tile.width / f.width, tile.height / f.height);
       const w = Math.max(1, Math.round(f.width * scale)), h = Math.max(1, Math.round(f.height * scale));
-      ctx.drawImage(src, tile.x + Math.round((tile.width - w) / 2), tile.y + Math.round((tile.height - h) / 2), w, h);
+      const at = { x: tile.x + Math.round((tile.width - w) / 2), y: tile.y + Math.round((tile.height - h) / 2), width: w, height: h };
+      ctx.drawImage(src, at.x, at.y, w, h);
+      if (f.boxes?.length) drawBoxes(ctx, f.boxes, at, scale, opts.boxColor ?? "#ff3b30", { size: Math.min(20, Math.max(8, Math.round(tile.height / 27))), family: captionFamily });
       if (f.caption && tile.caption.height > 0) {
         ctx.fillStyle = opts.captionColor ?? "#ffffff";
         ctx.font = `${fontSize}px ${captionFamily}`;

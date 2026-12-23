@@ -357,13 +357,21 @@ time is inside the window, ends included. `idx` is the index
 of the segment in the report's `segments`, and `file:line` is that segment's
 play()/wait() call.
 
+Each problem the report saw at a frame is boxed in red there, one box per
+measured rectangle, tagged with the problem's number: its place in the report,
+from 1, so box 2 is the second problem of the text report and `problems[1]` of
+the JSON. The report itself is unchanged by `--storyboard`; stderr lists the
+numbers with each problem's `key` and the tiles it is on. A picture equal to the
+one before is kept when it shows a problem that one did not. A problem whose
+rectangle is off the picture is marked at the edge.
+
 From code, in three steps that are each usable alone:
 
 ```js
 import { inspectMotion, segmentEnds, storyboardFrames } from "@johnhenry/ecmanim/measure";
 import { renderStoryboard, contactSheets, contactSheetLayout, storyboardCaption } from "@johnhenry/ecmanim/node";
 
-const report = await inspectMotion(MyScene, { sampling: { mode: "segments" } });
+const report = await inspectMotion(MyScene, { sampling: { mode: "segments" }, allOccurrences: true });
 const board = await renderStoryboard(MyScene, report);
 board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, sheet.png));
 ```
@@ -372,17 +380,17 @@ board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, shee
 |---|---|---|
 | `segmentEnds(segments, sceneDuration?, lastFrame?)` | `./measure` | A report's `segments` record where each play()/wait() starts. This returns where each ends: `{ index, kind, time, frame, frames, source, animations }`, the end being the next segment's start, or `sceneDuration` for the last. Without a duration the last segment is left out. `frames` is 0, and `frame` null, for a segment that produced no frame |
 | `storyboardFrames(report, window?)` | `./measure` | `{ explicit, frames }`: the frames a storyboard of the report shows, each `{ index, frame, time, source }`. `explicit` is true when the report sampled `times`. `window` (`{ from?, to? }`, seconds) keeps only the frames inside it |
-| `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below), `dropIdentical` and `window`. Renders at the tile size unless a size or quality is given. Writes no files |
-| `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption? }`, onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, and `raw: true` to get each sheet's pixels as `data` as well |
+| `problemsAtFrame(report, frame)` | `./measure` | The problems the report saw at a frame: `[{ number, key, check, severity, bounds }]`, `number` being the place in `report.problems` from 1 |
+| `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below), `dropIdentical`, `window`, and `marks: false` for the pictures without boxes. Each entry's `problems` lists what the report saw there. Without `allOccurrences` in the report a problem is boxed only at its first, last and worst frames. Renders at the tile size unless a size or quality is given. Writes no files |
+| `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption?, boxes? }` (`boxes`: outlines in frame pixels, `{ x, y, width, height, label? }`), onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, `boxColor`, and `raw: true` to get each sheet's pixels as `data` as well |
 | `contactSheetLayout(count, options?)` | `./node` | The page size and tile rectangles `contactSheets` would use for `count` frames, without drawing |
 | `storyboardCaption({ index, time, source })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
 
 `contactSheets` and `renderStoryboard` draw with `@napi-rs/canvas`, an optional
 dependency, and reject with the install command when it is missing. The other
-four are pure.
+five are pure.
 
-Not built yet (#173): problems are not boxed or numbered on the tiles, a 3D
-scene gets no "layout: not checked" line, and there are no before/after pairs.
+Not built yet (#173): before/after pairs.
 A state that has no frame of its own (an `add()` after the last play() or
 wait(), the report's `final` sample) is not drawn. A caption too long for its
 tile loses the start of its path, not the line number. Captions are drawn in

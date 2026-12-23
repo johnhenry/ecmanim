@@ -56,8 +56,9 @@ one before it is left out; with `-t` it is exactly the frames asked for. The
 report on stdout and the exit status are the same with or without it; the line
 saying what was written goes to stderr. With `--from`/`--to` only the frames
 whose time is inside that window are drawn. It cannot be combined with
-`--every-frame`, and it needs `@napi-rs/canvas`. Problems are
-not marked on the pictures yet. See
+`--every-frame`, and it needs `@napi-rs/canvas`. Problems are boxed in red with
+their number, 1 for the first problem of the report; stderr lists each number
+with the problem's `key`. See
 [measurement.md](measurement.md#storyboards).
 
 ---

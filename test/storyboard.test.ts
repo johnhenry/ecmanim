@@ -302,3 +302,119 @@ test("CLI: --storyboard with --from/--to draws the play/wait ends inside the win
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- step 4: numbered problem boxes ----------------------------------------------------------------------------------
+
+import { problemsAtFrame } from "../src/measure/index.ts";
+import { Camera, Text, Line, Rectangle } from "../src/index.ts";
+
+const isRed = (p: number[]) => p[0] === 255 && p[1] === 59 && p[2] === 48;
+const redIn = (sheet: any, t: { x: number; y: number; width: number; height: number }): number => {
+  let n = 0;
+  for (let y = t.y; y < t.y + t.height; y++) for (let x = t.x; x < t.x + t.width; x++) if (isRed(pixel(sheet, x, y))) n++;
+  return n;
+};
+
+test("allOccurrences lists every sample of a problem; without it the report is what it was", async () => {
+  const opts = { fps: 30, sampling: { mode: "exact" as const } };
+  const plain = await inspectMotion(Problems, opts);
+  const full = await inspectMotion(Problems, { ...opts, allOccurrences: true });
+  assert.ok(plain.problems.length > 0 && plain.problems.every((p) => !("all" in p)));
+  // Object ids are numbered per process, so number them per report before comparing.
+  const norm = (r: any) => { const ids: string[] = []; return JSON.stringify(r).replace(/\b[A-Z]\w*#\d+/g, (id) => { if (!ids.includes(id)) ids.push(id); return `id${ids.indexOf(id)}`; }); };
+  assert.equal(norm({ ...full, problems: full.problems.map(({ all: _all, ...p }) => p) }), norm(plain));
+  for (const p of full.problems) {
+    assert.equal(p.all!.length, p.samples);
+    assert.deepEqual([p.all![0], p.all!.at(-1)], [p.first, p.last]);
+  }
+  // Without the list only first, last and worst are known; with it, every frame between.
+  const i = full.problems.findIndex((p) => p.samples > 4);
+  assert.ok(i >= 0);
+  const known = new Set([plain.problems[i].first.frame, plain.problems[i].last.frame, plain.problems[i].worst.frame]);
+  const between = full.problems[i].all!.find((o) => !known.has(o.frame))!;
+  assert.equal(problemsAtFrame(plain, between.frame).some((p) => p.number === i + 1), false);
+  assert.deepEqual(problemsAtFrame(full, between.frame).find((p) => p.number === i + 1)!.key, full.problems[i].key);
+});
+
+test("renderStoryboard boxes each problem at its frame, numbered by its place in the report; marks: false does not", async () => {
+  const report = await inspectMotion(Problems, { fps: 30, sampling: { mode: "segments" }, allOccurrences: true });
+  const board = await renderStoryboard(Problems, report, { sheet: { raw: true }, verbose: false });
+  assert.deepEqual(board.frames.map((f) => f.problems.map((p) => [p.number, p.key])), [
+    [], [[1, report.problems[0].key]], [[2, report.problems[1].key]],
+  ]);
+  const sheet = board.sheets[0];
+  assert.equal(redIn(sheet, board.frames[0].tile!), 0, "no problem, no box");
+  assert.ok(redIn(sheet, board.frames[1].tile!) > 500);
+  // The outline is on the measured rectangle: camera space, centred, 14.22 by 8 units on 960 by 540 pixels.
+  const cover = board.frames[2].problems[0].bounds[1], t = board.frames[2].tile!;
+  const left = Math.round(t.x + 480 + cover.x * 67.5 - 4), midY = Math.round(t.y + 270 - (cover.y + cover.height / 2) * 67.5);
+  assert.ok(isRed(pixel(sheet, left, midY)), "left edge of the cover's box");
+  assert.equal(isRed(pixel(sheet, left - 6, midY)), false);
+
+  const clean = await renderStoryboard(Problems, report, { sheet: { raw: true }, verbose: false, marks: false });
+  for (const f of clean.frames) assert.equal(redIn(clean.sheets[0], f.tile!), 0);
+  assert.deepEqual(clean.frames.map((f) => f.problems.length), [0, 1, 1], "still listed");
+  const { problems: _p, ...noProblems } = report;
+  const bare = await renderStoryboard(Problems, noProblems, { sheet: { raw: true }, verbose: false });
+  assert.deepEqual(Buffer.from(bare.sheets[0].data!), Buffer.from(clean.sheets[0].data!));
+});
+
+test("renderStoryboard: boxes follow a panned and zoomed camera", async () => {
+  const strike = async (s: any) => {
+    s.camera ??= new Camera();
+    s.camera.frameCenter = [3, 1, 0];
+    s.camera.zoom = 2;
+    s.add(new Text("Hello", { fontSize: 1 }).moveTo([3, 1, 0]), new Line([1, 1, 0], [5, 1, 0]));
+    await s.wait(0.1);
+  };
+  const report = await inspectMotion(strike, { fps: 30, sampling: { mode: "segments" }, allOccurrences: true });
+  assert.equal(report.problems[0].check, "crossing");
+  const board = await renderStoryboard(strike, report, { sheet: { raw: true }, verbose: false });
+  // Zoom 2 shows twice the frame, so the 4-unit line is 135 px wide each side of the centre (plus stroke and 4 px of room).
+  const t = board.frames[0].tile!, y = t.y + 270;
+  let min = Infinity, max = -Infinity;
+  for (let x = t.x; x < t.x + t.width; x++) if (isRed(pixel(board.sheets[0], x, y))) { min = Math.min(min, x - t.x); max = Math.max(max, x - t.x); }
+  assert.ok(Math.abs(min - (480 - 67.5 - 5)) < 4 && Math.abs(max - (480 + 67.5 + 5)) < 4, `${min}..${max}`);
+});
+
+test("renderStoryboard keeps an equal picture that shows a problem the one before did not", async () => {
+  const hidden = async (s: any) => {
+    s.add(new Rectangle({ width: 6, height: 3, fillColor: "#00ff00", fillOpacity: 1 }).setZIndex(1));
+    await s.wait(0.1);
+    s.add(new Text("Revenue", { fontSize: 0.6 }));
+    await s.wait(0.1);
+    await s.wait(0.1);
+  };
+  const report = await inspectMotion(hidden, { fps: 30, sampling: { mode: "segments" }, allOccurrences: true });
+  assert.deepEqual(report.problems.map((p) => p.check), ["covered"]);
+  const board = await renderStoryboard(hidden, report, { verbose: false });
+  assert.deepEqual(board.frames.map((f) => f.dropped ?? "shown"), ["shown", "shown", "identical"]);
+  const clean = await renderStoryboard(hidden, report, { verbose: false, marks: false });
+  assert.deepEqual(clean.frames.map((f) => f.dropped ?? "shown"), ["shown", "identical", "identical"]);
+});
+
+test("contactSheets: boxes stay inside their tile, and tags on one corner do not cover each other", async () => {
+  const opts = { tileWidth: 200, tileHeight: 120, captionHeight: 10, gap: 10, columns: 1, rows: 1, raw: true, background: "#000000" };
+  const frame = solid(200, 120, [0, 0, 0, 255]);
+  const outside = [{ x: -500, y: -500, width: 50, height: 50, label: "1" }, { x: 900, y: 900, width: 5, height: 5, label: "2" }];
+  const [sheet] = await contactSheets([{ ...frame, boxes: outside }], opts);
+  const all = redIn(sheet, { x: 0, y: 0, width: sheet.width, height: sheet.height });
+  assert.ok(all > 0, "a box outside the picture is marked at its edge");
+  assert.equal(redIn(sheet, sheet.tiles[0]), all, "and nothing is drawn outside the tile");
+  const box = { x: 60, y: 60, width: 40, height: 30 };
+  const area = async (boxes: any[]) => { const [s] = await contactSheets([{ ...frame, boxes }], opts); return redIn(s, s.tiles[0]); };
+  const none = await area([box, box]), one = await area([{ ...box, label: "1" }]), two = await area([{ ...box, label: "1" }, { ...box, label: "1" }]);
+  assert.ok(two - none > 1.7 * (one - none), "two tags take two places");
+});
+
+test("CLI: --storyboard names each number on stderr; the JSON report is the same with and without it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecmanim-storyboard-"));
+  try {
+    const plain = run(fx("problems.ts"), "Problems", "--json");
+    const r = run(fx("problems.ts"), "Problems", "--json", "--storyboard", join(dir, "s"));
+    assert.equal(r.stdout, plain.stdout);
+    JSON.parse(r.stdout).problems.forEach((p: any, i: number) => assert.ok(r.stderr.includes(`  ${i + 1}  ${p.check} ${p.key}  on #${i + 1}`), r.stderr));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

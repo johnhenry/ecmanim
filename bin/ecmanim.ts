@@ -149,7 +149,8 @@ Inspect (layout checks without rendering):
       --fail-on <level>      error (default) | warning | note: lowest severity that exits 1
       --json                 Print the versioned JSON report instead of text
       --storyboard <dir>     Also write contact sheets (storyboard-01.png, ...): the frame at the end of each
-                             play/wait, six to a sheet, captioned #idx t= file:line. With -t: those frames.
+                             play/wait, six to a sheet, captioned #idx t= file:line, with each problem boxed in red
+                             and numbered in report order. With -t: those frames.
                              With --from/--to: only the frames inside that window
       --output <file>        Write the report there instead of stdout
                              Exit status: 0 clean, 1 problems, 2 could not run
@@ -448,6 +449,7 @@ async function cmdInspect(): Promise<number> {
       fps: num("fps", 30), sampling,
       range: { from: num("from"), to: num("to") },
       ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
+      ...(flag["storyboard"] !== undefined ? { allOccurrences: true } : {}),
     });
   } catch (e: any) { return fail(`Inspection failed: ${e?.message ?? e}`); }
   if (report.unreached?.length) {
@@ -455,7 +457,8 @@ async function cmdInspect(): Promise<number> {
     return fail(`-t ${report.unreached.join(",")} ${d != null ? `is beyond the end of the scene (${d.toFixed(3)} s)` : "was not reached before --to"}: nothing was inspected there`);
   }
   if (!report.samples.length) return fail("No frames were inspected: the range is outside the scene's duration" + (report.sceneDuration != null ? ` (${report.sceneDuration.toFixed(3)} s)` : ""));
-  const text = flag["json"] ? JSON.stringify(report, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
+  // The storyboard's extra occurrence lists stay out of the report: it is the same with or without --storyboard.
+  const text = flag["json"] ? JSON.stringify({ ...report, problems: report.problems.map(({ all: _all, ...p }: any) => p) }, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
   if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
   else console.log(text);
   if (typeof flag["storyboard"] === "string") {
@@ -473,6 +476,11 @@ async function cmdInspect(): Promise<number> {
     const shown = board.frames.filter((f: any) => f.sheet !== null).length;
     const same = board.frames.filter((f: any) => f.dropped === "identical").length;
     console.error(`Wrote ${board.sheets.length} storyboard sheet${board.sheets.length === 1 ? "" : "s"} (${shown} frame${shown === 1 ? "" : "s"}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
+    // Which number is which problem: its place in the report, and its key in the JSON.
+    report.problems.forEach((p: any, i: number) => {
+      const on = board.frames.filter((f: any) => f.sheet !== null && f.problems.some((q: any) => q.number === i + 1)).map((f: any) => `#${f.index}`);
+      console.error(`  ${i + 1}  ${p.check} ${p.key}  ${on.length ? `on ${on.join(", ")}` : "not on a drawn frame"}`);
+    });
   }
   return measure.inspectExitCode(report, failOn);
 }
