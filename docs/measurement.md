@@ -351,7 +351,9 @@ layout), so each one costs a vision model the same.
 
 Which frames: the last frame of every play() and wait(), with a frame left out
 when its pixels equal those of the frame before it (the end of a still wait);
-with `-t`, exactly the frames at those times, none left out. `idx` is the index
+with `-t`, exactly the frames at those times, none left out. With `--from` and
+`--to` (or `renderStoryboard`'s `window: { from, to }`), only the frames whose
+time is inside the window, ends included. `idx` is the index
 of the segment in the report's `segments`, and `file:line` is that segment's
 play()/wait() call.
 
@@ -369,8 +371,8 @@ board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, shee
 | Export | From | What it does |
 |---|---|---|
 | `segmentEnds(segments, sceneDuration?, lastFrame?)` | `./measure` | A report's `segments` record where each play()/wait() starts. This returns where each ends: `{ index, kind, time, frame, frames, source, animations }`, the end being the next segment's start, or `sceneDuration` for the last. Without a duration the last segment is left out. `frames` is 0, and `frame` null, for a segment that produced no frame |
-| `storyboardFrames(report)` | `./measure` | `{ explicit, frames }`: the frames a storyboard of the report shows, each `{ index, frame, time, source }`. `explicit` is true when the report sampled `times` |
-| `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below) and `dropIdentical`. Renders at the tile size unless a size or quality is given. Writes no files |
+| `storyboardFrames(report, window?)` | `./measure` | `{ explicit, frames }`: the frames a storyboard of the report shows, each `{ index, frame, time, source }`. `explicit` is true when the report sampled `times`. `window` (`{ from?, to? }`, seconds) keeps only the frames inside it |
+| `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below), `dropIdentical` and `window`. Renders at the tile size unless a size or quality is given. Writes no files |
 | `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption? }`, onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, and `raw: true` to get each sheet's pixels as `data` as well |
 | `contactSheetLayout(count, options?)` | `./node` | The page size and tile rectangles `contactSheets` would use for `count` frames, without drawing |
 | `storyboardCaption({ index, time, source })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |

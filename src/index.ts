@@ -136,6 +136,7 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
+export type { NumberLineConfig, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
 export * from "./mobject/functions.ts";
@@ -207,9 +208,12 @@ export {
 } from "./core/math/paths.ts";
 export type { PathFunc } from "./core/math/paths.ts";
 export {
-  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder,
+  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, animateOf,
 } from "./animation/composition.ts";
-export type { AnimateOptions, AnimateFn } from "./animation/composition.ts";
+export type { AnimateOptions, AnimateFn, Animate } from "./animation/composition.ts";
+export type {
+  ClosedOptions, StrictNumberLineConfig, StrictAxesConfig, StrictNumberPlaneConfig,
+} from "./mobject/strict_options.ts";
 export {
   GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,

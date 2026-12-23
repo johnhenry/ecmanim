@@ -142,6 +142,39 @@ export type AnimateOptions = AnimationConfig;
 /** A function applied to the animated copy: `box.animate((b) => b.scale(2))`. */
 export type AnimateFn<T = any> = (target: T) => unknown;
 
+/**
+ * The type of the `.animate` builder for a mobject of type `M`: every method
+ * of `M`, returning the builder again so calls chain, plus the call form
+ * (`animate({ runTime: 2 })`, `animate((m) => ...)`) and `build()`. A method
+ * `M` does not have, or wrong arguments, is a type error:
+ *
+ * ```ts
+ * const a = animateOf(circle);
+ * a.shift([1, 0, 0]).scale(2);   // ok
+ * a.shfit([1, 0, 0]);            // error: no such method
+ * ```
+ *
+ * `mob.animate` itself stays typed `any` for now (methods a plugin adds at
+ * run time are not known to this type); use {@link animateOf} to opt in.
+ */
+export type Animate<M> = {
+  [K in keyof M as M[K] extends (...args: any[]) => any ? K : never]:
+    M[K] extends (...args: infer A) => any ? (...args: A) => Animate<M> : never;
+} & {
+  /** Animation options (once, before any method), or a function applied to the animated copy. */
+  (arg?: AnimateOptions | AnimateFn<M>): Animate<M>;
+  /** The `Transform` this builder stands for; `Scene.play()` calls it for you. */
+  build(): Transform;
+};
+
+/**
+ * `mob.animate`, typed: the same builder object, as {@link Animate}`<M>`.
+ * With `options` it is `mob.animate(options)`.
+ */
+export function animateOf<M extends { animate: any }>(mob: M, options?: AnimateOptions): Animate<M> {
+  return options === undefined ? mob.animate : mob.animate(options);
+}
+
 export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any {
   let target = mob.copy();
   let cannotPassArgs = false;

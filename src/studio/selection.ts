@@ -8,7 +8,7 @@
 // `pickAt()` makes. The caller wires pointer events and redraws.
 //
 // Not here yet: moving the selection (drag, arrow-key nudge) as undoable
-// steps, resize handles, colour palette, group/ungroup (see docs/studio.md).
+// steps, resize handles, colour palette, group/ungroup (see docs/authoring-studio.md).
 
 import type { Camera } from "../renderer/CanvasRenderer.ts";
 import { pickAt } from "./interactive.ts";
