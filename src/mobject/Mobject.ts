@@ -4,6 +4,7 @@
 import * as V from "../core/math/vector.ts";
 import { Color } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
+import { _registerGroupFactory } from "../animation/Animation.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
@@ -640,7 +641,8 @@ export class Mobject {
   }
 
   // --- alignment ----------------------------------------------------------
-  private lengthOverDim(dim: number): number {
+  /** CE / GL `length_over_dim(dim)`: the bounding-box extent along axis `dim` (0 = x, 1 = y, 2 = z). */
+  lengthOverDim(dim: number): number {
     const { min, max } = this.getBoundingBox();
     return max[dim] - min[dim];
   }
@@ -1027,6 +1029,315 @@ export class Mobject {
     return this;
   }
 
+  // --- manim helpers (#130): endpoints, corners, placement, sizing ---------
+  /** CE `get_start()`: a copy of this mobject's own first point. Throws when it has no points of its own (a group). */
+  getStart(): number[] {
+    if (!this.points.length) throw new Error(`${this.constructor.name}.getStart(): this mobject has no points of its own.`);
+    const p = this.points[0];
+    return [p[0], p[1], p[2] ?? 0];
+  }
+
+  /** CE `get_end()`: a copy of this mobject's own last point. Throws when it has no points of its own (a group). */
+  getEnd(): number[] {
+    if (!this.points.length) throw new Error(`${this.constructor.name}.getEnd(): this mobject has no points of its own.`);
+    const p = this.points[this.points.length - 1];
+    return [p[0], p[1], p[2] ?? 0];
+  }
+
+  /** GL `get_bounding_box_point(direction)`: same as {@link getCriticalPoint}. */
+  getBoundingBoxPoint(direction: number[]): Vec3 { return this.getBoundaryPoint(direction); }
+
+  /**
+   * GL `get_all_corners()`: the eight corners of the bounding box, in
+   * ManimGL's order: y varies slowest, then x, then z (so the first four are
+   * the bottom face: min-x min-z, min-x max-z, max-x min-z, max-x max-z).
+   */
+  getAllCorners(): Vec3[] {
+    const { min, max } = this.getBoundingBox();
+    const out: Vec3[] = [];
+    for (const y of [min[1], max[1]]) for (const x of [min[0], max[0]]) for (const z of [min[2], max[2]]) out.push([x, y, z]);
+    return out;
+  }
+
+  /** GL `pfp(alpha)`: short for {@link pointFromProportion}. */
+  pfp(alpha: number): number[] { return this.pointFromProportion(alpha); }
+
+  /** CE `apply_to_family(func)`: call `func` on every family member that has points. */
+  applyToFamily(func: (mob: Mobject) => void): this {
+    for (const m of this.familyMembersWithPoints()) func(m);
+    return this;
+  }
+
+  /** CE `apply_function_to_position(function)`: move the centre to `function(centre)`, without changing the shape. */
+  applyFunctionToPosition(fn: (p: number[]) => number[]): this {
+    const r = fn(this.getCenter());
+    return this.moveTo([r[0], r[1] ?? 0, r[2] ?? 0]);
+  }
+
+  /** CE `apply_function_to_submobject_positions(function)`: {@link applyFunctionToPosition} on each direct submobject. */
+  applyFunctionToSubmobjectPositions(fn: (p: number[]) => number[]): this {
+    for (const m of this.submobjects) m.applyFunctionToPosition(fn);
+    return this;
+  }
+
+  /** CE `stretch_about_point(factor, dim, point)`: {@link stretch} about `point`. */
+  stretchAboutPoint(factor: number, dim: number, point: number[]): this {
+    return this.stretch(factor, dim, { aboutPoint: point });
+  }
+
+  /** GL `stretch_in_place(factor, dim)`: {@link stretch} about the centre. */
+  stretchInPlace(factor: number, dim: number): this {
+    return this.stretch(factor, dim);
+  }
+
+  /**
+   * CE `space_out_submobjects(factor=1.5)`: scale the whole mobject by
+   * `factor`, then scale each direct submobject back by `1 / factor`, so the
+   * submobjects keep their size and move apart.
+   */
+  spaceOutSubmobjects(factor = 1.5, opts: { aboutPoint?: number[] } = {}): this {
+    this.scale(factor, opts);
+    for (const m of this.submobjects) m.scale(1 / factor);
+    return this;
+  }
+
+  /**
+   * CE `align_on_border(direction, buff=0.5)`: move so that the edge (or
+   * corner) in `direction` is `buff` inside that edge of the frame. Only the
+   * axes `direction` is non-zero on move. `frame` defaults to the standard
+   * 14.222 x 8 frame, as for {@link toEdge}.
+   */
+  alignOnBorder(direction: number[], buff = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+    const half = [frame.width / 2, frame.height / 2, 0];
+    const point = this.getBoundaryPoint(direction);
+    const delta = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      const sign = Math.sign(direction[i] ?? 0);
+      if (sign !== 0) delta[i] = sign * half[i] - point[i] - buff * direction[i];
+    }
+    return this.shift(delta);
+  }
+
+  /**
+   * CE `shift_onto_screen(buff=0.5)`: for each frame edge this mobject sticks
+   * out past (less `buff`), move it back inside with {@link alignOnBorder}.
+   */
+  shiftOntoScreen(opts: { buff?: number; frame?: { width: number; height: number } } = {}): this {
+    const buff = opts.buff ?? 0.5;
+    const frame = opts.frame ?? { width: 14.222, height: 8 };
+    const half = [frame.width / 2, frame.height / 2];
+    for (const vect of [V.UP, V.DOWN, V.LEFT, V.RIGHT]) {
+      const dim = vect[0] !== 0 ? 0 : 1;
+      const edge = this.getBoundaryPoint(vect);
+      if (edge[dim] * vect[dim] > half[dim] - buff) this.alignOnBorder(vect, buff, frame);
+    }
+    return this;
+  }
+
+  /** CE `is_off_screen()`: true when the bounding box lies wholly outside the frame. */
+  isOffScreen(frame: { width: number; height: number } = { width: 14.222, height: 8 }): boolean {
+    const { min, max } = this.getBoundingBox();
+    const hx = frame.width / 2, hy = frame.height / 2;
+    return min[0] > hx || max[0] < -hx || min[1] > hy || max[1] < -hy;
+  }
+
+  /**
+   * CE `repeat(count)`: repeat each family member's points `count` times, so
+   * its path is traced that many times over (it looks the same). Used to give
+   * a mobject more points before a transform.
+   */
+  repeat(count: number): this {
+    const n = Math.floor(count);
+    if (!(n > 1)) return this;
+    for (const m of this.familyMembersWithPoints()) m._repeatOwnPoints(n);
+    return this;
+  }
+
+  /** @internal Repeat this mobject's own points (VMobject also repeats its subpaths). */
+  _repeatOwnPoints(count: number): void {
+    const base = this.points;
+    const out: number[][] = [];
+    for (let k = 0; k < count; k++) for (const p of base) out.push([p[0], p[1], p[2]]);
+    this.points = out;
+  }
+
+  /**
+   * CE `surround(mobject, dim_to_match=0, stretch=False, buff=0.25)`: move and
+   * resize this mobject to sit over `mobject` ({@link replace}), then scale it
+   * so it is `buff` larger along `dimToMatch`.
+   */
+  surround(mobject: Mobject, { dimToMatch = 0, stretch = false, buff = 0.25 }: { dimToMatch?: number; stretch?: boolean; buff?: number } = {}): this {
+    this.replace(mobject, { dimToMatch, stretch });
+    const length = mobject.lengthOverDim(dimToMatch);
+    if (length > 0) this.scale((length + buff) / length);
+    return this;
+  }
+
+  /** The rectangle {@link addBackgroundRectangle} added, if any. */
+  declare backgroundRectangle?: Mobject;
+
+  /**
+   * CE `add_background_rectangle(color=None, opacity=0.75)`: put a
+   * `BackgroundRectangle` sized to this mobject behind its submobjects
+   * (`addToBack`) and keep it in `backgroundRectangle`. Extra `config` keys go
+   * to `BackgroundRectangle` (`buff`, ...). As in CE, a mobject that has
+   * points of its own is drawn under the rectangle, since submobjects draw
+   * after their parent.
+   */
+  addBackgroundRectangle(config: { color?: ColorLike; opacity?: number; [key: string]: any } = {}): this {
+    if (!backgroundRectangleFactory) {
+      throw new Error("addBackgroundRectangle needs BackgroundRectangle: import it (or anything from the package root) first.");
+    }
+    const { color, opacity = 0.75, ...rest } = config;
+    const rectConfig: Record<string, any> = { ...rest, fillOpacity: opacity };
+    if (color != null) rectConfig.color = color;
+    this.backgroundRectangle = backgroundRectangleFactory(this, rectConfig);
+    return this.addToBack(this.backgroundRectangle);
+  }
+
+  /** CE `add_background_rectangle_to_submobjects()`: {@link addBackgroundRectangle} on each direct submobject. */
+  addBackgroundRectangleToSubmobjects(config: { color?: ColorLike; opacity?: number; [key: string]: any } = {}): this {
+    for (const m of [...this.submobjects]) m.addBackgroundRectangle(config);
+    return this;
+  }
+
+  /** CE `add_background_rectangle_to_family_members_with_points()`: {@link addBackgroundRectangle} on every family member that has points. */
+  addBackgroundRectangleToFamilyMembersWithPoints(config: { color?: ColorLike; opacity?: number; [key: string]: any } = {}): this {
+    for (const m of this.familyMembersWithPoints()) m.addBackgroundRectangle(config);
+    return this;
+  }
+
+  // --- ManimGL sizing helpers ------------------------------------------------
+  /** CE / GL `set_depth(depth, stretch=False)`: as {@link setWidth}, along z. */
+  setDepth(d: number, stretch = false): this {
+    return this.rescaleToFit(d, 2, stretch);
+  }
+
+  /** GL `set_max_width(max_width)`: shrink to `maxWidth` if wider; otherwise unchanged. */
+  setMaxWidth(maxWidth: number, stretch = false): this {
+    return this.getWidth() > maxWidth ? this.setWidth(maxWidth, stretch) : this;
+  }
+
+  /** GL `set_max_height(max_height)`. */
+  setMaxHeight(maxHeight: number, stretch = false): this {
+    return this.getHeight() > maxHeight ? this.setHeight(maxHeight, stretch) : this;
+  }
+
+  /** GL `set_max_depth(max_depth)`. */
+  setMaxDepth(maxDepth: number, stretch = false): this {
+    return this.getDepth() > maxDepth ? this.setDepth(maxDepth, stretch) : this;
+  }
+
+  /** GL `set_min_width(min_width)`: grow to `minWidth` if narrower; otherwise unchanged. */
+  setMinWidth(minWidth: number, stretch = false): this {
+    return this.getWidth() < minWidth ? this.setWidth(minWidth, stretch) : this;
+  }
+
+  /** GL `set_min_height(min_height)`. */
+  setMinHeight(minHeight: number, stretch = false): this {
+    return this.getHeight() < minHeight ? this.setHeight(minHeight, stretch) : this;
+  }
+
+  /** GL `set_min_depth(min_depth)`. */
+  setMinDepth(minDepth: number, stretch = false): this {
+    return this.getDepth() < minDepth ? this.setDepth(minDepth, stretch) : this;
+  }
+
+  /** GL `set_shape(width, height, depth)`: stretch to each size given; `null` / omitted leaves that axis alone. */
+  setShape(width?: number | null, height?: number | null, depth?: number | null): this {
+    if (width != null) this.setWidth(width, true);
+    if (height != null) this.setHeight(height, true);
+    if (depth != null) this.setDepth(depth, true);
+    return this;
+  }
+
+  /**
+   * GL `arrange_to_fit_dim(length, dim, about_edge=ORIGIN)`: lay the direct
+   * submobjects out along axis `dim`, in order, with equal gaps chosen so the
+   * whole spans `length`; the point at `aboutEdge` stays where it was. With
+   * fewer than two submobjects nothing moves.
+   */
+  arrangeToFitDim(length: number, dim: number, aboutEdge: number[] = V.ORIGIN): this {
+    const n = this.submobjects.length;
+    if (n <= 1) return this;
+    const ref = this.getBoundaryPoint(aboutEdge);
+    let total = 0;
+    for (const m of this.submobjects) total += m.lengthOverDim(dim);
+    const buff = (length - total) / (n - 1);
+    const back = [0, 0, 0];
+    back[dim] = -1;
+    let x = 0;
+    for (const m of this.submobjects) {
+      m.setCoord(x, dim, back);
+      x += m.lengthOverDim(dim) + buff;
+    }
+    return this.moveTo(ref, aboutEdge);
+  }
+
+  /** GL `arrange_to_fit_width(width, about_edge=ORIGIN)`. */
+  arrangeToFitWidth(width: number, aboutEdge: number[] = V.ORIGIN): this {
+    return this.arrangeToFitDim(width, 0, aboutEdge);
+  }
+
+  /** GL `arrange_to_fit_height(height, about_edge=ORIGIN)`. */
+  arrangeToFitHeight(height: number, aboutEdge: number[] = V.ORIGIN): this {
+    return this.arrangeToFitDim(height, 1, aboutEdge);
+  }
+
+  /** GL `arrange_to_fit_depth(depth, about_edge=ORIGIN)`. */
+  arrangeToFitDepth(depth: number, aboutEdge: number[] = V.ORIGIN): this {
+    return this.arrangeToFitDim(depth, 2, aboutEdge);
+  }
+
+  /** @internal The container `replicate` / `getGrid` build: Group here, VGroup for a VMobject. */
+  _makeGroup(mobs: Mobject[]): Mobject {
+    return new Group(...mobs);
+  }
+
+  /** GL `replicate(n)`: a group of `n` copies of this mobject (a `VGroup` for a VMobject, else a `Group`). */
+  replicate(n: number): Mobject {
+    const copies: Mobject[] = [];
+    for (let i = 0; i < n; i++) copies.push(this.copy());
+    return this._makeGroup(copies);
+  }
+
+  /**
+   * GL `get_grid(n_rows, n_cols)`: `nRows * nCols` copies of this mobject laid
+   * out with {@link arrangeInGrid} (row by row; `buff` and the other
+   * `arrangeInGrid` options pass through). `height` / `width` then size the
+   * whole grid. `groupByRows` / `groupByCols` return a group of row (or
+   * column) groups instead of a flat one; `groupByCols` also fills column by
+   * column.
+   */
+  getGrid(
+    nRows: number,
+    nCols: number,
+    opts: {
+      height?: number;
+      width?: number;
+      groupByRows?: boolean;
+      groupByCols?: boolean;
+      buff?: number | [number, number];
+      rowHeights?: number[];
+      colWidths?: number[];
+      flowOrder?: string;
+    } = {},
+  ): Mobject {
+    const { height, width, groupByRows = false, groupByCols = false, ...gridOpts } = opts;
+    const total = nRows * nCols;
+    const grid = this.replicate(total);
+    if (groupByCols && gridOpts.flowOrder === undefined) gridOpts.flowOrder = "dr";
+    grid.arrangeInGrid({ rows: nRows, cols: nCols, ...gridOpts });
+    if (height != null) grid.setHeight(height);
+    if (width != null) grid.setWidth(width);
+    const members = grid.submobjects;
+    const chunk = groupByRows ? nCols : groupByCols ? nRows : 0;
+    if (!chunk) return grid;
+    const groups: Mobject[] = [];
+    for (let i = 0; i < total; i += chunk) groups.push(this._makeGroup(members.slice(i, i + chunk)));
+    return this._makeGroup(groups);
+  }
+
   // --- copy / interpolate -------------------------------------------------
   copy(): this {
     const c = Object.create(Object.getPrototypeOf(this));
@@ -1071,6 +1382,19 @@ export class Group extends Mobject {
     this.add(...mobs);
   }
 }
+
+// BackgroundRectangle lives in shape_matchers.ts, which imports VMobject (and
+// so this file); it registers itself here when it loads.
+let backgroundRectangleFactory: ((mobject: Mobject, config: Record<string, any>) => Mobject) | null = null;
+
+/** @internal Called once by shape_matchers.ts. */
+export function _registerBackgroundRectangle(fn: (mobject: Mobject, config: Record<string, any>) => Mobject): void {
+  backgroundRectangleFactory = fn;
+}
+
+// Animations that take several mobjects (FadeIn(a, b), Add(a, b)) wrap them in
+// a Group; Animation.ts cannot import this file, so it is handed the class.
+_registerGroupFactory((mobs) => new Group(...mobs));
 
 /**
  * A Group whose children render into their own offscreen layer, so their

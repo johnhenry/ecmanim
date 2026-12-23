@@ -35,6 +35,20 @@ export interface NumberLineConfig {
   numbersToExclude?: number[];
   /** CE `exclude_origin_tick`: drop the tick at 0 from the tick range (Axes sets this for linear axes). */
   excludeOriginTick?: boolean;
+  /** CE `include_ticks`: build the tick marks. Default true. */
+  includeTicks?: boolean;
+  /** CE `longer_tick_multiple`: how many times longer the `numbersWithElongatedTicks` ticks are. Default 2. */
+  longerTickMultiple?: number;
+  /** CE `unit_size`: world units per unit of the range, used when `length` is not given. Default 1. */
+  unitSize?: number;
+  /**
+   * CE `label_direction`: the side of the line number labels (and `addLabels`
+   * labels) go on, placed with `nextTo`. Unset, number labels keep this
+   * library's own placement (centred `tickSize + fontSize` below the point).
+   */
+  labelDirection?: number[];
+  /** CE `line_to_number_buff`: the gap between the line and a label placed with `labelDirection`. Default 0.25 once either is set. */
+  lineToNumberBuff?: number;
   [key: string]: any;
 }
 
@@ -132,7 +146,15 @@ export class NumberLine extends VGroup {
   numbersToExclude: number[];
   /** CE `exclude_origin_tick`. */
   excludeOriginTick: boolean;
-  /** Custom-label group built by Axes.addCoordinates({value: label}). */
+  /** CE `include_ticks`. */
+  includeTicks: boolean;
+  /** CE `longer_tick_multiple`. */
+  longerTickMultiple: number;
+  /** CE `label_direction`; null keeps the default number placement. */
+  labelDirection: number[] | null;
+  /** CE `line_to_number_buff`; null means 0.25 where a direction is used. */
+  lineToNumberBuff: number | null;
+  /** Custom-label group built by addLabels() or Axes.addCoordinates({value: label}). */
   labels?: VGroup;
   unit: number;
   _leftX: number;
@@ -154,14 +176,18 @@ export class NumberLine extends VGroup {
     // Position-space endpoints (identity for a linear scale).
     this._sMin = this.scaling.functionOf(this.xMin);
     this._sMax = this.scaling.functionOf(this.xMax);
-    // Default: 1 world unit per position unit.
-    this.length = config.length ?? (this._sMax - this._sMin);
+    // Default: 1 world unit per position unit (CE unit_size).
+    this.length = config.length ?? (config.unitSize ?? 1) * (this._sMax - this._sMin);
     this.color = (config.color ?? "#FFFFFF") as any;
     this.tickSize = config.tickSize ?? 0.1;
     this.numbersToInclude = config.numbersToInclude ?? null;
     this.numbersWithElongatedTicks = config.numbersWithElongatedTicks ?? null;
     this.numbersToExclude = config.numbersToExclude ?? [];
     this.excludeOriginTick = config.excludeOriginTick ?? false;
+    this.includeTicks = config.includeTicks ?? true;
+    this.longerTickMultiple = config.longerTickMultiple ?? 2;
+    this.labelDirection = config.labelDirection ?? null;
+    this.lineToNumberBuff = config.lineToNumberBuff ?? null;
     // numbersToInclude implies numbers on (manim behavior).
     this.includeNumbers = config.includeNumbers ?? (this.numbersToInclude != null);
     this.includeTip = config.includeTip ?? false;
@@ -187,25 +213,102 @@ export class NumberLine extends VGroup {
     // extra values from numbersToInclude that fall off the tick grid) get
     // their own, longer ticks -- manim's x_axis_config parity.
     this.ticks = new VGroup();
+    if (this.includeTicks) {
+      for (const [x, size] of this._tickSpecs()) {
+        const p = this.numberToPoint(x);
+        const tick = new Line(
+          [p[0], p[1] - size, 0],
+          [p[0], p[1] + size, 0],
+          { color: this.color, strokeColor: this.color }
+        );
+        this.ticks.add(tick);
+      }
+      this.add(this.ticks);
+    }
+
+    if (this.includeNumbers) this._addNumbers();
+  }
+
+  /** Each tick's value and half-length: the tick range plus any off-grid elongated values. */
+  private _tickSpecs(): Array<[number, number]> {
     const eps = 1e-6 * Math.max(1, Math.abs(this.xStep));
     const elongated = this.numbersWithElongatedTicks ?? [];
     const tickValues = [...this.getTickRange()];
     for (const x of elongated) {
       if (!tickValues.some((t) => Math.abs(t - x) < eps)) tickValues.push(x);
     }
-    for (const x of tickValues) {
-      const p = this.numberToPoint(x);
-      const size = elongated.some((e) => Math.abs(e - x) < eps) ? this.tickSize * 2 : this.tickSize;
-      const tick = new Line(
-        [p[0], p[1] - size, 0],
-        [p[0], p[1] + size, 0],
-        { color: this.color, strokeColor: this.color }
-      );
-      this.ticks.add(tick);
-    }
-    this.add(this.ticks);
+    return tickValues.map((x) => [
+      x,
+      elongated.some((e) => Math.abs(e - x) < eps) ? this.tickSize * this.longerTickMultiple : this.tickSize,
+    ]);
+  }
 
-    if (this.includeNumbers) this._addNumbers();
+  /**
+   * CE `add_ticks()`: (re)build the tick marks for the line as it is now and
+   * add them, replacing the current ones in place. Use it after changing
+   * `tickSize`, `numbersWithElongatedTicks` or `longerTickMultiple`, or on a
+   * line built with `includeTicks: false`. The ticks are then `this.ticks`.
+   */
+  addTicks(): this {
+    const ticks = new VGroup();
+    for (const [x, size] of this._tickSpecs()) ticks.add(this.getTick(x, size));
+    const at = this.ticks ? this.submobjects.indexOf(this.ticks) : -1;
+    if (at >= 0) this.submobjects[at] = ticks;
+    else this.submobjects.splice(Math.min(1, this.submobjects.length), 0, ticks);
+    this.ticks = ticks;
+    return this;
+  }
+
+  /** Put a label beside the point for `x` (CE label_direction / line_to_number_buff). */
+  private _placeLabel(label: any, x: number, direction: number[] | null | undefined, buff: number | null | undefined): void {
+    label.nextTo(this.numberToPoint(x), direction ?? V.DOWN, buff ?? 0.25);
+  }
+
+  /**
+   * CE `add_labels(dict_values, direction, buff, font_size, label_constructor)`:
+   * put a custom label beside the line at each value and add them as
+   * `this.labels`, replacing earlier ones. `dictValues` is `{ value: label }`
+   * (or a `Map`, for keys that are not plain numbers in source). A label that
+   * is already a mobject is used as it is; otherwise `labelConstructor(label)`
+   * builds it, which by default makes a string a `MathTex` and a number a
+   * `Text` in this line's number format. `direction` defaults to
+   * `labelDirection` or DOWN, `buff` to `lineToNumberBuff` or 0.25.
+   * `fontSize` applies to the labels built here, not to mobjects passed in.
+   */
+  addLabels(
+    dictValues: Record<string | number, any> | Map<number, any>,
+    opts: {
+      direction?: number[];
+      buff?: number;
+      fontSize?: number;
+      color?: ColorLike;
+      labelConstructor?: (label: any) => any;
+    } = {},
+  ): this {
+    if (this.labels) this.remove(this.labels);
+    const direction = opts.direction ?? this.labelDirection;
+    const buff = opts.buff ?? this.lineToNumberBuff;
+    const color = opts.color ?? this.color;
+    const entries: Array<[number, any]> = dictValues instanceof Map
+      ? [...dictValues.entries()].map(([k, v]) => [Number(k), v])
+      : Object.entries(dictValues).map(([k, v]) => [Number(k), v]);
+    const labels = new VGroup();
+    for (const [x, value] of entries) {
+      let label: any;
+      if (value != null && typeof value === "object" && typeof value.nextTo === "function") label = value;
+      else if (opts.labelConstructor) label = opts.labelConstructor(value);
+      else if (typeof value === "string") {
+        label = new MathTex(value, opts.fontSize != null ? { color, fontSize: opts.fontSize } : { color });
+      } else {
+        const text = typeof value === "number" ? this._formatNumber(value) : String(value);
+        label = new Text(text, { fontSize: opts.fontSize ?? this.fontSize, color });
+      }
+      this._placeLabel(label, x, direction, buff);
+      labels.add(label);
+    }
+    this.labels = labels;
+    this.add(labels);
+    return this;
   }
 
   _addNumbers(explicit?: number[]) {
@@ -221,6 +324,9 @@ export class NumberLine extends VGroup {
         color: this.color,
         point: [p[0], p[1] - this.tickSize - this.fontSize, 0],
       });
+      if (this.labelDirection != null || this.lineToNumberBuff != null) {
+        this._placeLabel(label, x, this.labelDirection, this.lineToNumberBuff);
+      }
       this.numbers.add(label);
     }
     this.add(this.numbers);
@@ -248,16 +354,23 @@ export class NumberLine extends VGroup {
 
   /**
    * CE `get_number_mobject(x)`: the label for `x`, built and placed exactly as
-   * `includeNumbers` does. Not added to the line.
+   * `includeNumbers` does. Not added to the line. With `direction` or `buff`
+   * (or the line's `labelDirection` / `lineToNumberBuff`) it is placed beside
+   * the point with `nextTo` instead: `direction` defaults to DOWN, `buff` to
+   * 0.25, as in CE.
    */
-  getNumberMobject(x: number, opts: { fontSize?: number; color?: ColorLike } = {}): Text {
+  getNumberMobject(x: number, opts: { fontSize?: number; color?: ColorLike; direction?: number[]; buff?: number } = {}): Text {
     const fontSize = opts.fontSize ?? this.fontSize;
     const p = this.numberToPoint(x);
-    return new Text(this._formatNumber(x), {
+    const label = new Text(this._formatNumber(x), {
       fontSize,
       color: opts.color ?? this.color,
       point: [p[0], p[1] - this.tickSize - fontSize, 0],
     });
+    const direction = opts.direction ?? this.labelDirection;
+    const buff = opts.buff ?? this.lineToNumberBuff;
+    if (direction != null || buff != null) this._placeLabel(label, x, direction, buff);
+    return label;
   }
 
   /** GL `get_number_mobjects(*numbers)`: labels for the given values (default: the tick range minus `numbersToExclude`). Not added. */

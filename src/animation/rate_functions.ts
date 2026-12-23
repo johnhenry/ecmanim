@@ -17,8 +17,9 @@ function sigmoid(x: number): number {
   return 1 / (1 + Math.exp(-x));
 }
 
-export const rushInto = (t: number): number => 2 * smooth(t / 2);
-export const rushFrom = (t: number): number => 2 * smooth(t / 2 + 0.5) - 1;
+// CE rush_into / rush_from take the same `inflection` as smooth (default 10).
+export const rushInto = (t: number, inflection = 10): number => 2 * smooth(t / 2, inflection);
+export const rushFrom = (t: number, inflection = 10): number => 2 * smooth(t / 2 + 0.5, inflection) - 1;
 export const slowInto = (t: number): number => Math.sqrt(1 - (1 - t) * (1 - t));
 export const doubleSmooth = (t: number): number => (t < 0.5 ? 0.5 * smooth(2 * t) : 0.5 * (1 + smooth(2 * t - 1)));
 
@@ -95,6 +96,16 @@ export function runningStart(t: number, pullFactor = -0.5): number {
   const t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t, t6 = t5 * t;
   const mt = 1 - t, mt2 = mt * mt, mt3 = mt2 * mt, mt4 = mt3 * mt;
   return 15 * t2 * mt4 * pullFactor + 20 * t3 * mt3 * pullFactor + 15 * t4 * mt2 + 6 * t5 * mt + t6;
+}
+
+/**
+ * ManimGL `overshoot(t, pull_factor=1.5)`: goes past 1 and settles back. The
+ * Bezier through [0, 0, pull, pull, 1, 1] (degree 5), in closed form.
+ */
+export function overshoot(t: number, pullFactor = 1.5): number {
+  const t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t;
+  const mt = 1 - t, mt2 = mt * mt, mt3 = mt2 * mt;
+  return 10 * t2 * mt3 * pullFactor + 10 * t3 * mt2 * pullFactor + 5 * t4 * mt + t5;
 }
 
 /** Applies `func` but never quite reaches 1 (scaled to `proportion` of the way). */
@@ -307,7 +318,7 @@ export const RATE_FUNCTIONS: Record<string, RateFunc> = {
   linear, smooth, rushInto, rushFrom, slowInto, doubleSmooth,
   thereAndBack, thereAndBackWithPause,
   smoothstep, smootherstep, smoothererstep,
-  runningStart, wiggle, lingering, exponentialDecay,
+  runningStart, overshoot, wiggle, lingering, exponentialDecay,
   easeInSine, easeOutSine, easeInOutSine,
   easeInQuad, easeOutQuad, easeInOutQuad,
   easeInCubic, easeOutCubic, easeInOutCubic,

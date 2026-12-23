@@ -4,7 +4,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
-import { Mobject } from "./Mobject.ts";
+import { Mobject, _registerBackgroundRectangle } from "./Mobject.ts";
 import { Rectangle, Line } from "./geometry.ts";
 import { RoundedRectangle } from "./polygram.ts";
 import * as V from "../core/math/vector.ts";
@@ -61,6 +61,10 @@ export class BackgroundRectangle extends SurroundingRectangle {
   setStyleForFadeIn(): this { this.fillOpacity = 0; return this; }
   getFillOpacity(): number { return this.fillOpacity; }
 }
+
+// Mobject.addBackgroundRectangle() builds one of these, but Mobject.ts cannot
+// import this file (it would be a cycle), so hand it the constructor.
+_registerBackgroundRectangle((mobject, config) => new BackgroundRectangle(mobject, config));
 
 export interface CrossConfig extends VMobjectConfig {
   stroke_width?: number;
