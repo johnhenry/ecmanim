@@ -41,6 +41,10 @@ compatibility rules" section of `AGENTS.md`.
 - `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
 - `docs/manim-helpers.md` documents the helpers above.
 
+### Fixed
+
+- `BarChart.changeBarValues` reshapes the existing bars when the number of values is unchanged, instead of replacing the bar group, and `BarChart.copy()` gives the copy its own `bars`. `chart.animate.changeBarValues(values)` now interpolates the bar heights; it used to leave the old bars in place and add a second set. New option `updateColors` (default true, as in CE). Refs #141.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added

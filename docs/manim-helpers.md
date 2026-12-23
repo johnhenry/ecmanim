@@ -120,3 +120,10 @@ curve when the x and y unit sizes differ.
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
 add, without adding them. `getDefaultCoordinateValues()` returns the values used when no
 numbers are given: the real axis's ticks, then the imaginary axis's non-zero ticks.
+
+## BarChart
+
+`changeBarValues(values, { updateColors = true })` reshapes the existing bars when the
+number of values is unchanged, so references to the bars stay valid and
+`chart.animate.changeBarValues(values)` interpolates the heights. `updateColors`
+re-applies `barColors`. A different number of values rebuilds the bar group.
