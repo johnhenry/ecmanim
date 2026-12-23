@@ -70,3 +70,19 @@ Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
   labels, then the row labels. `Table.getEntriesWithoutLabels()` returns the body
   entries; `getEntriesWithoutLabels([row, col])` returns one of them, counted from 1
   within the body.
+
+## Tex parts
+
+`getPartsByTex`, `getPartByTex`, `setColorByTex` and `setOpacityByTex` take a substring
+(as before), a `RegExp` tested against each part's TeX source, or an array of either:
+
+```ts
+const eq = new MathTex("x^2", "+", "y^2", "=", "z^2");
+eq.setColorByTex(/\^2$/, YELLOW);   // the three squares
+eq.setColorByTex(["+", "="], GREY); // either operator
+```
+
+A part is one of the strings the `MathTex` was built from, so a selector picks whole
+parts. Selecting a span inside one string is not supported.
+
+`TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
