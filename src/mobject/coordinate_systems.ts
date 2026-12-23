@@ -635,6 +635,53 @@ export class Axes extends VGroup {
     return Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
   }
 
+  // --- Derived graphs (CE plot_derivative_graph & co, #139) -----------------
+  /**
+   * CE `plot_derivative_graph(graph, color=GREEN)`: plot the derivative of
+   * `graph` (a plot or a function). The derivative is taken in data space
+   * (`slopeOfTangent`), so it is the true dy/dx whatever the axes' unit sizes.
+   * `config` goes to `plot()`.
+   */
+  plotDerivativeGraph(graph: any, config: PlotConfig = {}): VMobject {
+    return this.plot((x) => this.slopeOfTangent(x, graph), { color: "#83C167", ...config });
+  }
+
+  /**
+   * CE `plot_antiderivative_graph(graph, y_intercept=0, samples=50)`: plot
+   * `yIntercept` plus the integral of `graph` from 0 to x, by the trapezoid
+   * rule over `samples` points. The rest of `config` goes to `plot()`.
+   */
+  plotAntiderivativeGraph(graph: any, config: PlotConfig & { yIntercept?: number; samples?: number } = {}): VMobject {
+    const { yIntercept = 0, samples = 50, ...plotConfig } = config;
+    const f = this._funcOf(graph);
+    const n = Math.max(2, Math.floor(samples));
+    const antiderivative = (x: number): number => {
+      const h = x / (n - 1);
+      let sum = 0;
+      let prev = f(0);
+      for (let i = 1; i < n; i++) {
+        const cur = f(i * h);
+        sum += ((prev + cur) / 2) * h;
+        prev = cur;
+      }
+      return sum + yIntercept;
+    };
+    return this.plot(antiderivative, plotConfig);
+  }
+
+  /**
+   * GL `get_tangent_line(x, graph, length=5)`: a line of world length `length`
+   * centred on the graph at `x`, at the tangent's on-screen angle.
+   */
+  getTangentLine(x: number, graph: any, opts: { length?: number; color?: ColorLike } = {}): Line {
+    const length = opts.length ?? 5;
+    const color = opts.color ?? this.color;
+    const p = this.inputToGraphPoint(x, graph);
+    const angle = this.angleOfTangent(x, graph);
+    const half = [(Math.cos(angle) * length) / 2, (Math.sin(angle) * length) / 2, 0];
+    return new Line(V.sub(p, half), V.add(p, half), { color, strokeColor: color });
+  }
+
   // --- Labels --------------------------------------------------------------
   private _mkLabel(label: any, color?: ColorLike): VMobject {
     if (label instanceof VMobject) return label;

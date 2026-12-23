@@ -100,3 +100,17 @@ parts. Selecting a span inside one string is not supported.
 
 Labels are still placed below a horizontal line; they do not follow CE's `labelDirection`
 on a rotated line.
+
+## Axes
+
+- `plotDerivativeGraph(graph, config)` plots the derivative of a plot or function, in
+  CE's green unless `config.color` says otherwise.
+- `plotAntiderivativeGraph(graph, { yIntercept = 0, samples = 50, ...config })` plots
+  `yIntercept` plus the integral from 0 to x, by the trapezoid rule over `samples`
+  points, as CE does.
+- `getTangentLine(x, graph, { length = 5, color })` returns a line centred on the graph
+  at `x`, at the tangent's on-screen angle.
+
+**Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
+the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
+curve when the x and y unit sizes differ.
