@@ -55,3 +55,22 @@ Getters and setters: `getPhi`/`setPhi`, `getTheta`/`setTheta`,
 `getFocalDistance`/`setFocalDistance`. Increments: `incrementTheta`,
 `incrementPhi`, `incrementGamma`. The setters change the camera at once; to
 animate a camera move use `moveCamera()`.
+
+## `fixInFrame()` on a mobject
+
+ManimGL's `mob.fix_in_frame()` keeps a mobject in screen space while the 3D
+camera moves. `fixInFrame()` sets the flag that
+`ThreeDScene.addFixedInFrameMobjects()` sets, without adding the mobject to a
+scene:
+
+```js
+const title = new Text("Orbit").toEdge(UP).fixInFrame();
+this.add(title);          // stays put while the camera orbits
+title.unfixFromFrame();   // back to a normal 3D mobject
+title.isFixedInFrame();   // false
+```
+
+Both calls apply to the mobject and all its submobjects. The flag is read by
+the Canvas renderer's 3D z-buffer path only, the same as
+`addFixedInFrameMobjects`: a 2D camera, a 3D camera with `disableZBuffer`, and
+the Three/WebGL renderer draw the mobject through the camera as usual.

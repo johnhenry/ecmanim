@@ -563,6 +563,29 @@ export class Mobject {
     return this;
   }
 
+  /**
+   * Draw this mobject (and its family) in screen space, ignoring the 3D
+   * camera, like a HUD or title (ManimGL's `fix_in_frame`). Sets the same
+   * flag as `ThreeDScene.addFixedInFrameMobjects()`, on every family member,
+   * but does not add the mobject to a scene. It only has an effect where
+   * that flag is read: the Canvas renderer's 3D z-buffer path.
+   */
+  fixInFrame(): this {
+    for (const m of this.getFamily()) (m as any)._fixedInFrame = true;
+    return this;
+  }
+
+  /** Undo `fixInFrame()` for this mobject and its family (ManimGL's `unfix_from_frame`). */
+  unfixFromFrame(): this {
+    for (const m of this.getFamily()) (m as any)._fixedInFrame = false;
+    return this;
+  }
+
+  /** Whether `fixInFrame()` (or `addFixedInFrameMobjects`) flagged this mobject itself. */
+  isFixedInFrame(): boolean {
+    return !!(this as any)._fixedInFrame;
+  }
+
   // Store a deep copy of the current state; restore() reverts to it.
   saveState(): this {
     this.savedState = this.copy();
