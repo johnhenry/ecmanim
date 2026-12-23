@@ -303,6 +303,65 @@ does. `interpolateColorByHsl` moves hue, saturation and lightness linearly, as
 ManimGL's `interpolate_color_by_hsl` does, so the hue does not take the shorter
 way round the colour wheel; `Color.lerp` and `interpolateColor` stay in RGB.
 
+`RandomColorGenerator` (Manim CE's class of the same name) picks colours from a
+fixed list. Give it a seed in a scene, so the scene renders the same each time:
+
+```js
+import { RandomColorGenerator, RED, GREEN, BLUE } from "@johnhenry/ecmanim";
+
+const pick = new RandomColorGenerator({ seed: 42, sampleColors: [RED, GREEN, BLUE] });
+pick.next(); // a Color; the same sequence on every run with the same seed
+```
+
+Without `sampleColors` it picks from the named palette (`RED`, `BLUE_D`, ...);
+without `seed` it uses `Math.random()`. The picks are not the ones CE makes for
+the same seed, because CE uses Python's `random` and a longer default list.
+`randomColor()` and `randomBrightColor()` are unchanged and unseeded.
+
+## Debugging: `indexLabels`, `familyTree`, `printFamily`
+
+`indexLabels(mob)` (Manim CE's `index_labels`) returns a `VGroup` with one small
+number per submobject of `mob`, each centred on its submobject. Use it to find
+which index a glyph or part has, for example before `TransformMatchingTex` or
+when picking parts of an SVG, then remove it:
+
+```js
+import { MathTex, indexLabels } from "@johnhenry/ecmanim";
+
+const formula = new MathTex("e^{i\\pi} + 1 = 0");
+this.add(formula, indexLabels(formula.submobjects[0]));
+```
+
+Options: `labelHeight` (default 0.15), `backgroundStrokeWidth` (default 5) and
+`backgroundStrokeColor` (default black) for the outline that keeps a digit
+readable on top of the shape it labels, and `raster`. Other options (`color`,
+`font`, ...) go to each label.
+
+Each label is a vector `Text`. `{ raster: true }` builds `Integer` labels
+instead, which are canvas text: cheaper when there are hundreds of parts, but
+canvas text has no outline. `Text` is also canvas text when no vector font is
+loaded (in the browser before a font has loaded, or in Node outside `render()`
+without `loadVectorFont()`), and then the outline is missing too. Only direct
+submobjects are labelled; pass a submobject to label its parts.
+
+`familyTree(mob)` returns the family as an indented outline, and
+`printFamily(mob)` (manim's `print_family`) logs it:
+
+```js
+import { VGroup, Circle, Square, Dot, familyTree } from "@johnhenry/ecmanim";
+
+familyTree(new VGroup(new Circle(), new VGroup(new Square(), new Dot())));
+// VGroup (2 submobjects)
+//   [0] Circle
+//   [1] VGroup (2 submobjects)
+//     [0] Square
+//     [1] Dot
+```
+
+A mobject's `name` is shown in quotes when it differs from its class. manim
+prints each mobject's `repr` and `id`; here the index in the parent is shown
+instead, since that is what you index with.
+
 ## 3D camera accessors
 
 `ThreeDCamera` keeps `phi`, `theta`, `gamma`, `zoom` and `focalDistance` as
