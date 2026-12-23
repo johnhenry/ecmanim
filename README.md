@@ -577,6 +577,25 @@ npm run test:golden-parity     # test/golden/parity/ -- 33 real campaign demos, 
 See [test/golden/parity/README.md](test/golden/parity/README.md) for what's
 covered and how to regenerate goldens after an intentional visual change.
 
+### What the tests need
+
+`npm install` does not provide any of these. CI (`.github/workflows/ci.yml`)
+runs on `ubuntu-latest` with Node 24 and installs `ffmpeg` before `npm ci`.
+
+| Need | Required? | Used by | When missing |
+|------|-----------|---------|--------------|
+| Node 24 or newer, and npm | required | everything (`engines.node`); the `.ts` sources run directly | — |
+| `ffmpeg` and `ffprobe` on `PATH` | required for `npm test` | every render-to-file test | some files skip (`video-node.test.ts`, `ffmpeg-single-stream-crash.test.ts`), but `raw-rgba.test.ts`, `hold-render.test.ts`, `media.test.ts` and `render-config-cache.test.ts` call them directly and fail with `spawnSync ffmpeg ENOENT` |
+| `git`, `ps`, `mkfifo` | required for `npm test` | `docs.test.ts` and `measure-compare-fixtures.test.ts` (`git`), `raw-rgba.test.ts` and `ffmpeg-single-stream-crash.test.ts` (`ps`), `mcp/render-image.test.ts` (`mkfifo`) | the `ps` and `mkfifo` tests fail with `ENOENT`; the changelog-hash check skips in a shallow clone |
+| A sans-serif `.ttf` or `.otf` font | optional | vector text (`Text`, `VText`, `MathTex`). Found with `fc-match` (fontconfig) when it is installed, otherwise by scanning the system font directories for DejaVu Sans, Liberation Sans, Noto Sans or Arial (`src/renderer/fonts-node.ts`) | `text-whitespace-box.test.ts` and `measure-text-metrics.test.ts` skip with "no vector font available" |
+| `DejaVuSans.ttf` | optional | the recorded numbers in `measure-compare-fixtures.test.ts`. CI's demo and browser jobs install `fonts-dejavu-core` | those tests skip; point `ECMANIM_PINNED_FONT` at the file when it is installed where the scan does not look |
+| Chromium | optional | `measure-browser.test.ts`, `measure-compare-browser.test.ts`, `player-canvas-size-browser.test.ts` and `studio-corrections-browser.test.ts`. Install with `npx playwright-core install chromium`, or set `ECMANIM_CHROME` to an existing binary | they skip with the reason printed; `ECMANIM_REQUIRE_BROWSER=1` (CI's `browser-measure` job) makes that a failure |
+
+On NixOS the nixpkgs attributes are `ffmpeg git procps coreutils fontconfig dejavu_fonts chromium`.
+
+The programs the library itself calls at run time (TTS, TeX, Chrome for
+`renderGL`) are listed in [docs/external-tools.md](docs/external-tools.md).
+
 ## Building
 
 ```bash
