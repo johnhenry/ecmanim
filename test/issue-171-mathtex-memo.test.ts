@@ -103,3 +103,15 @@ test("texToSVG's glyph ids advance by one per MathTex conversion whether or not 
   _setMathTexMemo(true);
   assert.equal(second - first, third - second);
 });
+
+test("a definition made through texToSVG, or on the document initMathTex() returns, reaches later MathTex", async () => {
+  _setMathTexMemo(true);
+  const count = (tex: string) => new MathTex(tex).glyphs().length;
+  await texToSVG("\\def\\memoSvg{1}");
+  assert.equal(count("\\memoSvg"), 1);
+  await texToSVG("\\def\\memoSvg{234}");
+  assert.equal(count("\\memoSvg"), 3);
+  const { doc } = (await initMathTex()) as any;
+  doc.convert("\\def\\memoSvg{56}", { display: true });
+  assert.equal(count("\\memoSvg"), 2);
+});

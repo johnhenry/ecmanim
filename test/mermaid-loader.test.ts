@@ -11,7 +11,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderMermaidSvg, loadMermaid, DiagramMobject } from "../src/loaders/mermaid_loader.ts";
+import { renderMermaidSvg, loadMermaid, DiagramMobject, _warnIfNewMermaid } from "../src/loaders/mermaid_loader.ts";
 
 let available = true;
 try {
@@ -20,7 +20,7 @@ try {
 } catch {
   available = false;
 }
-const SKIP = !available && "mermaid/jsdom not installed (npm i -D mermaid jsdom)";
+const SKIP = !available && "mermaid/jsdom not installed (npm i -D mermaid@11 jsdom)";
 
 // -- sources --------------------------------------------------------------------
 
@@ -292,4 +292,15 @@ test("pie: slices carry the theme palette and labels are extracted", { skip: SKI
   assert.ok(!fills.has("#000000"), `no black slice/circle: ${[...fills].join(", ")}`);
   const texts = diagram.labels().submobjects.map((t: any) => t.text);
   assert.ok(texts.includes("Dogs") && texts.includes("Cats") && texts.includes("Pets"), `pie labels: ${texts.join(" | ")}`);
+});
+
+test("mermaid 13 output is reported once; mermaid 11 output is not (#194)", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  assert.equal(_warnIfNewMermaid('<svg id="mmd0" class="flowchart" viewBox="0 0 1 1"></svg>'), false);
+  assert.equal(warn.mock.callCount(), 0);
+  const v13 = '<svg xmlns="http://www.w3.org/2000/svg" id="mmd0" data-mermaid-version="13.0.0"></svg>';
+  assert.equal(_warnIfNewMermaid(v13), true);
+  assert.equal(_warnIfNewMermaid(v13), true);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /mermaid@11/);
 });

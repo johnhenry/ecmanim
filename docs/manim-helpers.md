@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, Tex parts, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -83,6 +83,51 @@ Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the hei
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
 generic `putStartAndEndOn` is not ported; it is `Line`-only
 ([#130](https://github.com/johnhenry/ecmanim/issues/130)).
+
+## VectorizedPoint
+
+`new VectorizedPoint([x, y, z])` is a `VMobject` that is one location and draws nothing: an
+anchor to place or track things by. `getLocation()` and `setLocation(point)` read and move
+it. As in CE, `getWidth()` and `getHeight()` report `artificialWidth` and
+`artificialHeight` (0.01), not the size of the box, which is zero.
+
+## VDict
+
+`VDict` is a `VMobject` whose children also have keys (CE's `VDict`):
+
+```ts
+const d = new VDict({ sq: new Square(), ci: new Circle() });
+d.get("sq").setColor(RED);        // CE: d["sq"]
+d.set("ci", new Triangle());      // CE: d["ci"] = ...; replaces the circle
+d.addKeyValuePair("dot", new Dot());
+d.has("sq");                      // CE: "sq" in d
+d.remove("sq");                   // by key; or d.remove(mobject)
+```
+
+It takes a plain object, a `Map` or `[key, mobject]` pairs, and so does `add`. `get` returns
+`undefined` for an unknown key and `remove` throws. A string given to `remove` is always a
+key. `showKeys: true` puts a `Tex` of each key to the left of its mobject.
+
+## DotCloud
+
+`DotCloud` (ManimGL) is many dots as one mobject, for when separate `Dot`s are too many:
+
+```ts
+const cloud = new DotCloud(points, { radius: 0.04, color: BLUE });
+cloud.setColors([BLUE, RED]);     // one per dot; a shorter list is blended along the dots
+cloud.setRadii([0.02, 0.1]);      // likewise
+new DotCloud().toGrid(20, 30);    // 600 dots
+```
+
+The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
+far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
+number of `Dot`s.
+
+- Canvas and SVG draw it. In a 3D scene the cloud is drawn over the surfaces, as text and
+  particles are: a surface in front does not hide it.
+- The Three.js renderer does not draw it yet and warns once.
+- A `Transform` between clouds with different numbers of dots does not match the dots up.
+- `GlowDot`, `TrueDot` and CE's `PMobject` family are not built.
 
 ## Updaters
 
@@ -262,6 +307,30 @@ A part is one of the strings the `MathTex` was built from, so a selector picks w
 parts. Selecting a span inside one string is not supported.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
+
+## TexTemplate
+
+`TexTemplate` is CE's LaTeX document with a placeholder: `preamble`, `documentclass`,
+`postDocCommands`, `addToPreamble(txt, prepend?)`, `addToDocument(txt)`,
+`getTexcodeForExpression(expression)`, `getTexcodeForExpressionInEnv(expression, env)` and
+`copy()`. Pass one as `texTemplate` to `MathTex` or `Tex`:
+
+```ts
+const template = new TexTemplate().addToPreamble("\\newcommand{\\R}{\\mathbb{R}}");
+new MathTex("f : \\R \\to \\R", { texTemplate: template });
+```
+
+`MathTex` typesets with MathJax, which has no preamble, so it takes only the macro
+definitions from the template: `\newcommand`, `\renewcommand`, `\providecommand`, `\def`,
+`\let`, `\DeclareMathOperator`, `\DeclarePairedDelimiter`, `\newenvironment` and
+`\renewenvironment`. They hold for that mobject only. A definition written in an expression
+itself still stays defined for every later `MathTex`, as before. The document class, fonts
+and `addToDocument` text have no effect there, and a package MathJax has no counterpart for
+warns once. `mathTexDvisvgm(tex, { texTemplate })`, which runs a real LaTeX, uses the whole
+document.
+
+Not built: `TexTemplateLibrary`, `TexFontTemplates`, `fromFile`, and a `renderer` option on
+`MathTex`.
 
 ## NumberLine
 

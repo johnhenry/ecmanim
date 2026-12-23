@@ -73,7 +73,7 @@ export {
 export type { TextShapingBackend, GlyphRunEntry, GlyphRunResult, BuildGlyphRunOptions } from "./mobject/text_shaping.ts";
 export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
 export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
-export { TexTemplate, extractTexDefinitions } from "./mobject/tex_template.ts";
+export { TexTemplate } from "./mobject/tex_template.ts";
 export type { TexTemplateConfig } from "./mobject/tex_template.ts";
 export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";

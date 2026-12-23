@@ -28,11 +28,43 @@ goldens' ±8/channel, 0.5%) to absorb font hinting/anti-aliasing differences
 across environments without absorbing real regressions (wrong colors, missing
 content, blank/collapsed layouts).
 
+## Records beside each golden
+
+- `<demo>.case.json`, generated: the sha256 of the demo's source file, and the
+  golden's sha256, size, seek position and perceptual hash (compare two with
+  `hamming` in [`../../_perceptual_hash.ts`](../../_perceptual_hash.ts)). An
+  optional `ce` object, written by hand and kept by the generator, says what
+  Manim CE does on the original when it has a bug there: `{ version, result:
+  "ok" | "crashes" | "misbehaves", note, date }`.
+- `<demo>.review.json`: `{ verdict, note, date, golden }`, what a person made of
+  the golden with that sha256. Verdicts are `accepted`,
+  `accepted-with-differences` and `rejected`.
+- [`unreviewed.json`](unreviewed.json): the goldens nobody has reviewed yet. It
+  may only shrink.
+
+`npm test` ([`../../parity-corpus.test.ts`](../../parity-corpus.test.ts), no
+render) fails when a demo's source changed and its record did not, when a golden
+changed after its record or its review, and when the unreviewed list grows. Only
+the demo's own file is hashed, not the helpers and data it loads.
+
+```bash
+npm run corpus -- status                      # stale, unreviewed, rendered (no render)
+npm run corpus -- render d3-parity/11-treemap # render; rewrite the golden only beyond the tolerance
+npm run corpus -- diff d3-parity              # compare what is already rendered
+npm run corpus -- record d3-parity/11-treemap # refresh case.json without rendering
+npm run corpus -- review d3-parity/11-treemap --verdict accepted --note "..."
+```
+
+Each campaign's scorecard README stays the source for its numbers.
+
 ## Regenerating
+
+`npm run corpus -- render <suite or suite/demo>` is the usual way. By hand:
 
 ```bash
 npm run gallery:render-missing -- --category d3-parity   # or whichever suite changed
 UPDATE_SNAPSHOTS=1 npm run test:golden-parity              # writes/overwrites goldens for whatever's rendered
+npm run corpus -- record                                   # then bring the records up to date
 ```
 
 Only regenerate what actually changed intentionally — review the diff (or the
@@ -52,5 +84,6 @@ a real regression:
 
 1. Download that job's `golden-parity-actuals-<suite>` artifact (the
    `.actual.png` files it captured from CI's own render).
-2. Replace the corresponding golden(s) in this directory with them.
+2. Replace the corresponding golden(s) in this directory with them, and run
+   `npm run corpus -- record`.
 3. Commit.

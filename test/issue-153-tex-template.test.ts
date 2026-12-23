@@ -2,6 +2,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { MathTex, Tex, SingleStringMathTex, texToVGroup, initMathTex } from "../src/mobject/mathtex.ts";
+import { _buildLatexDoc } from "../src/mobject/mathtex_dvisvgm.ts";
 import { TexTemplate, extractTexDefinitions, extractTexPackages } from "../src/mobject/tex_template.ts";
 
 before(async () => { await initMathTex(); });
@@ -189,4 +190,20 @@ test("texTemplate: an unknown package and an unreadable definition warn once, an
   } finally {
     console.warn = original;
   }
+});
+
+test("the dvisvgm backend builds the template's document; without a template its document is what it was", () => {
+  assert.equal(_buildLatexDoc("x^2"), [
+    "\\documentclass[preview]{standalone}",
+    "\\usepackage{amsmath}",
+    "\\usepackage{amssymb}",
+    "\\usepackage{amsfonts}",
+    "\\begin{document}",
+    "\\[x^2\\]",
+    "\\end{document}",
+    "",
+  ].join("\n"));
+  const t = new TexTemplate({ preamble: "\\usepackage{amsmath}\n\\usepackage{tikz}" }).addToDocument("\\large");
+  assert.equal(_buildLatexDoc("x^2", undefined, t), t.body.replace("YourTextHere", () => "\\[x^2\\]") + "\n");
+  assert.match(_buildLatexDoc("a &= b", "align*", t), /\\usepackage\{tikz\}[^]*\\large[^]*\\begin\{align\*\}a &= b\\end\{align\*\}/);
 });

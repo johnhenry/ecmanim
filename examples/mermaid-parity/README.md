@@ -48,6 +48,8 @@ and `hsl()/rgb()` color parsing (used to come out black).
 
 ## Honest divergences
 
+- mermaid 11 only. mermaid 13 changed its SVG output (ids, colours) and the
+  loader does not read it yet; it warns once (#194).
 - Text metrics are heuristic (~0.6em/char) — layout is close to browser
   mermaid, not pixel-identical; long multiline notes can overflow their
   boxes.

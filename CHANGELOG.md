@@ -31,6 +31,10 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `VDict` (#132): a `VMobject` whose children also have keys, with `get(key)`, `has(key)`, `set(key, mob)`, `addKeyValuePair(key, mob)` and `remove(key or mobject)`. `VectorizedPoint`: a point-like `VMobject` that draws nothing, with `getLocation` / `setLocation`. See `docs/manim-helpers.md`.
+- `DotCloud` (#162, ManimGL): many dots as one mobject, with `setRadii`, `setColors` and `toGrid`. The radius is in scene units and shrinks with depth under a 3D camera. Drawn by the Canvas and SVG renderers; the Three.js renderer warns and skips it. See `docs/manim-helpers.md`.
+- `TexTemplate` and the `texTemplate` option of `MathTex` / `Tex` (#153): macro definitions in the preamble are available to that mobject and to no other. `mathTexDvisvgm` uses the whole template document. Without the option nothing changes. See `docs/manim-helpers.md`.
+- Development only: records beside the parity goldens (`case.json`, `review.json`) with a staleness test, and `npm run corpus -- status | record | diff | render | review` (#178). See `test/golden/parity/README.md`.
 - Updater helpers (#131): `always(mobject, "method", ...args)` and `fAlways(mobject, "method", ...argGenerators)` (CE's `always` / `f_always`, with the method given by name and type-checked), `Mobject.matchUpdaters(other)`, `getFamilyUpdaters()` and `hasTimeBasedUpdater()`, and `copy({ keepUpdaters: true })`. `copy()` without the option drops updaters as before. See `docs/manim-helpers.md`.
 - Graph layout `"shell"` with `layout_config.nlist` (#141): the multi-ring layout of networkx's `shell_layout`, with an optional `rotate`. `"shell"` without `nlist` and `"planar"` build exactly what they did; that they are the circular and spring layouts is now documented.
 - `ThreeDCamera` field of view (#148): `getFovy()`, `setFovy(radians)` and a `fovy` constructor option, converted to and from `focalDistance` as ManimGL does (`frameHeight / (2 * tan(fovy / 2))`). The default focal distance stays 20.
@@ -89,6 +93,15 @@ compatibility rules" section of `AGENTS.md`.
   `ROOT_JOINT`, `wrapAngle` and `MAX_WEIGHTED_ANCHORS`. Those entry points are
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
+
+### Changed
+
+- `MathTex` / `Tex` reuse the MathJax output of a string that was typeset before (#171), so repeated constructions are faster. The mobjects built are the same. The memo is bounded, and strings with definitions, labels or equation numbers bypass it.
+- `loadMermaid` warns once when mermaid 13 is installed, whose output it does not read yet, and its install hint names `mermaid@11` (#194).
+
+### Changed (breaking)
+
+- `new FadeIn(a, b, c, config?)` and `new FadeOut(a, b, c, config?)` fade several mobjects as one group, as manim does (#142). (Listed under breaking only because the call replaces a thrown error.) Every other animation still throws a `TypeError` on a stray positional mobject.
 
 ### Fixed
 
