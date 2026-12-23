@@ -7,7 +7,7 @@
 //
 // `contactSheetLayout` and `storyboardCaption` are pure. `contactSheets` draws,
 // and needs `@napi-rs/canvas` (Node; an optional dependency), which it imports
-// only when called.
+// only when called. This file is reached through `@johnhenry/ecmanim/node` only.
 
 /** One frame to tile: straight (not premultiplied) RGBA, row-major, `width * height * 4` bytes. */
 export interface ContactSheetFrame {
@@ -36,7 +36,7 @@ export interface ContactSheetOptions {
   captionColor?: string;
   /** Caption font size in pixels (default 24). */
   captionFontSize?: number;
-  /** Caption font family (default "monospace"). */
+  /** Caption font family (default "sans-serif", the family the Node backend registers a system font under). */
   captionFontFamily?: string;
   /** Also return each sheet's RGBA pixels as `data`. */
   raw?: boolean;
@@ -150,7 +150,16 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
     }
   });
   if (pages.length === 0) return [];
-  const { createCanvas } = opts.canvasModule ?? await loadContactSheetCanvas();
+  const canvasModule = opts.canvasModule ?? await loadContactSheetCanvas();
+  const { createCanvas } = canvasModule;
+  if (frames.some((f) => f.caption)) {
+    // Where the canvas sees no system fonts (some Linux setups) text draws as nothing until one is
+    // registered; this is the registration render() does. Without any font the captions stay blank.
+    try {
+      const { autoRegisterFonts } = await import("../renderer/fonts-node.ts");
+      autoRegisterFonts(canvasModule.GlobalFonts);
+    } catch { /* no font layer here: draw what the canvas can */ }
+  }
   const background = opts.background ?? "#111111";
   const fontSize = opts.captionFontSize ?? 24;
   const out: ContactSheet[] = [];
@@ -172,7 +181,7 @@ export async function contactSheets(frames: ReadonlyArray<ContactSheetFrame>, op
       ctx.drawImage(src, tile.x + Math.round((tile.width - w) / 2), tile.y + Math.round((tile.height - h) / 2), w, h);
       if (f.caption && tile.caption.height > 0) {
         ctx.fillStyle = opts.captionColor ?? "#ffffff";
-        ctx.font = `${fontSize}px ${opts.captionFontFamily ?? "monospace"}`;
+        ctx.font = `${fontSize}px ${opts.captionFontFamily ?? "sans-serif"}`;
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
         const pad = Math.min(8, Math.floor(tile.caption.width / 20));
