@@ -573,7 +573,6 @@ function fadeTargetPoint(target: number[] | Mobject): number[] {
   return [p[0], p[1], p[2] ?? 0];
 }
 
-
 /**
  * Split the arguments of FadeIn / FadeOut: mobjects, then an optional config
  * object last (manim's `FadeIn(*mobjects, **kwargs)`). One mobject is used as
@@ -629,11 +628,11 @@ export class FadeIn extends Animation {
   }
 
   getMobjectsToIntroduce(): Mobject[] {
-    return this.introducer ? [...this.fadeMobjects] : [];
+    return this.fadeMobjects.length > 1 && this.introducer ? [...this.fadeMobjects] : super.getMobjectsToIntroduce();
   }
 
   getMobjectsToRemove(): Mobject[] {
-    return this.remover ? [...this.fadeMobjects] : [];
+    return this.fadeMobjects.length > 1 && this.remover ? [...this.fadeMobjects] : super.getMobjectsToRemove();
   }
 
   setup(): void {
@@ -736,11 +735,11 @@ export class FadeOut extends Animation {
   }
 
   getMobjectsToIntroduce(): Mobject[] {
-    return this.introducer ? [...this.fadeMobjects] : [];
+    return this.fadeMobjects.length > 1 && this.introducer ? [...this.fadeMobjects] : super.getMobjectsToIntroduce();
   }
 
   getMobjectsToRemove(): Mobject[] {
-    return this.remover ? [...this.fadeMobjects] : [];
+    return this.fadeMobjects.length > 1 && this.remover ? [...this.fadeMobjects] : super.getMobjectsToRemove();
   }
 
   interpolateMobject(alpha: number): void {

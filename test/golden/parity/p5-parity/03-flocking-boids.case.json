@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/p5-parity/03-flocking-boids.ts",
+    "sha256": "cee70046c08b264f27aee3aee0da4dff05338872cb71af9a17d93c9a111b7ee1"
+  },
+  "golden": {
+    "sha256": "48d3987811b1848ce0251b7ecf48631327ffc7e174f407e8ae186d0d40693df9",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00000040004000801840d850dd11787678d2f02f298a402b4023202720040000"
+  }
+}

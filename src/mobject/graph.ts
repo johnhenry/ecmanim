@@ -25,11 +25,21 @@ export type EdgeTuple = [VertexId, VertexId];
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell";
 
 export interface GraphConfig {
-  /** Layout algorithm name, or an explicit { id: [x, y, z] } position dict. */
+  /**
+   * Layout algorithm name, or an explicit { id: [x, y, z] } position dict.
+   * `"planar"` is an alias of `"spring"` (no planar embedding is computed) and
+   * `"shell"` without `layout_config.nlist` is `"circular"`.
+   */
   layout?: LayoutName | Record<string, number[]>;
   /** Uniform scale applied to the computed layout. Default 2. */
   layout_scale?: number;
-  /** Extra parameters forwarded to the layout function. */
+  /**
+   * Extra parameters forwarded to the layout function: `seed` (spring, random),
+   * `iterations` and `k` (spring), and for `"shell"` `nlist` (an array of
+   * arrays of vertex ids, one per ring, innermost first) with an optional
+   * `rotate` (radians each ring is turned from the one inside it; default
+   * pi / number of rings). Without `nlist`, `"shell"` is the circular layout.
+   */
   layout_config?: Record<string, any>;
   /** Constructor used for each vertex mobject. Default Dot. */
   vertex_type?: new (...args: any[]) => Mobject;
@@ -54,6 +64,46 @@ function circularLayout(vertices: VertexId[]): Record<string, number[]> {
   if (n === 0) return out;
   const [verts] = V.regularVertices(n, 1, Math.PI / 2);
   for (let i = 0; i < n; i++) out[String(vertices[i])] = verts[i];
+  return out;
+}
+
+// networkx `shell_layout(G, nlist, rotate)`: one ring per entry of `nlist`.
+// Ring radii step by 1 / nlist.length; the first ring sits at radius 0 when it
+// holds a single vertex. Each ring starts `rotate` (default pi / nlist.length)
+// further round than the one inside it, as networkx does. Used only when
+// layout_config.nlist is given: without it "shell" is the circular layout.
+function shellLayout(
+  vertices: VertexId[],
+  nlist: VertexId[][],
+  config: Record<string, any> = {},
+): Record<string, number[]> {
+  if (!Array.isArray(nlist) || nlist.some((shell) => !Array.isArray(shell))) {
+    throw new TypeError("Graph: layout_config.nlist must be an array of arrays of vertex ids (one array per shell)");
+  }
+  const known = new Set(vertices.map((v) => String(v)));
+  const out: Record<string, number[]> = {};
+  const shells = nlist.filter((shell) => shell.length > 0);
+  if (shells.length > 0) {
+    const bump = 1 / shells.length;
+    let radius = shells[0].length === 1 ? 0 : bump;
+    const rotate = config.rotate ?? Math.PI / shells.length;
+    let first = rotate;
+    for (const shell of shells) {
+      for (let i = 0; i < shell.length; i++) {
+        const key = String(shell[i]);
+        if (!known.has(key)) throw new Error(`Graph: layout_config.nlist names vertex ${key}, which is not in the graph`);
+        if (key in out) throw new Error(`Graph: layout_config.nlist names vertex ${key} more than once`);
+        const theta = first + (2 * Math.PI * i) / shell.length;
+        out[key] = [radius * Math.cos(theta), radius * Math.sin(theta), 0];
+      }
+      radius += bump;
+      first += rotate;
+    }
+  }
+  const missing = vertices.map((v) => String(v)).filter((key) => !(key in out));
+  if (missing.length > 0) {
+    throw new Error(`Graph: layout_config.nlist does not place ${missing.length === 1 ? "vertex" : "vertices"} ${missing.join(", ")}`);
+  }
   return out;
 }
 
@@ -170,11 +220,18 @@ function computeLayout(
     return out;
   }
   switch (layout) {
-    case "circular":
     case "shell":
+      // One shell is the circular layout (and stays byte-identical to it);
+      // layout_config.nlist opts into the multi-ring layout.
+      if (layoutConfig?.nlist != null) return shellLayout(vertices, layoutConfig.nlist, layoutConfig);
+      return circularLayout(vertices);
+    case "circular":
       return circularLayout(vertices);
     case "random":
       return randomLayout(vertices, layoutConfig);
+    // "planar" is an alias of "spring": there is no planar embedding, so the
+    // result may have crossing edges even for a planar graph (README, "Honest
+    // divergences").
     case "spring":
     case "planar":
     default:

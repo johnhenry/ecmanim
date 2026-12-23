@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/echarts-parity/08-candlestick.ts",
+    "sha256": "83a0b854f4c19b0a2793183cc0b2660c6ffa68d045e985b9551365397a274ff4"
+  },
+  "golden": {
+    "sha256": "074f1ba4bfb7e84063e7cbd1c471cb4863debb61b82b3a72b88058a3ecc53783",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "07ff136dffffffff3fffefff07f583f117f39247b807383ffebf0001b4a7ffff"
+  }
+}

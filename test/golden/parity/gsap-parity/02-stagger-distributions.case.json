@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/gsap-parity/02-stagger-distributions.ts",
+    "sha256": "46ccd4d0e962f83ef7ef146fa3bf75175fb4a2d69c0e4d48fb37fb30d84cacb6"
+  },
+  "golden": {
+    "sha256": "e8ce865883c415a6c5292e5a9eb43b202a91a92961cdce7ffa7bc78ec6ff5c12",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "01801ff800000000000000000000000000000000000000000000000000000000"
+  }
+}

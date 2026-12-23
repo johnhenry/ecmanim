@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/d3-parity/16-force-directed-graph.ts",
+    "sha256": "35b80c81d23c0488404a1a7621c355ab9f507004ff4a7a96e8509efed077dde7"
+  },
+  "golden": {
+    "sha256": "035215033c4d908223a905dfbd3a44306f9e56e775985fd88397e4d744bdc447",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "fffffffffcfffcfffefffc3ffe3ffc3ffc1ffc9ff89ffbffffffffffffffffff"
+  }
+}

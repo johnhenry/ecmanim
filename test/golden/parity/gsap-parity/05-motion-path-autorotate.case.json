@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/gsap-parity/05-motion-path-autorotate.ts",
+    "sha256": "68ac7091a1c74dd9342da391134cf59579124e823a17a572a457866074e6abea"
+  },
+  "golden": {
+    "sha256": "d72f231593ee53d6aa45a4ad7603b01fbaac565b180b7a854ec5e1512ff99f64",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000c30142816482644224422442244624601800180000000000000"
+  }
+}

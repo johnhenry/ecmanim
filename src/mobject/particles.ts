@@ -14,6 +14,7 @@ import type { MobjectConfig } from "./Mobject.ts";
 import { mulberry32, simplex3D, fbm3 } from "../core/noise.ts";
 import { Color } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 export type Range = number | [number, number];
 
@@ -327,8 +328,8 @@ export class ParticleSystem extends Mobject {
     return out;
   }
 
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     // Object.assign aliases the bursts array -- give the copy its own.
     (c as any)._bursts = this._bursts.map((b) => ({ ...b }));
     return c;

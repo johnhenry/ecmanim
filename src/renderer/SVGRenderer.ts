@@ -59,6 +59,7 @@ export class SVGRenderer {
   private _gradientDefs: string[] = [];
   // Mobjects (or preset owners) already warned about for unsupported particles.
   private _warnedParticles = new WeakSet<object>();
+  private _warnedShaderTypes = new Set<string>();
   private _gradientCounter = 0;
   // Per-renderToString-call effect <filter> defs, same lifecycle as gradients.
   private _filterDefs: string[] = [];
@@ -142,7 +143,17 @@ export class SVGRenderer {
     let seq = 0;
     const collect = (m: any, inheritedZ: number) => {
       const z = m.zIndex ?? inheritedZ;
-      if (m.points && m.points.length) {
+      if (m._isShader) {
+        // A ShaderMobject needs a GPU: nothing is written for it. Warn once per type.
+        const type = m.constructor?.name ?? "ShaderMobject";
+        if (!this._warnedShaderTypes.has(type)) {
+          this._warnedShaderTypes.add(type);
+          console.warn(
+            `[ecmanim] SVGRenderer: ${type} is not supported and will not render ` +
+            "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
+          );
+        }
+      } else if (m.points && m.points.length) {
         const depth = camera3d ? (camera3d as any).projectionDepth(centroid(m.points)) : 0;
         flat.push({ mob: m, z, depth, seq: seq++ });
       }

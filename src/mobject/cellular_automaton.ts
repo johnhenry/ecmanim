@@ -56,6 +56,7 @@ import type { MobjectConfig } from "./Mobject.ts";
 import { mulberry32 } from "../core/noise.ts";
 import { Color } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 
 /**
  * A cell's next-state rule: given its live-neighbor count and current
@@ -261,8 +262,8 @@ export class CellularAutomaton extends VGroup {
   // the grid array -- repoint them at the copy's own cloned submobjects/grid
   // so mutating a copy (e.g. calling .step()) can't retroactively affect the
   // original, mirroring ParticleSystem.copy()'s fix for its bursts array.
-  copy(): this {
-    const c = super.copy();
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
     (c as any).grid = this.grid.map((row) => row.slice());
     const aliveIdx = this.submobjects.indexOf(this._aliveMesh);
     (c as any)._aliveMesh = c.submobjects[aliveIdx];

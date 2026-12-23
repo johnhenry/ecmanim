@@ -75,6 +75,10 @@ export function collectBuffers(mobjects: any[]): CollectedBuffers {
       // A DotCloud's points are dot centres, not a path. The Three backend
       // does not draw it yet (ThreeRenderer warns); skip it here so the
       // centres are not triangulated as if they were an outline.
+    } else if (m._isShader) {
+      // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
+      // rectangle's corners, not a path. Its quad is not built yet (#161), so
+      // nothing is collected; ThreeRenderer warns about it.
     } else if (m.points && m.points.length) {
       if (m._isText) {
         texts.push(m);

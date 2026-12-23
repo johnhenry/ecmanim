@@ -42,11 +42,10 @@ const DEFINITION_COMMANDS: Record<string, { first: "cs" | "name"; groups: number
 // loaded), and packages that only concern a real LaTeX run.
 const MATHJAX_KNOWN_PACKAGES = new Set([
   "amsmath", "amssymb", "amsfonts", "amscd", "amsthm", "amstext", "amsbsy", "amsopn",
-  "bbox", "boldsymbol", "bm", "braket", "bussproofs", "cancel", "cases", "centernot", "color", "xcolor",
+  "bbox", "boldsymbol", "braket", "bussproofs", "cancel", "cases", "centernot", "color", "xcolor",
   "colortbl", "empheq", "enclose", "extpfeil", "gensymb", "mathtools", "mhchem", "physics", "textcomp",
   "upgreek", "unicode", "verb", "babel", "inputenc", "fontenc", "standalone", "preview", "geometry",
-  "microtype", "lmodern", "fixltx2e", "dsfont", "setspace", "tipa", "relsize", "calligra", "wasysym",
-  "ragged2e", "physics", "xfrac", "graphicx", "ulem",
+  "microtype", "lmodern", "fixltx2e", "setspace", "ragged2e",
 ]);
 
 function stripComments(tex: string): string {

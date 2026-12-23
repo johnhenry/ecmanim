@@ -104,6 +104,50 @@ alwaysRotate(square, PI / 4);                         // 45 degrees per second
 Both helpers add an ordinary `dt` updater and return the mobject. Remove it with
 `clearUpdaters()`.
 
+### `always` and `fAlways`
+
+```ts
+import { always, fAlways, Dot, Square, ValueTracker, UP } from "@johnhenry/ecmanim";
+
+const dot = new Dot();
+const label = always(new Square(), "nextTo", dot, UP);   // CE: always(label.next_to, dot, UP)
+
+const x = new ValueTracker(0);
+fAlways(dot, "setX", () => x.getValue());                // CE: f_always(dot.set_x, x.get_value)
+```
+
+- `always(mobject, methodName, ...args)` calls `mobject[methodName](...args)` on every
+  frame. CE reads the mobject off the bound method (`always(mob.next_to, other, UP)`);
+  JavaScript cannot, so the mobject and the method name are separate arguments. The
+  arguments keep CE's order, and TypeScript checks the name and the arguments against
+  the method. Keyword arguments go in the method's own options object
+  (`always(label, "nextTo", dot, UP, { buff: 0.5 })`).
+- `fAlways(mobject, methodName, ...argGenerators)` is the same with one function per
+  argument, each called on every frame to produce the value.
+
+Both add an ordinary updater and return the mobject. As in CE the method is not called
+at once; it first runs on the next frame. The updater calls the method on the mobject it
+is run for, so it keeps working on a copy made with `keepUpdaters` (below). ManimGL's
+`mob.always.nextTo(...)` form is not ported yet, and neither are
+`turnAnimationIntoUpdater` and `cycleAnimation`
+([#131](https://github.com/johnhenry/ecmanim/issues/131)).
+
+### Reading and copying updaters
+
+- `matchUpdaters(other)` clears this mobject's updaters (family-deep, as
+  `clearUpdaters()` does) and adds `other`'s own updaters in order.
+- `getFamilyUpdaters()` returns the updaters of the mobject and every family member;
+  `getUpdaters()` stays own-only.
+- `hasTimeBasedUpdater()` is true when one of the mobject's own updaters takes `dt`. CE
+  reads the parameter name; here it is `fn.length >= 2`, which misses an updater that
+  declares `dt` with a default value or as a rest parameter.
+- `copy()` drops updaters, where CE copies them. `copy({ keepUpdaters: true })` keeps them
+  on the copy and on its whole family. The functions are shared, not cloned: an updater
+  that works through its `mob` argument drives the copy, and one that closes over the
+  original still drives the original (that includes `alwaysRedraw`). `Clip` and the
+  particle presets give the copy its own clock either way. A subclass that overrides
+  `copy()` should pass the options on to `super.copy(options)`.
+
 ## Animations and paths
 
 - `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. It is a
@@ -270,6 +314,35 @@ number of values is unchanged, so references to the bars stay valid and
 `chart.animate.changeBarValues(values)` interpolates the heights. `updateColors`
 re-applies `barColors`. A different number of values rebuilds the bar group.
 
+## Graph layouts
+
+`Graph` and `DiGraph` take `layout: "spring" | "circular" | "random" | "planar" | "shell"`
+or an explicit `{ id: [x, y, z] }` object. Two of the names are not what networkx does:
+
+- **`"planar"` is the spring layout.** No planar embedding is computed, so edges can
+  cross even when the graph is planar.
+- **`"shell"` on its own is the circular layout**: one ring, which is also what
+  networkx's `shell_layout` gives without `nlist`.
+
+Pass the shells to get the real multi-ring layout:
+
+```js
+import { Graph } from "@johnhenry/ecmanim";
+
+const graph = new Graph([1, 2, 3, 4, 5, 6, 7], [[1, 2], [2, 3], [4, 5]], {
+  layout: "shell",
+  layout_config: { nlist: [[1], [2, 3], [4, 5, 6, 7]] },   // innermost ring first
+});
+```
+
+With `nlist`, ring radii step by `1 / nlist.length` of `layout_scale` (the first ring
+is at the centre when it holds one vertex), and each ring starts `rotate` radians
+further round than the one inside it (default `pi / nlist.length`), as networkx
+does. `nlist` must name every vertex exactly once; otherwise the constructor throws.
+The other CE layouts (`kamada_kawai`, `spectral`, `spiral`, `tree`, `partite`) and
+`changeLayout` are not ported yet
+([#141](https://github.com/johnhenry/ecmanim/issues/141)).
+
 ## Colour: HSL, invert, integer, contrast
 
 ```js
@@ -316,6 +389,30 @@ Getters and setters: `getPhi`/`setPhi`, `getTheta`/`setTheta`,
 `getFocalDistance`/`setFocalDistance`. Increments: `incrementTheta`,
 `incrementPhi`, `incrementGamma`. The setters change the camera at once; to
 animate a camera move use `moveCamera()`.
+
+### Field of view (`fovy`)
+
+```js
+import { ThreeDCamera, DEGREES } from "@johnhenry/ecmanim";
+
+const camera = new ThreeDCamera({ fovy: 45 * DEGREES }); // focalDistance 9.657 for a frame height of 8
+camera.getFovy();                // 45 * DEGREES
+camera.setFovy(30 * DEGREES);    // focalDistance 14.93
+```
+
+`fovy` is ManimGL's vertical field-of-view angle, in radians. It is another way to
+write the focal distance, with ManimGL's own conversion:
+`focalDistance = frameHeight / (2 * tan(fovy / 2))`, and `getFovy()` is the inverse.
+It is not an alias: `fovy: 45 * DEGREES` is a focal distance of about 9.66, not 0.785.
+
+- The default is unchanged. With neither option the focal distance is 20, which is a
+  `fovy` of about 22.6 degrees for the default frame height of 8 (ManimGL's default is
+  45 degrees).
+- When both `fovy` and `focalDistance` are given to the constructor, `focalDistance` wins.
+- `zoom` is not part of the angle: here zoom scales the projected picture and leaves the
+  focal distance alone, so `getFovy()` does not change when you zoom.
+- `setFovy` throws a `RangeError` outside (0, pi). `moveCamera()` and
+  `setCameraOrientation()` take `focalDistance`, not `fovy`.
 
 ## `fixInFrame()` on a mobject
 

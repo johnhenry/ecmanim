@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/lottie-parity/01-bodymovin.ts",
+    "sha256": "c639a86b2dcf798199de7b7f53d7a0b60e3c5fc1a66a5ff2081d418075893f19"
+  },
+  "golden": {
+    "sha256": "35747d48b1ad8f5ead8494e6504ae901be46bb30ac85a46f6591ebb47341eb99",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffffffffffffffffffffffff8001800180018001ffffffffffffffffffffffff"
+  }
+}

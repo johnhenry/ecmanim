@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/threeb1b-parity/08-taylor-series.ts",
+    "sha256": "8af78b7bcca1b83e03ecacbb6008f45569e9c86953244ee9d6344fa3af5c6696"
+  },
+  "golden": {
+    "sha256": "e40a1944973a82a1923ae8e2fb5875a15bfaad4fbcbc69ba52ec473107bc5eeb",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "01f00ff000e010001000f000f00030e068b3ffff071c00080008000800080000"
+  }
+}

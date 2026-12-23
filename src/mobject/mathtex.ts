@@ -186,6 +186,7 @@ export async function texToSVG(tex: string, config: MathTexConfig = {}): Promise
   if (_mj) {
     const { adaptor, doc } = _mj;
     const container = doc.convert(wrapped, { display: true });
+    if (STATEFUL_TEX.test(wrapped)) clearMemo();
     const svgNode = findSvg(adaptor, container);
     if (!svgNode) throw new Error("MathJax produced no <svg> for: " + tex);
     return adaptor.outerHTML(svgNode);
@@ -194,6 +195,7 @@ export async function texToSVG(tex: string, config: MathTexConfig = {}): Promise
   // Browser CDN path: window.MathJax.tex2svg returns an mjx-container element.
   if (_cdnMathJax) {
     const container = _cdnMathJax.tex2svg(wrapped, { display: true });
+    if (STATEFUL_TEX.test(wrapped)) clearMemo();
     const svgEl = container?.querySelector?.("svg") ?? container;
     if (!svgEl) throw new Error("CDN MathJax produced no <svg> for: " + tex);
     return svgEl.outerHTML as string;
@@ -512,6 +514,8 @@ const STATEFUL_TEX = new RegExp(
 const MEMO_MAX_ENTRIES = 512;
 const _memo = new Map<string, any[]>();
 let _memoEnabled = true;
+// The definitions the memo's entries were made under.
+let _memoVersion = 0;
 const _memoStats = { hits: 0, misses: 0, bypassed: 0, clears: 0 };
 
 function clearMemo(): void {
@@ -572,6 +576,12 @@ function texToRecords(wrapped: string, texString: string, template?: TexTemplate
     throw new Error("MathTex requires MathJax; call `await initMathTex()` once before constructing.");
   }
   const maps = definitionMaps();
+  // A conversion outside this function (texToSVG, or a caller using the
+  // document initMathTex() returns) may have defined something since.
+  if (_memoVersion !== _definitionsVersion) {
+    clearMemo();
+    _memoVersion = _definitionsVersion;
+  }
   const stateful = STATEFUL_TEX.test(wrapped);
   const definitions = template ? template.getMathJaxDefinitions() : "";
 

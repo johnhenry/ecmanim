@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/d3-parity/06-bar-chart-race.ts",
+    "sha256": "d3634ab33a81c66fb4b8959cf866d598ce42cdf42cf4bae98049ab9cf5e98e4b"
+  },
+  "golden": {
+    "sha256": "b4a4dd722a21229950e99f686db9766965c07ce6ee4611c3d9b8a783e8e4d3f9",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffff80018003c007c007c03fc07fc0ffc0ffc1ff81ffc3ffc1ff81ff83f9ffff"
+  }
+}

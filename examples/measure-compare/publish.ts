@@ -27,6 +27,7 @@ import { solve as fakeSolver } from "./fake-constrain-solver.ts";
 import { SCENARIOS, ASPECTS, runScenario, runAllStrategies, scenarioStrategies, authoringChange } from "./scenarios.ts";
 import type { ScenarioDef, StrategyName, RunEnv, ScenarioRun, Aspect, RunResult } from "./scenarios.ts";
 import type { TopLeftSolver } from "../../src/measure/index.ts";
+import { averageHash, hamming } from "../../test/_perceptual_hash.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, "../..");
@@ -215,8 +216,7 @@ async function encodeMp4(frames: Array<{ data: Uint8ClampedArray; width: number;
   return (await done) === 0;
 }
 
-// The perceptual hash lives in a shared test helper so the parity corpus (#178) uses the same one.
-import { averageHash, hamming } from "../../test/_perceptual_hash.ts";
+// The perceptual hash is shared with the parity corpus (#178).
 export { averageHash, hamming };
 
 // --- recording --------------------------------------------------------------------------------------------------------

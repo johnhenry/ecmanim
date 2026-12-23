@@ -350,6 +350,41 @@ an SVG or WebGL export never drops particles with no signal. See
 [particles.md](particles.md) for presets, `turbulence`, `blendMode`,
 `material` and the full renderer matrix.
 
+### ShaderMobject
+
+`ShaderMobject` (`src/mobject/shader_mobject.ts`) is a rectangle meant to be filled by
+your own fragment shader:
+
+```js
+import { ShaderMobject } from "@johnhenry/ecmanim";
+
+const quad = new ShaderMobject({
+  fragmentShader: "uniform float uZoom; void main() { gl_FragColor = vec4(uZoom, 0.0, 0.0, 1.0); }",
+  uniforms: { uZoom: 1 },
+  width: 6,
+  height: 4,
+});
+quad.setUniform("uZoom", 2).shift([1, 0, 0]);
+```
+
+**No renderer draws it yet.** This is the data model only: the shader source
+(`fragmentShader`, optional `vertexShader`), the uniforms (`setUniform`,
+`setUniforms`, `getUniform`; a value is a finite number, a boolean or a flat array
+of numbers) and a `width` x `height` rectangle that moves, scales and is measured
+like any mobject.
+
+| Renderer | What happens |
+|---|---|
+| CanvasRenderer (2D and 3D) | draws nothing, warns once per mobject type |
+| SVGRenderer | writes nothing, warns once per mobject type |
+| ThreeRenderer | draws nothing yet, warns once per mobject type |
+
+The Canvas and SVG renderers will stay that way: a fragment shader needs a GPU, and,
+like `Mesh3D`, there is no CPU fallback and no placeholder box. The Three backend is
+where it will be drawn; the quad, the built-in time and resolution uniforms, animated
+uniforms and GLSL error reporting are tracked in
+[#161](https://github.com/johnhenry/ecmanim/issues/161).
+
 ## GPU post-processing (ThreeRenderer)
 
 The WebGL backend supports EffectComposer-based post-processing via

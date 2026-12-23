@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/lottie-parity/05-navidad.ts",
+    "sha256": "2e9b40405182e4b3ba82f6fc615acf3fb4ca81f4afac96bc5993ef165e3c8664"
+  },
+  "golden": {
+    "sha256": "9060a7d5a7c19eaa0b813f5a3acfecd25c3415b74e9f04afa9ab42d1c91f2923",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffffffffffefffcfffcfe41ff03ff03ffc1ffc3ffc3ffe3fffffffffffffffff"
+  }
+}

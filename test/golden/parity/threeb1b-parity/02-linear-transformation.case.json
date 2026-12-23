@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/threeb1b-parity/02-linear-transformation.ts",
+    "sha256": "829a885716d5593ba5ba099604272095b05f309046d403f8865412524f0ea3c9"
+  },
+  "golden": {
+    "sha256": "fcb3c9e21aab40200d51bd0eb4b77ef8791cc588a2883a86b78efa0166ab77c0",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "018861907190f1a001e001c001e03ffc3ffc03800380078005800d8009801180"
+  }
+}

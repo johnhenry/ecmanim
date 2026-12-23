@@ -464,6 +464,9 @@ export class CanvasRenderer {
       // plan's Phase 2 perf gate) -- render via ThreeRenderer instead.
       if (m._isMesh3D) {
         // skip
+      } else if (m._isShader) {
+        // ShaderMobject is GPU-only too: nothing is drawn, and it says so once.
+        this._warnShader(m);
       } else if (m.points && m.points.length) {
         if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, fixedOrient: fo });
         else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
@@ -657,7 +660,9 @@ export class CanvasRenderer {
       }
       // Mesh3D is GPU-only (see renderScene3D()'s equivalent skip above) --
       // its `points` is just a bounding-box proxy, not real geometry.
-      if (!m._isMesh3D && m.points && m.points.length) {
+      // ShaderMobject is GPU-only as well, but warns (once per type).
+      if (m._isShader) this._warnShader(m);
+      else if (!m._isMesh3D && m.points && m.points.length) {
         const depth = camera3d ? camera3d.projectionDepth!(centroid(m.points)) : 0;
         flat.push({ mob: m, z, depth, seq: seq++, effects });
       }
@@ -688,6 +693,19 @@ export class CanvasRenderer {
         if (op) this.ctx.globalCompositeOperation = savedOp!;
       }
     }
+  }
+
+  // A ShaderMobject needs a GPU: this renderer draws nothing for it. Warn once
+  // per mobject type, so a Node render does not drop it without a word.
+  private _warnedShaderTypes = new Set<string>();
+  private _warnShader(mob: any): void {
+    const type = mob?.constructor?.name ?? "ShaderMobject";
+    if (this._warnedShaderTypes.has(type)) return;
+    this._warnedShaderTypes.add(type);
+    console.warn(
+      `[ecmanim] CanvasRenderer: ${type} is not supported and will not render ` +
+      "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
+    );
   }
 
   // Render a CompositeGroup's children into a full-frame offscreen layer

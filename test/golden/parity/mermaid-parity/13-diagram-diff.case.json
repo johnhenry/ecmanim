@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/mermaid-parity/13-diagram-diff.ts",
+    "sha256": "3f8e5884f63823e9d1aa0b4c2ca215a1222b0b649183042c805b9a465201aa22"
+  },
+  "golden": {
+    "sha256": "e759b3c73f6a5873366f3076a3ceda2c00ba0aeb91e6cd8fa9c65b0723c58bce",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffffffffffffffffffffe007e047e007ffbfffffffffffffffffe00ff00fffff"
+  }
+}

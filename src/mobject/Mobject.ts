@@ -28,6 +28,8 @@ export function preserveMobjectIds<T>(fn: () => T): T {
 let _copyDepth = 0;
 // [copy, key, copy, key, ...] noted during the outermost copy() in progress.
 let _copyPending: any[] = [];
+// Whether the copy() in progress keeps updaters (`copy({ keepUpdaters: true })`).
+let _copyKeepUpdaters = false;
 
 // Own properties that never hold a reference to a family member to repoint:
 // the tree itself, numeric data, callbacks, and the two slots that hold a
@@ -166,6 +168,12 @@ export interface MobjectConfig {
 
 /** An updater callback invoked each frame with the mobject and a time delta. */
 export type Updater = (mob: Mobject, dt: number) => void;
+
+/** Options of `Mobject.copy()`. */
+export interface CopyOptions {
+  /** Keep the updaters on the copy (and on its family). Default false: a copy has no updaters. */
+  keepUpdaters?: boolean;
+}
 
 /**
  * Updaters registered with `{ stage: "after-placement" }` (see
@@ -660,6 +668,7 @@ export class Mobject {
   }
 
   update(dt: number): this {
+    if (work) work.mobjectsVisited++;
     if (this.updatingSuspended) return this;
     for (const fn of this.updaters) {
       if ((fn as any).stage !== "after-placement") {
@@ -673,6 +682,7 @@ export class Mobject {
 
   /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
   updateAfterPlacement(dt: number): this {
+    if (work) work.mobjectsVisited++;
     if (this.updatingSuspended) return this;
     for (const fn of this.updaters) {
       if ((fn as any).stage === "after-placement") {
@@ -1154,6 +1164,39 @@ export class Mobject {
     return this.updaters;
   }
 
+  /**
+   * CE `match_updaters(mobject)`: clear this mobject's updaters (family-deep,
+   * as `clearUpdaters()`), then add `mobject`'s own updaters in order. The
+   * functions are shared, not copied: an updater that works through its `mob`
+   * argument now acts on this mobject, one that closes over the other mobject
+   * still acts on that one.
+   */
+  matchUpdaters(mobject: Mobject): this {
+    const theirs = [...mobject.getUpdaters()];
+    this.clearUpdaters();
+    for (const fn of theirs) this.updaters.push(fn);
+    return this;
+  }
+
+  /** CE `get_family_updaters()`: the updaters of this mobject and every family member, in family order. */
+  getFamilyUpdaters(): Updater[] {
+    const out: Updater[] = [];
+    for (const m of this.getFamily()) for (const fn of m.updaters) out.push(fn);
+    return out;
+  }
+
+  /**
+   * CE `has_time_based_updater()`: true if one of this mobject's own updaters
+   * takes `dt`. CE reads the parameter name; JavaScript has only
+   * `Function.length`, so this is `fn.length >= 2`. That is wrong for an
+   * updater that declares `dt` with a default value or as a rest parameter
+   * (`(m, dt = 0) => ...` and `(m, ...rest) => ...` both have length 1), and
+   * for a two-parameter function that never reads `dt`.
+   */
+  hasTimeBasedUpdater(): boolean {
+    return this.updaters.some((fn) => fn.length >= 2);
+  }
+
   suspendUpdating(): this {
     this.updatingSuspended = true;
     for (const m of this.submobjects) m.suspendUpdating();
@@ -1483,12 +1526,23 @@ export class Mobject {
   }
 
   // --- copy / interpolate -------------------------------------------------
-  copy(): this {
+  /**
+   * A deep copy. Updaters are dropped unless `options.keepUpdaters` is true
+   * (CE copies them); with it, every family member's copy gets the same
+   * updater functions in the same order. The functions are shared, so one that
+   * works through its `mob` argument drives the copy, and one that closes over
+   * the original still drives the original.
+   */
+  copy(options?: CopyOptions): this {
     const c = Object.create(Object.getPrototypeOf(this));
     // Object.assign(c, this), written out as a loop so the same pass can note
     // which properties might name a family member (repointFamilyReferences
     // below). Same keys, same order, same [[Get]]/[[Set]] as Object.assign.
     const outermost = _copyDepth === 0;
+    // An explicit option wins; a member copied during an outer copy() follows
+    // the outer call, also through a subclass copy() that does not pass it on.
+    const keepUpdaters = options?.keepUpdaters ?? (outermost ? false : _copyKeepUpdaters);
+    const outerKeep = _copyKeepUpdaters;
     const pending: any[] = outermost ? (_copyPending = []) : _copyPending;
     const keys = Object.keys(this);
     for (let i = 0; i < keys.length; i++) {
@@ -1506,12 +1560,14 @@ export class Mobject {
     c.id = _idCounter++;
     c.points = this.points.map((p) => [p[0], p[1], p[2]]);
     c._color = Color.parse(this.color);
-    c.updaters = [];
+    c.updaters = keepUpdaters ? this.updaters.slice() : [];
     _copyDepth++;
+    _copyKeepUpdaters = keepUpdaters;
     try {
       c.submobjects = this.submobjects.map((m) => m.copy());
     } finally {
       _copyDepth--;
+      _copyKeepUpdaters = outerKeep;
     }
     // Object.assign copies the effects ARRAY by reference -- deep-clone so a
     // later mutation on the copy (e.g. animating a blur radius) can't
