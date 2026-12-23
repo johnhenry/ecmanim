@@ -31,6 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- Encoder settings for faster preview renders (#169): `render()` and `renderParallel()` take `encoderPreset` (x264 `ultrafast` ... `veryslow`), `crf` (0 to 51), `threads` and `draft` (shortcut for `ultrafast` + CRF 28; an explicit `encoderPreset` or `crf` wins). CLI: `--draft`, `--encoder_preset`, `--crf`, `--threads`, also with `--workers`. Preset and CRF apply to `mp4` only; `threads` applies to every ffmpeg frame encode. With none set the ffmpeg command line is unchanged (`medium`, CRF 18). A non-default preset or CRF gets its own partial-movie cache files, so draft and full-quality segments are never mixed; default cache keys are unchanged. A bad value is refused before rendering starts. Not read from `manim.config`, and `renderGL` does not take them. See "Draft encodes" in `docs/cli.md`.
 - `play()` in the browser and browser-three backends accepts `signal` (`AbortSignal`). Aborting stops playback, including `loop: true`, and rejects `play()` with `signal.reason`; browser `play()` also pauses the sounds it started.
 - `ServiceWorker` option `progressTimeoutMs` (default 30000).
 
