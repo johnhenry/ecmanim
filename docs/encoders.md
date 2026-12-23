@@ -28,6 +28,15 @@ const gif = await GifEncoder.create({ width, height, fps: 20 }); // gifenc, load
 | `ZipWriter` | `.zip` | generic store/deflate writer; deterministic (fixed DOS timestamp), UTF-8 names, no ZIP64 (max 65,534 entries, 4 GiB) |
 | `GifEncoder` | `.gif` | thin wrapper over `gifenc`; per-frame palette, `maxColors` cap |
 
+Smaller pieces the encoders are built from are exported too:
+
+| export | does |
+|---|---|
+| `createFrameEncoder(kind, { width, height, fps, maxColors? })` | resolves to the encoder for `"apng"`, `"zip"` or `"gif"` behind one `addFrame` / `finish` interface, so a caller can pick the format at run time |
+| `encodePng(rgba, width, height, level?)` | one RGBA frame as a PNG file (`level` is the zlib level, default 6) |
+| `msToDelay(ms)` | a delay in milliseconds as the `[numerator, denominator]` pair an APNG frame stores |
+| `crc32Update(previous, bytes)` | a running CRC-32 over several chunks; start from `0`. `crc32` is the one-shot form. |
+
 Deflate is provided by [`fflate`](https://github.com/101arrowz/fflate) (MIT,
 pure JS, ~8 kB gzipped for the parts used). It is the one new runtime
 dependency: the isomorphic code cannot use `node:zlib`, and the browser's

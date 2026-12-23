@@ -40,6 +40,14 @@ compatibility rules" section of `AGENTS.md`.
   lists what is not built yet (the body does not resize for later content,
   `pinTo()` does not flip the bubble, and the remaining ManimGL drawings).
 
+- **Docs: [Render service API](docs/service.md)**, a page for the 18 exports of
+  `@johnhenry/ecmanim/service` (start a coordinator and a worker from code,
+  validate a job, verify a webhook signature, swap the job store or the
+  artifact storage), and the four helper exports of `./encoders`
+  (`createFrameEncoder`, `encodePng`, `msToDelay`, `crc32Update`) in
+  [docs/encoders.md](docs/encoders.md) (#222). Both entry points are now out of
+  the docs coverage baseline.
+
 ### Fixed
 
 - **`voiceover()` bookmarks line up with the provider's word timings when the

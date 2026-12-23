@@ -18,6 +18,7 @@ on the documentation site.
 | Install, render a first scene, pick a backend | [README](../README.md) |
 | Understand how the pieces fit | [Architecture](architecture.md) |
 | Render from the command line, cache, split into sections | [CLI reference](cli.md) |
+| Run the render service from your own program, verify its webhooks | [Render service API](service.md) |
 | Know what an optional capability needs (ffmpeg, TeX, Chrome, ...) | [External tools](external-tools.md) |
 | Choose where a scene renders | [Renderers](renderers.md) |
 
