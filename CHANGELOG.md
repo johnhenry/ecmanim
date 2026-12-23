@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `straightPath`, `pathAlongArc`, `clockwisePath`, `counterclockwisePath`, `pathAlongCircles` and `spiralPath` (with the `PathFunc` type) are exported from the package root, for `Transform`'s `pathFunc` option. `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. Refs #142.
+- `docs/manim-helpers.md` documents the helpers above.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added

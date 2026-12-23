@@ -196,12 +196,17 @@ export {
   Create, Write, Uncreate, FadeIn, FadeOut,
   ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor,
 } from "./animation/Animation.ts";
+// Path functions for Transform's `pathFunc` (manim utils/paths.py).
+export {
+  straightPath, pathAlongArc, clockwisePath, counterclockwisePath, pathAlongCircles, spiralPath,
+} from "./core/math/paths.ts";
+export type { PathFunc } from "./core/math/paths.ts";
 export {
   AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder,
 } from "./animation/composition.ts";
 export type { AnimateOptions, AnimateFn } from "./animation/composition.ts";
 export {
-  GrowFromPoint, GrowFromCenter, GrowFromEdge, SpinInFromNothing, ShrinkToCenter,
+  GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
 } from "./animation/extra.ts";
 export {
