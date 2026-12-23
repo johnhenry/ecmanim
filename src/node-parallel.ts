@@ -41,6 +41,7 @@ import type { SegmentRecord } from "./scene/render_frame.ts";
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
+import { registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
@@ -221,6 +222,8 @@ export async function renderSegmentRange(
   sceneExportName: string,
   assignedIndices: number[],
   options: RenderParallelOptions,
+  /** Registered-font cache salt of the main thread; default: this thread's own. */
+  fontSalt?: string,
 ): Promise<{ encoded: number; reused: number }> {
   const r = resolveRender(options);
   const verbose = options.verbose ?? false;
@@ -252,7 +255,7 @@ export async function renderSegmentRange(
   const params = await resolveParams(target, options.params);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt());
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   mkdirSync(r.cacheDir, { recursive: true });
@@ -296,6 +299,8 @@ export async function renderSegmentRange(
   } catch (err) {
     await segments.abort();
     throw err;
+  } finally {
+    scene.writingFrames = false;
   }
 
   return { encoded: segments.encoded, reused: reused + segments.reused };
@@ -325,9 +330,12 @@ export async function renderParallel(
   //    participate in discovery too — they can change the segment structure.
   const target = await loadSceneTarget(sceneModulePath, sceneExportName);
   const params = await resolveParams(target, options.params);
+  // Taken once and handed to the workers: a registerFont() inside construct()
+  // must not give the workers other file names than the concat step looks for.
+  const fontSalt = registeredFontsCacheSalt();
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt;
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   const manifest: SegmentRecord[] = await discoverSegments(
@@ -400,7 +408,6 @@ export async function renderParallel(
     timeline: undefined,
   };
 
-  const { registeredFontEntries } = await import("./renderer/fonts-node.ts");
   const registeredFonts = registeredFontEntries();
 
   const jobs = buckets
@@ -421,6 +428,7 @@ export async function renderParallel(
           options: workerOpts,
           // Families registered with registerFont() in this thread (#137).
           registeredFonts,
+          fontSalt,
         },
       });
       w.once("message", (m: any) => {
@@ -501,10 +509,8 @@ export async function renderParallel(
 if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   const wd = workerData as any;
   // Re-create the main thread's registerFont() families before the scene is built (#137).
-  (wd.registeredFonts?.length
-    ? import("./renderer/fonts-node.ts").then((m) => m.restoreRegisteredFonts(wd.registeredFonts)).catch(() => undefined)
-    : Promise.resolve()
-  ).then(() => renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options))
+  restoreRegisteredFonts(wd.registeredFonts);
+  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));
 }

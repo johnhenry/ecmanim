@@ -404,7 +404,9 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
   scene with more segments than the limit still renders and still reuses all
   of its segments next time; the directory then holds more than `n` files.
 - The cache is one directory per output directory, shared by every scene
-  written there. The limit counts all of them.
+  written there. The limit counts all of them. Do not set a limit on renders
+  that run at the same time into one output directory: one may delete a
+  partial the other is about to use.
 - Renders that had no limit set do not refresh modification times, so their
   partials look older than they are to a later render that has a limit.
 - With `--workers`, pruning runs once in the main process after the final

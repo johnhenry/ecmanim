@@ -215,6 +215,10 @@ test("restoreState() throws while a render is writing frames; saveState() and a 
     );
     assert.equal(seen, true);
     assert.equal(new Scene().writingFrames, false, "off by default");
+    // The refusal ends with the render, also for a scene instance used again.
+    const scene = new Scene({ construct: async (sc: any) => { await sc.wait(0.2); } } as any);
+    await render(scene, { output: join(dir, "b.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 5, verbose: false });
+    assert.equal(scene.writingFrames, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

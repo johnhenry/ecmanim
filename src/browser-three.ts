@@ -30,6 +30,9 @@ export interface ThreeOptions {
   camera?: any;
   mode?: string;
   antialias?: boolean;
+  /** Shade fills with real GPU lights (default false: unlit, colours as on the
+   *  CPU renderer). Needed for light mobjects to have an effect. */
+  lit?: boolean;
   bitrate?: number;
   three?: any;
   /** play() only: aborting stops playback (including `loop: true`) and
@@ -74,7 +77,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   canvas.height = pixelHeight;
 
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   try {
@@ -115,7 +118,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   const stream = canvas.captureStream(0);
@@ -150,7 +153,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
     // guaranteed yield lets presentation (and the queued capture) happen.
     do { await nextFrame(); } while (performance.now() < target);
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.ts";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -483,7 +483,9 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
     // Empty for the default preset / CRF, so existing caches still hit; a
     // draft partial never lands in a full-quality render.
-    encoderCacheSalt(format, encoderSettings);
+    encoderCacheSalt(format, encoderSettings) +
+    // Empty unless registerFont() was used (#137).
+    registeredFontsCacheSalt();
 
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
@@ -606,17 +608,30 @@ function packageVersion(): string | undefined {
   return _pkgVersion || undefined;
 }
 
-async function renderInner(
-  sceneOrConstruct: any,
-  options: RenderOptions = {},
-  onPrepared?: (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void,
-) {
-  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = await prepareRender(sceneOrConstruct, options);
-  // render() always writes this scene's frames to a file, so a clock rewind
-  // (scene.restoreState(), #159) is refused for its whole run.
-  scene.writingFrames = true;
+type OnPrepared = (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void;
+
+async function renderInner(sceneOrConstruct: any, options: RenderOptions = {}, onPrepared?: OnPrepared) {
   // max_files_cached (#146): validated up front so a bad value fails before rendering.
   const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
+  const prep = await prepareRender(sceneOrConstruct, options);
+  // render() always writes this scene's frames to a file, so a clock rewind
+  // (scene.restoreState(), #159) is refused for its whole run.
+  prep.scene.writingFrames = true;
+  try {
+    return await renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared);
+  } finally {
+    prep.scene.writingFrames = false;
+  }
+}
+
+async function renderPrepared(
+  sceneOrConstruct: any,
+  options: RenderOptions,
+  prep: Awaited<ReturnType<typeof prepareRender>>,
+  maxFilesCached: number | null,
+  onPrepared?: OnPrepared,
+) {
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = prep;
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
   mkdirSync(dirname(outPath), { recursive: true });

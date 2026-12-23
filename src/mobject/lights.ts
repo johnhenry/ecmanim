@@ -9,7 +9,9 @@
 // single `lightSource`) and warns once per light.
 //
 // A light is placed with `position` (and `lookAt` for the lights that aim).
-// The usual transforms (shift, moveTo, rotate, scale, .animate) move both.
+// The usual transforms (shift, moveTo, rotate, scale, .animate) move both when
+// called on the light. A transform called on a Group works on its members'
+// points, so it does not move a light inside the group.
 
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
@@ -74,7 +76,8 @@ export class LightMobject extends Mobject {
   }
 
   // --- a light has no points: transforms act on position / lookAt -----------
-  getCenter(): [number, number, number] { return [...this.position]; }
+  // (getCenter, moveTo, nextTo, ... all measure this zero-size box).
+  getBoundingBox() { return { min: [...this.position], max: [...this.position] }; }
   applyToPoints(fn: (p: number[]) => number[]): this {
     this.position = vec3(fn([...this.position]), "light position", [0, 0, 0]);
     this.lookAt = vec3(fn([...this.lookAt]), "light lookAt", [0, 0, 0]);

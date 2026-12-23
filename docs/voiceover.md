@@ -132,7 +132,8 @@ voice/first-a-circle-then-a-square-3f2a9c1d0b7e4a55.wav    your recording: this 
 - A recording with the same extension as the synthesized clip simply replaces
   that file. That works for every provider except `silent`, which reports its
   estimated length without reading the file: give a recording for a `silent`
-  clip another extension.
+  clip another extension. If the synthesized clip had a timing JSON, delete or
+  rewrite it: its timings belong to the audio you replaced.
 - `.aiff` is not treated as a recording (the `system` provider leaves its own
   intermediate `.aiff` beside the clip on macOS).
 

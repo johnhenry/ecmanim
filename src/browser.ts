@@ -187,7 +187,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
     const target = start + (frame * 1000) / fps;
     while (performance.now() < target) await nextFrame();
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });
@@ -244,7 +244,7 @@ async function driveFrames(
     await onFrame(ctx, canvas, frame);
     frame++;
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame };
 }

@@ -5,6 +5,7 @@
 
 /// <reference types="node" />
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import opentype from "opentype.js";
@@ -94,10 +95,13 @@ export async function loadVectorFont(pattern = "sans-serif") {
 // workers, the CLI). The canvas module is loaded lazily, hence the queue.
 
 /** One queued canvas registration. Plain data, so it can cross into a worker. */
-export interface RegisteredFontEntry { family: string; path?: string; bytes?: Uint8Array }
+export interface RegisteredFontEntry { family: string; path?: string; bytes?: Uint8Array; /** Hash of the font bytes, for the partial-cache key. */ digest?: string }
 
 const _registeredFonts: RegisteredFontEntry[] = [];
 const _appliedTo = new WeakMap<object, Set<RegisteredFontEntry>>();
+// The canvas module's GlobalFonts once a backend has set it up. A family
+// registered after that (e.g. inside construct()) is applied right away.
+let _liveGlobalFonts: any = null;
 
 function toArrayBuffer(b: ArrayBuffer | ArrayBufferView): ArrayBuffer {
   return b instanceof ArrayBuffer ? b : (b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
@@ -137,7 +141,9 @@ export function registerFontSync(source: any, family: string): any {
     // A later registration of the same family replaces the queued one.
     const key = name.toLowerCase();
     for (let i = _registeredFonts.length - 1; i >= 0; i--) if (_registeredFonts[i].family.toLowerCase() === key) _registeredFonts.splice(i, 1);
+    entry.digest = createHash("sha256").update(new Uint8Array((font as any)._rawFontBytes)).digest("hex").slice(0, 16);
     _registeredFonts.push(entry);
+    if (_liveGlobalFonts) applyRegisteredFonts(_liveGlobalFonts);
   }
   return font;
 }
@@ -158,6 +164,17 @@ export async function registerFont(source: any, family: string): Promise<any> {
 /** The queued canvas registrations (copies), e.g. to hand to a worker thread. */
 export function registeredFontEntries(): RegisteredFontEntry[] {
   return _registeredFonts.map((e) => ({ ...e }));
+}
+
+/**
+ * Partial-cache salt for the registered families: raster text is cached by
+ * family NAME, so the same name with another font file must not reuse a cached
+ * segment. Empty when nothing is registered, so existing caches still hit.
+ */
+export function registeredFontsCacheSalt(): string {
+  if (_registeredFonts.length === 0) return "";
+  const parts = _registeredFonts.map((e) => `${e.family.toLowerCase()}=${e.digest}`).sort();
+  return `-f${createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 8)}`;
 }
 
 /** Re-create registrations made in another thread (see {@link registeredFontEntries}). */
@@ -194,6 +211,7 @@ export function autoRegisterFonts(GlobalFonts: any, opts: { alias?: string; forc
   // System fonts first (its "already has families" shortcut must not see the
   // user's registrations), then the families queued by registerFont().
   const ok = autoRegisterSystemFonts(GlobalFonts, opts);
+  if (GlobalFonts) _liveGlobalFonts = GlobalFonts;
   applyRegisteredFonts(GlobalFonts);
   return ok;
 }

@@ -2,6 +2,7 @@
 // Node the same family queued for the canvas so raster text matches.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,6 +104,9 @@ test("registerFont (Node): the real canvas knows the family after its fonts are 
   registerFontSync(sys, "Ecm Canvas Family 137");
   autoRegisterFonts(GlobalFonts); // what render(), frame seekers, workers and the CLI call
   assert.equal(GlobalFonts.has("Ecm Canvas Family 137"), true);
+  registerFontSync(sys, "Ecm Late Family 137"); // e.g. inside construct(): the canvas is already set up
+  assert.equal(GlobalFonts.has("Ecm Late Family 137"), true);
+  unregisterFont("Ecm Late Family 137");
   unregisterFont("Ecm Canvas Family 137");
 });
 
@@ -113,4 +117,22 @@ test("restoreRegisteredFonts re-creates another thread's registrations (parallel
   assert.equal(getRegisteredFont("Ecm Broken"), undefined);
   assert.ok(registeredFontEntries().some((e) => e.family === "Ecm Restored"));
   unregisterFont("Ecm Restored");
+});
+
+test("registered fonts salt the partial cache by content; nothing registered means no salt", () => {
+  // A fresh process: this file's other tests have registered families.
+  const mod = JSON.stringify(new URL("../src/renderer/fonts-node.ts", import.meta.url).href);
+  const code = `
+    const m = await import(${mod});
+    const out = [m.registeredFontsCacheSalt()];
+    const a = Buffer.from(process.argv[1], "base64"), b = Buffer.from(process.argv[2], "base64");
+    for (const bytes of [a, a, b]) { m.registerFontSync(bytes, "Ecm Salt"); out.push(m.registeredFontsCacheSalt()); }
+    console.log(JSON.stringify(out));`;
+  const a = Buffer.from(boxFontBytes());
+  const b = Buffer.concat([a, Buffer.alloc(4)]); // same outlines, other bytes
+  const out = JSON.parse(execFileSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code, a.toString("base64"), b.toString("base64")], { encoding: "utf8" }));
+  assert.equal(out[0], "");
+  assert.match(out[1], /^-f[0-9a-f]{8}$/);
+  assert.equal(out[2], out[1]);
+  assert.notEqual(out[3], out[1]);
 });

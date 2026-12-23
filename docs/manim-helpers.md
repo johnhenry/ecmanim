@@ -524,7 +524,7 @@ There are two versions with the same name.
   `DecimalNumber`, `Text`'s raster fallback) uses the same font for the same
   name. The canvas is loaded lazily, so the canvas registration is queued and
   applied when a render, a frame seeker, a parallel worker or the CLI sets up
-  its fonts. `registerFontSync(source, family)` does the same without a
+  its fonts (at once if that has already happened). `registerFontSync(source, family)` does the same without a
   promise (it cannot take a URL).
 - **`@johnhenry/ecmanim`** (browser-safe): `source` is a URL to fetch, font
   bytes, or a parsed font. Vector text only; it knows nothing about a canvas.
@@ -545,6 +545,10 @@ What it does and does not do:
 - A parsed font that does not carry its bytes cannot be handed to the canvas;
   it is registered for vector text only.
 - `renderParallel` passes the main thread's registrations to its workers.
+- Register before calling `render()` (or at the top of the scene module). The
+  registered fonts are then part of the partial-cache key, so changing the file
+  behind a name re-renders; a font first registered inside `construct()` is
+  drawn, but is not part of that render's key.
 - `unregisterFont` removes the vector registration; a family already given to
   the canvas stays there for the life of the process.
 - Not done yet (tracked in #137): `Text.fontList()`, a missing-font warning,
