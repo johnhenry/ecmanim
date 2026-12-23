@@ -4,19 +4,59 @@
 // (tight-tolerance direct render, no video/ffmpeg) -- ASS output is
 // deterministic vector Text driven entirely by ecmanim's own font pipeline,
 // same as the reasoning behind that file's own goldens, just with real text
-// this time (loadVectorFont() is called explicitly below since
-// captureFrames bypasses render()'s own automatic font-loading step).
+// this time (the font is loaded explicitly below since captureFrames
+// bypasses render()'s own automatic font-loading step).
+//
+// The glyph outlines come from one font file, so the goldens are only valid
+// for the font they were drawn with: DejaVu Sans 2.37, the default sans of
+// the machines that made them and of CI. The font is therefore found by its
+// own name (or ECMANIM_PINNED_FONT=<path to DejaVuSans.ttf>), never as
+// "whatever this machine's default sans is" (Noto Sans on NixOS, Helvetica
+// on macOS: every text golden then differs by 1-3% of pixels). Same pin as
+// test/measure-browser.test.ts (test/fixtures/measure-browser-font.json).
+// Without the pinned font the golden cases skip with the reason printed; in
+// CI (CI set) or with ECMANIM_REQUIRE_PINNED_FONT=1 that is a failure.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import opentype from "opentype.js";
 import { Scene } from "../src/scene/Scene.ts";
 import { loadASS } from "../src/mobject/ass_mobject.ts";
-import { loadVectorFont } from "../src/renderer/fonts-node.ts";
+import { setDefaultFontSync } from "../src/mobject/vectorized_text.ts";
+import { loadVectorFont, resolveFontPath } from "../src/renderer/fonts-node.ts";
 import { captureFrames, matchSnapshot, loadNapiCanvas } from "./_snapshot_util.ts";
 
 const canvasAvailable = await loadNapiCanvas().then((m) => !!m);
-if (canvasAvailable) await loadVectorFont().catch(() => null);
+
+const PIN = JSON.parse(readFileSync(new URL("./fixtures/measure-browser-font.json", import.meta.url), "utf8"));
+const requirePinnedFont = !!process.env.CI || process.env.ECMANIM_REQUIRE_PINNED_FONT === "1";
+
+/** Load the font the goldens were drawn with as the default vector font. Returns why it could not, or false. */
+function loadPinnedFont(): string | false {
+  const env = process.env.ECMANIM_PINNED_FONT;
+  const fontPath: string | null = env && existsSync(env) ? env : resolveFontPath(PIN.family);
+  const hint = `install ${PIN.family} ${PIN.fontRevision} or set ECMANIM_PINNED_FONT=<path to ${PIN.file}>`;
+  if (!fontPath) return `the font the goldens were drawn with (${PIN.family}) was not found: ${hint}`;
+  if (!fontPath.endsWith(PIN.file)) return `looked up "${PIN.family}" but got ${fontPath}, not ${PIN.file}: ${hint}`;
+  const b = readFileSync(fontPath);
+  const bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  const font: any = opentype.parse(bytes);
+  const rev = font.tables?.head?.fontRevision;
+  if (rev !== PIN.fontRevision) return `the goldens were drawn with ${PIN.family} ${PIN.fontRevision}; ${fontPath} is revision ${rev}: ${hint}`;
+  font._rawFontBytes = bytes; // as loadVectorFontSync() does, for the optional HarfBuzz backend
+  setDefaultFontSync(font);
+  return false;
+}
+
+const fontSkip: string | false = canvasAvailable ? loadPinnedFont() : false;
+// The tests below that compare no golden still need some default font.
+if (canvasAvailable && fontSkip) await loadVectorFont().catch(() => null);
+const goldenSkip: string | false = !canvasAvailable ? "@napi-rs/canvas not available" : fontSkip;
+
+test("ass-mobject: the goldens' font is the one in use", { skip: !canvasAvailable ? "@napi-rs/canvas not available" : !requirePinnedFont && fontSkip }, () => {
+  assert.equal(fontSkip, false, `${fontSkip} (required because ${process.env.CI ? "CI is set" : "ECMANIM_REQUIRE_PINNED_FONT=1"})`);
+});
 
 function fixtureText(name: string): string {
   return readFileSync(new URL(`../examples/ass-parity/fixtures/${name}`, import.meta.url), "utf8");
@@ -69,7 +109,7 @@ const CASES: Case[] = [
 ];
 
 for (const c of CASES) {
-  test(`ass-mobject: ${c.name}`, { skip: !canvasAvailable && "@napi-rs/canvas not available" }, async () => {
+  test(`ass-mobject: ${c.name}`, { skip: goldenSkip }, async () => {
     const scene = fixtureScene(c.fixture, c.waitSeconds, c.width);
     const frameIdx = Object.values(c.frames);
     const caps = await captureFrames(scene, frameIdx, { width: 480, height: 270 });

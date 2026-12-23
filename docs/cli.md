@@ -89,6 +89,10 @@ default export → the first exported `Scene` subclass found. With `-a` /
 |  | `--bg` | color | `#000000` | Background color |
 |  | `--renderer` | r | `canvas` | `canvas` (default) \| `webgl` (browser-only; note printed) |
 |  | `--encoder` | enc | `ffmpeg` | `ffmpeg` \| `js`. `js` encodes gif/apng/zip without ffmpeg; errors with mp4/webm/mov/png |
+|  | `--draft` | — | off | Fast, low-quality `mp4` for previews: x264 `ultrafast` and CRF 28. An explicit `--encoder_preset` or `--crf` wins |
+|  | `--encoder_preset` | preset | `medium` | x264 preset for `mp4`: `ultrafast` \| `superfast` \| `veryfast` \| `faster` \| `fast` \| `medium` \| `slow` \| `slower` \| `veryslow` |
+|  | `--crf` | n | `18` | x264 constant rate factor for `mp4`, an integer 0 to 51 (higher is smaller and lower quality) |
+|  | `--threads` | n | ffmpeg's choice | ffmpeg `-threads` for the frame encode |
 | `-v` | `--verbose` | — | off | Verbose ffmpeg output |
 | `-h` | `--help` | — | — | Show help |
 
@@ -140,7 +144,9 @@ ecmanim init [file] [--force]
 Scaffolds a starter scene file (default `scene.js`). Refuses to overwrite an
 existing file unless `--force` is passed. The starter demonstrates `Text`,
 `Circle`, `Square`, `Create`, `Transform`, `FadeOut`, and a `nextSection()`
-marker, and prints the render command to run next.
+marker, and prints the render command to run next. It imports from the `./node`
+entry of the installed package (`@johnhenry/ecmanim` or `ecmanim`). The project
+needs `"type": "module"` in `package.json` for the file's `import` to load.
 
 ---
 
@@ -211,7 +217,7 @@ comprehensions, and statements whose arguments span several lines), so review th
 
 - `-o`, `--output <file>`: write the TypeScript to a file (prints `Wrote <file>` on stderr). Without it the TypeScript goes to stdout.
 - `--wildcard`: emit a single `import * as mn from ...` instead of a named import of the identifiers it detected.
-- `--import-from <spec>`: the module specifier the generated import uses (default `ecmanim`).
+- `--import-from <spec>`: the module specifier the generated import uses (default: the name of the installed package, `@johnhenry/ecmanim` or `ecmanim`; the `py2ts()` function itself still defaults to `ecmanim`).
 - `-h`, `--help`: print usage. An unknown flag, or a second input file, prints usage and exits 2; an unreadable input exits 1.
 
 ---
@@ -336,6 +342,24 @@ re-renders that animation.
 - `--flush_cache` — delete the `partial/` directory before rendering.
 
 The render summary reports how many partials were reused.
+
+### Draft encodes
+
+`--draft` (API: `render(scene, { draft: true })`) encodes `mp4` with x264's
+`ultrafast` preset at CRF 28 instead of `medium` at CRF 18. The frames drawn are
+the same; only the encode is quicker and lossier, so it helps most on large
+frames. `--encoder_preset`, `--crf` and `--threads` (API: `encoderPreset`, `crf`,
+`threads`) set each value on its own, and work with `--workers`.
+
+- A preset or CRF other than the default gets its own partial files, so a draft
+  never reuses a full-quality segment and a full-quality render never picks up a
+  draft one. `--threads` does not change the cache key.
+- `--draft`, `--encoder_preset` and `--crf` apply to `mp4` only. `webm`, `mov`,
+  `gif`, the PNG outputs and `--encoder js` ignore them.
+- They are not read from `manim.config.{js,json}`, and `renderGL` (the
+  headless-Chrome WebGL path) does not take them.
+- A bad value (an unknown preset, a CRF outside 0 to 51) is refused before
+  rendering starts.
 
 ---
 

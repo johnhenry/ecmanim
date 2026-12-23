@@ -37,6 +37,9 @@ export interface WorkerOptions {
   pollWaitSec?: number;
   /** Heartbeat interval ms (default 15s — well under the 60s lease). */
   heartbeatMs?: number;
+  /** Give up on one progress report after this many ms (default 30s), so a
+   *  request that never settles cannot stall the job. */
+  progressTimeoutMs?: number;
   /** Process one job (or one empty poll) then return — for tests/cron. */
   once?: boolean;
   /** Stable per-worker render cache root (default: <tmpdir>/ecmanim-worker-
@@ -123,6 +126,7 @@ export class ServiceWorker {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(lastProgress ? { progress: lastProgress } : {}),
+        signal: AbortSignal.timeout(this.opts.progressTimeoutMs ?? 30_000),
       }).then(() => {}, () => {});
       pendingReports.add(request);
       void request.then(() => pendingReports.delete(request));

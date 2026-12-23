@@ -191,8 +191,9 @@ const res = await renderGL({
 ```
 
 Because the scene executes in the browser page, it must be its own
-**browser-importable module** that imports from `"ecmanim/browser-three"` (the
-`renderGL` harness maps that specifier to the built `dist/browser-three.js`).
+**browser-importable module** that imports from
+`"@johnhenry/ecmanim/browser-three"` or `"ecmanim/browser-three"` (the `renderGL`
+harness maps both specifiers to the built `dist/browser-three.js`).
 This mirrors how `renderParallel` takes a scene by module path rather than an
 in-process class. Run `npm run build` first so `dist/browser-three.js` exists.
 

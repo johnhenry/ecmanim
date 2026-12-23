@@ -98,3 +98,88 @@ test("tracker.timingSource reports word-boundaries when the provider supplies th
   const vt = await voiceover(scene, "hello <bookmark mark='x'/> world", async () => {}, { provider: "fake-wb" });
   assert.equal(vt.timingSource, "word-boundaries");
 });
+
+// ---- bookmark alignment against provider word timings (#174) -------------------------------------------------------
+
+/** A provider that speaks exactly `words`, 1 s apart (word i starts at i seconds). */
+function wordsProvider(name: string, words: string[]) {
+  registerTTSProvider({
+    name,
+    available: () => true,
+    synthesize: async () => ({
+      file: "",
+      durationSeconds: words.length,
+      wordBoundaries: words.map((word, i) => ({ word, startMs: i * 1000, endMs: i * 1000 + 900 })),
+    }),
+  });
+  return name;
+}
+async function bookmarkTimes(text: string, provider: string, names: string[]) {
+  const vt = await voiceover(freshScene(), text, async () => {}, { provider });
+  return names.map((n) => vt.timeAtBookmark(n));
+}
+
+test("bookmarks align on letters and digits: whitespace-separated words keep their word's start", async () => {
+  const p = wordsProvider("wb-plain", ["one", "two", "three", "four"]);
+  assert.deepEqual(
+    await bookmarkTimes("<bookmark mark='a'/>one two <bookmark mark='b'/>three <bookmark mark='c'/>four<bookmark mark='d'/>", p, ["a", "b", "c", "d"]),
+    [0, 2, 3, 3],
+  );
+});
+
+test("bookmarks align on letters and digits: free-standing punctuation is not a word", async () => {
+  // The script has 7 whitespace tokens, the provider speaks 5 words.
+  const p = wordsProvider("wb-punct", ["Well", "this", "side", "is", "a"]);
+  assert.deepEqual(
+    await bookmarkTimes("Well , <bookmark mark='x'/>this side - <bookmark mark='y'/>is <bookmark mark='z'/>a", p, ["x", "y", "z"]),
+    [1, 3, 4],
+  );
+});
+
+test("bookmarks align on letters and digits: a number the provider splits differently", async () => {
+  const p = wordsProvider("wb-number", ["Pi", "is", "3", "14", "about"]);
+  assert.deepEqual(
+    await bookmarkTimes("Pi is 3.14 <bookmark mark='x'/>about", p, ["x"]),
+    [4],
+  );
+});
+
+test("bookmarks align on letters and digits: text without spaces (CJK)", async () => {
+  const p = wordsProvider("wb-cjk", ["这", "一边", "是", "甲"]);
+  assert.deepEqual(
+    await bookmarkTimes("这一边<bookmark mark='x'/>是<bookmark mark='y'/>甲", p, ["x", "y"]),
+    [2, 3],
+  );
+});
+
+test("bookmarks stay aligned around a word the provider spells differently from the script", async () => {
+  // "3" is spoken as "three" and "&" as "and"; the words around them still line up.
+  const p = wordsProvider("wb-spelled", ["take", "three", "steps", "and", "stop", "here"]);
+  assert.deepEqual(
+    await bookmarkTimes("take 3 <bookmark mark='x'/>steps & <bookmark mark='y'/>stop <bookmark mark='z'/>here", p, ["x", "y", "z"]),
+    [2, 4, 5],
+  );
+});
+
+// ---- clip cache key (#175) ----------------------------------------------------------------------------------------
+
+test("the clip cache keys on the settings that change the audio, and keeps the old name when none is set", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join, basename } = await import("node:path");
+  const { createHash } = await import("node:crypto");
+  const cacheDir = mkdtempSync(join(tmpdir(), "ecmanim-voice-key-"));
+  try {
+    const text = "one two three four five six";
+    const plain = await silentProvider.synthesize(text, { cacheDir });
+    const slow = await silentProvider.synthesize(text, { cacheDir, speed: 1 });
+    // A slower clip is a different clip: before, both calls shared one file, so whichever ran first was replayed.
+    assert.notEqual(slow.file, plain.file);
+    assert.ok(slow.durationSeconds > plain.durationSeconds);
+    assert.equal((await silentProvider.synthesize(text, { cacheDir, speed: 1 })).file, slow.file, "same settings, same file");
+    // No setting given: the name is the one earlier releases wrote, so existing caches still hit.
+    assert.equal(basename(plain.file), createHash("sha1").update("silent|" + text).digest("hex").slice(0, 16) + ".wav");
+  } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});

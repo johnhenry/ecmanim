@@ -187,6 +187,15 @@ export class GrowFromEdge extends GrowFromPoint {
   }
 }
 
+// manim GrowArrow: grow an arrow (shaft and tip together) out of its start
+// point. Takes anything with getStart() (Arrow, Line, Vector, DoubleArrow).
+export class GrowArrow extends GrowFromPoint {
+  constructor(arrow: any, config: ExtraConfig = {}) {
+    super(arrow, [...arrow.getStart()], config);
+    setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; });
+  }
+}
+
 // Grow from center while rotating in from `angle` (default PI/2).
 export class SpinInFromNothing extends GrowFromCenter {
   spinAngle: number;

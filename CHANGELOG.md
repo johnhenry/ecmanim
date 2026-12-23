@@ -38,6 +38,63 @@ compatibility rules" section of `AGENTS.md`.
 - `withConfig(overrides, fn)` in `@johnhenry/ecmanim/node` (#146): runs `fn` with the overrides merged into `config` and restores `config` afterwards, also when `fn` throws or its promise rejects (manim's `tempconfig`).
 - `Code` option `lineNumbersFrom` (#154): the number shown beside the first line. Default 1, which builds the same mobject as before.
 - `odeSolutionPoints(func, state0, time, dt?)` (#164): samples the solution of `dstate/dt = func(state)` with fixed-step RK4 (ManimGL's `ode_solution_points`).
+- **Explainer icons `Checkmark`, `Exmark`, `SpeechBubble` and `ThoughtBubble`**
+  (#165), with their shared `Bubble` base class. They are vector paths built in
+  code, with no SVG asset, font or TeX. A bubble fits its body to `content`,
+  takes the side its tail leaves on as `direction`, and has `getTip()`,
+  `getBodyCenter()`, `moveTipTo()`, `pinTo()`, `addContent()` and
+  `positionMobjectInside()`. See [docs/icons.md](docs/icons.md), which also
+  lists what is not built yet (the body does not resize for later content,
+  `pinTo()` does not flip the bubble, and the remaining ManimGL drawings).
+
+- **Docs: [Render service API](docs/service.md)**, a page for the 18 exports of
+  `@johnhenry/ecmanim/service` (start a coordinator and a worker from code,
+  validate a job, verify a webhook signature, swap the job store or the
+  artifact storage), and the four helper exports of `./encoders`
+  (`createFrameEncoder`, `encodePng`, `msToDelay`, `crc32Update`) in
+  [docs/encoders.md](docs/encoders.md) (#222). Both entry points are now out of
+  the docs coverage baseline.
+
+### Fixed
+
+- **`voiceover()` bookmarks line up with the provider's word timings when the
+  words are not split at the script's spaces** (#174). The bookmark's word was
+  found by counting whitespace-separated tokens in the script, so a
+  free-standing `,` or `-`, a number the provider reports as two words (`3.14`
+  as `3` and `14`) and any text without spaces (Chinese, Japanese) put every
+  later bookmark on the wrong word. The script and the provider's words are now
+  matched by their letters and digits. Scripts whose words are separated by
+  spaces get the same times as before.
+- **Changing a voiceover's `voice`, `model` or `speed` no longer replays the
+  clip cached for the old setting** (#175). The clip cache was keyed on the
+  provider and the text only, so the same sentence with another voice returned
+  the first voice's file. Those settings are now part of the key. A call that
+  sets none of them keeps its old file name, so existing caches still hit; the
+  API key is not hashed.
+- `straightPath`, `pathAlongArc`, `clockwisePath`, `counterclockwisePath`, `pathAlongCircles` and `spiralPath` (with the `PathFunc` type) are exported from the package root, for `Transform`'s `pathFunc` option. `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. Refs #142.
+- `Mobject`: `getCriticalPoint`, `getEdgeCenter`, `getZenith`, `getNadir`, `getNumPoints`, `hasPoints`, `hasNoPoints`, `familyMembersWithPoints`, `nonemptySubmobjects`. `VMobject`: `getFillColor`, `getFillOpacity`, `getStrokeColor`, `getStrokeWidth`, `getStrokeOpacity` (each stroke getter takes `background`) and `getStyle`. All read-only. Refs #130.
+- `alwaysShift(mobject, direction, rate)` and `alwaysRotate(mobject, rate, opts)`; `addUpdater` takes `index` (insert at a position) and `callUpdater` (run once now with `dt = 0`). Refs #131.
+- `Matrix.getRow`, `Matrix.getColumn`, `Matrix.setRowColors`; `Table.setRowColors`, `Table.setColumnColors`, `Table.getLabels`, `Table.getEntriesWithoutLabels`. Refs #135.
+- `getPartsByTex`, `getPartByTex`, `setColorByTex` and `setOpacityByTex` also take a `RegExp` or an array of substrings and `RegExp`s (`TexSelector`); a string works as before. `TexText` is an alias of `Tex`, for ManimGL ports. Refs #136.
+- `NumberLine`: `getTickMarks`, `getTick`, `getNumberMobject`, `getNumberMobjects`, `addNumbers`, `getUnitVector`, `rotateAboutNumber`, `rotateAboutZero`. Refs #138.
+- `Axes`: `plotDerivativeGraph`, `plotAntiderivativeGraph`, `getTangentLine`. `plotDerivativeGraph` differentiates in data space (CE uses the on-screen tangent angle). Refs #139.
+- `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
+- `docs/manim-helpers.md` documents the helpers above.
+
+### Fixed
+
+- `BarChart.changeBarValues` reshapes the existing bars when the number of values is unchanged, instead of replacing the bar group, and `BarChart.copy()` gives the copy its own `bars`. `chart.animate.changeBarValues(values)` now interpolates the bar heights; it used to leave the old bars in place and add a second set. New option `updateColors` (default true, as in CE). Refs #141.
+- Encoder settings for faster preview renders (#169): `render()` and `renderParallel()` take `encoderPreset` (x264 `ultrafast` ... `veryslow`), `crf` (0 to 51), `threads` and `draft` (shortcut for `ultrafast` + CRF 28; an explicit `encoderPreset` or `crf` wins). CLI: `--draft`, `--encoder_preset`, `--crf`, `--threads`, also with `--workers`. Preset and CRF apply to `mp4` only; `threads` applies to every ffmpeg frame encode. With none set the ffmpeg command line is unchanged (`medium`, CRF 18). A non-default preset or CRF gets its own partial-movie cache files, so draft and full-quality segments are never mixed; default cache keys are unchanged. A bad value is refused before rendering starts. Not read from `manim.config`, and `renderGL` does not take them. See "Draft encodes" in `docs/cli.md`.
+- `play()` in the browser and browser-three backends accepts `signal` (`AbortSignal`). Aborting stops playback, including `loop: true`, and rejects `play()` with `signal.reason`; browser `play()` also pauses the sounds it started.
+- `ServiceWorker` option `progressTimeoutMs` (default 30000).
+
+### Fixed
+
+- The ASS golden-frame tests (`test/ass-mobject.test.ts`) load the font their goldens were drawn with, DejaVu Sans 2.37, by name (or `ECMANIM_PINNED_FONT=<path>`) instead of the machine's default sans. On a machine whose default sans is another font (Noto Sans on NixOS, Helvetica on macOS) 20 of them failed with 1-3% pixel differences. Without that font they skip with the reason printed; in CI, or with `ECMANIM_REQUIRE_PINNED_FONT=1`, a missing font is a failure, and CI installs `fonts-dejavu-core` for the main test job. Test-only; no golden changed.
+- `ecmanim init` and the `py2ts` command import from the package name they were installed under, so their output resolves with `@johnhenry/ecmanim`. The `py2ts()` function's default is unchanged.
+- `renderGL` scene modules may import `@johnhenry/ecmanim/browser-three`.
+- The render-service worker no longer waits forever on a progress report that never settles (#190).
+- The `ecmanim-practical-authoring` skill's `layout.ts` imports `@johnhenry/ecmanim/node`.
 
 ## 0.20.0 — 2026-12-19
 

@@ -16,6 +16,8 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
+import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
+import type { EncoderPreset } from "./core/encoder_settings.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
@@ -104,6 +106,20 @@ export interface RenderOptions {
    *  timeline schema). `true` writes `<output>.timeline.json`; a string is
    *  the path. Default off: renders are unchanged. */
   timeline?: boolean | string;
+  /** libx264 preset for mp4 output: "ultrafast" ... "veryslow" (default
+   *  "medium"). Faster presets encode sooner and write larger files at the
+   *  same `crf`. Ignored by webm, mov, gif and the JS encoders. */
+  encoderPreset?: EncoderPreset | (string & {});
+  /** libx264 constant rate factor for mp4 output, an integer 0-51 (default
+   *  18; higher is smaller and lower quality). Ignored by other formats. */
+  crf?: number;
+  /** ffmpeg `-threads` for the frame encode (integer >= 0; 0 or unset lets
+   *  ffmpeg choose). */
+  threads?: number;
+  /** Fast, low-quality mp4 for previews: `encoderPreset: "ultrafast"` and
+   *  `crf: 28`. An explicit `encoderPreset` or `crf` wins. Draft partials are
+   *  cached apart from full-quality ones. */
+  draft?: boolean;
   [key: string]: any;
 }
 
@@ -259,6 +275,8 @@ export async function renderStill(
 // renderer and Scene. Returns the resolved values; writes nothing to disk.
 async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {}) {
   const verbose = options.verbose ?? true;
+  // Refuse a bad encoderPreset / crf / threads before anything is built.
+  const encoderSettings = resolveEncoderSettings(options);
 
   // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
   // scene may expose a static `schema` (validates options.params) and/or a
@@ -352,7 +370,10 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // never collide on cached partials (see computeParamsHash's doc comment).
   const cacheConfigHash =
     computeRenderConfigHash({ pixelWidth, pixelHeight, background, fps, transparent, camera }) +
-    (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "");
+    (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
+    // Empty for the default preset / CRF, so existing caches still hit; a
+    // draft partial never lands in a full-quality render.
+    encoderCacheSalt(format, encoderSettings);
 
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
@@ -368,7 +389,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     if (!scene.camera.background) scene.camera.background = background;
     (renderer as any).camera = scene.camera;
   }
-  return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene };
+  return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene };
 }
 
 /**
@@ -480,7 +501,7 @@ async function renderInner(
   options: RenderOptions = {},
   onPrepared?: (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void,
 ) {
-  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene } = await prepareRender(sceneOrConstruct, options);
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = await prepareRender(sceneOrConstruct, options);
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -620,7 +641,7 @@ async function renderInner(
     // Stream emitted frames by segment id. `-1` is the pre-first-play bucket
     // (initial frames). Each play()/wait bumps activeSeg to rec.index; a segment
     // whose partial already exists on disk is skipped.
-    const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose });
+    const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose, encoderSettings });
     let hasInit = false;
     const segHashes = new Map<number, string>();   // segId -> content hash
     let activeSeg = -1;
@@ -689,7 +710,7 @@ async function renderInner(
   }
 
   // --- Single-stream path (caching disabled or range filtering active). ---
-  const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba" });
+  const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba", encoderSettings });
   scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
     emitted++;
     await encoder.write(frame);

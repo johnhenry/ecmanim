@@ -53,6 +53,9 @@ type RenderOptionsPin = {
   watermark?: import("../../src/core/watermark.ts").WatermarkConfig;
   encoder?: "ffmpeg" | "js"; // added by #70 (additive)
   timeline?: boolean | string; // added for the timeline pipeline (additive)
+  crf?: number; // added by #169 (additive)
+  threads?: number; // added by #169 (additive)
+  draft?: boolean; // added by #169 (additive)
 };
 export type _RenderOptions = Expect<Pinned<RenderOptions, keyof RenderOptionsPin, RenderOptionsPin>>;
 
