@@ -29,6 +29,18 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `play()` in the browser and browser-three backends accepts `signal` (`AbortSignal`). Aborting stops playback, including `loop: true`, and rejects `play()` with `signal.reason`; browser `play()` also pauses the sounds it started.
+- `ServiceWorker` option `progressTimeoutMs` (default 30000).
+
+### Fixed
+
+- `ecmanim init` and the `py2ts` command import from the package name they were installed under, so their output resolves with `@johnhenry/ecmanim`. The `py2ts()` function's default is unchanged.
+- `renderGL` scene modules may import `@johnhenry/ecmanim/browser-three`.
+- The render-service worker no longer waits forever on a progress report that never settles (#190).
+- The `ecmanim-practical-authoring` skill's `layout.ts` imports `@johnhenry/ecmanim/node`.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added

@@ -44,7 +44,12 @@ function usage(): never {
 const argv = process.argv.slice(2);
 let input: string | undefined;
 let output: string | undefined;
-const opts: Py2TsOptions = {};
+// Import from the name this copy was installed under (`@johnhenry/ecmanim` or
+// `ecmanim`), so the converted file resolves. --import-from overrides it.
+const pkgRel = import.meta.url.endsWith(".js") ? "../../package.json" : "../package.json";
+const opts: Py2TsOptions = {
+  importFrom: JSON.parse(readFileSync(new URL(pkgRel, import.meta.url), "utf8")).name,
+};
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];

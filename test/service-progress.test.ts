@@ -96,3 +96,44 @@ for (const source of ["progress", "heartbeat", "rejected progress", "no renderer
     }
   });
 }
+
+test("a progress request that never settles does not keep the job from completing (#190)", { timeout: 10_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ecmanim-progress-"));
+  writeFileSync(join(dir, "scene.ts"), "export default () => {};");
+  const store = new MemoryJobStore();
+  const job = store.createJob({ scene: "scene.ts" });
+  const workerId = "test-worker";
+  t.mock.method(globalThis, "fetch", async (input: any, init: any = {}) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith("/claim")) return Response.json({ job: store.claimJob(workerId, 60_000) });
+    if (path.endsWith("/progress")) {
+      // Never answers; only the request's own signal can end it, as with fetch.
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+      });
+    }
+    if (path.endsWith("/artifact")) {
+      for await (const _chunk of init.body) { /* consume the upload like fetch */ }
+      store.markUploading(job.id, workerId);
+      return Response.json({ artifactKey: "out.mp4" });
+    }
+    if (path.endsWith("/complete")) {
+      store.completeJob(job.id, workerId, "out.mp4");
+      return Response.json({ ok: true });
+    }
+    throw new Error(`unexpected worker request: ${path}`);
+  });
+  // AbortSignal.timeout does not hold the event loop open; a real socket would.
+  const hold = setInterval(() => {}, 1000);
+  t.after(() => { clearInterval(hold); rmSync(dir, { recursive: true, force: true }); });
+  const worker = new ServiceWorker({
+    projectDir: dir, cacheDir: join(dir, "cache"), coordinatorUrl: "http://coordinator.test",
+    workerId, once: true, progressTimeoutMs: 50,
+    renderImpl: async (_job, ctx) => {
+      ctx.onProgress({ segmentsDone: 1, segmentsTotal: 1 });
+      writeFileSync(ctx.outputPath, "video");
+    },
+  });
+  await worker.run();
+  assert.equal(store.getJob(job.id)!.state, "done");
+});

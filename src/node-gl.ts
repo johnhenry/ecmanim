@@ -144,7 +144,7 @@ export function transcodeArgs(tmpWebm: string, output: string, format: string): 
 }
 
 // Build the harness HTML. Pure — no I/O. The returned document:
-//   * declares an import map so `three` and `ecmanim/browser-three` resolve to
+//   * declares an import map so `three` and `browser-three` (under both package names) resolve to
 //     the served URLs (browser-three.js imports `three` bare);
 //   * imports { record } from browser-three and the scene module's export;
 //   * creates a <canvas> sized to the pixel dims and calls record();
@@ -179,7 +179,8 @@ export function buildGLHarness(opts: {
   "imports": {
     "three": ${JSON.stringify(threeUrl)},
     "three/addons/": "/node_modules/three/examples/jsm/",
-    "ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)}
+    "ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)},
+    "@johnhenry/ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)}
   }
 }
 </script>

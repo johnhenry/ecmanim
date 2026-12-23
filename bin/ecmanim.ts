@@ -16,7 +16,7 @@
 
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
-import { existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 // ---------------------------------------------------------------------------
 // argv parsing
@@ -212,9 +212,16 @@ async function cmdCfg(args: any) {
   }
 }
 
-const STARTER = `// A starter ecmanim scene. Render with:
+// The name this copy was installed under (the package ships as both
+// `@johnhenry/ecmanim` and `ecmanim`), so scaffolded imports resolve.
+function packageName(): string {
+  const rel = import.meta.url.endsWith(".js") ? "../../package.json" : "../package.json";
+  return JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")).name;
+}
+
+const starter = (pkg: string) => `// A starter ecmanim scene. Render with:
 //   ecmanim render scene.js MyScene -q medium
-import { Scene, Circle, Square, Text, Create, Transform, FadeOut, BLUE, YELLOW } from "ecmanim/node";
+import { Scene, Circle, Square, Text, Create, Transform, FadeOut, BLUE, YELLOW } from "${pkg}/node";
 
 export class MyScene extends Scene {
   async construct() {
@@ -241,7 +248,7 @@ function cmdInit(args: any) {
     process.exit(1);
   }
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, STARTER);
+  writeFileSync(out, starter(packageName()));
   console.log(`Scaffolded starter scene -> ${out}`);
   console.log(`Render it with:  ecmanim render ${file} MyScene`);
 }
