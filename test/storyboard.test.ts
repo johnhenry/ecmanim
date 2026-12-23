@@ -237,7 +237,7 @@ test("CLI: --storyboard writes numbered sheets and leaves the report and the exi
   }
 });
 
-test("CLI: --storyboard needs a directory and cannot be combined with --every-frame or a --from/--to window", () => {
+test("CLI: --storyboard needs a directory and cannot be combined with --every-frame", () => {
   const dir = mkdtempSync(join(tmpdir(), "ecmanim-storyboard-"));
   try {
     const missing = run(fx("clean.ts"), "Clean", "--storyboard");
@@ -246,10 +246,58 @@ test("CLI: --storyboard needs a directory and cannot be combined with --every-fr
     const every = run(fx("clean.ts"), "Clean", "--every-frame", "--storyboard", join(dir, "a"));
     assert.equal(every.status, 2);
     assert.match(every.stderr, /cannot be combined/);
-    const windowed = run(fx("clean.ts"), "Clean", "--from", "0.1", "--storyboard", join(dir, "b"));
-    assert.equal(windowed.status, 2);
     assert.equal(existsSync(join(dir, "a")), false);
-    assert.equal(existsSync(join(dir, "b")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- --from/--to: a time window on the storyboard --------------------------------------------------------------------
+
+test("storyboardFrames: a window keeps the frames whose time is inside it, ends included", () => {
+  const report = {
+    sampling: { mode: "segments" as const }, sceneDuration: 2.5,
+    segments: [seg(0, "play", 0, 0), seg(1, "wait", 30, 1), seg(2, "play", 45, 1.5)],
+    samples: [{ frame: 29, time: 1 }, { frame: 44, time: 1.5 }, { frame: 74, time: 2.5 }],
+  };
+  const all = storyboardFrames(report);
+  assert.deepEqual(all.frames.map((f) => f.index), [0, 1, 2]);
+  assert.deepEqual(storyboardFrames(report, null), all);
+  assert.deepEqual(storyboardFrames(report, {}), all);
+  assert.deepEqual(storyboardFrames(report, { from: 1.2 }).frames.map((f) => f.index), [1, 2]);
+  assert.deepEqual(storyboardFrames(report, { to: 1.5 }).frames.map((f) => f.index), [0, 1]);
+  assert.deepEqual(storyboardFrames(report, { from: 1, to: 1 }).frames.map((f) => f.index), [0]);
+  assert.deepEqual(storyboardFrames(report, { from: 3 }).frames, []);
+  assert.equal(storyboardFrames(report, { from: 1.2 }).explicit, false);
+  const byTime = { ...report, sampling: { mode: "times" as const, times: [1, 2.5], end: false } };
+  assert.deepEqual(storyboardFrames(byTime, { from: 2 }).frames.map((f) => f.time), [2.5]);
+  assert.equal(storyboardFrames(byTime, { from: 2 }).explicit, true);
+});
+
+test("renderStoryboard: `window` draws only the play/wait ends inside it; without it every end, as before", async () => {
+  const report = await inspectMotion(Problems, { fps: 30, sampling: { mode: "segments" } });
+  const all = await renderStoryboard(Problems, report, { verbose: false });
+  assert.deepEqual(all.frames.map((f) => f.index), [0, 1, 2]);
+  const windowed = await renderStoryboard(Problems, report, { verbose: false, window: { from: 0.4, to: 0.7 } });
+  assert.deepEqual(windowed.frames.map((f) => [f.index, f.frame, f.sheet]), [[1, 17, 0]]);
+  assert.equal(windowed.sheets[0].tiles.length, 1);
+  const none = await renderStoryboard(Problems, report, { verbose: false, window: { from: 5 } });
+  assert.deepEqual([none.frames.length, none.sheets.length], [0, 0]);
+});
+
+test("CLI: --storyboard with --from/--to draws the play/wait ends inside the window", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecmanim-storyboard-"));
+  try {
+    const plain = run(fx("problems.ts"), "Problems", "--from", "0.4", "--to", "0.7");
+    const r = run(fx("problems.ts"), "Problems", "--from", "0.4", "--to", "0.7", "--storyboard", join(dir, "w"));
+    assert.equal(r.status, plain.status, r.stderr);
+    assert.equal(r.stdout, plain.stdout, "the report of the window is unchanged");
+    assert.match(r.stderr, /Wrote 1 storyboard sheet \(1 frame\)/);
+    assert.deepEqual(readdirSync(join(dir, "w")), ["storyboard-01.png"]);
+    const from = run(fx("problems.ts"), "Problems", "--from", "0.6", "--storyboard", join(dir, "f"));
+    assert.match(from.stderr, /Wrote 1 storyboard sheet \(2 frames\)/);
+    const to = run(fx("problems.ts"), "Problems", "--to", "0.6", "--storyboard", join(dir, "t"));
+    assert.match(to.stderr, /Wrote 1 storyboard sheet \(2 frames\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

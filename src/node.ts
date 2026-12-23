@@ -272,6 +272,8 @@ export interface StoryboardOptions extends RenderOptions {
    * true for segment-end frames, false when the report sampled explicit times.
    */
   dropIdentical?: boolean;
+  /** Only draw the frames whose time is inside this window, ends included (`inspect --from/--to`). Default: all of them. */
+  window?: { from?: number; to?: number };
 }
 
 /** One frame of a rendered storyboard. */
@@ -314,11 +316,11 @@ export async function renderStoryboard(
   report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration" | "fps">,
   options: StoryboardOptions = {},
 ): Promise<Storyboard> {
-  const { sheet = {}, dropIdentical, ...renderOptions } = options;
+  const { sheet = {}, dropIdentical, window, ...renderOptions } = options;
   // Fail on a bad layout or a missing canvas before the scene is run.
   contactSheetLayout(0, sheet);
   const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
-  const { explicit, frames } = storyboardFrames(report);
+  const { explicit, frames } = storyboardFrames(report, window);
   const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
   const seeker = await createFrameSeeker(sceneOrConstruct, {
     ...renderOptions,

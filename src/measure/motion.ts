@@ -592,9 +592,19 @@ export interface StoryboardFrame {
  * last frame of every play() and wait() segment, which needs the report's
  * `segments` (`sources` on, the default). A state that has no frame of its own
  * (something add()ed after the last play/wait, reported as a `final` sample)
- * cannot be drawn and is left out.
+ * cannot be drawn and is left out. `window` keeps only the frames whose time
+ * is inside `[from, to]` (either end may be left out).
  */
-export function storyboardFrames(report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration">): { explicit: boolean; frames: StoryboardFrame[] } {
+export function storyboardFrames(
+  report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration">,
+  window?: { from?: number; to?: number } | null,
+): { explicit: boolean; frames: StoryboardFrame[] } {
+  if (window && (window.from != null || window.to != null)) {
+    // A time window (`inspect --from/--to`): only the frames whose time is inside it, ends included.
+    const all = storyboardFrames(report);
+    const from = window.from ?? -Infinity, to = window.to ?? Infinity;
+    return { explicit: all.explicit, frames: all.frames.filter((f) => f.time >= from - 1e-9 && f.time <= to + 1e-9) };
+  }
   const segments = report.segments ?? [];
   const drawn = report.samples.filter((s) => !s.final);
   const containing = (frame: number): CapturedSegment | undefined => {

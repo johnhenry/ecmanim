@@ -149,7 +149,8 @@ Inspect (layout checks without rendering):
       --fail-on <level>      error (default) | warning | note: lowest severity that exits 1
       --json                 Print the versioned JSON report instead of text
       --storyboard <dir>     Also write contact sheets (storyboard-01.png, ...): the frame at the end of each
-                             play/wait, six to a sheet, captioned #idx t= file:line. With -t: those frames
+                             play/wait, six to a sheet, captioned #idx t= file:line. With -t: those frames.
+                             With --from/--to: only the frames inside that window
       --output <file>        Write the report there instead of stdout
                              Exit status: 0 clean, 1 problems, 2 could not run
 
@@ -421,7 +422,6 @@ async function cmdInspect(): Promise<number> {
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
   if (flag["storyboard"] !== undefined && (typeof flag["storyboard"] !== "string" || !flag["storyboard"])) return fail("--storyboard needs a directory to write the sheets to");
   if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait, or the -t times");
-  if (flag["storyboard"] !== undefined && (flag["from"] !== undefined || flag["to"] !== undefined)) return fail("--storyboard cannot be combined with --from/--to: use -t to pick the frames");
 
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const measure: any = await import(nodePath("../src/measure/index.ts"));
@@ -464,7 +464,9 @@ async function cmdInspect(): Promise<number> {
     const { mkdirSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     let board: any;
-    try { board = await renderStoryboard(target, report, { verbose: false }); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    // With --from/--to only the frames inside the window are drawn.
+    const window = num("from") !== undefined || num("to") !== undefined ? { window: { from: num("from"), to: num("to") } } : {};
+    try { board = await renderStoryboard(target, report, { verbose: false, ...window }); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
     const dir = resolve(flag["storyboard"]);
     mkdirSync(dir, { recursive: true });
     board.sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `storyboard-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
