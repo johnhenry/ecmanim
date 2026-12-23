@@ -29,6 +29,17 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- **Explainer icons `Checkmark`, `Exmark`, `SpeechBubble` and `ThoughtBubble`**
+  (#165), with their shared `Bubble` base class. They are vector paths built in
+  code, with no SVG asset, font or TeX. A bubble fits its body to `content`,
+  takes the side its tail leaves on as `direction`, and has `getTip()`,
+  `getBodyCenter()`, `moveTipTo()`, `pinTo()`, `addContent()` and
+  `positionMobjectInside()`. See [docs/icons.md](docs/icons.md), which also
+  lists what is not built yet (the body does not resize for later content,
+  `pinTo()` does not flip the bubble, and the remaining ManimGL drawings).
+
 ### Fixed
 
 - **`voiceover()` bookmarks line up with the provider's word timings when the

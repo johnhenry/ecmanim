@@ -44,6 +44,7 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |
 | [Geometry figures](geometry-figures.md) | Textbook geometry from a declarative spec |
+| [Explainer icons](icons.md) | `Checkmark`, `Exmark`, `SpeechBubble`, `ThoughtBubble` |
 | [Particles](particles.md) | `ParticleSystem` and its presets |
 | [Physics](physics.md) | Analytic fields, waves, rigid bodies |
 | [Skeletal animation](skeletal.md) | Rigs, poses, pose tweens |

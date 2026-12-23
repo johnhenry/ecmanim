@@ -379,6 +379,7 @@ src/
     vectors.ts         Vector, Arrow-based vector helpers
     labeled.ts         LabeledLine, LabeledArrow
     shape_matchers.ts  SurroundingRectangle, BackgroundRectangle, Cross, Underline
+    icons.ts           Checkmark, Exmark, SpeechBubble, ThoughtBubble
     coordinate_systems.ts NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval
     functions.ts       ParametricFunction, FunctionGraph, ImplicitFunction
     graphing_scale.ts  LogBase and axis scaling helpers
