@@ -35,6 +35,7 @@ compatibility rules" section of `AGENTS.md`.
 - `ThreeDCamera` accessors (#148): `getPhi`/`setPhi`, `getTheta`/`setTheta`, `getGamma`/`setGamma`, `getZoom`/`setZoom`, `getFocalDistance`/`setFocalDistance`, and `incrementTheta`/`incrementPhi`/`incrementGamma`. They read and write the existing fields.
 - `Mobject.fixInFrame()`, `unfixFromFrame()` and `isFixedInFrame()` (#160): set, clear and read the flag `ThreeDScene.addFixedInFrameMobjects()` sets, on the mobject and its family. Read by the Canvas renderer's 3D z-buffer path only, as before.
 - `Scene` z-order helpers and accessors (#144): `bringToFront()` takes several mobjects (one works as before), plus `bringToBack(...mobs)`, `removeAllExcept(...mobs)`, `replace(old, new)`, `getTopLevelMobjects()` and `getMobjectFamilyMembers()`.
+- `withConfig(overrides, fn)` in `@johnhenry/ecmanim/node` (#146): runs `fn` with the overrides merged into `config` and restores `config` afterwards, also when `fn` throws or its promise rejects (manim's `tempconfig`).
 
 ## 0.20.0 — 2026-12-19
 

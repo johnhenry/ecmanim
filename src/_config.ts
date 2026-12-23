@@ -75,6 +75,46 @@ export function resetConfig(): ManimConfig {
   return config;
 }
 
+/**
+ * Run `fn` with `overrides` merged into the process-wide `config`, then put
+ * `config` back exactly as it was (manim's `tempconfig`). The restore also
+ * happens when `fn` throws; when `fn` returns a promise, it happens once the
+ * promise settles, and the same promise outcome is passed through. Returns
+ * what `fn` returns.
+ *
+ * `overrides` may use snake_case or camelCase names, and a `quality` preset
+ * expands to dimensions and fps unless the overrides give those, as in a
+ * config file. Changes `fn` itself makes to `config` are undone too.
+ *
+ * `config` is one shared object: two overlapping async `withConfig()` calls
+ * see each other's values, so run them one after the other.
+ */
+export function withConfig<T>(overrides: Record<string, any>, fn: () => T): T {
+  const saved = { ...config };
+  const restore = (): void => {
+    for (const k of Object.keys(config)) delete (config as any)[k];
+    Object.assign(config, saved);
+  };
+  let result: T;
+  try {
+    const norm = normalizeKeys(overrides ?? {});
+    applyQuality(config, norm);
+    Object.assign(config, norm);
+    result = fn();
+  } catch (err) {
+    restore();
+    throw err;
+  }
+  if (result != null && typeof (result as any).then === "function") {
+    return (result as any).then(
+      (value: any) => { restore(); return value; },
+      (err: any) => { restore(); throw err; },
+    ) as T;
+  }
+  restore();
+  return result;
+}
+
 // Map alternate (snake_case <-> camelCase) spellings so a config file / override
 // may use either.
 const ALIASES: Record<string, string> = {

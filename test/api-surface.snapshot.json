@@ -3482,6 +3482,7 @@
         "waitForRender": "function",
         "wiggle": "function",
         "wipe": "function",
+        "withConfig": "function",
         "word": "function",
         "wordCaptionTrackToAss": "function",
         "zoomInTransition": "function"

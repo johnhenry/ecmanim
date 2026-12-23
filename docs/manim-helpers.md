@@ -6,8 +6,9 @@ description: "Small manim (Community and ManimGL) helper methods ported to ecman
 # Manim helper methods
 
 Small helpers that manim scripts use and that port one-to-one. Each is
-additive: nothing here changes what existing code does. All are exported from
-`@johnhenry/ecmanim`.
+additive: nothing here changes what existing code does. They are exported from
+`@johnhenry/ecmanim`, except `withConfig`, which is in `@johnhenry/ecmanim/node`
+with the rest of the config API.
 
 ## Colour: HSL, invert, integer, contrast
 
@@ -95,3 +96,26 @@ throws if the old mobject is not found. It does not move or restyle the new
 mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
 `bringToBack`, act on top-level scene mobjects only: unlike Manim Community
 they do not pull a mobject out of a group that holds it.
+
+## `withConfig(overrides, fn)`
+
+Manim's `tempconfig`: run a function with some config values changed, then put
+the process-wide `config` back as it was.
+
+```js
+import { render, withConfig } from "@johnhenry/ecmanim/node";
+
+await withConfig({ quality: "low", background: "#0d1117" }, () =>
+  render(MyScene, { output: "preview.mp4" }));
+// config is restored here, also if render() threw
+```
+
+- Returns what `fn` returns. With an async `fn`, the restore happens when its
+  promise settles.
+- Names may be snake_case or camelCase, and a `quality` preset expands to
+  dimensions and fps unless the overrides set those, as in a
+  [config file](cli.md#config-file-format).
+- Changes `fn` makes to `config` itself are undone as well.
+- `config` is one shared object, so two overlapping async `withConfig()` calls
+  see each other's values. Run them one after the other, or pass per-call
+  options to `render()` instead.
