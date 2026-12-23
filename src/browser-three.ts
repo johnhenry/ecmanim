@@ -14,6 +14,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
+import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
@@ -32,6 +33,8 @@ export interface ThreeOptions {
   antialias?: boolean;
   bitrate?: number;
   three?: any;
+  /** recordMp4() only: the `mp4-muxer` module, when the page cannot import it by name. */
+  mp4Muxer?: any;
   /** play() only: aborting stops playback (including `loop: true`) and
    *  rejects play() with `signal.reason`. */
   signal?: AbortSignal;
@@ -157,4 +160,48 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });
+}
+
+// Record a scene to an MP4 Blob, GPU-rendered, with WebCodecs.
+//   const blob = await recordMp4(MyScene, { quality: "high" });
+// Unlike record(), which captures the canvas through MediaRecorder at
+// wall-clock time, every frame is encoded with its own timestamp (frame / fps):
+// the file has exactly one frame per scene frame at exactly `fps`, and the
+// recording takes as long as drawing and encoding take, not as long as the
+// scene runs. H.264 where the browser can encode it, else VP9; the Blob's
+// type names the codec (`video/mp4; codecs="avc1..."`). Needs WebCodecs and
+// the `mp4-muxer` package (or pass the module as `options.mp4Muxer`).
+export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {}): Promise<Blob> {
+  const THREE = await loadThree(options);
+  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const pixelWidth = options.pixelWidth ?? q.pixelWidth;
+  const pixelHeight = options.pixelHeight ?? q.pixelHeight;
+  const fps = options.fps ?? q.fps;
+  const background = options.background ?? "#000000";
+
+  const canvas = options.canvas ?? document.createElement("canvas");
+  canvas.width = pixelWidth;
+  canvas.height = pixelHeight;
+  const encoder = await createMp4FrameEncoder({
+    width: pixelWidth, height: pixelHeight, fps, bitrate: options.bitrate, muxer: options.mp4Muxer,
+  });
+  const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  try {
+    if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
+    const scene = makeScene(sceneOrConstruct, { fps, camera });
+    scene.acceptsEvents = options.liveInput === true;
+    scene.frameHandler = async (mobjects: any) => {
+      renderer.render(mobjects);
+      // Read the canvas now, in the same task as the draw: a WebGL drawing
+      // buffer is cleared once the page has presented it.
+      await encoder.addFrame(canvas);
+    };
+    await runConstruct(sceneOrConstruct, scene);
+    if (encoder.frames === 0) throw new Error("recordMp4() produced no frames");
+    return await encoder.finish();
+  } catch (e) {
+    encoder.abort();
+    throw e;
+  }
 }

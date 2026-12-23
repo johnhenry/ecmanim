@@ -2484,6 +2484,7 @@
         "rationalTime": "function",
         "reactive": "function",
         "record": "function",
+        "recordMp4": "function",
         "recordScene": "function",
         "recordTimeline": "function",
         "registerColors": "function",
