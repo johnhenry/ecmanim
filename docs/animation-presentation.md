@@ -59,6 +59,15 @@ player.nextSection(); player.prevSection();     // coarse: jump a whole section
 player.nextStep(); player.prevStep();           // fine: jump a play()/wait() segment
 ```
 
+The element is registered by `defineManimPlayer(tag = "manim-player")`, which
+returns false where there is no DOM. Its class is exported from
+`@johnhenry/ecmanim/browser` as `ManimPlayerElement`, for `instanceof` checks
+and for subclassing under a tag of your own. Its observed attributes are `quality`, `fps`,
+`background`, `autoplay`, `loop`, `controls`, `width`, `height`, `presenter`,
+`playback-rate` and `volume`. In Node the export is a placeholder class with the
+metadata members only (`metadata`, `getVideoObject()`, a no-op `injectSchema()`),
+so importing the module there does not throw.
+
 `<manim-player presenter playback-rate="1.5" volume="0.8">` enables keyboard
 navigation with two tiers: plain **←/→** step through `playRecords` (one
 `play()`/`wait()` segment at a time — finer-grained, independent of section

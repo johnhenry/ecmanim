@@ -33,7 +33,7 @@ Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
 ```
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--every-frame] [--json] [--output <file>]
                 [--from <s>] [--to <s>] [--fps <n>] [--min-text-px <n>]
-                [--fail-on error|warning|note]
+                [--fail-on error|warning|note] [--storyboard <dir>]
 ```
 
 Runs a scene without encoding and checks what is on screen for layout problems:
@@ -46,6 +46,18 @@ The state after the last statement is always checked too. Exit status is 0 when 
 `error`) remains, 2 when the scene could not be run or the request was empty (`-t` past the end, an empty range, an unknown scene, `--fps 0`). See
 [measurement.md](measurement.md#ecmanim-inspect) (what each check means) and [placement.md](placement.md#motion-checks) (the temporal checks behind `--every-frame`). `ecmanim plan --sources` adds
 `source` and `animations` to each plan segment.
+
+`--storyboard <dir>` also writes pictures of the inspected frames as contact
+sheets, `storyboard-01.png`, `storyboard-02.png` and so on: six 960 by 540 tiles
+to a sheet, each captioned `#idx t=1.50 file:line` (the segment's index in the
+report, the frame's scene time, and the play()/wait() call). By default that is
+the frame at the end of every play and wait, and a frame whose pixels equal the
+one before it is left out; with `-t` it is exactly the frames asked for. The
+report on stdout and the exit status are the same with or without it; the line
+saying what was written goes to stderr. It cannot be combined with
+`--every-frame`, `--from` or `--to`, and it needs `@napi-rs/canvas`. Problems are
+not marked on the pictures yet. See
+[measurement.md](measurement.md#storyboards).
 
 ---
 
@@ -304,6 +316,21 @@ explicitly.
 
 `-r WxH` / `--resolution` and `--fps` override the preset's dimensions/fps.
 
+From code, the same table is `QUALITY_PRESETS` in `@johnhenry/ecmanim/node`, a
+record of `{ pixelWidth, pixelHeight, fps }` by preset name
+(`QUALITY_PRESETS.high.fps` is 60). `resolveConfig(overrides?)` returns the
+settings a render would use, as a new object: the defaults, then the loaded
+config, then `overrides`. Keys may be snake_case or camelCase, and a `quality`
+fills in the width, height and fps that were not given explicitly:
+
+```js
+import { resolveConfig, QUALITY_PRESETS } from "@johnhenry/ecmanim/node";
+
+resolveConfig({ quality: "low" }).pixelWidth;               // 854
+resolveConfig({ quality: "low", fps: 24 }).fps;             // 24
+resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored under manim's snake_case name)
+```
+
 ---
 
 ## Output formats
@@ -340,6 +367,11 @@ re-renders that animation.
 
 - `--disable_caching` — render everything fresh, no partials reused or written.
 - `--flush_cache` — delete the `partial/` directory before rendering.
+
+From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what
+`--flush_cache` does: given an output file it deletes the `partial/` directory
+beside it, and given a directory it deletes the `partial/` directory inside it.
+It does nothing when there is none.
 
 The render summary reports how many partials were reused.
 

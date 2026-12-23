@@ -228,6 +228,25 @@ shifted, mapping and 3D cameras agree with the renderer.
 * Fixed-in-frame overlays use the renderer's flat frame mapping where the
   renderer does (see above).
 
+`createSpaceConverter` returns a `SpaceConverter`; `new SpaceConverter(camera, opts)`
+is the same thing, and the class is exported for `instanceof` checks and type
+annotations. A converter is bound to one camera snapshot: by default it works on a
+detached copy of the camera with the renderer's `preRender()` sync applied
+(`sync: false` uses the camera as it is). Options: `fixedInFrame`, `nearPlane`
+(default `1e-3`, the renderer's own clamp) and `sync`.
+
+| Member | What it does |
+|---|---|
+| `camera`, `fixedInFrame`, `fixedInFrameRequested`, `nearPlane` | The camera conversions run against, whether the flat fixed-in-frame mapping is in effect (asked for and honored by the renderer), whether it was asked for, and the near-plane clamp |
+| `with(opts)` | A converter on the same camera with other options, for example `conv.with({ fixedInFrame: true })` |
+| `visible` | `{ width, height }` of the frame the camera shows now, in scene units |
+| `worldToFrame(p)`, `frameToWorld(px, { z, depth })` | World point to frame pixels and back (results as described above) |
+| `worldToCamera(p)`, `cameraToWorld(p, { z, depth })` | The same through camera space |
+| `frameToCamera(px)`, `cameraToFrame(p)` | Frame pixels to camera space and back; pure arithmetic, cannot fail |
+| `localToWorld(local, origin)`, `worldToLocal(world, origin)` | An offset from `origin` to a world point and back; translation only |
+| `worldDirectionToFrame(dir, at?)`, `frameDirectionToWorld(dir, at, { z })` | A direction at a point, or `null` where it has no image |
+| `convertPoint`, `convertRect` | Any space to any space, by name |
+
 Round-trip fixtures: `test/fixtures/measure-spaces-roundtrip.json`.
 
 ## Safe areas and exclusion zones
@@ -303,6 +322,7 @@ are listed under `skippedItems` with `partially-unprojectable`.
 ```
 ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--every-frame] [--json]
                 [--from s --to s] [--fps n] [--min-text-px n] [--fail-on error|warning|note]
+                [--storyboard dir]
 ```
 
 Runs the scene with no encoding (`inspectMotion`) and prints one block per
@@ -320,6 +340,50 @@ outside the scene, an unknown scene name and `--fps 0` all exit 2. `--json` prin
 a problem at or above the level remains, 2 when the scene could not be run or the
 flags were wrong. `formatInspectReport`, `parseTimes` and `inspectExitCode` are
 the same logic as functions.
+
+### Storyboards
+
+`ecmanim inspect scene.ts --storyboard out/` writes contact sheets of the frames
+the report describes: `out/storyboard-01.png` and so on, six tiles to a sheet,
+each tile 960 by 540 with a caption strip, `#idx t=1.50 file:line`. Every sheet
+is the same size however many frames it holds (2912 by 1184 with the default
+layout), so each one costs a vision model the same.
+
+Which frames: the last frame of every play() and wait(), with a frame left out
+when its pixels equal those of the frame before it (the end of a still wait);
+with `-t`, exactly the frames at those times, none left out. `idx` is the index
+of the segment in the report's `segments`, and `file:line` is that segment's
+play()/wait() call.
+
+From code, in three steps that are each usable alone:
+
+```js
+import { inspectMotion, segmentEnds, storyboardFrames } from "@johnhenry/ecmanim/measure";
+import { renderStoryboard, contactSheets, contactSheetLayout, storyboardCaption } from "@johnhenry/ecmanim/node";
+
+const report = await inspectMotion(MyScene, { sampling: { mode: "segments" } });
+const board = await renderStoryboard(MyScene, report);
+board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, sheet.png));
+```
+
+| Export | From | What it does |
+|---|---|---|
+| `segmentEnds(segments, sceneDuration?, lastFrame?)` | `./measure` | A report's `segments` record where each play()/wait() starts. This returns where each ends: `{ index, kind, time, frame, frames, source, animations }`, the end being the next segment's start, or `sceneDuration` for the last. Without a duration the last segment is left out. `frames` is 0, and `frame` null, for a segment that produced no frame |
+| `storyboardFrames(report)` | `./measure` | `{ explicit, frames }`: the frames a storyboard of the report shows, each `{ index, frame, time, source }`. `explicit` is true when the report sampled `times` |
+| `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below) and `dropIdentical`. Renders at the tile size unless a size or quality is given. Writes no files |
+| `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption? }`, onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, and `raw: true` to get each sheet's pixels as `data` as well |
+| `contactSheetLayout(count, options?)` | `./node` | The page size and tile rectangles `contactSheets` would use for `count` frames, without drawing |
+| `storyboardCaption({ index, time, source })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
+
+`contactSheets` and `renderStoryboard` draw with `@napi-rs/canvas`, an optional
+dependency, and reject with the install command when it is missing. The other
+four are pure.
+
+Not built yet (#173): problems are not boxed or numbered on the tiles, a 3D
+scene gets no "layout: not checked" line, and there are no before/after pairs.
+A state that has no frame of its own (an `add()` after the last play() or
+wait(), the report's `final` sample) is not drawn. A caption too long for its
+tile loses the start of its path, not the line number.
 
 Structural fixtures for other libraries (for Constrain) live in
 `test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object

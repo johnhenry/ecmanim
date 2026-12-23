@@ -98,6 +98,34 @@ spin about one axis), body↔body collision, friction, and arbitrary colliders.
 else cuboid); override with `{ shape: "ball" | "cuboid" | "capsule", radius,
 halfExtents }`.
 
+### The engine classes
+
+`rapier2d(scene, opts)` and `rapier3d(scene, opts)` are shorthand for building an
+engine and attaching it to the scene. The classes behind them are exported from
+the same subpaths, for when you want an engine without a scene (a test, a
+simulation you step yourself) or want to attach it later:
+
+```js
+import { Rapier2DEngine } from "@johnhenry/ecmanim/physics/rapier2d";
+
+const engine = await Rapier2DEngine.create({ gravity: [0, -9.8, 0], floor: -3 });
+engine.addBody(box, { velocity: [1, 0, 0] });
+engine.step(1 / 60);          // advance the world and move the mobjects
+engine.attach(scene);         // or let the scene step it every frame
+```
+
+`Rapier3DEngine` (from `@johnhenry/ecmanim/physics/rapier3d`) has the same four
+members. Neither class has a public constructor: `create(opts)` is async because
+Rapier loads its WASM first.
+
+| Member | What it does |
+|---|---|
+| `static create(opts)` | Loads Rapier, builds the world and the optional floor slab. Options: `gravity`, `floor`, `restitution`, `friction`, and `rapier` to pass a Rapier module you imported yourself |
+| `addBody(mob, opts)` | Adds a body at the mobject's centre and returns its record (`mob`, the Rapier `rb`, `static`, last position and orientation) |
+| `step(dt)` | Steps the world by `dt` seconds and moves every non-static mobject to its body. A body whose solver output is not finite is skipped with a warning and its mobject left alone |
+| `attach(scene)` | Steps the engine on every scene frame; returns the engine |
+| `world`, `bodies`, `restitution`, `friction` | The Rapier world, the body records, and the default collider settings |
+
 **Notes for both adapters:**
 - The factory is **async** (Rapier initializes its WASM once) — `await
   rapier3d(...)` before adding bodies. `step(dt)` itself is sync, so per-frame

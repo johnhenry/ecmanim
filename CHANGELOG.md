@@ -55,8 +55,50 @@ compatibility rules" section of `AGENTS.md`.
   [docs/encoders.md](docs/encoders.md) (#222). Both entry points are now out of
   the docs coverage baseline.
 
+- **Inspection storyboards: `ecmanim inspect --storyboard <dir>`** (#173, first
+  three steps). Writes contact sheets of the inspected frames,
+  `storyboard-01.png` and so on: the frame at the end of every play() and
+  wait() (or the `-t` times), six 960 by 540 tiles to a sheet, each captioned
+  `#idx t=1.50 file:line`. A frame whose pixels equal the one before is left out
+  unless the times were explicit. Without the flag nothing changes. From code:
+  `renderStoryboard(scene, report, options?)`, `contactSheets(frames, options?)`,
+  `contactSheetLayout(count, options?)` and `storyboardCaption(frame)` in
+  `@johnhenry/ecmanim/node`, and `segmentEnds(segments, sceneDuration?)` and
+  `storyboardFrames(report)` in `@johnhenry/ecmanim/measure`. Problems are not
+  marked on the pictures yet. See
+  [docs/measurement.md](docs/measurement.md#storyboards).
+- **Docs: the exports only `./node`, `./browser`, `./skeletal`, `./measure` and
+  the two Rapier entry points have** (#222, steps 1 and 2): a new
+  [Loading images and SVG files](docs/images-and-svg.md) page (`loadImage`,
+  `imageMobject`, `imageFromArray`, `loadSVG`), and sections for parallel
+  rendering from code (`discoverSegments`, `partitionSegments`,
+  `renderSegmentRange`), `connectCDP`, `QUALITY_PRESETS`, `resolveConfig`,
+  `flushCache`, `loadPlugins`, the four TTS provider objects, `parseBookmarks`,
+  `hashFile`, `resolveFontPath`, the browser video providers,
+  `webCodecsAvailable`, `recordMp4` and the `download*` helpers,
+  `ManimPlayerElement`, `SpaceConverter`, `Rapier2DEngine` / `Rapier3DEngine`,
+  `ROOT_JOINT`, `wrapAngle` and `MAX_WEIGHTED_ANCHORS`. Those entry points are
+  now out of the docs coverage baseline, apart from the names they re-export
+  from the root.
+
 ### Fixed
 
+- **A copy names its own children** (#237). `Mobject.copy()` copied a property
+  that names a child (`axes.xAxis`, `numberLine.axisLine`, `arrow.tip`,
+  `matrix.mob_matrix`, `table.elements`, `graph.vertices`, ...) by reference, so
+  on the copy it still named the original's child. `axes.copy().shift(...)`
+  then answered `coordsToPoint` from the original's position, and anything
+  `.animate` or `generateTarget()` did through such a property edited the
+  original. After copying, every such reference (also inside arrays, plain
+  objects, Maps and Sets, and groups made only of family members such as
+  `axes.coordinateLabels`) now points at the copy's own member. References to
+  mobjects outside the family, and data with no mobject in it, are shared as
+  before.
+- **`DashedLine.getStart()` / `getEnd()` follow the line** (#238). They returned
+  the endpoints given to the constructor, so after `shift`, `rotate`, `scale`
+  or a `Transform` they were stale, and so were `getLength()`, `getAngle()` and
+  `getUnitVector()`. `putStartAndEndOn()` on a `DashedLine` now keeps the
+  dashes; it used to replace them with one solid segment.
 - **`voiceover()` bookmarks line up with the provider's word timings when the
   words are not split at the script's spaces** (#174). The bookmark's word was
   found by counting whitespace-separated tokens in the script, so a

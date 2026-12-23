@@ -63,6 +63,29 @@ await render(MyScene, { format: "gif",  encoder: "js", output: "o.gif" }); // no
 `recordApng`, `recordZip`, `downloadApng`, `downloadZip`, and
 `recordVideo({ format: "apng" | "zip" })` (the `format` union only widened).
 
+The older browser recorders, for comparison. Each `record*` takes a `Scene`
+class or a construct function plus the usual browser options (`quality`,
+`pixelWidth`, `pixelHeight`, `fps`, `background`, `canvas`, `signal`) and
+resolves to a `Blob`. Each `download*(scene, filename, options)` records and
+then saves the file through a temporary link:
+
+| Record | Download (default filename) | Encoder | Needs |
+|---|---|---|---|
+| `record` | `downloadWebM` (`scene.webm`) | `MediaRecorder` on the canvas stream (`mimeType`, `bitrate` options) | `MediaRecorder` |
+| `recordGif` | `downloadGif` (`scene.gif`) | `gifenc`, one palette per frame | the `gifenc` package |
+| `recordMp4` | `downloadMp4` (`scene.mp4`) | WebCodecs `VideoEncoder` into `mp4-muxer`: H.264, or VP9 when the browser cannot encode H.264 at that size. `bitrate` defaults to 8,000,000 | WebCodecs and the `mp4-muxer` package |
+
+`recordMp4` throws when there is no `document` and no `options.canvas`, when
+`VideoEncoder` / `VideoFrame` are missing, and when the browser supports neither
+codec. `recordGif` takes `maxColors` (2 to 256, default 256).
+
+```js
+import { recordMp4, downloadMp4 } from "@johnhenry/ecmanim/browser";
+
+const blob = await recordMp4(MyScene, { quality: "high", bitrate: 8_000_000 });
+await downloadMp4(MyScene, "intro.mp4", { quality: "high" });   // or record and save in one call
+```
+
 ## Renderer-support matrix
 
 | Feature | Node `render()` | `renderParallel` | Browser | SVG renderer | WebGL |

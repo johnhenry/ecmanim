@@ -61,6 +61,9 @@ await render(Clip, { output: "out.mp4", fps: 30 });
   synchronous, so there is no lazy/streaming path by design.
 - Lower-level helpers `probeVideo(path)` and `extractFrames(path, opts)` are
   exported too.
+- `hashFile(path)` returns `"sha256:<hex>"` for a file's bytes. It is the hash
+  `loadMedia()` records for a source file in the timeline, exported so you can
+  compare a file on disk with a recorded one.
 
 ## Browser (`ecmanim/browser`)
 
@@ -95,6 +98,20 @@ imported lazily (never at module load), so the module stays Node-import-safe and
 unbundled-browser-safe; calling `loadVideo` without a DOM throws a clear error.
 In an unbundled browser, add `mp4box` to your import map (like `gifenc` /
 `mp4-muxer`) or use a bundler.
+
+The three providers are exported from `@johnhenry/ecmanim/browser` as classes,
+for building a `VideoMobject` from a source `loadVideo` does not take. Each has
+`duration`, `width`, `height`, `fps`, `frameAt(timeSeconds)` and `dispose()`.
+
+| Class | How to build one | Notes |
+|---|---|---|
+| `WebCodecsProvider` | `await WebCodecsProvider.create(url, fps)` | Decodes the whole mp4/mov once. Also has `frameCount`. Throws when the browser lacks WebCodecs or the file cannot be demuxed |
+| `PreCapturedProvider` | `await new PreCapturedProvider({ video, fps }).init()` | `video` is an `HTMLVideoElement` with its metadata loaded; `init()` seeks to and captures every frame. Also has `frameCount`. Passing `frames` (with `width`, `height`, and `duration` if you have it) skips the element, which is how it is tested in Node |
+| `LiveVideoProvider` | `new LiveVideoProvider(video, fps = 30)` | Returns the element itself from `frameAt`, after setting `currentTime`. Not frame-accurate |
+
+`webCodecsAvailable()` returns true when `VideoDecoder` and `EncodedVideoChunk`
+exist (false in Node and in older browsers). It is the test `mode: "auto"` uses
+before choosing `WebCodecsProvider`.
 
 ## Limitations
 
