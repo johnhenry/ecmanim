@@ -6,6 +6,7 @@ import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
+import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
 // them here does NOT run any browser-only code — the module graph loads fine in
@@ -56,6 +57,9 @@ export interface BrowserOptions {
   camera?: any;
   mimeType?: string;
   bitrate?: number;
+  /** play() only: aborting stops playback (including `loop: true`) and
+   *  rejects play() with `signal.reason`. */
+  signal?: AbortSignal;
   [key: string]: any;
 }
 
@@ -64,8 +68,9 @@ export interface BrowserOptions {
 // Play a scene live on a canvas element at real-time speed.
 //   await play(MyScene, { canvas, quality: "medium" })
 export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) {
-  const { canvas, background = "#000000", loop = false } = options;
+  const { canvas, background = "#000000", loop = false, signal } = options;
   if (!canvas) throw new Error("browser play() requires an options.canvas element");
+  signal?.throwIfAborted();
 
   const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
   const pixelWidth = options.pixelWidth ?? canvas.width ?? q.pixelWidth;
@@ -78,7 +83,8 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
   const renderer = new CanvasRenderer(ctx, camera);
 
-  const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
+  const audio: HTMLAudioElement[] = [];
+  signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); }, { once: true });
 
   do {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
@@ -86,20 +92,24 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
     let frame = 0;
     const played = new Set<any>();
     scene.frameHandler = async (mobjects: any) => {
+      signal?.throwIfAborted();
       renderer.renderScene(mobjects);
       // Fire scheduled sounds as the animation clock reaches them.
       for (const s of scene.sounds) {
         if (!played.has(s) && (s.time ?? 0) <= scene.time) {
           played.add(s);
-          playSound(s);
+          const a = playSound(s);
+          if (a) audio.push(a);
         }
       }
       frame++;
       // Throttle to real-time based on target fps.
       const target = start + (frame * 1000) / fps;
-      while (performance.now() < target) await nextFrame();
+      while (performance.now() < target) await abortableFrame(signal);
     };
     await runConstruct(sceneOrConstruct, scene);
+    // Also covers a construct() that caught the rejection itself.
+    signal?.throwIfAborted();
   } while (loop);
 
   return { canvas };
@@ -110,6 +120,7 @@ function playSound(s: any) {
     const audio = new Audio(s.file);
     audio.volume = Math.max(0, Math.min(1, s.gain ?? 1));
     audio.play().catch(() => {});
+    return audio;
   } catch { /* no audio available */ }
 }
 

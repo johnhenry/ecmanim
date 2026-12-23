@@ -335,7 +335,7 @@ test("CLI: a converted file is actually discoverable and renderable via `ecmanim
       "class RenderCheck(Scene):\n    def construct(self):\n        c = Circle()\n        self.add(c)\n        self.wait(0.2)\n",
     );
     const converted = execFileSync("node", [CLI, pyFile], { encoding: "utf8" })
-      .replace('from "ecmanim"', `from "${NODE_ENTRY}"`);
+      .replace('from "@johnhenry/ecmanim"', `from "${NODE_ENTRY}"`);
     writeFileSync(tsFile, converted);
 
     execFileSync("node", [ECMANIM_CLI, "render", tsFile, "RenderCheck", "-q", "low", "-o", outFile], {

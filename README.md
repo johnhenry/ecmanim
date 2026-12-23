@@ -71,15 +71,16 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 ## Install
 
 ```bash
-npm install            # pulls @napi-rs/canvas + three + harfbuzzjs + yoga-layout as optional deps
+npm install @johnhenry/ecmanim   # @napi-rs/canvas, three, harfbuzzjs and yoga-layout come as optional deps
+npm pkg set type=module          # scene files use `import`
 # ffmpeg (and ffprobe) must be on PATH for Node video output
+```
 
 > Also published as unscoped **`ecmanim`**, with identical contents and the
 > same version from 0.12.0 on. Use either name, but not both in one app. The
 > scoped package restarted its version line at 0.0.0, and versions 0.3–0.11
 > were skipped so the two names line up. See the era table at the top of
 > [CHANGELOG.md](CHANGELOG.md).
-```
 
 `@napi-rs/canvas` ships prebuilt binaries — **no system Cairo required**, so it
 works on NixOS out of the box. Run `npx -p @johnhenry/ecmanim ecmanim checkhealth` to verify node,
@@ -126,6 +127,8 @@ npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
 
   const canvas = document.getElementById("stage");
   await play(Demo, { canvas, quality: "medium" });      // real-time playback
+  // To stop playback early (needed with `loop: true`), pass an AbortSignal:
+  // play(Demo, { canvas, loop: true, signal }) rejects with signal.reason on abort.
   const blob = await record(Demo, { quality: "high" }); // -> WebM Blob for download
 </script>
 ```
@@ -583,10 +586,10 @@ npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundl
 
 Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
-and browser bundlers via the package `exports` map, which has 12 entry points: `.`, `./node`,
+and browser bundlers via the package `exports` map, which has 13 entry points: `.`, `./node`,
 `./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
-`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d` and
-`./physics/rapier3d` (see the [Backends and entry points](#backends) table).
+`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d`,
+`./physics/rapier3d` and `./mcp` (see the [Backends and entry points](#backends) table).
 
 ## License
 

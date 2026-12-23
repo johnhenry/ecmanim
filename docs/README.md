@@ -6,7 +6,8 @@ description: Guide to the ecmanim docs: where to start, task-oriented guides, en
 # ecmanim documentation
 
 ecmanim is a TypeScript port of manim: the same scene code renders to video in Node and
-live in the browser. These pages are the guides and references; the
+live in the browser. Install it with `npm install @johnhenry/ecmanim`. These pages are
+the guides and references; the
 [README](../README.md) has the install steps, a quickstart and the table of package entry
 points. Pages link to each other with relative links, so they read the same on GitHub and
 on the documentation site.
