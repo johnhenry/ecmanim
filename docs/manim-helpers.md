@@ -114,3 +114,9 @@ on a rotated line.
 **Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
 curve when the x and y unit sizes differ.
+
+## ComplexPlane
+
+`getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
+add, without adding them. `getDefaultCoordinateValues()` returns the values used when no
+numbers are given: the real axis's ticks, then the imaginary axis's non-zero ticks.

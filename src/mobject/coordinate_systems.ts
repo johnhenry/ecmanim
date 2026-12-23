@@ -1268,12 +1268,36 @@ export class ComplexPlane extends NumberPlane {
    * `coordinateLabels`; calling it again replaces them.
    */
   addCoordinates(...numbers: Array<number | ComplexNumber>): this {
-    const values: Array<number | ComplexNumber> = numbers.length
-      ? numbers
-      : [
-          ...this.xAxis.getTickRange(),
-          ...this.yAxis.getTickRange().filter((y) => y !== 0).map((y) => ({ re: 0, im: y })),
-        ];
+    const { group, xs, ys } = this._buildCoordinateLabels(numbers);
+    if (this.xAxis.numbers) this.xAxis.remove(this.xAxis.numbers);
+    if (this.yAxis.numbers) this.yAxis.remove(this.yAxis.numbers);
+    this.xAxis.numbers = xs; this.xAxis.add(xs);
+    this.yAxis.numbers = ys; this.yAxis.add(ys);
+    this.coordinateLabels = group;
+    return this;
+  }
+
+  /**
+   * CE `get_default_coordinate_values()`: the real axis's tick range, then the
+   * imaginary axis's non-zero ticks as `{ re: 0, im }`.
+   */
+  getDefaultCoordinateValues(): Array<number | ComplexNumber> {
+    return [
+      ...this.xAxis.getTickRange(),
+      ...this.yAxis.getTickRange().filter((y) => y !== 0).map((y) => ({ re: 0, im: y })),
+    ];
+  }
+
+  /**
+   * CE `get_coordinate_labels(*numbers)`: the labels `addCoordinates` would
+   * add, in argument order, without adding them or touching the plane.
+   */
+  getCoordinateLabels(...numbers: Array<number | ComplexNumber>): VGroup {
+    return this._buildCoordinateLabels(numbers).group;
+  }
+
+  private _buildCoordinateLabels(numbers: Array<number | ComplexNumber>): { group: VGroup; xs: VGroup; ys: VGroup } {
+    const values: Array<number | ComplexNumber> = numbers.length ? numbers : this.getDefaultCoordinateValues();
     const group = new VGroup();
     const order: Array<["x" | "y", number]> = [];
     for (const n of values) {
@@ -1281,8 +1305,6 @@ export class ComplexPlane extends NumberPlane {
       if (Math.abs(im) > Math.abs(re)) { order.push(["y", im]); }
       else { order.push(["x", re]); }
     }
-    if (this.xAxis.numbers) this.xAxis.remove(this.xAxis.numbers);
-    if (this.yAxis.numbers) this.yAxis.remove(this.yAxis.numbers);
     const xs = new VGroup();
     const ys = new VGroup();
     for (const [axis, v] of order) {
@@ -1301,10 +1323,7 @@ export class ComplexPlane extends NumberPlane {
         ys.add(t); group.add(t);
       }
     }
-    this.xAxis.numbers = xs; this.xAxis.add(xs);
-    this.yAxis.numbers = ys; this.yAxis.add(ys);
-    this.coordinateLabels = group;
-    return this;
+    return { group, xs, ys };
   }
 }
 
