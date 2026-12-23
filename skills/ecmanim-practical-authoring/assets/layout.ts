@@ -4,7 +4,7 @@
 // this exists to prevent. Copy this file into a project's scene directory
 // and import from it rather than re-deriving these formulas per scene.
 
-import { Axes, Text, DecimalNumber, estimateTextSize } from "ecmanim/node";
+import { Axes, Text, DecimalNumber, estimateTextSize } from "@johnhenry/ecmanim/node";
 
 // Re-exported for convenience: a fast, approximate size without constructing
 // a mobject — the exact formula RasterText/Text use internally to size

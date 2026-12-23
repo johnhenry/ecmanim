@@ -201,6 +201,30 @@ await render(MyScene, { style: "my-brand" });
 `resolveStyle()` checks registered presets alongside the built-in
 `STYLE_PRESETS` map, so a plugin can also override a built-in name.
 
+## Background tasks (`spawn`)
+
+`scene.spawn()` runs a generator alongside the foreground `play()`/`wait()`
+calls. Yield an animation to run it, or a number to idle that many seconds. A
+task only advances while frames are being emitted.
+
+```js
+const spinner = this.spawn(function* () {
+  try {
+    while (true) yield new Rotate(dot, { angle: Math.PI, runTime: 1 });
+  } finally {
+    // runs once, however the task ends
+  }
+});
+await this.wait(2);
+spinner.cancel();
+```
+
+`cancel()` calls the generator's `return()`; `join()` waits for the task to
+finish; `done` reports whether it has. Tasks outlive a single `play()`. Tasks
+still running when the scene ends are cancelled by `scene.dispose()`, which the
+render paths call for you. `scene.loopForever(factory)` is shorthand for a task
+that plays `factory()` again and again.
+
 ## renderStill + composition registry
 
 ```js

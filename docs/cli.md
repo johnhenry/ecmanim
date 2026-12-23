@@ -140,7 +140,9 @@ ecmanim init [file] [--force]
 Scaffolds a starter scene file (default `scene.js`). Refuses to overwrite an
 existing file unless `--force` is passed. The starter demonstrates `Text`,
 `Circle`, `Square`, `Create`, `Transform`, `FadeOut`, and a `nextSection()`
-marker, and prints the render command to run next.
+marker, and prints the render command to run next. It imports from the `./node`
+entry of the installed package (`@johnhenry/ecmanim` or `ecmanim`). The project
+needs `"type": "module"` in `package.json` for the file's `import` to load.
 
 ---
 
@@ -211,7 +213,7 @@ comprehensions, and statements whose arguments span several lines), so review th
 
 - `-o`, `--output <file>`: write the TypeScript to a file (prints `Wrote <file>` on stderr). Without it the TypeScript goes to stdout.
 - `--wildcard`: emit a single `import * as mn from ...` instead of a named import of the identifiers it detected.
-- `--import-from <spec>`: the module specifier the generated import uses (default `ecmanim`).
+- `--import-from <spec>`: the module specifier the generated import uses (default: the name of the installed package, `@johnhenry/ecmanim` or `ecmanim`; the `py2ts()` function itself still defaults to `ecmanim`).
 - `-h`, `--help`: print usage. An unknown flag, or a second input file, prints usage and exits 2; an unreadable input exits 1.
 
 ---
