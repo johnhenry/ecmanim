@@ -10,6 +10,26 @@ part of the manim parity work tracked in
 [#114](https://github.com/johnhenry/ecmanim/issues/114). Everything here is exported from
 `@johnhenry/ecmanim`; names are the camelCase form of the manim name.
 
+## Mobject getters
+
+| Method | Returns |
+|---|---|
+| `getCriticalPoint(direction)`, `getEdgeCenter(direction)` | The bounding-box point picked per axis by the sign of `direction` (minimum, centre or maximum). Same result as `getBoundaryPoint`. |
+| `getZenith()`, `getNadir()` | The centres of the bounding box's +z and -z faces. |
+| `getNumPoints()`, `hasPoints()`, `hasNoPoints()` | The mobject's own points (a group has none of its own). |
+| `familyMembersWithPoints()` | The family members that have points. |
+| `nonemptySubmobjects()` | The direct submobjects that have points or submobjects. |
+| `getFillColor()`, `getFillOpacity()` | The fill of this `VMobject` (not its family). Colours are copies. |
+| `getStrokeColor(background)`, `getStrokeWidth(background)`, `getStrokeOpacity(background)` | The stroke, or the background stroke when `background` is true. The width is never negative. |
+| `getStyle()` | `fillColor`, `fillOpacity`, `strokeColor`, `strokeWidth`, `strokeOpacity`, the three `backgroundStroke*` values, `sheenFactor` and `sheenDirection`. |
+
+`setStyle` takes the first five keys of `getStyle()`, so this copies fill and stroke from
+one mobject to another:
+
+```ts
+b.setStyle({ ...a.getStyle(), family: false });
+```
+
 ## Animations and paths
 
 - `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. It is a
