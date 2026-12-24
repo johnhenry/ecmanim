@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -702,6 +702,103 @@ familyTree(new VGroup(new Circle(), new VGroup(new Square(), new Dot())));
 A mobject's `name` is shown in quotes when it differs from its class. manim
 prints each mobject's `repr` and `id`; here the index in the parent is shown
 instead, since that is what you index with.
+
+## Braces
+
+`Brace` draws a curly line of constant width by default. `glyph: "filled"` draws
+Manim CE's brace instead: a filled outline with thick shoulders and thin ends.
+
+```js
+import { Brace, BraceLabel, ArcBrace, LineBrace, Square, Arc, Line, UP } from "@johnhenry/ecmanim";
+
+const box = new Square();
+const brace = new Brace(box, { glyph: "filled" });            // CE's outline
+const round = new Brace(box, { glyph: "filled", sharpness: 1 }); // rounder curls (default 2)
+brace.getTip();             // where the point is
+brace.getBraceDirection();  // CE's get_direction(): the way it points
+
+const arc = new Arc({ radius: 2, startAngle: 0, angle: 2 });
+const outside = new ArcBrace(arc);                  // along the arc, on the outside
+const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of the line
+```
+
+- `sharpness` has no effect on the default `"stroke"` glyph. `strokeWidth` and
+  `fillOpacity` work on both; a filled brace has them at 0 and 1.
+- `ArcBrace(arc, { direction })` is on the outside with `RIGHT` (the default) and
+  on the inside with `LEFT`, as in CE. `LineBrace(line, { direction })` is
+  ManimGL's: `UP` (the default) is the left side going from start to end. Both use
+  the filled glyph unless given `glyph: "stroke"`.
+- `getDirection()` on a brace is `VMobject`'s winding (`"CW"` or `"CCW"`), so CE's
+  `get_direction()` is `getBraceDirection()` here. For a slanted filled brace it is
+  square to the brace; CE's is a few degrees off.
+
+`BraceLabel` has CE's methods for changing it later:
+
+```js
+const label = new BraceLabel(box, "x", { braceConfig: { glyph: "filled" } });
+label.shiftBrace(new Square().shift([2, 0, 0]));  // brace something else; or several: [a, b]
+label.changeLabel("y");                             // new text at the tip
+label.changeBraceLabel(box, "z");                   // both
+await scene.play(label.creationAnim());             // GrowFromCenter + FadeIn
+```
+
+## Boolean operations: `curves`
+
+`Union`, `Intersection`, `Difference` and `Exclusion` return a polygon with 6
+straight sides per input curve. With `{ curves: true }` as the last argument, the
+outline is made of pieces of the inputs' own curves, as in Manim CE, so it is
+smooth at any size:
+
+```js
+import { Union, Circle, Square } from "@johnhenry/ecmanim";
+
+const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curves: true, fillOpacity: 1 });
+```
+
+- Straight sides stay straight, corners stay sharp, and a curve that is only cut
+  keeps its exact shape. Corners between two curves are found to within floating-point
+  precision; where curves only touch, or run almost on top of each other, to about
+  1/20000 of the shapes' size.
+- An input with several subpaths fills even-odd, as it is drawn: letters keep
+  their holes, and separate parts all count. Without `curves`, separate parts in one
+  input can be dropped.
+- The number and order of points differ from the polygon's, so a `Transform` between
+  the two kinds of result still works but moves differently.
+
+## Surfaces and solids
+
+ManimGL's 3D helpers, and CE's surface options:
+
+```js
+import {
+  Sphere, SurfaceMesh, Disk3D, Square3D, VCube, VPrism, VGroup3D, Prismify, Circle, OUT,
+} from "@johnhenry/ecmanim";
+
+const ball = new Sphere({ center: [1, 0, 0], surfacePieceConfig: { strokeWidth: 0.5 } });
+const wires = new SurfaceMesh(ball, { resolution: [21, 11], strokeWidth: 1 });
+const disk = new Disk3D({ radius: 2 });
+const tile = new Square3D({ sideLength: 2 });
+const cube = new VCube({ sideLength: 2 });
+const slab = new VPrism({ width: 3, height: 2, depth: 1 });
+const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, direction: OUT });
+```
+
+- `SurfaceMesh(surface, options)` draws smooth lines of constant u, then of constant
+  v, lifted `normalNudge` (0.01) off the surface. It is built from the surface as it
+  is at that moment and does not follow it later; group them to move both.
+- `Prismify(shape, options)` extrudes a flat shape, a shape with holes, or a group.
+  Curves are cut into `curveSegments` (8) flat walls each.
+- `VGroup3D(...faces, { shade, lightDirection })` shades each flat face by its
+  direction; `applyShading()` does it again after a change. `VCube`, `VPrism` and
+  `Prismify` are ones.
+- Every surface takes `surfacePieceConfig` (the style of each face) and has
+  `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
+  a move or turn made since it was created is undone, while a `point` option is
+  kept, as the middle of the part shown. The ends of a `Cylinder` and the base of a
+  `Cone` follow `setVRange`. `Sphere` takes `center`, the
+  middle of the whole sphere even when only a patch is shown.
+- `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
+  surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.
 
 ## 3D camera accessors
 

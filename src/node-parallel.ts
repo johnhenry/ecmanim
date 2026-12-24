@@ -348,9 +348,10 @@ export async function renderParallel(
   const segmentCount = manifest.length;
 
   // Fallback to sequential node.ts render() when parallelism wouldn't pay off:
-  // too few segments, or a single worker. Also covers segmentCount === 0.
+  // too few segments, or a single worker. Also covers segmentCount === 0, and
+  // segments that are all too short to draw a frame.
   const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
-  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded) {
+  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
     if (verbose) {
       console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
     }
@@ -431,6 +432,8 @@ export async function renderParallel(
           // Families registered with registerFont() in this thread (#137).
           registeredFonts,
           fontSalt,
+          // A worker has its own `config`; every thread must count frames alike.
+          frameRounding: manimConfig.frame_rounding,
         },
       });
       w.once("message", (m: any) => {
@@ -512,6 +515,7 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   const wd = workerData as any;
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
+  if (wd.frameRounding !== undefined) manimConfig.frame_rounding = wd.frameRounding;
   renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));

@@ -301,7 +301,10 @@ export class ThreeDScene extends Scene {
       for (const m of a.getMobjectsToIntroduce?.() ?? []) this.add(m);
     }
 
-    const nFrames = Math.max(1, Math.round(runTime * this.fps));
+    // 0 frames ("grid" rounding, a move shorter than the time to the next
+    // frame): one pass that lands the camera and draws nothing.
+    const frames = this._segmentFrames(runTime);
+    const nFrames = Math.max(1, frames);
     const dt = runTime / nFrames;
     for (let f = 1; f <= nFrames; f++) {
       const a = rateFunc(f / nFrames);
@@ -321,7 +324,7 @@ export class ThreeDScene extends Scene {
       }
       this.updateMobjects(dt);
       this.time += dt;
-      await this.emitFrame();
+      if (frames > 0) await this.emitFrame();
     }
 
     for (const anim of anims) {

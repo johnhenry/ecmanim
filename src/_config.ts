@@ -46,6 +46,13 @@ export interface ManimConfig {
    * (the default) means no limit. Manim CE defaults to 100.
    */
   max_files_cached?: number | null;
+  /**
+   * How play()/wait() lengths become frame counts, for scenes that do not set
+   * `frameRounding` themselves: `"segment"` (each rounds its own length) or
+   * `"grid"` (each ends on the scene clock's frame grid, so the video and the
+   * audio placed at `scene.time` stay together). Absent: `"segment"`.
+   */
+  frame_rounding?: "segment" | "grid";
   [key: string]: any;
 }
 
@@ -134,6 +141,7 @@ const ALIASES: Record<string, string> = {
   outputDir: "output_dir",
   saveSections: "save_sections",
   maxFilesCached: "max_files_cached",
+  frameRounding: "frame_rounding",
   bg: "background",
 };
 

@@ -829,7 +829,7 @@ async function renderPrepared(
       await runConstruct(sceneOrConstruct, scene, resolvedParams);
       // A fully reused scene already has its frames on disk. Only a scene
       // without any segments or explicit frames needs the still fallback.
-      if (emitted === 0 && scene.playRecords.length === 0) await scene.emitFrame();
+      if (emitted === 0 && scene.frameCount === 0) await scene.emitFrame();
       await segments.finish();
     } catch (err) {
       await segments.abort();
