@@ -123,7 +123,30 @@ test("bookmarks align on letters and digits: whitespace-separated words keep the
   const p = wordsProvider("wb-plain", ["one", "two", "three", "four"]);
   assert.deepEqual(
     await bookmarkTimes("<bookmark mark='a'/>one two <bookmark mark='b'/>three <bookmark mark='c'/>four<bookmark mark='d'/>", p, ["a", "b", "c", "d"]),
-    [0, 2, 3, 3],
+    // d follows the last word: it fires when that word ends.
+    [0, 2, 3, 3.9],
+  );
+});
+
+test("a bookmark after the last word fires at that word's end (#174)", async () => {
+  const p = wordsProvider("wb-trailing", ["one", "two"]);
+  assert.deepEqual(await bookmarkTimes("one two<bookmark mark='x'/>.", p, ["x"]), [1.9], "before closing punctuation");
+  assert.deepEqual(await bookmarkTimes("one two <bookmark mark='x'/>", p, ["x"]), [1.9], "after a space");
+  // Not after the last word: still that word's start, also when the provider spells it differently.
+  assert.deepEqual(await bookmarkTimes("one <bookmark mark='x'/>two", p, ["x"]), [1]);
+  assert.deepEqual(await bookmarkTimes("one <bookmark mark='x'/>2", p, ["x"]), [1]);
+
+  const fake = (name: string, wordBoundaries: any[]) => {
+    registerTTSProvider({ name, available: () => true, synthesize: async () => ({ file: "", durationSeconds: 2.5, wordBoundaries }) });
+    return name;
+  };
+  const noEnd = fake("wb-no-end", [{ word: "one", startMs: 0 }, { word: "two", startMs: 1000 }]);
+  assert.deepEqual(await bookmarkTimes("one two<bookmark mark='x'/>", noEnd, ["x"]), [2.5], "without endMs: the clip's end");
+  // Words without text are counted, not aligned.
+  const noText = fake("wb-no-text", [{ word: "", startMs: 0, endMs: 900 }, { word: "", startMs: 1000, endMs: 1900 }]);
+  assert.deepEqual(
+    await bookmarkTimes("one <bookmark mark='x'/>two<bookmark mark='y'/>", noText, ["x", "y"]),
+    [1, 1.9],
   );
 });
 
