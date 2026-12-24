@@ -31,7 +31,6 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
-- Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
 - `SVGMobject` option `fidelity: "svg"` (#152), for what an SVG file leaves unset: butt caps, miter joins, stroke width 1 and `nonzero` fills instead of ecmanim's round, round, 4 and the renderer's rule, and `height` / `width` / `point` size and place the file's `viewBox` (or `width`/`height`) box instead of its shapes, so margins are kept. Without the option nothing changes for unset attributes. `VMobject` has an optional `fillRule` (`"evenodd"` or `"nonzero"`), read by the Canvas and SVG renderers; unset, Canvas still fills `evenodd` and SVG still writes `nonzero`. See `docs/images-and-svg.md`.
 - `ThreeDAxes.getZAxisLabel(label)` and `ThreeDAxes.addAxisLabels(x, y, z)` (#140).
 - `arrangeInGrid` / `getGrid` options `colAlignments`, `rowAlignments` and `cellAlignment`, and all eight `flowOrder` values (#134). New on every mobject: `setSubmobjectColorsByGradient`, `setColorsByRadialGradient`, `setSubmobjectColorsByRadialGradient`, `fadeTo` and `toOriginalColor`. A `flowOrder` with `l` or `u` used to be laid out as `"rd"` or `"dr"`; it now runs left or up.
@@ -131,6 +130,7 @@ compatibility rules" section of `AGENTS.md`.
   `ROOT_JOINT`, `wrapAngle` and `MAX_WEIGHTED_ANCHORS`. Those entry points are
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
+- Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
 
 ### Changed
 
@@ -145,7 +145,6 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
-- `voiceover()` in a page works with a provider of your own that returns an audio URL (#251): it failed on loading `node:child_process` unless the provider returned word timings. The browser's `play()` no longer hurries the picture ahead of the clip after waiting for a slow provider.
 - `new Cylinder({ point })` and `new Cone({ point, showBase: true })` move the ends or the base together with the side (#156). Only the side was moved to `point`, so the caps were left apart from it. Without `point`, or without caps, nothing changes.
 - `Arrow.putStartAndEndOn(start, end)` moves the tip with the shaft (#133), as Manim CE does: the arrow runs exactly from `start` to `end`, the tip keeps its size, and `buff` is not applied again. It used to leave the tip behind, also on `Vector`, `LabeledArrow` and `DoubleArrow` and in updaters. `Arrow.buildTip()` replaces the tip instead of adding a second one.
 - `ThreeDAxes.getAxisLabels("x", "y", "z")` returns visible `MathTex` labels at the axis ends (#140). It used to return 0.001 long marker lines that drew nothing. The `label` property is kept. As for 2D `Axes`, a string label needs MathJax: `render()` in Node loads it, but in the browser, and in Node code that calls `getAxisLabels()` outside `render()`, the call now throws unless `await initMathTex()` came first (passing mobjects or numbers does not need it). To keep the axes unlabelled, leave the labels out of the scene.
@@ -195,6 +194,7 @@ compatibility rules" section of `AGENTS.md`.
 - `Axes`: `plotDerivativeGraph`, `plotAntiderivativeGraph`, `getTangentLine`. `plotDerivativeGraph` differentiates in data space (CE uses the on-screen tangent angle). Refs #139.
 - `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
 - `docs/manim-helpers.md` documents the helpers above.
+- `voiceover()` in a page works with a provider of your own that returns an audio URL (#251): it failed on loading `node:child_process` unless the provider returned word timings. The browser's `play()` no longer hurries the picture ahead of the clip after waiting for a slow provider.
 
 ### Fixed
 
