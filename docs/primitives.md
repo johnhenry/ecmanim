@@ -173,6 +173,24 @@ const n = new VectorDecimalNumber(0, { numDecimalPlaces: 0, fontSize: 0.8 });
 counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 ```
 
+- `n.fontSize = 1.2` resizes it about the edge `setValue()` keeps in place
+  (`edgeToFix`, default left). The value is the size last given; `scale()` does
+  not change it. A negative or non-finite size throws a `RangeError`.
+- `n.getTex()` returns the number as displayed (`"+1,234.50 kg"`), as in ManimGL.
+  `DecimalNumber` and `Integer` have it too.
+- `play(n.animate.setValue(100))` morphs the digits and ends on 100. Digits are
+  paired from the left; where one number has more, the extra ones fade in or
+  out. To count through the values in between, use `ChangeDecimalToValue`.
+- Glyph outlines are cached per font, so a number that changes every frame does
+  not read the font again.
+
+`DecimalNumber` and `Integer` draw canvas text instead: one mobject per number,
+cheaper, with no outline per digit. `RasterDecimalNumber` and `RasterInteger` are
+the same two classes under names that say so. Use those names where you want
+canvas text whatever `DecimalNumber` draws: a later release switches
+`DecimalNumber` and `Integer` to glyph outlines
+([#155](https://github.com/johnhenry/ecmanim/issues/155)).
+
 ## Style + aspect-ratio presets
 
 ```js

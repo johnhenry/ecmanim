@@ -185,7 +185,7 @@ export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.ts";
 export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.ts";
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
-export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.ts";
+export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.ts";
 export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
 export type { IndexLabelsOptions } from "./mobject/debug.ts";
 export { alwaysShift, alwaysRotate, always, fAlways } from "./mobject/updater_utils.ts";
