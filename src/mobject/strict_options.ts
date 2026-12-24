@@ -39,4 +39,11 @@ export type StrictNumberPlaneConfig = StrictAxesConfig & {
     strokeWidth?: number;
     strokeOpacity?: number;
   };
+  fadedLineRatio?: number;
+  fadedLineStyle?: {
+    color?: ColorLike;
+    strokeColor?: ColorLike;
+    strokeWidth?: number;
+    strokeOpacity?: number;
+  };
 };
