@@ -135,6 +135,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `new Cylinder({ point })` and `new Cone({ point, showBase: true })` move the ends or the base together with the side (#156). Only the side was moved to `point`, so the caps were left apart from it. Without `point`, or without caps, nothing changes.
 - **The Three/WebGL renderer honours fixed-in-frame and fixed-orientation mobjects** (#160). `addFixedInFrameMobjects()` / `fixInFrame()` and `addFixedOrientationMobjects()` were read only by the Canvas renderer, so under `renderGL` and the browser Three backend a title or HUD orbited with the 3D camera. `ThreeRenderer` now draws them as the Canvas renderer does: flat, on top of the scene, a fixed-in-frame mobject at its frame coordinates and a fixed-orientation mobject around the point its centre projects to. Scenes without such mobjects, and 2D cameras, render as before. `collectBuffers(mobjects, skip?)` takes an optional set of mobjects to leave out. See "Fixed-in-frame and fixed-orientation mobjects" in `docs/renderers.md`.
 - **Two segments with one picture and length but different frame counts share no cached partial** (#183). An anchored play() or wait() (`at`, `until`, `waitUntilMarker`) can have a frame more or less than the same segment elsewhere; it then reused the other's partial movie, and the cached video was that frame off. Such segments get their own cache key; all other keys are unchanged.
 - **A copy names its own children** (#237). `Mobject.copy()` copied a property

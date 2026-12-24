@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Surface, Sphere, Cylinder, Cone, Torus, SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify,
+  Surface, Sphere, Cylinder, Cone, Torus, SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify, Dot3D, Line3D,
   Square, Circle, Difference, VGroup, VMobject, ThreeDCamera, CanvasRenderer,
   OUT, RIGHT, PI,
 } from "../src/node.ts";
@@ -168,6 +168,64 @@ test("setURange and setVRange rebuild the surface where it was built", () => {
   cone.setURange(cone.uRange);
   assert.equal(cone.submobjects.length, k);
   assert.ok(new Torus().setURange([0, PI]).submobjects.length > 0);
+});
+
+const span = (m: any, axis: number) => { const b = m.getBoundingBox(); return [b.min[axis], b.max[axis]]; };
+
+test("setVRange moves the ends of a Cylinder and the base of a Cone", () => {
+  const cyl = new Cylinder({ height: 2 });
+  const n = cyl.submobjects.length;
+  cyl.setVRange([-1, 0]);
+  assert.equal(cyl.submobjects.length, n);
+  near(span(cyl, 2), [-1, 0], 1e-9, "no cap left at z = 1");
+  near(cyl.submobjects.slice(-2).map((f) => f.getCenter()[2]), [0, -1]);
+  near(cyl.getStart(), [0, 0, 0], 1e-9);
+  near(cyl.getEnd(), [0, 0, -1], 1e-9);
+  cyl.setURange([0, PI]);
+  near(span(cyl, 2), [-1, 0], 1e-9, "a later setURange keeps them");
+  cyl.setVRange([-1, 1]).setURange([0, 2 * PI]);
+  const fresh = new Cylinder({ height: 2 });
+  cyl.submobjects.forEach((f, i) => f.points.forEach((p, k) => near(p, fresh.submobjects[i].points[k])));
+  near(size(new Cylinder({ height: 4, direction: RIGHT }).setVRange([0, 1])), size(new Cylinder({ height: 1, direction: RIGHT })), 1e-9, "turned");
+
+  const cone = new Cone({ height: 2, direction: OUT, showBase: true }).setVRange([0, 0.5]);
+  near(span(cone, 2), [1, 2], 1e-9, "no base left at z = 0");
+  near(size(cone.submobjects[cone.submobjects.length - 1]), [1, 1, 0], 1e-2);
+  near(cone.getStart(), [0, 0, 2], 1e-9);
+  near(cone.getEnd(), [0, 0, 1], 1e-9);
+});
+
+test("setURange and setVRange keep the constructor's point", () => {
+  const at = [3, 1, -2];
+  const same = (a: any, b: any, msg: string) => near(a.getCenter(), b, 1e-9, msg);
+  for (const [name, make] of Object.entries({
+    Surface: () => new Surface((u, v) => [u, v, 0], { point: at }),
+    Sphere: () => new Sphere({ point: at }),
+    Torus: () => new Torus({ point: at }),
+    Cylinder: () => new Cylinder({ point: at }),
+    "Cylinder without ends": () => new Cylinder({ point: at, showEnds: false, direction: RIGHT }),
+    "turned Cylinder": () => new Cylinder({ point: at, direction: RIGHT }),
+    Cone: () => new Cone({ point: at }),
+    "Cone with a base": () => new Cone({ point: at, direction: OUT, showBase: true }),
+    Dot3D: () => new Dot3D({ point: at }),
+    Disk3D: () => new Disk3D({ point: at }),
+    Line3D: () => new Line3D([2, 1, -2], [4, 1, -2]),
+  } as Record<string, () => Surface>)) {
+    const s = make();
+    same(s.setURange(s.uRange), at, `${name} setURange`);
+    same(s.setVRange([s.vRange[0], (s.vRange[0] + s.vRange[1]) / 2]), at, `${name} setVRange`);
+  }
+  // The same surface as before, not only the same middle, with the ends on the tube.
+  const cyl = new Cylinder({ point: at }), again = new Cylinder({ point: at }).setURange([0, 2 * PI]);
+  cyl.submobjects.forEach((f, i) => f.points.forEach((p, k) => near(p, again.submobjects[i].points[k])));
+  near(size(cyl), [2, 2, 2], 1e-9);
+  near(size(new Cylinder({ point: at, direction: RIGHT })), [2, 2, 2], 1e-9);
+  near(size(new Cone({ point: at, height: 2, showBase: true })), [2, 2, 2], 1e-9);
+  const line = new Line3D([2, 1, -2], [4, 1, -2]);
+  near(span(line.setURange([0, PI]), 0), [2, 4], 1e-9);
+  const point = [...at], ball = new Sphere({ point });
+  point[0] = 99;
+  same(ball.setVRange([0, 2 * PI]), at, "a copy of the point");
 });
 
 test("the new solids draw with the canvas renderer", async () => {
