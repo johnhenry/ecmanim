@@ -65,6 +65,37 @@ test("Star builds a 5-pointed star with 10 vertices", () => {
   assert.ok(maxR > minR + 1e-6, "star should alternate outer/inner radii");
 });
 
+// Values of Manim CE's formula at commit 3e19ee0 (manim/mobject/geometry/polygram.py, Star):
+// outer / (cos(pi/n) * (1 - tan(pi/n) * (cos(2 pi d/n) - 1) / sin(2 pi d/n))).
+test("Star's default inner radius is Manim CE's: where the chords of the polygram cross", () => {
+  const inner = (s: Star) => V.length(s.getVertices()[1]);
+  for (const [n, density, expected] of [
+    [5, 2, 0.38196601125010515], [6, 2, 0.5773502691896258], [7, 2, 0.692021471630096],
+    [7, 3, 0.35689586789220945], [8, 3, 0.5411961001461969], [12, 5, 0.5176380902050414],
+  ]) {
+    assert.ok(Math.abs(inner(new Star(n, { density })) - expected) < 1e-12, `{${n}/${density}}: ${inner(new Star(n, { density }))}`);
+    assert.ok(Math.abs(inner(new Star(n, { density, outerRadius: 3 })) - 3 * expected) < 1e-12, "scales");
+    const ce = 1 / (Math.cos(Math.PI / n) * (1 - Math.tan(Math.PI / n) * ((Math.cos((V.TAU * density) / n) - 1) / Math.sin((V.TAU * density) / n))));
+    assert.ok(Math.abs(expected - ce) < 1e-12, `CE's formula for {${n}/${density}}`);
+    // On the chord between two of the polygram's vertices.
+    const loops = new RegularPolygram(n, { density, startAngle: Math.PI / 2 }).getVertexGroups(), star = new Star(n, { density }).getVertices();
+    const onChord = loops.some((loop) => loop.some((a, i) => {
+      const b = loop[(i + 1) % loop.length], ab = V.sub(b, a), ap = V.sub(star[1], a);
+      return Math.abs(ab[0] * ap[1] - ab[1] * ap[0]) < 1e-9;
+    }));
+    assert.ok(onChord, `{${n}/${density}} edges follow the polygram`);
+  }
+});
+
+test("Star: innerRadius is used as given, and a density n has no polygram for still draws", () => {
+  assert.ok(Math.abs(V.length(new Star(5, { innerRadius: 0.7 }).getVertices()[1]) - 0.7) < 1e-12);
+  for (const [n, density] of [[3, 2], [4, 2], [5, 9], [5, 1], [6, 3], [5, 0], [5, 2.5]]) {
+    const r = V.length(new Star(n, { density }).getVertices()[1]);
+    assert.ok(r > 0 && r < 1, `Star(${n}, density ${density}): ${r}`);
+  }
+  assert.ok(Math.abs(V.length(new Star(4).getVertices()[1]) - Math.SQRT1_2) < 1e-12, "a square");
+});
+
 test("RoundedRectangle bounds are approximately width x height", () => {
   const rr = new RoundedRectangle({ width: 4, height: 2, cornerRadius: 0.3 });
   assert.ok(Math.abs(rr.getWidth() - 4) < 1e-6, `width ${rr.getWidth()}`);
