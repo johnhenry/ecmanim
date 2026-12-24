@@ -448,6 +448,46 @@ CE's minus-sign alignment ([#138](https://github.com/johnhenry/ecmanim/issues/13
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
 curve when the x and y unit sizes differ.
 
+Lines from an axis to a point, and label options:
+
+- `getLineFromAxisToPoint(index, point, { lineFunc, lineConfig, color, strokeWidth })`
+  draws a line from the foot of `point` on the x-axis (`index` 0) or the y-axis
+  (`index` 1) to `point`. As in CE it is a white `DashedLine` of stroke width 2
+  unless the options say otherwise.
+- `getHorizontalLine`, `getVerticalLineToPoint` and `getLinesToPoint` take
+  `lineFunc` (a line class such as `DashedLine`) and `lineConfig` (options for
+  it), as `getVerticalLine` already did. Without them they build a solid `Line`
+  in the axes' colour, as before; CE's default for these is a dashed line.
+- `getXAxisLabel` and `getYAxisLabel` take `edge` (place the label beside that
+  edge of the axis, for example `{ edge: LEFT, direction: LEFT }`) and
+  `rotation` in radians, with `rotationAxis`.
+- `getGraphLabel(graph, label, { dot: true, dotConfig })` adds a `Dot` on the
+  graph at the labelled point and sets it as `label.dot`.
+
+Scatter plots, live graphs and surfaces:
+
+- `getScatterplot(xValues, yValues, dotConfig)` (ManimGL) returns a `VGroup` with one
+  `Dot` per pair of data values. ManimGL returns a `DotCloud`; here the dots are separate
+  mobjects, so very large data sets are slower. A pair with a non-finite value gets no dot.
+- `bindGraphToFunc(graph, func, { jagged })` (ManimGL) redraws `graph` from `func` now and
+  on every frame, at the x values it was sampled at, so a function that reads a
+  `ValueTracker` keeps its graph up to date. The points are joined by a smooth curve, or by
+  straight segments with `jagged: true`. ManimGL's `get_discontinuities` is not
+  supported: the graph is one path.
+- `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)
+  returns the `Surface` z = `func(x, y)` in the axes' coordinates. The ranges default to
+  the axes' x and y ranges, `colorscale` colours the faces by height (or by x or y with
+  `colorscaleAxis` 0 or 1), and other options go to `Surface`. It is on `ThreeDAxes` only.
+
+```js
+import { Axes, ValueTracker } from "@johnhenry/ecmanim";
+
+const axes = new Axes({ xRange: [-3, 3, 1], yRange: [-2, 2, 1] });
+const a = new ValueTracker(1);
+const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValue() * x));
+// in construct(): this.add(axes, wave); await this.play(a.animate.setValue(3));
+```
+
 ## ComplexPlane
 
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
@@ -512,6 +552,65 @@ does. `interpolateColorByHsl` moves hue, saturation and lightness linearly, as
 ManimGL's `interpolate_color_by_hsl` does, so the hue does not take the shorter
 way round the colour wheel; `Color.lerp` and `interpolateColor` stay in RGB.
 
+`RandomColorGenerator` (Manim CE's class of the same name) picks colours from a
+fixed list. Give it a seed in a scene, so the scene renders the same each time:
+
+```js
+import { RandomColorGenerator, RED, GREEN, BLUE } from "@johnhenry/ecmanim";
+
+const pick = new RandomColorGenerator({ seed: 42, sampleColors: [RED, GREEN, BLUE] });
+pick.next(); // a Color; the same sequence on every run with the same seed
+```
+
+Without `sampleColors` it picks from the named palette (`RED`, `BLUE_D`, ...);
+without `seed` it uses `Math.random()`. The picks are not the ones CE makes for
+the same seed, because CE uses Python's `random` and a longer default list.
+`randomColor()` and `randomBrightColor()` are unchanged and unseeded.
+
+## Debugging: `indexLabels`, `familyTree`, `printFamily`
+
+`indexLabels(mob)` (Manim CE's `index_labels`) returns a `VGroup` with one small
+number per submobject of `mob`, each centred on its submobject. Use it to find
+which index a glyph or part has, for example before `TransformMatchingTex` or
+when picking parts of an SVG, then remove it:
+
+```js
+import { MathTex, indexLabels } from "@johnhenry/ecmanim";
+
+const formula = new MathTex("e^{i\\pi} + 1 = 0");
+this.add(formula, indexLabels(formula.submobjects[0]));
+```
+
+Options: `labelHeight` (default 0.15), `backgroundStrokeWidth` (default 5) and
+`backgroundStrokeColor` (default black) for the outline that keeps a digit
+readable on top of the shape it labels, and `raster`. Other options (`color`,
+`font`, ...) go to each label.
+
+Each label is a vector `Text`. `{ raster: true }` builds `Integer` labels
+instead, which are canvas text: cheaper when there are hundreds of parts, but
+canvas text has no outline. `Text` is also canvas text when no vector font is
+loaded (in the browser before a font has loaded, or in Node outside `render()`
+without `loadVectorFont()`), and then the outline is missing too. Only direct
+submobjects are labelled; pass a submobject to label its parts.
+
+`familyTree(mob)` returns the family as an indented outline, and
+`printFamily(mob)` (manim's `print_family`) logs it:
+
+```js
+import { VGroup, Circle, Square, Dot, familyTree } from "@johnhenry/ecmanim";
+
+familyTree(new VGroup(new Circle(), new VGroup(new Square(), new Dot())));
+// VGroup (2 submobjects)
+//   [0] Circle
+//   [1] VGroup (2 submobjects)
+//     [0] Square
+//     [1] Dot
+```
+
+A mobject's `name` is shown in quotes when it differs from its class. manim
+prints each mobject's `repr` and `id`; here the index in the parent is shown
+instead, since that is what you index with.
+
 ## 3D camera accessors
 
 `ThreeDCamera` keeps `phi`, `theta`, `gamma`, `zoom` and `focalDistance` as
@@ -575,10 +674,11 @@ title.unfixFromFrame();   // back to a normal 3D mobject
 title.isFixedInFrame();   // false
 ```
 
-Both calls apply to the mobject and all its submobjects. The flag is read by
-the Canvas renderer's 3D z-buffer path only, the same as
-`addFixedInFrameMobjects`: a 2D camera, a 3D camera with `disableZBuffer`, and
-the Three/WebGL renderer draw the mobject through the camera as usual.
+Both calls apply to the mobject and all its submobjects. The flag is read
+under a 3D camera by the Canvas renderer's z-buffer path and by the Three/WebGL
+renderer, the same as `addFixedInFrameMobjects`. A 2D camera, and a 3D camera
+with `disableZBuffer` on the Canvas renderer, draw the mobject through the
+camera as usual.
 
 ## Scene z-order and mobject accessors
 
@@ -681,6 +781,88 @@ The state may have any length. It is a pure function, so a curve built from it
 is the same on every run and at any seek position. Integration is fixed-step
 4th-order Runge-Kutta with step `dt` (default 0.01); ManimGL uses SciPy's
 adaptive RK45, so the two agree to solver accuracy, not bit for bit.
+
+## `StreamLines` with CE's Euler stepping
+
+`StreamLines` integrates each line with 4th-order Runge-Kutta over `xRange` /
+`yRange` (default -3 to 3). `integrator: "euler"` builds the lines the way
+Manim CE does instead, so a ported scene gets the same curves:
+
+```js
+import { StreamLines } from "@johnhenry/ecmanim";
+
+const field = ([x, y]) => [Math.sin(y / 2), Math.cos(x / 2), 0];
+const lines = new StreamLines(field, { integrator: "euler", strokeWidth: 2 });
+```
+
+With `"euler"`:
+
+- `xRange` and `yRange` default to the frame rounded outwards (-8 to 8 and -4 to
+  4), with step 0.5, and include their upper end.
+- Each start point is moved by up to `noiseFactor / 2` per coordinate
+  (`noiseFactor` defaults to half the y step). The offsets come from the same
+  generator CE uses (NumPy's `default_rng(0)`), so they are the same on every
+  run and equal to CE's.
+- A line takes steps of `p + dt * func(p)` for `virtualTime`, and stops before
+  the first point further than `padding` (default 3) outside the ranges.
+- At most about `maxAnchorsPerLine` points are kept, joined by a smooth curve.
+- `zRange`, or `threeDimensions: true`, starts lines at several depths.
+
+`noiseFactor`, `padding`, `zRange` and `threeDimensions` are read only with
+`"euler"`. The default integrator is unchanged.
+
+**Differences from CE that remain:** each line has one colour, from the average
+field strength along it (CE samples a background image, or colours per anchor
+in 3D), and there is no single-colour `color` option or `opacity` option. The
+start offsets include a small z offset even for a flat field, as in CE.
+
+## Scene input events: `scene.on()`
+
+A scene keeps a list of input listeners, the base of ManimGL's `on_mouse_*` /
+`on_key_*` handlers. Event names follow the DOM: `pointerdown`, `pointermove`,
+`pointerup`, `wheel`, `keydown` and `keyup`; any other string works for events
+of your own.
+
+```js
+class Demo extends Scene {
+  async construct() {
+    const dot = new Dot();
+    this.add(dot);
+    const stop = this.on("pointermove", (event) => {
+      if (event.point) dot.moveTo(event.point);   // scene coordinates
+    });
+    this.on("keydown", (event) => { if (event.key === "Escape") stop(); });
+    await this.wait(10);
+  }
+}
+```
+
+- `on(type, handler)` returns a function that removes the listener;
+  `off(type, handler)` removes one, `off(type)` all of that type, and
+  `listenerCount(type)` counts them.
+- The handler gets one event object: `type`, `time` (scene time in seconds),
+  `scene`, and whatever applies of `point`, `pixel`, `button`, `buttons`,
+  `deltaX`, `deltaY`, `key`, `code`, the modifier keys and `originalEvent`.
+- `scene._emit(type, data)` delivers an event. It is what an input source
+  calls, and what a test calls to drive a listener by hand.
+
+**What is not built yet:** nothing turns real pointer or key input into these
+events. The browser player, `<manim-player>` and Studio do not emit them, and
+there are no mobject-level listeners (`mob.on("click")`); `onClick` / `onHover`
+of `attachInteractiveCamera` are unchanged. Until that wiring exists a listener
+only runs when your own code calls `_emit`. A Node render never emits, so
+listeners there do nothing and the output is the same with or without them.
+
+While a recording runs (`record`, `recordVideo`, `recordMp4`, `recordGif`, ...)
+events are ignored, so the file does not depend on what was pressed during the
+recording. Pass `liveInput: true` to the recorder to deliver them anyway. The
+switch is `scene.acceptsEvents`.
+
+`camera.fromPixel([px, py])` is the inverse of `camera.toPixel()` for a 2D
+camera: canvas pixels to scene coordinates on the z = 0 plane, with zoom, roll
+and camera effects taken into account. A `ThreeDCamera` returns `null`, because
+a pixel is a whole line of 3D points there; `camera.rayFromPixel([px, py])`
+returns that line as `{ origin, direction }`. A `MappingCamera` returns `null`.
 
 ## `registerFont(source, family)`
 

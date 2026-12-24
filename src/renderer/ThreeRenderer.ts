@@ -40,6 +40,10 @@ export interface ThreeRendererOptions {
 // Default scene light direction, matching the CPU shading normal.
 const LIGHT_DIR: [number, number, number] = V.normalize([-1, -1, 1]) as [number, number, number];
 
+// Render order of the first fixed-in-frame / fixed-orientation object; later
+// ones count up from here.
+const FIXED_RENDER_ORDER = 100000;
+
 export class ThreeRenderer {
   THREE: any;
   camera: any;
@@ -56,6 +60,8 @@ export class ThreeRenderer {
   // Mobjects already warned about (see _warnUnsupported() below) -- a WeakSet
   // so a long render doesn't log the same warning once per frame.
   private _warnedUnsupported = new WeakSet<object>();
+  // The 3D view syncCamera() last set: look-at point, total roll and zoom.
+  private _view3D: { center: number[]; gamma: number; zoom: number } | null = null;
   // The default directional + ambient pair (_addLights), and the group holding
   // the Three lights built from light mobjects (_syncLights).
   private _defaultLights: any[] = [];
@@ -209,6 +215,8 @@ export class ThreeRenderer {
       );
       // Effect offset is a camera-space shift of eye AND target.
       if (fxOff !== undefined) center = V.add(center, rot([fxOff[0], fxOff[1], 0]));
+      // Kept for the fixed-in-frame / fixed-orientation pass (_addFixed).
+      this._view3D = { center, gamma, zoom };
       const eye = V.add(center, rot([0, 0, camera.focalDistance]));
       const up = rot([0, 1, 0]);
       threeCamera.position.set(eye[0], eye[1], eye[2]);
@@ -236,7 +244,10 @@ export class ThreeRenderer {
   render(mobjects: any[], dt = 1 / 60): void {
     this._warnUnsupported(mobjects);
     this._syncLights(mobjects);
-    const buf = collectBuffers(mobjects);
+    // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
+    // are left out of the scene geometry and drawn by _addFixed() below.
+    const fixed = this.is3D() ? this._collectFixed(mobjects) : null;
+    const buf = fixed ? collectBuffers(mobjects, fixed.skip) : collectBuffers(mobjects);
     this._clearGroup();
 
     if (buf.opaque.positions.length) this.group.add(this._mesh(buf.opaque, false, 1));
@@ -264,6 +275,7 @@ export class ThreeRenderer {
     for (const mesh of buf.meshes) this.group.add(this._mesh3D(mesh));
 
     this.syncCamera();
+    if (fixed) this._addFixed(fixed.entries);
     if (this._post) {
       // scene/threeCamera identities are stable across frames (only `group`
       // is rebuilt above; syncCamera mutates threeCamera in place), so the
@@ -273,6 +285,116 @@ export class ThreeRenderer {
     } else {
       this.renderer.render(this.scene, this.threeCamera);
     }
+  }
+
+  // --- fixed-in-frame / fixed-orientation (3D camera only) -------------------
+  // The same rule as CanvasRenderer.renderScene3D: a mobject is fixed when it
+  // or an ancestor in the tree carries the flag, and fixed-in-frame wins when
+  // both are set. Returns null when nothing is fixed, so the usual path runs
+  // exactly as before.
+  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean }[]; skip: Set<any> } | null {
+    const entries: { mob: any; fixedInFrame: boolean }[] = [];
+    const skip = new Set<any>();
+    const walk = (m: any, fixedInFrame: boolean, fixedOrient: boolean): void => {
+      const fif = fixedInFrame || !!m._fixedInFrame;
+      const fo = fixedOrient || !!m._fixedOrientation;
+      if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
+        entries.push({ mob: m, fixedInFrame: fif });
+        skip.add(m);
+      }
+      for (const s of m.submobjects) walk(s, fif, fo);
+    };
+    for (const m of mobjects) walk(m, false, false);
+    return entries.length ? { entries, skip } : null;
+  }
+
+  // Draw the fixed mobjects on the plane through the look-at point that faces
+  // the camera. A point at camera-space (x, y) on that plane lands x * zoom
+  // frame units right of the screen centre, so a fixed-in-frame mobject is
+  // placed by its own frame coordinates, and a fixed-orientation mobject is
+  // drawn flat around the spot its centre projects to. They are drawn after
+  // everything else, without depth testing, in tree order, as the Canvas
+  // renderer draws them last.
+  _addFixed(entries: { mob: any; fixedInFrame: boolean }[]): void {
+    const view = this._view3D;
+    if (!view) return;
+    const { camera } = this;
+    const { center, gamma, zoom } = view;
+    const turn = 90 * V.DEGREES;
+    const toWorld = (x: number, y: number): number[] => V.add(center, V.rotateVector(
+      V.rotateVector(V.rotateVector([x, y, 0], gamma, [0, 0, 1]), camera.phi, [1, 0, 0]),
+      camera.theta + turn, [0, 0, 1],
+    ));
+    const toCamera = (p: number[]): number[] => V.rotateVector(
+      V.rotateVector(V.rotateVector(V.sub(p, center), -(camera.theta + turn), [0, 0, 1]), -camera.phi, [1, 0, 0]),
+      -gamma, [0, 0, 1],
+    );
+    const frameCenter = camera.frameCenter ?? [0, 0, 0];
+
+    type Piece = { kind: "fill" | "line"; alpha: number; positions: number[]; colors: number[] } | { kind: "object"; object: any };
+    const pieces: Piece[] = [];
+    const pushBuffer = (kind: "fill" | "line", alpha: number, b: { positions: number[]; colors: number[] }): void => {
+      if (!b.positions.length) return;
+      const last = pieces[pieces.length - 1];
+      if (last && last.kind === kind && last.alpha === alpha) {
+        for (const v of b.positions) last.positions.push(v);
+        for (const v of b.colors) last.colors.push(v);
+      } else {
+        pieces.push({ kind, alpha, positions: b.positions.slice(), colors: b.colors.slice() });
+      }
+    };
+
+    for (const { mob, fixedInFrame } of entries) {
+      // Where the mobject's own (x, y) origin sits on the plane.
+      let ax = 0, ay = 0, ox = frameCenter[0], oy = frameCenter[1];
+      if (!fixedInFrame) {
+        const c = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+        const [cx, cy, cz] = toCamera(c);
+        const denom = camera.focalDistance - cz;
+        const k = camera.focalDistance / (Math.abs(denom) < 1e-3 ? 1e-3 * Math.sign(denom || 1) : denom);
+        ax = cx * k; ay = cy * k; ox = c[0]; oy = c[1];
+      }
+      const place = (p: number[]): number[] => toWorld(ax + (p[0] - ox) / zoom, ay + (p[1] - oy) / zoom);
+
+      if (mob._isText) {
+        const sprite = this._textSprite(mob);
+        if (sprite) {
+          const at = place(mob.getCenter());
+          sprite.position.set(at[0], at[1], at[2]);
+          sprite.scale.set(sprite.scale.x / zoom, sprite.scale.y / zoom, 1);
+          pieces.push({ kind: "object", object: sprite });
+        }
+        continue;
+      }
+      // A stand-in with the placed points; style, subpaths and image are read
+      // from the mobject itself.
+      const proxy = Object.create(mob);
+      proxy.points = mob.points.map(place);
+      proxy.submobjects = [];
+      if (mob._isImage) {
+        const quad = this._imageQuad(proxy);
+        if (quad) pieces.push({ kind: "object", object: quad });
+        continue;
+      }
+      const buf = collectBuffers([proxy]);
+      pushBuffer("fill", 1, buf.opaque);
+      for (const t of buf.transparent) pushBuffer("fill", t.alpha, t);
+      pushBuffer("line", 1, buf.lines);
+    }
+
+    pieces.forEach((piece, i) => {
+      const object = piece.kind === "object"
+        ? piece.object
+        : piece.kind === "fill"
+          ? this._mesh(piece, piece.alpha < 1, piece.alpha)
+          : (this.strokeMode === "sdf" ? this._sdfStrokes(piece) : this._lines(piece));
+      // Transparent pass + render order: after all scene geometry, in order.
+      object.material.transparent = true;
+      object.material.depthTest = false;
+      object.material.depthWrite = false;
+      object.renderOrder = FIXED_RENDER_ORDER + i;
+      this.group.add(object);
+    });
   }
 
   /** SceneRenderer-shaped alias for render(), satisfying the shared interface

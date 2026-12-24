@@ -219,6 +219,7 @@ const res = await renderGL({
   format: "mp4",                        // "webm" (native) | "mp4" | "mov" (transcoded via ffmpeg)
   quality: "medium",
   fps: 30,
+  // capture: "webcodecs",              // frame-exact capture; see below
 });
 // -> { output, format, bytes, renderer: "gl" }
 ```
@@ -292,6 +293,71 @@ headless/software backend) — not an inherent limitation of live capture, and
 not an ffmpeg/transcode issue. It has since been fixed; if you see it again,
 check that `record()`'s frame handler still throttles to `fps` before
 capturing the next frame.
+
+### Frame-exact capture with WebCodecs (`capture: "webcodecs"`)
+
+`renderGL({ ..., capture: "webcodecs" })` encodes each frame in the page with a
+WebCodecs `VideoEncoder` instead of recording the canvas with `MediaRecorder`.
+Every frame gets its own timestamp, `frame / fps`:
+
+- the file has exactly one frame per scene frame, at exactly `fps`, however long
+  a frame took to draw (a slow software-GL frame cannot be dropped or repeated);
+- the capture is not paced to real time, so it takes as long as drawing and
+  encoding take, which can be shorter or longer than the scene;
+- for `format: "mp4"`, when the browser encodes H.264 the file it produced is
+  written as it is, with no ffmpeg step.
+
+```js
+const res = await renderGL({
+  sceneModule: "scenes/my-gl-scene.js", root: process.cwd(),
+  output: "out.mp4", fps: 30, capture: "webcodecs",
+});
+// -> { output, format: "mp4", bytes, renderer: "gl", capture: "webcodecs", codec: "avc1.640028", transcoded: false }
+```
+
+| Requested `format` | Browser encoded H.264 | Browser encoded VP9 |
+|---|---|---|
+| `mp4` | written as is | re-encoded to H.264 by ffmpeg |
+| `mov` | re-encoded to ProRes 4444 | re-encoded to ProRes 4444 |
+| `webm` | re-encoded to VP9 | stream copied into WebM, no re-encode |
+
+A re-encode keeps every frame and its timestamp. Which codec the browser
+encodes depends on the build: Google Chrome has an H.264 encoder, while some
+Chromium builds do not and fall back to VP9; `codec` and `transcoded` in the
+result say what happened.
+
+What it needs, and what it does not do:
+
+- `root` must contain `node_modules/mp4-muxer` as well as `three` (the page
+  imports it); `renderGL` says so before starting if it is missing.
+- The video still travels from the page to Node as one base64 string, as on the
+  default path, so a long 4K render holds the whole file in memory twice.
+- No audio, as on the default path.
+- The default stays `capture: "mediarecorder"`; nothing changes unless you pass
+  the option.
+
+The same encoder is available in a page as `recordMp4(Scene, options)` from
+`@johnhenry/ecmanim/browser-three`. It returns a `Blob` whose type names the
+codec, for example `video/mp4; codecs="avc1.640028"`.
+
+## Fixed-in-frame and fixed-orientation mobjects
+
+`ThreeDScene.addFixedInFrameMobjects()` / `mob.fixInFrame()` (a HUD or title that
+ignores the 3D camera) and `addFixedOrientationMobjects()` (a label that follows
+a 3D point but always faces the screen) work under a 3D camera on both
+renderers:
+
+| | CanvasRenderer 3D (z-buffer) | ThreeRenderer |
+|---|---|---|
+| Fixed-in-frame | drawn last, flat, at its frame coordinates | the same |
+| Fixed-orientation | drawn last, flat, around the point its centre projects to | the same |
+| Drawn on top of the scene | yes | yes (no depth test) |
+| Text | canvas text | a sprite, in the browser only; no text without a `document` |
+| `Mesh3D` | not drawn by this renderer | the flags are ignored; drawn as scene geometry |
+
+Before this was added to `ThreeRenderer`, it drew such mobjects as ordinary
+scene geometry, so a title orbited with the camera under `renderGL` and the
+browser Three backend. With a 2D camera the flags do nothing on either renderer.
 
 ## Visual effects support matrix
 

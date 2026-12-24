@@ -171,6 +171,44 @@ export interface SceneFrameInfo {
 }
 
 /**
+ * An input event delivered to `scene.on()` listeners. `type` uses the DOM
+ * names (`pointerdown`, `pointermove`, `pointerup`, `wheel`, `keydown`,
+ * `keyup`); any other string works for events of your own. The fields that
+ * apply to an event are set by whoever emits it.
+ */
+export interface SceneEvent {
+  type: string;
+  /** Scene time in seconds when the event was delivered. */
+  time: number;
+  /** The scene the event was emitted on. */
+  scene: Scene;
+  /** Pointer position in scene coordinates, or null where the camera has no inverse. */
+  point?: number[] | null;
+  /** Pointer position in canvas pixels. */
+  pixel?: [number, number];
+  button?: number;
+  buttons?: number;
+  deltaX?: number;
+  deltaY?: number;
+  key?: string;
+  code?: string;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+  repeat?: boolean;
+  /** The DOM event this came from, when there is one. */
+  originalEvent?: unknown;
+  [key: string]: unknown;
+}
+
+export type SceneEventType =
+  | "pointerdown" | "pointermove" | "pointerup" | "wheel" | "keydown" | "keyup"
+  | (string & {});
+
+export type SceneEventHandler = (event: SceneEvent) => void;
+
+/**
  * A listener on the scene clock, attached with Scene.observe(). Used by seek
  * recording (src/scene/seek.ts) and the timeline recorder
  * (src/timeline/recorder.ts). Observers are read-only, with ONE documented
@@ -247,6 +285,14 @@ export class Scene {
   timeEventRecords: Array<{ name: string; time: number; duration: number }>;
   private _tasks: BackgroundTask[] = [];
   private _observers: SceneObserver[] = [];
+  private _listeners: Map<string, SceneEventHandler[]> = new Map();
+  /**
+   * Whether `_emit()` delivers events to `on()` listeners. True by default.
+   * The browser recorders (`record`, `recordVideo`, `recordMp4`, ...) set it
+   * to false unless called with `liveInput: true`, so a recording does not
+   * depend on what the user happened to press while it ran.
+   */
+  acceptsEvents = true;
   /** Timing markers that play()'s `at` / `until` anchor to. */
   markers: MarkerTable = new MarkerTable();
   /** Function-of-time tracks registered with functionTrack(), applied every frame. */
@@ -497,6 +543,72 @@ export class Scene {
   private _notifySegmentEnd(record: PlayRecord): void {
     if (this._observers.length === 0) return;
     for (const o of this._observers.slice()) o.segmentEnd?.(record);
+  }
+
+  /**
+   * Listen for an input event on this scene: `pointerdown`, `pointermove`,
+   * `pointerup`, `wheel`, `keydown`, `keyup`, or a name of your own. Returns
+   * a function that removes the listener. Listeners run in the order they
+   * were added. Nothing emits these events in a Node render, so a listener
+   * there is never called and the render is unaffected.
+   */
+  on(type: SceneEventType, handler: SceneEventHandler): () => void {
+    if (typeof handler !== "function") throw new TypeError("scene.on(type, handler): handler must be a function");
+    const list = this._listeners.get(type);
+    if (list) list.push(handler);
+    else this._listeners.set(type, [handler]);
+    return () => { this.off(type, handler); };
+  }
+
+  /**
+   * Remove a listener added with `on()`. Without `handler`, removes every
+   * listener of `type`. Removing one that is not there does nothing.
+   */
+  off(type: SceneEventType, handler?: SceneEventHandler): this {
+    const list = this._listeners.get(type);
+    if (!list) return this;
+    if (handler === undefined) {
+      this._listeners.delete(type);
+      return this;
+    }
+    const i = list.indexOf(handler);
+    if (i >= 0) {
+      // Replace, not splice: an emit in progress keeps iterating its own copy.
+      const next = list.slice(0, i).concat(list.slice(i + 1));
+      if (next.length) this._listeners.set(type, next);
+      else this._listeners.delete(type);
+    }
+    return this;
+  }
+
+  /** How many listeners `type` has. */
+  listenerCount(type: SceneEventType): number {
+    return this._listeners.get(type)?.length ?? 0;
+  }
+
+  /**
+   * Deliver an event to the listeners of `type`. Called by whatever turns
+   * real input into scene events (and by tests); `type`, `time` and `scene`
+   * are filled in. Returns false, delivering nothing, when there are no
+   * listeners or `acceptsEvents` is false. Every listener runs even if one
+   * throws; the first error is thrown again afterwards.
+   */
+  _emit(type: SceneEventType, data: Record<string, unknown> = {}): boolean {
+    if (!this.acceptsEvents) return false;
+    const list = this._listeners.get(type);
+    if (!list || list.length === 0) return false;
+    const event: SceneEvent = { ...data, type, time: this.time, scene: this };
+    let failed = false;
+    let error: unknown;
+    for (const handler of list.slice()) {
+      try {
+        handler(event);
+      } catch (e) {
+        if (!failed) { failed = true; error = e; }
+      }
+    }
+    if (failed) throw error;
+    return true;
   }
 
   /**

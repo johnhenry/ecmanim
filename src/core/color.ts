@@ -465,3 +465,50 @@ export const GREEN_E = "#699C52";
 export const RED_C = "#FC6255";
 export const RED_E = "#CF5044";
 export const YELLOW_C = "#FFFF00";
+
+/** The named palette above, one entry per distinct colour, in declaration order. */
+const PALETTE_COLORS: string[] = [...new Set([
+  WHITE, BLACK, GRAY, RED, GREEN, BLUE, YELLOW, GOLD, ORANGE, PURPLE, PINK, MAROON, TEAL,
+  LIGHT_GRAY, DARK_GRAY, DARK_BLUE, LIGHT_PINK,
+  BLUE_A, BLUE_B, BLUE_D, BLUE_E, GREEN_A, GREEN_E, RED_E,
+])];
+
+/**
+ * Manim CE's `RandomColorGenerator(seed, sample_colors)`: `next()` picks a
+ * colour from a fixed list. With a `seed` the sequence is the same on every
+ * run (use it in scenes, which must render the same each time); without one
+ * it uses `Math.random()`. `sampleColors` defaults to the named palette of
+ * this module. The picks are not CE's for the same seed: CE uses Python's
+ * `random`, and its default list is longer.
+ */
+export class RandomColorGenerator {
+  /** The colours `next()` picks from. */
+  readonly colors: Color[];
+  private _random: () => number;
+
+  constructor(options: { seed?: number | null; sampleColors?: ColorLike[] | null } = {}) {
+    const sample = options.sampleColors ?? PALETTE_COLORS;
+    if (sample.length === 0) throw new RangeError("RandomColorGenerator: sampleColors must not be empty");
+    this.colors = sample.map((c) => Color.parse(c));
+    if (options.seed == null) {
+      this._random = Math.random;
+    } else {
+      if (!Number.isFinite(options.seed)) throw new RangeError(`RandomColorGenerator: seed must be a finite number, got ${options.seed}`);
+      // mulberry32
+      let a = Math.floor(options.seed) >>> 0;
+      this._random = () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  }
+
+  /** The next colour: a new `Color` each call, so changing it does not change the list. */
+  next(): Color {
+    const c = this.colors[Math.floor(this._random() * this.colors.length)];
+    return new Color(c.r, c.g, c.b, c.a);
+  }
+}

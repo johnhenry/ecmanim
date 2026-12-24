@@ -151,6 +151,7 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
+export type { AxisLineOptions, AxisLabelOptions } from "./mobject/coordinate_systems.ts";
 export type { NumberLineConfig, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
@@ -179,6 +180,8 @@ export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
 export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.ts";
+export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
+export type { IndexLabelsOptions } from "./mobject/debug.ts";
 export { alwaysShift, alwaysRotate, always, fAlways } from "./mobject/updater_utils.ts";
 export type { MethodName, MethodArgs, ArgGenerators, MethodArgGenerators } from "./mobject/updater_utils.ts";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
@@ -189,6 +192,7 @@ export { CanvasRenderer, Camera } from "./renderer/CanvasRenderer.ts";
 export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.ts";
 export type { SVGRenderOptions } from "./renderer/SVGRenderer.ts";
 export { Scene } from "./scene/Scene.ts";
+export type { SceneEvent, SceneEventType, SceneEventHandler } from "./scene/Scene.ts";
 export { SceneState } from "./scene/scene_state.ts";
 export type { TaskHandle, SceneObserver, SceneSegmentStart, SceneFrameInfo } from "./scene/Scene.ts";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.ts";

@@ -70,6 +70,9 @@ export interface BrowserOptions {
   /** play() only: aborting stops playback (including `loop: true`) and
    *  rejects play() with `signal.reason`. */
   signal?: AbortSignal;
+  /** Recorders only: deliver input events to `scene.on()` listeners while
+   *  recording. Off by default, so a recording does not depend on live input. */
+  liveInput?: boolean;
   [key: string]: any;
 }
 
@@ -179,6 +182,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
 
   const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  scene.acceptsEvents = options.liveInput === true;
   // MediaRecorder timestamps captured frames by real wall-clock time (there is
   // no way to hand it a synthetic per-frame duration), so each frame must be
   // held until its real target time (`start + frame * 1000 / fps`). Without
@@ -248,6 +252,7 @@ async function driveFrames(
 
   let frame = 0;
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  scene.acceptsEvents = options.liveInput === true;
   scene.writingFrames = true; // every frame is handed to onFrame: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);

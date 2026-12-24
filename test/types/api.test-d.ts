@@ -149,6 +149,9 @@ export type _Camera = Expect<Pinned<Camera, keyof CameraPin, CameraPin>>;
 export type _CameraMethods = Expect<
   Camera extends { toPixel(p: number[]): [number, number] } ? true : false
 >;
+export type _CameraFromPixel = Expect<
+  Camera extends { fromPixel(pixel: number[]): [number, number, number] | null } ? true : false
+>;
 
 // --- measurement geometry contract (./measure, epic #200) -----------------------
 // Structural types shared with Constrain and Window Algebra; the shape is the contract.

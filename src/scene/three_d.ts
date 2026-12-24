@@ -14,9 +14,11 @@ import { Line } from "../mobject/geometry.ts";
 import { NumberLine, makeTickRange } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
 import { Text } from "../mobject/text/Text.ts";
+import { Surface } from "../mobject/surface.ts";
+import type { SurfaceConfig } from "../mobject/surface.ts";
 import * as V from "../core/math/vector.ts";
 import { smooth } from "../animation/rate_functions.ts";
-import type { RateFunc } from "../core/types.ts";
+import type { ColorLike, RateFunc } from "../core/types.ts";
 
 const Z_AXIS: number[] = [0, 0, 1];
 const X_AXIS: number[] = [1, 0, 0];
@@ -120,6 +122,41 @@ export class ThreeDCamera extends Camera {
       (screenX / this.frameWidth + 0.5) * this.pixelWidth,
       (0.5 - screenY / this.frameHeight) * this.pixelHeight,
     ];
+  }
+
+  /**
+   * A pixel is a whole line of 3D points, so there is no single inverse of
+   * `toPixel()`: this returns null. Use `rayFromPixel()`.
+   */
+  fromPixel(_pixel: number[]): [number, number, number] | null {
+    return null;
+  }
+
+  /**
+   * The line of world points that `toPixel()` maps to `pixel`: `origin` is the
+   * point on the plane through `frameCenter` that faces the camera, and
+   * `direction` (unit length) points from the eye through it, away from the
+   * viewer. `origin + s * direction` projects to `pixel` for every `s` on the
+   * near side of the eye.
+   */
+  rayFromPixel(pixel: number[]): { origin: number[]; direction: number[] } {
+    const zoom = this.effectLogZoom === undefined ? this.zoom : this.zoom * Math.exp(this.effectLogZoom);
+    let x = ((pixel[0] / this.pixelWidth - 0.5) * this.frameWidth) / zoom;
+    let y = ((0.5 - pixel[1] / this.pixelHeight) * this.frameHeight) / zoom;
+    let gamma = this.gamma;
+    if (this.effectOffset !== undefined) {
+      x += this.effectOffset[0];
+      y += this.effectOffset[1];
+      gamma += this.effectRoll ?? 0;
+    }
+    // Camera space -> world: undo roll, tilt and spin, in that order.
+    const toWorld = (v: number[]): number[] => V.rotateVector(
+      V.rotateVector(V.rotateVector(v, gamma, Z_AXIS), this.phi, X_AXIS),
+      this.theta + 90 * V.DEGREES, Z_AXIS,
+    );
+    const origin = V.add(toWorld([x, y, 0]), this.frameCenter);
+    const direction = V.normalize(toWorld([x, y, -this.focalDistance]));
+    return { origin, direction };
   }
 
   // Normalized world-space direction from the scene toward the light source.
@@ -587,6 +624,31 @@ export class ThreeDAxes extends VGroup {
   getZAxis(): NumberLine { return this.zAxis; }
 
   getOrigin(): number[] { return this.coordsToPoint(0, 0, 0); }
+
+  /**
+   * CE `plot_surface(function, u_range, v_range, colorscale, colorscale_axis=2)`:
+   * the surface z = `func(x, y)` in these axes' coordinates. `uRange` and
+   * `vRange` are the x and y ranges and default to the axes' own. `colorscale`
+   * (a list of colours, or of `[colour, value]` pairs) colours the faces by
+   * their data coordinate on `colorscaleAxis` (0 x, 1 y, 2 z), as
+   * `Surface.setFillByValue` does. Other options go to `Surface`.
+   */
+  plotSurface(
+    func: (x: number, y: number) => number,
+    config: SurfaceConfig & {
+      colorscale?: Array<ColorLike | [ColorLike, number]> | null;
+      colorscaleAxis?: number;
+    } = {},
+  ): Surface {
+    const { colorscale, colorscaleAxis = 2, uRange, vRange, ...surfaceConfig } = config;
+    const surface = new Surface((u, v) => this.coordsToPoint(u, v, func(u, v)), {
+      ...surfaceConfig,
+      uRange: uRange ?? [this.xRange[0], this.xRange[1]],
+      vRange: vRange ?? [this.yRange[0], this.yRange[1]],
+    });
+    if (colorscale) surface.setFillByValue({ axes: this, colorscale, axis: colorscaleAxis });
+    return surface;
+  }
 
   getAxisLabels(xLabel: any = "x", yLabel: any = "y", zLabel: any = "z"): VGroup {
     const g = new VGroup();

@@ -796,7 +796,8 @@ export class Mobject {
    * camera, like a HUD or title (ManimGL's `fix_in_frame`). Sets the same
    * flag as `ThreeDScene.addFixedInFrameMobjects()`, on every family member,
    * but does not add the mobject to a scene. It only has an effect where
-   * that flag is read: the Canvas renderer's 3D z-buffer path.
+   * that flag is read: under a 3D camera, in the Canvas renderer's z-buffer
+   * path and in the Three/WebGL renderer.
    */
   fixInFrame(): this {
     for (const m of this.getFamily()) (m as any)._fixedInFrame = true;

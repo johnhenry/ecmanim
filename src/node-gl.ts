@@ -60,6 +60,17 @@ export interface RenderGLOptions {
   postProcessing?: import("./renderer/three_post.ts").PostProcessingConfig;
   verbose?: boolean;
   timeoutMs?: number;       // how long to wait for the page to finish (default 120000)
+  /**
+   * How frames are captured in the page.
+   * - `"mediarecorder"` (default): `MediaRecorder` on the canvas, WebM, paced
+   *   at wall-clock time, then transcoded for mp4/mov.
+   * - `"webcodecs"`: each frame is encoded by a WebCodecs `VideoEncoder` with
+   *   its own timestamp, so the file has exactly one frame per scene frame at
+   *   exactly `fps`, and the capture is not paced to real time. An mp4 the
+   *   browser encoded as H.264 is written as is; otherwise ffmpeg converts it.
+   *   `root` must also contain `node_modules/mp4-muxer`.
+   */
+  capture?: "mediarecorder" | "webcodecs" | (string & {});
 }
 
 export interface RenderGLResult {
@@ -67,6 +78,12 @@ export interface RenderGLResult {
   format: string;
   bytes: number;
   renderer: "gl";
+  /** The capture path used: `"mediarecorder"` or `"webcodecs"`. */
+  capture?: string;
+  /** `capture: "webcodecs"` only: the codec the browser encoded, e.g. `avc1.640028` or `vp09.00.10.08`. */
+  codec?: string;
+  /** `capture: "webcodecs"` only: whether ffmpeg re-encoded the capture to reach `format`. */
+  transcoded?: boolean;
 }
 
 const DEFAULT_CDP_URL = "http://localhost:9222";
@@ -145,6 +162,43 @@ export function transcodeArgs(tmpWebm: string, output: string, format: string): 
   return null;
 }
 
+/** The codec named by a captured Blob's type (`video/mp4; codecs="avc1.640028"`), or null. */
+export function codecFromMimeType(type: string | null | undefined): string | null {
+  const m = /codecs\s*=\s*"?([^";]+)"?/i.exec(type ?? "");
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * What to do with a `capture: "webcodecs"` MP4 to reach the requested
+ * container. Pure.
+ *   mp4  + H.264 capture -> write the bytes as they are
+ *   mp4  + other codec   -> re-encode to H.264 (what `format: "mp4"` promises)
+ *   mov                  -> ProRes 4444, as on the default path
+ *   webm + VP9 capture   -> copy the stream into a WebM container
+ *   webm + other codec   -> re-encode to VP9
+ * Re-encoding keeps every frame and its timestamp.
+ */
+export function webcodecsFinalizePlan(
+  tmpMp4: string, output: string, format: string, codec: string | null,
+): { action: "write" } | { action: "ffmpeg"; args: string[]; transcoded: boolean } {
+  const isAvc = !!codec && /^avc1/i.test(codec);
+  const isVp9 = !!codec && /^vp0?9/i.test(codec);
+  if (format === "mp4") {
+    if (isAvc) return { action: "write" };
+    return { action: "ffmpeg", args: transcodeArgs(tmpMp4, output, "mp4")!, transcoded: true };
+  }
+  if (format === "mov") return { action: "ffmpeg", args: transcodeArgs(tmpMp4, output, "mov")!, transcoded: true };
+  if (format === "webm") {
+    if (isVp9) return { action: "ffmpeg", args: ["-y", "-i", tmpMp4, "-c", "copy", output], transcoded: false };
+    return {
+      action: "ffmpeg",
+      args: ["-y", "-i", tmpMp4, "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "24", output],
+      transcoded: true,
+    };
+  }
+  throw new Error(`renderGL: capture "webcodecs" cannot write format ${JSON.stringify(format)}; use "mp4", "mov" or "webm"`);
+}
+
 // Build the harness HTML. Pure — no I/O. The returned document:
 //   * declares an import map so `three` and `browser-three` (under both package names) resolve to
 //     the served URLs (browser-three.js imports `three` bare);
@@ -158,8 +212,13 @@ export function buildGLHarness(opts: {
   browserThreeUrl: string;
   threeUrl?: string;
   recordOptions: any;
+  /** `"webcodecs"` calls recordMp4() and maps `mp4-muxer`; anything else is the MediaRecorder page. */
+  capture?: string;
+  mp4MuxerUrl?: string;
 }): string {
   const { sceneModuleUrl, sceneExport, browserThreeUrl, threeUrl = "/node_modules/three/build/three.module.js", recordOptions } = opts;
+  const webcodecs = opts.capture === "webcodecs";
+  const mp4MuxerUrl = opts.mp4MuxerUrl ?? "/node_modules/mp4-muxer/build/mp4-muxer.mjs";
   const exportName = sceneExport || "default";
   // A dynamic import() is used (not a static `import ... from`) so the statement
   // can live inside the try/catch and any load error is surfaced on
@@ -180,7 +239,8 @@ export function buildGLHarness(opts: {
 {
   "imports": {
     "three": ${JSON.stringify(threeUrl)},
-    "three/addons/": "/node_modules/three/examples/jsm/",
+    "three/addons/": "/node_modules/three/examples/jsm/",${webcodecs ? `
+    "mp4-muxer": ${JSON.stringify(mp4MuxerUrl)},` : ""}
     "ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)},
     "@johnhenry/ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)}
   }
@@ -195,7 +255,7 @@ export function buildGLHarness(opts: {
   window.__glResult = { b64: null, type: null, error: null };
   try {
     const THREE = await import("three");
-    const { record } = await import("ecmanim/browser-three");
+    const { ${webcodecs ? "recordMp4: record" : "record"} } = await import("ecmanim/browser-three");
     ${importSpec}
     const canvas = document.getElementById("stage");
     const recordOptions = Object.assign({}, ${recordJson}, { canvas, three: THREE });
@@ -233,6 +293,14 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
   const root = resolve(options.root ?? process.cwd());
   const sceneExport = options.sceneExport ?? "default";
   const timeoutMs = options.timeoutMs ?? 120_000;
+  const capture = options.capture ?? "mediarecorder";
+  if (capture !== "mediarecorder" && capture !== "webcodecs") {
+    throw new Error(`renderGL: capture must be "mediarecorder" or "webcodecs", got ${JSON.stringify(options.capture)}`);
+  }
+  const webcodecs = capture === "webcodecs";
+  if (webcodecs && format !== "mp4" && format !== "mov" && format !== "webm") {
+    throw new Error(`renderGL: capture "webcodecs" cannot write format ${JSON.stringify(format)}; use "mp4", "mov" or "webm"`);
+  }
 
   // 1. The GL renderer requires a CDP-accessible Chrome; the CPU renderer needs
   //    none. Fail early with a clear, actionable message.
@@ -252,6 +320,12 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
     throw new Error(
       `renderGL: ${bundlePath} not found. Build the project first (\`npm run build\`) so ` +
       `dist/browser-three.js exists under root (${root}).`,
+    );
+  }
+  if (webcodecs && !existsSync(join(root, "node_modules", "mp4-muxer", "build", "mp4-muxer.mjs"))) {
+    throw new Error(
+      `renderGL: capture "webcodecs" needs the mp4-muxer package under root (${root}): ` +
+      `node_modules/mp4-muxer/build/mp4-muxer.mjs was not found. Install it there (\`npm install mp4-muxer\`).`,
     );
   }
 
@@ -275,6 +349,7 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
     sceneExport,
     browserThreeUrl: "/dist/browser-three.js",
     recordOptions,
+    ...(webcodecs ? { capture } : {}),
   });
 
   // 2. Start the ephemeral static server on 127.0.0.1 : ephemeral port.
@@ -300,7 +375,7 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
   });
 
   let cdp: any = null;
-  const tmpWebm = join(tmpdir(), `manim-gl-${process.pid}-${Date.now()}.webm`);
+  const tmpWebm = join(tmpdir(), `manim-gl-${process.pid}-${Date.now()}.${webcodecs ? "mp4" : "webm"}`);
 
   try {
     const port: number = await new Promise((res, rej) => {
@@ -338,11 +413,29 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
     const buf = Buffer.from(result.b64, "base64");
     if (buf.length === 0) throw new Error("renderGL: decoded video buffer is empty");
     writeFileSync(tmpWebm, buf);
-    log(`captured ${buf.length} bytes of WebM`);
+    log(`captured ${buf.length} bytes of ${webcodecs ? "MP4" : "WebM"}`);
 
     // 5. Finalize into requested container.
     const outPath = resolve(output);
     mkdirSync(dirname(outPath), { recursive: true });
+
+    if (webcodecs) {
+      const codec = codecFromMimeType(result.type);
+      const plan = webcodecsFinalizePlan(tmpWebm, outPath, format, codec);
+      if (plan.action === "write") {
+        writeFileSync(outPath, buf);
+      } else if (!(await runFfmpeg(plan.args, verbose, false))) {
+        throw new Error(`renderGL: ffmpeg could not convert the WebCodecs capture (${codec ?? "unknown codec"}) to ${format}`);
+      }
+      const bytes = existsSync(outPath) ? statSync(outPath).size : 0;
+      if (bytes === 0) throw new Error("renderGL: output file is empty after finalize");
+      log(`wrote ${outPath} (${bytes} bytes, format=${format}, capture=webcodecs, codec=${codec})`);
+      return {
+        output: outPath, format, bytes, renderer: "gl", capture,
+        ...(codec ? { codec } : {}),
+        transcoded: plan.action === "ffmpeg" && plan.transcoded,
+      };
+    }
 
     if (format === "webm") {
       // Native: just move the bytes into place.

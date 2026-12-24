@@ -1,0 +1,163 @@
+# ecmanim
+
+> ecmanim (`@johnhenry/ecmanim`) is a TypeScript port of manim, the animation engine behind 3Blue1Brown's videos. The same `Scene` code renders to video in Node (MP4, WebM, GIF, MOV, PNG through ffmpeg) and plays live in the browser (Canvas 2D, optional WebGL). This file is a short primer for coding agents, followed by links to the full guides as Markdown.
+
+Every code block below is a complete program. The repository's test suite type-checks and runs each one, and checks every import against the package's export list, so they are safe to copy.
+
+## Primer
+
+### 1. Install
+
+```bash
+npm install @johnhenry/ecmanim
+npm pkg set type=module
+npx -p @johnhenry/ecmanim ecmanim checkhealth
+```
+
+Node 24 or later. Video output needs `ffmpeg` and `ffprobe` on `PATH`; `checkhealth` reports what is missing. Scene files are ES modules, in TypeScript or JavaScript. Node runs `.ts` files directly.
+
+### 2. A scene is a class with `async construct()`
+
+Build mobjects, then `await this.play(...)` animations one beat at a time. `render()` runs the scene and writes the file. Import from `@johnhenry/ecmanim/node` in Node; it re-exports everything in `@johnhenry/ecmanim` and adds `render`.
+
+```ts
+import { render, Scene, Circle, Square, Create, Transform, FadeOut, BLUE, GREEN } from "@johnhenry/ecmanim/node";
+
+class Demo extends Scene {
+  async construct() {
+    const circle = new Circle({ radius: 1.5, color: BLUE, fillColor: BLUE, fillOpacity: 0.5 });
+    await this.play(new Create(circle), { runTime: 0.5 });
+    await this.play(new Transform(circle, new Square({ sideLength: 3, color: GREEN })), { runTime: 0.5 });
+    await this.wait(0.2);
+    await this.play(new FadeOut(circle), { runTime: 0.3 });
+  }
+}
+
+await render(Demo, { output: "demo.mp4", quality: "low" });
+```
+
+`quality` is `"low"` (480p, 15 fps), `"medium"` (720p, 30 fps, the default), `"high"` (1080p, 60 fps), `"production"` (1440p) or `"fourk"`. The output format follows the file extension.
+
+### 3. Coordinates and placement
+
+The frame is 8 units high and about 14.2 wide, centred on the origin, y up. Points are `[x, y, z]`. Place a mobject relative to others instead of typing coordinates: `nextTo`, `toEdge`, `moveTo`, `shift`, and `arrange` on a group. Methods return the mobject, so they chain.
+
+```ts
+import { render, Scene, Text, Circle, Square, Triangle, VGroup, FadeIn, UP, DOWN, RIGHT } from "@johnhenry/ecmanim/node";
+
+class Layout extends Scene {
+  async construct() {
+    const title = new Text("Three shapes", { fontSize: 0.6 }).toEdge(UP);
+    const row = new VGroup(new Circle(), new Square(), new Triangle()).arrange(RIGHT, 0.8);
+    const caption = new Text("arranged left to right", { fontSize: 0.35 }).nextTo(row, DOWN, 0.5);
+    await this.play(new FadeIn(title), new FadeIn(row), new FadeIn(caption), { runTime: 0.4 });
+  }
+}
+
+await render(Layout, { output: "layout.mp4", quality: "low" });
+```
+
+`fontSize` is in scene units, not points: the default is 0.7, which is manim's 48. `fontSizePt(96)` converts a manim point size.
+
+### 4. Animate with `.animate`, and several things at once
+
+`mob.animate.method(...)` animates any chain of transforming methods. Pass several animations to one `play()` to run them together. Options go in a last plain object.
+
+```ts
+import { render, Scene, Square, Dot, RED, YELLOW } from "@johnhenry/ecmanim/node";
+
+class Motion extends Scene {
+  async construct() {
+    const square = new Square({ sideLength: 1.5, color: RED });
+    const dot = new Dot({ point: [-3, -2, 0], color: YELLOW });
+    this.add(square, dot);
+    await this.play(
+      square.animate.shift([3, 0, 0]).rotate(Math.PI / 4).scale(1.5),
+      dot.animate.moveTo([3, -2, 0]),
+      { runTime: 0.6 },
+    );
+  }
+}
+
+await render(Motion, { output: "motion.mp4", quality: "low" });
+```
+
+### 5. Graphs, and values that drive other mobjects
+
+`Axes.plot` graphs a function. A `ValueTracker` holds a number; an updater re-reads it every frame, so animating the tracker moves everything that depends on it.
+
+```ts
+import { render, Scene, Axes, Dot, ValueTracker, Create, BLUE, YELLOW } from "@johnhenry/ecmanim/node";
+
+class Graph extends Scene {
+  async construct() {
+    const axes = new Axes({ xRange: [-3, 3, 1], yRange: [-1, 9, 2], xLength: 8, yLength: 5 });
+    const f = (x: number) => x * x;
+    const curve = axes.plot(f, { color: BLUE });
+    const x = new ValueTracker(-2);
+    const dot = new Dot({ color: YELLOW });
+    dot.addUpdater(() => { dot.moveTo(axes.coordsToPoint(x.getValue(), f(x.getValue()))); });
+    this.add(axes, dot);
+    await this.play(new Create(curve), { runTime: 0.4 });
+    await this.play(x.animate.setValue(2), { runTime: 0.6 });
+  }
+}
+
+await render(Graph, { output: "graph.mp4", quality: "low" });
+```
+
+### 6. Check a frame before rendering a video
+
+A still is the cheapest way to see a layout, and `inspectMotion` finds cut-off, overlapping and covered content without drawing anything. Do both before a full render, and look at the still.
+
+```ts
+import { renderStill, Scene, Text, Circle, FadeIn, UP } from "@johnhenry/ecmanim/node";
+import { inspectMotion } from "@johnhenry/ecmanim/measure";
+
+class Poster extends Scene {
+  async construct() {
+    const label = new Text("Check me first", { fontSize: 0.5 }).toEdge(UP);
+    const circle = new Circle({ radius: 1.5 });
+    await this.play(new FadeIn(label), new FadeIn(circle), { runTime: 0.5 });
+  }
+}
+
+const report = await inspectMotion(Poster);
+if (report.problems.length) console.log(report.problems.map((p) => p.check).join(", "));
+await renderStill(Poster, { output: "poster.png", time: 0.5, quality: "low" });
+```
+
+From the command line: `npx ecmanim inspect scene.ts Poster`, `npx ecmanim render scene.ts Poster -s` (last frame as PNG), `npx ecmanim render scene.ts Poster -q low`.
+
+### 7. Rules that avoid the usual mistakes
+
+1. `await` every `this.play()` and `this.wait()`. A missing `await` runs beats on top of each other.
+2. A render must be repeatable: no `Math.random()` or `Date.now()` in a scene. Use seeded helpers (for example `RandomColorGenerator` with a `seed`).
+3. Names are manim's in camelCase: `next_to` is `nextTo`, `set_color` is `setColor`, `run_time` is `runTime`. Options are one object, not keyword arguments.
+4. `Text` draws with a font; `MathTex` typesets TeX through MathJax with no TeX install.
+5. In the browser import from `@johnhenry/ecmanim/browser` and call `play(Scene, { canvas })`; the scene class is the same.
+6. A render that exits 0 can still look wrong. Open the still.
+
+## Guides
+
+- [README](https://raw.githubusercontent.com/johnhenry/ecmanim/main/README.md): install, quickstart, backends, the table of package entry points, the manim parity table and its documented differences
+- [Documentation index](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/README.md): every guide, by task
+- [CLI reference](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/cli.md): `ecmanim render`, `inspect`, caching, sections, config files
+- [Measurement and frame inspection](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/measurement.md): measure text and bounds, safe areas, find cut-off and overlapping content
+- [Placement, text reflow and motion checks](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/placement.md): place labels without overlap, fit text to a width, `inspectMotion`
+- [Primitives](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/primitives.md): Timeline, expression drivers, keyframe tracks, style presets, stills
+- [Timeline](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/timeline.md): seek to any time, markers, media layers
+- [Manim helper methods](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/manim-helpers.md): helpers ported from Manim CE and ManimGL, and where each differs from manim
+- [Renderers](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/renderers.md): Canvas, SVG, WebGL, headless GPU, what each supports
+- [External tools](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/external-tools.md): what needs ffmpeg, TeX, Chrome or a TTS engine
+- [Architecture](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/architecture.md): how the pieces fit
+
+## Optional
+
+- [Captions and audio](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/captions-audio.md)
+- [Voiceover](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/voiceover.md)
+- [Camera motion](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/camera-motion.md)
+- [Physics](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/physics.md)
+- [Authoring pipeline and Studio](https://raw.githubusercontent.com/johnhenry/ecmanim/main/docs/authoring-studio.md)
+- [Agent skills](https://github.com/johnhenry/ecmanim/tree/main/skills): task-specific instructions for coding agents, also shipped in the npm package under `skills/`
+- [Changelog](https://raw.githubusercontent.com/johnhenry/ecmanim/main/CHANGELOG.md)

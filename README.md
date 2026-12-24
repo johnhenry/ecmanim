@@ -82,6 +82,17 @@ npm pkg set type=module          # scene files use `import`
 > were skipped so the two names line up. See the era table at the top of
 > [CHANGELOG.md](CHANGELOG.md).
 
+**Install with a prompt.** To have a coding agent set it up, paste:
+
+```text
+Install @johnhenry/ecmanim in this project, read node_modules/@johnhenry/ecmanim/llms.txt, then write and render a short animation that explains <your topic>.
+```
+
+[`llms.txt`](llms.txt) is a short primer for agents (install, a first scene,
+placement, animation, graphs, checking a frame before a full render) with links
+to the guides as Markdown. It ships in the npm package, and the test suite
+type-checks and runs every program in it.
+
 `@napi-rs/canvas` ships prebuilt binaries — **no system Cairo required**, so it
 works on NixOS out of the box. Run `npx -p @johnhenry/ecmanim ecmanim checkhealth` to verify node,
 ffmpeg, ffprobe, canvas, and fonts — plus the optional tools (system TTS, TeX,
@@ -526,8 +537,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`StreamLines` is not a line-for-line port.** The `create` / `startAnimation` / `endAnimation`
   animations follow CE, but random choices (shuffle order, flow start offsets) use a seeded
   generator so renders are repeatable, `endAnimation` is closed-form in its progress instead of
-  accumulating a fixed `1 / frame_rate`, and the lines themselves are still integrated with RK4
-  over `xRange`/`yRange` rather than CE's Euler steps over the frame.
+  accumulating a fixed `1 / frame_rate`, and by default the lines themselves are integrated with
+  RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
+  builds the lines CE's way (same start points and anchors); the lines are still coloured by the
+  average field strength along each line, not by CE's background image.
 - **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no
   planar embedding is computed, so edges can cross) and `"shell"` without
   `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring
