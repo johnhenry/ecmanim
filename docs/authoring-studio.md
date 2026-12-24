@@ -426,6 +426,55 @@ console.log(s.exportCode());      // the accepted shifts, as code, e.g. beta.shi
 * **Not built:** the #173 contact-sheet pairing (before/after sheets).
 
 
+## Selection and copy-as-code (`createSelection`)
+
+A headless selection model for building an editor on the Studio canvas (the first slice of
+ManimGL's `InteractiveScene`, #158). It holds which mobjects are selected, changes that from
+canvas pixel positions, and says where to draw the highlights. It attaches no listeners and
+draws nothing by itself.
+
+```js
+import { createSelection, renderSelectionOverlay } from "@johnhenry/ecmanim/studio";
+
+const selection = createSelection({ mobjects: () => player.liveMobjects, camera, onChange: redraw });
+
+canvas.addEventListener("click", (e) => selection.clickAt(e.offsetX, e.offsetY, { toggle: e.shiftKey }));
+// a rubber band from (x0, y0) to (x1, y1):
+selection.selectInRect(x0, y0, x1, y1, { add: e.shiftKey });
+
+renderSelectionOverlay(overlayCtx, selection);        // one box per selected mobject
+navigator.clipboard.writeText(selection.copyAsCode()); // "sun.moveTo([1.5, -0.25, 0]);\n..."
+```
+
+| Member | What it does |
+|---|---|
+| `selected`, `isSelected(m)` | The selected mobjects, in the order they were selected |
+| `select(m \| m[] \| null)`, `add(...m)`, `remove(...m)`, `toggle(m)`, `clear()`, `selectAll()` | Change the selection directly |
+| `clickAt(px, py, { toggle? })` | A click: select the topmost mobject at that pixel (the `pickAt` test) or clear on empty space. With `toggle` (shift-click): add it, or remove it if selected; empty space changes nothing. Returns the hit |
+| `selectInRect(x0, y0, x1, y1, { add?, mode? })` | A rectangle between two pixels: the mobjects whose screen box touches it (`mode: "touch"`, the default, as ManimGL) or lies inside it (`"contain"`) |
+| `highlights()`, `bounds()` | `{ mobject, index, rect }` per selected mobject, and the rectangle around all of them, in canvas pixels. Recomputed on every call, so they follow the mobjects and the camera |
+| `originOf(m)` | The world-space centre the mobject had when it was selected |
+| `copyAsCode({ form?, includeUnmoved? })` | One statement per selected mobject that has moved since it was selected: `name.moveTo([x, y, z]);`, or with `form: "shift"`, `name.shift([dx, dy, dz]);` |
+
+`copyAsCode()` addresses a mobject by its `name` when the scene set one (`name` defaults to
+the class name, which does not count), the name is a usable identifier, and no other
+candidate shares it. Any other mobject gets the placeholder `mob` with its class and its
+index in the candidate list in a comment, for you to replace:
+
+```
+sun.moveTo([1.5, -0.25, 0]);
+mob.moveTo([-3, 2, 0]); // Square, mobjects[0]
+```
+
+`screenRectOf(mobject, camera)` is the screen-space box both this and `pickAt` test.
+`renderSelectionOverlay(ctx, selection, { color?, lineWidth?, padding?, dash? })` strokes
+the boxes on a 2D context in canvas pixels.
+
+Not built yet: moving the selection (drag, arrow-key nudge) as undoable steps, resize
+handles, the colour palette, copy/paste, delete, group/ungroup and camera-framing copy
+([#158](https://github.com/johnhenry/ecmanim/issues/158)). The selection moves nothing by
+itself: `copyAsCode()` reports moves your own code made.
+
 ## Studio helper reference
 
 Pure layout and picking helpers exported from `@johnhenry/ecmanim/studio` that the

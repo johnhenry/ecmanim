@@ -228,7 +228,8 @@ export function textMeasurementKey(text: MeasurableText): string {
       ...textChildren(t, kind).map((row: any[]) => row.map(singleKeyParts))]));
   }
   if (kind === "math") {
-    return fnv1a(JSON.stringify(["math", t.tex, t.texEnvironment ?? "", t.fontSize ?? "", transformTerm(t)]));
+    // "" where a font size would go: a formula's metrics never carried one (its size is in transformTerm).
+    return fnv1a(JSON.stringify(["math", t.tex, t.texEnvironment ?? "", "", transformTerm(t)]));
   }
   return fnv1a(JSON.stringify(singleKeyParts(t)));
 }
@@ -446,7 +447,8 @@ function measureComposite(text: any, kind: CompositeKind, opts: MeasureTextOptio
       layout: ink, ink,
       ascent: null, descent: null, capHeight: null, xHeight: null,
       emHeight: null,
-      lineAdvance: box ? box.height : 0, fontSize: text.fontSize ?? 0, lineSpacing: 1,
+      // fontSize stays 0 for a formula, as before MathTex had a `fontSize` property: its size is the ink box.
+      lineAdvance: box ? box.height : 0, fontSize: 0, lineSpacing: 1,
       font: getFontReadiness(null), key,
     });
   }

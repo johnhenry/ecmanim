@@ -742,6 +742,39 @@ export class MathTex extends VGroup {
   /** CE `tex_template`: the template given as `texTemplate`. Not set when none was given. */
   declare texTemplate?: TexTemplate;
   private _partTex: string[];
+  /** Backing value of {@link MathTex.fontSize}. */
+  private _fontSizeValue!: number;
+
+  /**
+   * The size the formula was built at, in scene units: the `fontSize` option
+   * (default 0.7), which is the height the whole formula is scaled to, not a
+   * per-glyph size. Assigning a new size scales the formula about its centre
+   * by `new / old` (as Manim CE's `font_size` setter rescales). The value is
+   * the size last given: `scale()` does not change it. A size that is not a
+   * positive finite number throws a `RangeError`.
+   */
+  get fontSize(): number {
+    return this._fontSizeValue;
+  }
+  set fontSize(size: number) {
+    if (!(typeof size === "number" && Number.isFinite(size) && size > 0)) {
+      throw new RangeError(`MathTex.fontSize must be a positive finite number, got ${size}`);
+    }
+    const old = this._fontSizeValue;
+    if (size === old) return;
+    if (Number.isFinite(old) && old > 0) this.scale(size / old);
+    this._fontSizeValue = size;
+  }
+
+  /** The TeX source: the strings the formula was built from, joined by its separator (ManimGL's `get_tex()`). Same as the `tex` field. */
+  getTex(): string {
+    return this.tex;
+  }
+
+  /** Manim CE's name for {@link MathTex.getTex} (`get_tex_string()`). */
+  getTexString(): string {
+    return this.tex;
+  }
 
   // Backwards compatible: `new MathTex("x^2", { fontSize })` still works.
   // New:                  `new MathTex("x^2", "+", "1", { texToColorMap })`.
@@ -830,6 +863,7 @@ export class MathTex extends VGroup {
     // 5. Scale + position (was previously done inside texToVGroup).
     const fontSize = config.fontSize ?? 0.7;
     if (this.getHeight() > 1e-9) this.setHeight(fontSize);
+    this._fontSizeValue = fontSize;
     if (config.point) this.moveTo(config.point);
     else this.center();
 

@@ -18,6 +18,15 @@ import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 export * from "./index.ts";
 export { ThreeRenderer };
 
+// Voiceover in the browser: live speech through the Web Speech API. Spoken, not
+// recorded: the audio is never part of record()/recordMp4()/... output.
+export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
+export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
+export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
+export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
+
 // Options accepted by the WebGL browser backend's play() / record(). All optional.
 export interface ThreeOptions {
   canvas?: any;

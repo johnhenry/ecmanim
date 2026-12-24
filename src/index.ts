@@ -146,6 +146,7 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
+export type { NumberLineConfig, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
 export * from "./mobject/functions.ts";
@@ -209,6 +210,7 @@ export {
   Create, Write, Uncreate, FadeIn, FadeOut,
   ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor,
 } from "./animation/Animation.ts";
+export { timeSpannedAlpha } from "./animation/Animation.ts";
 export type { AnimationConfig, FadeConfig } from "./animation/Animation.ts";
 export { FadeInFromPoint, FadeOutToPoint, VFadeIn, VFadeOut, VFadeInThenOut } from "./animation/fading_extra.ts";
 // Path functions for Transform's `pathFunc` (manim utils/paths.py).
@@ -217,9 +219,12 @@ export {
 } from "./core/math/paths.ts";
 export type { PathFunc } from "./core/math/paths.ts";
 export {
-  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder,
+  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, animateOf,
 } from "./animation/composition.ts";
-export type { AnimateOptions, AnimateFn } from "./animation/composition.ts";
+export type { AnimateOptions, AnimateFn, Animate } from "./animation/composition.ts";
+export type {
+  ClosedOptions, StrictNumberLineConfig, StrictAxesConfig, StrictNumberPlaneConfig,
+} from "./mobject/strict_options.ts";
 export {
   GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
@@ -249,6 +254,11 @@ export { Player, bindScroll, bindPlayerToScroll, computeScrollProgress } from ".
 export type { ScrollBindingOptions, ScrollBinding, ScrollProgressInput } from "./player.ts";
 export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from "./animation/movement.ts";
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
+export {
+  FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+} from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";
