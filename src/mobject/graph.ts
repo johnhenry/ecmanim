@@ -364,11 +364,9 @@ export class GenericGraph extends VMobject {
       const end = this._centerOfKey(vk);
       if (typeof edge.putStartAndEndOn === "function") {
         edge.putStartAndEndOn(start, end);
-        // Arrows rebuild their tip when repositioned.
-        if (this._directed && typeof edge.buildTip === "function") {
-          edge.remove(...edge.submobjects.filter((s: Mobject) => s === edge.tip));
-          edge.buildTip();
-        }
+        // The arrow moves its tip along at the same size. An edge of a directed
+        // graph gets a new one, sized for the edge's new length.
+        if (this._directed && typeof edge.buildTip === "function") edge.buildTip();
       }
     }
     return this;
