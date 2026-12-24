@@ -51,6 +51,8 @@ test("Disk3D and Square3D are flat, grey surfaces", () => {
   const q = new Square3D();
   near(size(q), [2, 2, 0]);
   assert.equal(q.submobjects.length, 1);
+  // 99 wedges with outlines would be a black disk.
+  assert.ok([...d.submobjects, ...q.submobjects].every((f: any) => f.strokeWidth === 0));
   near(size(new Square3D({ sideLength: 3, resolution: [2, 2] })), [3, 3, 0]);
 });
 

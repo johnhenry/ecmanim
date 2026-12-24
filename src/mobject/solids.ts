@@ -92,7 +92,7 @@ export class SurfaceMesh extends VGroup {
   }
 }
 
-/** A flat disk in the xy-plane as a `Surface` (ManimGL's `Disk3D`): u is the radius, v the angle. */
+/** A flat disk in the xy-plane as a `Surface` (ManimGL's `Disk3D`): u is the radius, v the angle. No face strokes unless given. */
 export class Disk3D extends Surface {
   constructor(config: SurfaceConfig = {}) {
     const r = config.radius ?? 1;
@@ -100,6 +100,7 @@ export class Disk3D extends Surface {
       uRange: [0, 1],
       vRange: [0, 2 * Math.PI],
       resolution: [1, 99],
+      strokeWidth: 0,
       ...config,
       fillColor: config.fillColor ?? config.color ?? (config.checkerboardColors || config.colorFunc ? undefined : GREY),
     });
@@ -114,6 +115,7 @@ export class Square3D extends Surface {
       uRange: [-1, 1],
       vRange: [-1, 1],
       resolution: [1, 1],
+      strokeWidth: 0,
       ...config,
       fillColor: config.fillColor ?? config.color ?? (config.checkerboardColors || config.colorFunc ? undefined : GREY),
     });
