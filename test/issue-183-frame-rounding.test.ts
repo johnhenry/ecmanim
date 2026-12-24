@@ -10,6 +10,7 @@ import {
   Scene, ThreeDScene, Dot, Square, ValueTracker, SimpleEngine, Pendulum,
   withConfig, render, renderParallel, recordScene, createFrameSeeker, snapshotSceneAt,
 } from "../src/node.ts";
+import { Player } from "../src/player.ts";
 import { fixedStepper } from "../src/physics/rigid.ts";
 import { Rapier2DEngine } from "../src/physics/rapier2d.ts";
 import { unevenScene } from "./fixtures/frame-rounding-scene.ts";
@@ -158,6 +159,24 @@ test("grid: render, a cached render, the recorder and the seeker give the same f
       assert.equal(workers.workers, 2);
       assert.equal(videoFrames(workers.outPath), total);
     });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("grid: a scene shorter than half a frame is one frame, everywhere", { timeout: 60_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecmanim-grid-short-"));
+  const short = async (s: any) => { s.frameRounding = "grid"; s.add(new Dot()); await s.wait(0.01); await s.wait(0.01); };
+  try {
+    const player = new Player({ fps: 10, pixelWidth: 16, pixelHeight: 16 });
+    await player.record(short);
+    assert.equal(player.frames.length, 1);
+    assert.equal((await recordScene(short, { fps: 10 })).frameCount, 1);
+    for (const [i, caching] of [true, true, false].entries()) {
+      const out = join(dir, `${i}.mp4`);
+      await render(short, { ...OPTS, disableCaching: !caching, output: out } as any);
+      assert.equal(videoFrames(out), 1);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

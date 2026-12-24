@@ -428,8 +428,11 @@ export class Scene {
 
   // A segment whose frame count is not its own rounded length holds other
   // frames than the same animation elsewhere, so it needs its own cache key.
-  private _frameSalt(hash: string, duration: number, nFrames: number): string {
-    return nFrames === Math.max(1, Math.round(duration * this.fps)) ? hash : fnv1a(`${hash}|frames:${nFrames}`);
+  // One without frames gets a key nothing else has: a frame drawn by hand right
+  // after it is stored under that key.
+  private _frameSalt(hash: string, duration: number, nFrames: number, index: number): string {
+    if (nFrames === Math.max(1, Math.round(duration * this.fps))) return hash;
+    return fnv1a(`${hash}|frames:${nFrames || `0#${index}`}`);
   }
 
   // Hold until clock time `target` (> now), ending on the frame grid.
@@ -1155,7 +1158,7 @@ export class Scene {
     let hash = this.hashAnimations(anims, "play");
     const clock = this._clockFingerprint(totalTime);
     if (clock) hash = fnv1a(`${hash}|${clock}`);
-    hash = this._frameSalt(hash, totalTime, nFrames);
+    hash = this._frameSalt(hash, totalTime, nFrames, playIndex);
     const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame });
     const skip = !!directive?.skip;
 
@@ -1291,7 +1294,7 @@ export class Scene {
     const variant = stopCondition ? `:until#${playIndex}` : frozen ? ":frozen" : "";
     const hash = this._frameSalt(
       this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}${variant}`),
-      duration, nFrames);
+      duration, nFrames, playIndex);
     const segment: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean } = { index: playIndex, kind: "wait", hash, startFrame };
     if (stopCondition) segment.uncached = true;
     const directive = this.onSegment?.(segment);

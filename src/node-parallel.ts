@@ -348,9 +348,10 @@ export async function renderParallel(
   const segmentCount = manifest.length;
 
   // Fallback to sequential node.ts render() when parallelism wouldn't pay off:
-  // too few segments, or a single worker. Also covers segmentCount === 0.
+  // too few segments, or a single worker. Also covers segmentCount === 0, and
+  // segments that are all too short to draw a frame.
   const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
-  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded) {
+  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
     if (verbose) {
       console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
     }
