@@ -71,6 +71,10 @@ export function collectBuffers(mobjects: any[]): CollectedBuffers {
       // fan-triangulation path below, which would otherwise draw that proxy
       // box as if it were the actual mesh.
       meshes.push(m);
+    } else if (m._isDotCloud) {
+      // A DotCloud's points are dot centres, not a path. The Three backend
+      // does not draw it yet (ThreeRenderer warns); skip it here so the
+      // centres are not triangulated as if they were an outline.
     } else if (m._isShader) {
       // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
       // rectangle's corners, not a path. Its quad is not built yet (#161), so

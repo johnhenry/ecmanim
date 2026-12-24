@@ -504,6 +504,12 @@ export class ThreeRenderer {
             "is not supported and will not render (see docs/particles.md and docs/renderers.md). " +
             "Use the Canvas-2D backend for particle effects.",
           );
+        } else if (m._isDotCloud) {
+          this._warnedUnsupported.add(m);
+          console.warn(
+            "[ecmanim] ThreeRenderer (WebGL): DotCloud is not supported yet and will not render " +
+            "(see docs/manim-helpers.md). Use the Canvas-2D or SVG backend.",
+          );
         } else if (m.effects && m.effects.length) {
           this._warnedUnsupported.add(m);
           const types = m.effects.map((e: any) => e.type).join(", ");

@@ -66,7 +66,7 @@ async function loadDeps(): Promise<{ JSDOM: any; VirtualConsole: any; createCanv
       depsPromise = null; // allow retry after the user installs
       throw new Error(
         "loadMermaid/renderMermaidSvg require the optional packages 'mermaid' and 'jsdom'. " +
-        "Install them with: npm i -D mermaid jsdom  (plus @napi-rs/canvas for mindmap diagrams).",
+        "Install them with: npm i -D mermaid@11 jsdom  (plus @napi-rs/canvas for mindmap diagrams).",
       );
     }
     let createCanvas: any = null;
@@ -602,6 +602,27 @@ export interface MermaidRenderConfig {
   mermaidConfig?: Record<string, unknown>;
 }
 
+let warnedNewMermaid = false;
+
+/**
+ * @internal mermaid 13 rewrote its SVG output (ids in `data-id`, colours as CSS
+ * variables), which this loader does not read yet: node and edge ids are
+ * missing and colours are wrong (#194). Say so once. Returns whether `svg` is
+ * from such a version; mermaid 11 and 12 output carries no version mark.
+ */
+export function _warnIfNewMermaid(svg: string): boolean {
+  const version = /<svg\b[^>]*\sdata-mermaid-version="(\d+)[^"]*"/.exec(svg);
+  if (!version || Number(version[1]) < 13) return false;
+  if (!warnedNewMermaid) {
+    warnedNewMermaid = true;
+    console.warn(
+      `[ecmanim] mermaid ${version[1]} is installed; loadMermaid supports mermaid 11. ` +
+      "Node and edge ids will be missing and colours wrong. Install the supported version with: npm i -D mermaid@11",
+    );
+  }
+  return true;
+}
+
 async function renderMermaidInternal(
   source: string,
   config: MermaidRenderConfig,
@@ -646,6 +667,7 @@ async function renderMermaidInternal(
       // Post-process on the live DOM: inline the <style> CSS into
       // presentation attributes (SVGMobject reads attributes only) and crop
       // geometry that lies entirely outside the declared viewBox.
+      _warnIfNewMermaid(svg);
       let processed = svg;
       try {
         const host = sharedDom.window.document.createElement("div");

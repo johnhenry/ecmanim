@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/echarts-parity/06-gauge.ts",
+    "sha256": "0e503d087627dfc4d650b38098bc0944c3a6e38c457fd963ba7bc68913311ece"
+  },
+  "golden": {
+    "sha256": "cd022dbe6dc32f63d1727b59fce45bee519b27c69c20ee693ad59e8f0af61aaf",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "fffffffffffffe7ffc3ff99ff89ff89ff81ff81ffdbffd9fffffffffffffffff"
+  }
+}

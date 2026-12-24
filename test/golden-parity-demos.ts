@@ -1,4 +1,4 @@
-// The set of demos golden-parity.test.ts checks. Deliberately the SAME 33
+// The set of demos golden-parity.test.ts checks. Deliberately the SAME 36
 // demos already used by .github/workflows/ci.yml's demo-smoke matrix (one
 // suite per job, 3 demos each) -- that selection is already a considered
 // sample across each campaign's feature surface, and CI already renders

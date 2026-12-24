@@ -311,12 +311,17 @@ test("FadeIn starts at targetPosition; FadeOut ends there (CE target_position)",
   nearPts(pts(m), final); // geometry is put back once it has left, as before
 });
 
-test("FadeIn / FadeOut still reject a second positional mobject (#7)", () => {
+test("FadeIn / FadeOut take several mobjects and fade them as one group (#142, was a TypeError since #7)", () => {
   const a = new Circle(), b = new Square();
-  assert.throws(() => new (FadeIn as any)(a, b), TypeError);
-  assert.throws(() => new (FadeOut as any)(a, b, { shift: [1, 0, 0] }), TypeError);
-  // Several mobjects fade as one through a group, as before.
-  assert.doesNotThrow(() => new FadeIn(new Group(a, b), { shift: [0, 1, 0] }));
+  const fin = new FadeIn(a, b);
+  assert.ok(fin.mobject instanceof Group);
+  assert.deepEqual(fin.getMobjectsToIntroduce(), [a, b]);
+  const fout = new FadeOut(a, b, { shift: [1, 0, 0] });
+  assert.deepEqual(fout.shiftVec, [1, 0, 0]);
+  assert.deepEqual(fout.getMobjectsToRemove(), [a, b]);
+  // An explicit group is one mobject, as before.
+  const g = new Group(a, b);
+  assert.equal(new FadeIn(g, { shift: [0, 1, 0] }).mobject, g);
 });
 
 test("other animations still reject a mobject in the config slot", () => {

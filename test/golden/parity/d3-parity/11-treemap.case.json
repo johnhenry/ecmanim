@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/d3-parity/11-treemap.ts",
+    "sha256": "55d6bb4b47caf863b9f4345cbe90b7d0ea167639593252461ad13ecd7d2da16c"
+  },
+  "golden": {
+    "sha256": "642a4061f4ea6d68de3ea0f4eda436c874c51214556d4e308a84243350046bd6",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "fffff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00fffff"
+  }
+}

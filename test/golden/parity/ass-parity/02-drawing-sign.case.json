@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/ass-parity/02-drawing-sign.ts",
+    "sha256": "d6e494fe3a08a2cac40e244466c55cb947781128560763ceda3379d5ac7b4263"
+  },
+  "golden": {
+    "sha256": "9c7d9e24183b12a1320d81e66164f8209cc89d4b899531ed1e8f119748abf04e",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000000030007000700030000000000000000000000000000000000"
+  }
+}

@@ -19,9 +19,11 @@ canvas/ffmpeg detail) does not belong in `src/`.
    `test/golden/` (6 synthetic golden-frame checks, tight tolerance) —
    these must show **0 skipped**, not just 0 failed.
 3. `npm run test:golden-parity` — the looser, font-aware golden-frame suite
-   over 33 real campaign demos (`test/golden/parity/`). Regenerate goldens
+   over 36 real campaign demos (`test/golden/parity/`). Regenerate goldens
    only after a deliberate visual change; see
-   `test/golden/parity/README.md`.
+   `test/golden/parity/README.md`. After editing one of those demos, run
+   `npm run corpus -- render <suite/demo>`: `npm test` fails while its
+   `.case.json` record is out of date.
 4. `npm run build` — `tsc` → `dist/` (JS + `.d.ts` + sourcemaps); read
    `npm pack --dry-run`'s file list after any `exports`/`files` change, not
    just the exit code.
@@ -52,7 +54,7 @@ debugging a Node-render failure that looks like a code bug but isn't.
   wrong."** Functional tests (`npm test`) can't catch a visually broken
   scene that doesn't throw. Two tiers exist for a reason: `test/golden/`
   (tight tolerance, synthetic scenes, fast) and
-  `test/golden/parity/` (loose, font-aware, 33 real campaign demos, slower)
+  `test/golden/parity/` (loose, font-aware, 36 real campaign demos, slower)
   — don't loosen the tight tier's tolerance to make the loose tier's demos
   pass; that defeats the tight tier's purpose.
 - **`packages/manim-wasm/manim_core.wasm` is a compiled, committed

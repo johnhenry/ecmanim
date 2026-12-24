@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/showcase-parity/01-hackreels.ts",
+    "sha256": "e9037c3472c2e84bf1831c9a6babad8a0cd9657c71da0a6d562b7d3317687b8c"
+  },
+  "golden": {
+    "sha256": "af689192c65d7476fba944c246528c46a5cf2fdfe42593bdfa0f956b57b3e946",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00000fe007f00000000000001ff80ff80ff80ff80ff80ff80ff80ff80ff80000"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/threeb1b-parity/01-fourier-epicycles.ts",
+    "sha256": "6f966b997ade424054582d9bce756abfa9907e64542b7bcfccd68a578dca45b0"
+  },
+  "golden": {
+    "sha256": "f540a83d11d1e0d84fb5f360212c7916181707c5541c2e20b86d3ea8ffecb390",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000f800f800000001e0076007c00280028002c002c002c000c0000000000000"
+  }
+}

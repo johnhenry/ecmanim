@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/echarts-parity/01-bar-race.ts",
+    "sha256": "e2b9e7a09e12410ae342e59cf2bfceb282a9974cf086296885368741c767a663"
+  },
+  "golden": {
+    "sha256": "fb5d02dadb559dc76f02b915fcde8e82147330a35af110c85c250073f886208e",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffffffff8003800780078007801f801f80ff80ff83ff83ffffffffffffffffff"
+  }
+}

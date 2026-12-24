@@ -1,0 +1,331 @@
+// ManimGL's DotCloud (mobject/types/dot_cloud.py): many dots as ONE mobject.
+// Its `points` are the dot centres; each dot has a radius and a colour. The
+// Canvas and SVG renderers draw it in one pass (see `_isDotCloud` there), so a
+// thousand dots cost one mobject, not a thousand `Dot`s.
+
+import { Mobject } from "./Mobject.ts";
+import type { MobjectConfig, BoundingBox } from "./Mobject.ts";
+import { Color, GREY } from "../core/color.ts";
+import type { ColorLike } from "../core/types.ts";
+
+/** Configuration for {@link DotCloud}. */
+export interface DotCloudConfig extends MobjectConfig {
+  /** Radius of every dot, in scene units. Default 0.05 (ManimGL's default). */
+  radius?: number;
+  /** One radius per dot; see {@link DotCloud.setRadii}. Overrides `radius`. */
+  radii?: number[];
+  /** One colour per dot; see {@link DotCloud.setColors}. Overrides `color`. */
+  colors?: ColorLike[];
+}
+
+/** Options for {@link DotCloud.toGrid}. */
+export interface DotCloudGridOptions {
+  /** Layers along z. Default 1. */
+  nLayers?: number;
+  /** Gap between neighbouring dots as a multiple of the dot diameter, for all three directions. */
+  buffRatio?: number;
+  /** As `buffRatio`, horizontal only. Default 1. */
+  hBuffRatio?: number;
+  /** As `buffRatio`, vertical only. Default 1. */
+  vBuffRatio?: number;
+  /** As `buffRatio`, between layers only. Default 1. */
+  dBuffRatio?: number;
+  /** Height the finished grid is scaled to (dots included), or `null` to keep the dot size. Default 6. */
+  height?: number | null;
+}
+
+/** One dot as a renderer draws it: pixel centre, pixel radius, colour and alpha. */
+export interface ProjectedDot {
+  x: number;
+  y: number;
+  r: number;
+  color: Color;
+  alpha: number;
+}
+
+// ManimGL's resize_with_interpolation: stretch a list to `length` entries,
+// blending between neighbours.
+function resizeWithInterpolation<T>(values: T[], length: number, lerp: (a: T, b: T, t: number) => T): T[] {
+  if (values.length === length) return values.slice();
+  if (values.length === 0 || length === 0) return [];
+  if (values.length === 1) return Array.from({ length }, () => values[0]);
+  const out: T[] = [];
+  for (let i = 0; i < length; i++) {
+    const at = length === 1 ? 0 : (i * (values.length - 1)) / (length - 1);
+    const lo = Math.min(Math.floor(at), values.length - 1);
+    const hi = Math.min(lo + 1, values.length - 1);
+    out.push(lerp(values[lo], values[hi], at - lo));
+  }
+  return out;
+}
+
+const lerpNumber = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/**
+ * Many dots as one mobject (ManimGL's `DotCloud`).
+ *
+ * ```ts
+ * const cloud = new DotCloud(points, { radius: 0.04, color: BLUE });
+ * cloud.setColors([BLUE, RED]);              // a gradient along the points
+ * const grid = new DotCloud().toGrid(20, 30); // 600 dots
+ * ```
+ *
+ * `points` holds the centres, so `shift`, `rotate`, `applyFunction` and
+ * `.animate` move the dots as they move any mobject's points. The radius is in
+ * scene units: under a 3D camera a dot further away is drawn smaller.
+ */
+export class DotCloud extends Mobject {
+  /** @internal Renderer dispatch flag. */
+  _isDotCloud = true;
+  /** One radius for every dot (length 1), or one per dot. */
+  radii: number[];
+  /** One colour per dot, or `null` when every dot has the mobject's colour. */
+  dotColors: Color[] | null;
+
+  constructor(points: number[][] = [], config: DotCloudConfig = {}) {
+    super({ ...config, color: config.color ?? GREY });
+    this.points = points.map((p) => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0]);
+    this.radii = [config.radius ?? 0.05];
+    this.dotColors = null;
+    if (config.radii) this.setRadii(config.radii);
+    if (config.colors) this.setColors(config.colors);
+  }
+
+  /** How many dots there are. */
+  getNumPoints(): number {
+    return this.points.length;
+  }
+
+  /** Replace the centres (ManimGL `set_points`). Per-dot radii and colours are stretched to the new count. */
+  setPoints(points: number[][]): this {
+    this.points = points.map((p) => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0]);
+    if (this.radii.length > 1) this.radii = resizeWithInterpolation(this.radii, this.points.length, lerpNumber);
+    if (this.dotColors) this.dotColors = resizeWithInterpolation(this.dotColors, this.points.length, (a, b, t) => Color.lerp(a, b, t));
+    return this;
+  }
+
+  // --- radii ------------------------------------------------------------------
+  /** The radius of dot `i`. */
+  radiusAt(i: number): number {
+    const n = this.radii.length;
+    return n === 1 ? this.radii[0] : this.radii[Math.min(i, n - 1)] ?? 0;
+  }
+
+  /**
+   * Give each dot its own radius (ManimGL `set_radii`). A list shorter or
+   * longer than the dots is stretched over them, blending between
+   * neighbours, so `[0.02, 0.1]` grows along the cloud.
+   */
+  setRadii(radii: number[]): this {
+    if (radii.length === 0) throw new Error("DotCloud.setRadii needs at least one radius.");
+    this.radii = radii.length === 1 ? [radii[0]] : resizeWithInterpolation(radii, this.points.length, lerpNumber);
+    if (this.radii.length === 0) this.radii = [radii[0]];
+    return this;
+  }
+
+  /** The radii, one per dot (ManimGL `get_radii`). */
+  getRadii(): number[] {
+    return this.points.map((_, i) => this.radiusAt(i));
+  }
+
+  /** One radius for every dot (ManimGL `set_radius`). */
+  setRadius(radius: number): this {
+    this.radii = [radius];
+    return this;
+  }
+
+  /** The largest radius (ManimGL `get_radius`). */
+  getRadius(): number {
+    let max = 0;
+    for (const r of this.radii) if (r > max) max = r;
+    return max;
+  }
+
+  /** Multiply every radius (ManimGL `scale_radii`). */
+  scaleRadii(factor: number): this {
+    this.radii = this.radii.map((r) => r * factor);
+    return this;
+  }
+
+  // --- colours ----------------------------------------------------------------
+  /** The colour of dot `i`. */
+  colorAt(i: number): Color {
+    const c = this.dotColors;
+    return c && c.length ? c[Math.min(i, c.length - 1)] : this._color;
+  }
+
+  /**
+   * Give each dot its own colour. A list shorter or longer than the dots is
+   * stretched over them, blending between neighbours, so two colours make a
+   * gradient along the cloud (as a colour list does in ManimGL's `set_color`).
+   */
+  setColors(colors: ColorLike[]): this {
+    if (colors.length === 0) throw new Error("DotCloud.setColors needs at least one colour.");
+    const parsed = colors.map((c) => Color.parse(c));
+    if (parsed.length === 1) return this.setColor(parsed[0]);
+    this.dotColors = resizeWithInterpolation(parsed, this.points.length, (a, b, t) => Color.lerp(a, b, t));
+    if (this.dotColors.length === 0) this.dotColors = parsed;
+    return this;
+  }
+
+  /** The colours, one per dot. */
+  getColors(): Color[] {
+    return this.points.map((_, i) => this.colorAt(i));
+  }
+
+  /** One colour for every dot; drops any per-dot colours. */
+  setColor(color: ColorLike): this {
+    this.dotColors = null;
+    return super.setColor(color);
+  }
+
+  // --- layout -----------------------------------------------------------------
+  /**
+   * Replace the dots with an `nRows` by `nCols` (by `nLayers`) grid, centred
+   * on the origin (ManimGL `to_grid`). Dot 0 is bottom-left; the index runs
+   * along a row, then up the rows, then through the layers. Neighbours are
+   * `diameter * (1 + buffRatio)` apart, then the whole grid, dots included, is
+   * scaled to `height`.
+   */
+  toGrid(nRows: number, nCols: number, options: DotCloudGridOptions = {}): this {
+    const nLayers = options.nLayers ?? 1;
+    const ratios = [
+      options.buffRatio ?? options.hBuffRatio ?? 1,
+      options.buffRatio ?? options.vBuffRatio ?? 1,
+      options.buffRatio ?? options.dBuffRatio ?? 1,
+    ];
+    const radius = this.getRadius();
+    const counts = [nCols, nRows, nLayers];
+    const steps = ratios.map((ratio) => 2 * radius * (1 + ratio));
+    const points: number[][] = [];
+    for (let layer = 0; layer < nLayers; layer++) {
+      for (let row = 0; row < nRows; row++) {
+        for (let col = 0; col < nCols; col++) {
+          const index = [col, row, layer];
+          points.push(index.map((k, dim) => (k - (counts[dim] - 1) / 2) * steps[dim]));
+        }
+      }
+    }
+    this.setPoints(points);
+    this.setRadius(radius);
+    const height = options.height === undefined ? 6 : options.height;
+    if (height != null && this.getHeight() > 0) this.setHeight(height);
+    return this.center();
+  }
+
+  // --- Mobject overrides ------------------------------------------------------
+  /** The box around the dots, radii included (as ManimGL's does). */
+  getBoundingBox(): BoundingBox {
+    if (this.points.length === 0) return super.getBoundingBox();
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    this.points.forEach((p, i) => {
+      const r = this.radiusAt(i);
+      for (let d = 0; d < 3; d++) {
+        if (p[d] - r < min[d]) min[d] = p[d] - r;
+        if (p[d] + r > max[d]) max[d] = p[d] + r;
+      }
+    });
+    for (const sub of this.submobjects) {
+      const box = sub.getBoundingBox();
+      for (let d = 0; d < 3; d++) {
+        if (box.min[d] < min[d]) min[d] = box.min[d];
+        if (box.max[d] > max[d]) max[d] = box.max[d];
+      }
+    }
+    return { min, max };
+  }
+
+  /**
+   * Scale the centres and, unless `scaleRadii` is false, the radii with them
+   * (ManimGL `scale(scale_factor, scale_radii=True)`). A per-axis factor
+   * stretches the centres only.
+   */
+  scale(factor: number | number[], opts: { aboutPoint?: number[]; scaleRadii?: boolean } = {}): this {
+    super.scale(factor, opts);
+    if (typeof factor === "number" && opts.scaleRadii !== false) this.scaleRadii(Math.abs(factor));
+    return this;
+  }
+
+  copy(): this {
+    const c = super.copy();
+    c.radii = this.radii.slice();
+    c.dotColors = this.dotColors ? this.dotColors.map((col) => Color.parse(col)) : null;
+    return c;
+  }
+
+  interpolate(start: Mobject, target: Mobject, alpha: number): this {
+    super.interpolate(start, target, alpha);
+    if (!(start instanceof DotCloud) || !(target instanceof DotCloud)) return this;
+    const n = this.points.length;
+    const uniform = start.radii.length === 1 && target.radii.length === 1;
+    this.radii = uniform
+      ? [lerpNumber(start.radii[0], target.radii[0], alpha)]
+      : Array.from({ length: n }, (_, i) => lerpNumber(start.radiusAt(i), target.radiusAt(i), alpha));
+    this.dotColors = start.dotColors || target.dotColors
+      ? Array.from({ length: n }, (_, i) => Color.lerp(start.colorAt(i), target.colorAt(i), alpha))
+      : null;
+    return this;
+  }
+
+  /** @internal What the scene's content fingerprint cannot see from the points alone. */
+  _fingerprintExtra(): string {
+    const colors = this.dotColors ? this.dotColors.map((c) => c.toHex()).join("") : this._color.toHex();
+    return `dots:${this.radii.map((r) => Math.round(r * 1e4)).join(",")}:${colors}`;
+  }
+
+  /**
+   * @internal The dots as a renderer draws them, in draw order: projected by
+   * `camera`, with the radius in pixels at each dot's own depth. Under a 3D
+   * camera the far dots come first.
+   */
+  _projectDots(camera: { toPixel(p: number[]): [number, number]; projectionDepth?: (p: number[]) => number }): ProjectedDot[] {
+    const n = this.points.length;
+    const opacity = this.opacity ?? 1;
+    if (n === 0 || opacity <= 0) return [];
+    // Pixels per scene unit at `p`, from the projection alone (no camera
+    // internals, so it also holds while a renderer swaps `toPixel` out for a
+    // flat or offset one). Step along each axis: the screen vectors v_d form
+    // the projection's Jacobian J. For a rotation followed by a scale s,
+    // J J^T = s^2 I. Perspective adds a term that slides an off-centre point
+    // radially as it nears the camera, J J^T = s^2 I + g g^T, which only
+    // raises the larger eigenvalue; the smaller one is still s^2.
+    const EPS = 1e-3;
+    const scaleAt = (p: number[], px: number, py: number): number => {
+      let a = 0, b = 0, c = 0;
+      for (let d = 0; d < 3; d++) {
+        const q = [p[0], p[1], p[2]];
+        q[d] += EPS;
+        const [qx, qy] = camera.toPixel(q);
+        const vx = qx - px, vy = qy - py;
+        a += vx * vx; b += vx * vy; c += vy * vy;
+      }
+      const smaller = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b);
+      return Math.sqrt(Math.max(0, smaller)) / EPS;
+    };
+    const perspective = typeof camera.projectionDepth === "function";
+    let order: number[] | null = null;
+    if (perspective) {
+      const depth = this.points.map((p) => camera.projectionDepth!(p));
+      order = depth.map((_, i) => i).sort((i, j) => depth[i] - depth[j] || i - j);
+    }
+    let uniformScale = -1;
+    const out: ProjectedDot[] = [];
+    for (let k = 0; k < n; k++) {
+      const i = order ? order[k] : k;
+      const p = this.points[i];
+      const [x, y] = camera.toPixel(p);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      let scale: number;
+      if (perspective) scale = scaleAt(p, x, y);
+      else scale = uniformScale >= 0 ? uniformScale : (uniformScale = scaleAt(p, x, y));
+      const r = this.radiusAt(i) * scale;
+      if (!(r > 0) || !Number.isFinite(r)) continue;
+      const color = this.colorAt(i);
+      const alpha = opacity * (color.a ?? 1);
+      if (alpha <= 0) continue;
+      out.push({ x, y, r, color, alpha });
+    }
+    return out;
+  }
+}

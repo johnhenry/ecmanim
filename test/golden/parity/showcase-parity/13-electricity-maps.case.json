@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/showcase-parity/13-electricity-maps.ts",
+    "sha256": "e7c953828d508658b09e746aa994e956f66a1c1829ac2a6df79b7efd76802c24"
+  },
+  "golden": {
+    "sha256": "733fe889924a27a13000738b7af0ebb722aa37529a77f6eb9b6d12ba5deb8cc1",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "3ffc3ffc0180018003000300030007000b000f000f000f0006000e000c000000"
+  }
+}

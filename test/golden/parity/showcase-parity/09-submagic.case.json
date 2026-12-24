@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/showcase-parity/09-submagic.ts",
+    "sha256": "b54126ce2196802559873282095e2a3ca38ff41a0a562b9d4a35aaf9b8614fc6"
+  },
+  "golden": {
+    "sha256": "32fe6cd205b540fca9d7c02caca969032cf917290a12b176c121b50fd8d6fdb4",
+    "width": 1080,
+    "height": 1920,
+    "seekRatio": 0.5,
+    "perceptualHash": "00003fa8000000000000000000003f000000780ef81e700e0004000000000000"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/ass-parity/03-export-roundtrip.ts",
+    "sha256": "d30eef09d8d855ea8dbcaa983d2f2e6a7b82d6a6d98e39943efc6671491b6762"
+  },
+  "golden": {
+    "sha256": "1b4a40bc8f895f080240caf06b0b162dd1d2825c35bf65e7f0e3a24391edb9c5",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "000000000000000000000000000000000000000000000000000017381ff81d38"
+  }
+}

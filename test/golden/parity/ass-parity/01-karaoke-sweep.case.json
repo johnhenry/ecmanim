@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/ass-parity/01-karaoke-sweep.ts",
+    "sha256": "8def0cb2305437b47f3deca70586a9a9391efb40fb4175f376b686231437628d"
+  },
+  "golden": {
+    "sha256": "867bc43e32fa3e7a8f68aca1b0e35a007bc39c5ee21ec4ad7af17974d3468b93",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00000000000000000000000000000000000000000000000003c003c000000000"
+  }
+}

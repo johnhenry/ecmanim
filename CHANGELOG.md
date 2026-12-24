@@ -31,6 +31,10 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `VDict` (#132): a `VMobject` whose children also have keys, with `get(key)`, `has(key)`, `set(key, mob)`, `addKeyValuePair(key, mob)` and `remove(key or mobject)`. `VectorizedPoint`: a point-like `VMobject` that draws nothing, with `getLocation` / `setLocation`. See `docs/manim-helpers.md`.
+- `DotCloud` (#162, ManimGL): many dots as one mobject, with `setRadii`, `setColors` and `toGrid`. The radius is in scene units and shrinks with depth under a 3D camera. Drawn by the Canvas and SVG renderers; the Three.js renderer warns and skips it. See `docs/manim-helpers.md`.
+- `TexTemplate` and the `texTemplate` option of `MathTex` / `Tex` (#153): macro definitions in the preamble are available to that mobject and to no other. `mathTexDvisvgm` uses the whole template document. Without the option nothing changes. See `docs/manim-helpers.md`.
+- Development only: records beside the parity goldens (`case.json`, `review.json`) with a staleness test, and `npm run corpus -- status | record | diff | render | review` (#178). See `test/golden/parity/README.md`.
 - Voiceover in the browser (#56): `voiceover()` and the live `"web-speech"` provider (Web Speech API) on `./browser` and `./browser-three`, with bookmarks timed by word count, or by the measured words when the same text is spoken again. The speech plays through the device and is **not** part of `record()` or any other export. See `docs/voiceover.md`.
 - `Text.fontSize` and `MathTex.fontSize` can be assigned, in scene units like the option (#136): the built mobject is scaled about its centre by `new / old`. Also `MathTex.getTex()` / `getTexString()`, `Text.getText()`, `Text.setColorByText()` and `setColorByTextToColorMap()`.
 - `scene.wait(duration, { stopCondition, frozenFrame })` and `waitUntil(fn, maxTime)` (#144). A hold with a stop condition is rendered every time, never taken from the partial-movie cache; `onSegment` gets `uncached: true` for it. Plain waits keep their cache keys.
@@ -108,6 +112,15 @@ compatibility rules" section of `AGENTS.md`.
   `ROOT_JOINT`, `wrapAngle` and `MAX_WEIGHTED_ANCHORS`. Those entry points are
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
+
+### Changed
+
+- `MathTex` / `Tex` reuse the MathJax output of a string that was typeset before (#171), so repeated constructions are faster. The mobjects built are the same. The memo is bounded, and strings with definitions, labels or equation numbers bypass it.
+- `loadMermaid` warns once when mermaid 13 is installed, whose output it does not read yet, and its install hint names `mermaid@11` (#194).
+
+### Changed (breaking)
+
+- `new FadeIn(a, b, c, config?)` and `new FadeOut(a, b, c, config?)` fade several mobjects as one group, as manim does (#142). (Listed under breaking only because the call replaces a thrown error.) Every other animation still throws a `TypeError` on a stray positional mobject.
 
 ### Fixed
 
