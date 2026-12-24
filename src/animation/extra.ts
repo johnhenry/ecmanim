@@ -14,6 +14,7 @@ import { VGroup } from "../mobject/VMobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Vec3, RateFunc, ColorLike } from "../core/types.ts";
 import { X_AXIS, Z_AXIS } from "../core/constants.ts";
+import { Color } from "../core/color.ts";
 
 // --- camera-facing billboarding (issue #29) ---------------------------------
 //
@@ -87,6 +88,19 @@ interface ExtraConfig extends AnimationConfig {
   startRadius?: number;
   fillOpacity?: number;
   strokeWidth?: number;
+  /** Flash: stroke width of the rays (CE `line_stroke_width`). Default: `Line`'s, 4. */
+  lineStrokeWidth?: number;
+  /** Flash and Circumscribe: run a flash of this length along each line, as a
+   *  fraction of it, instead of fading (CE `time_width`). Null or absent: no flash. */
+  timeWidth?: number | null;
+  /** Wiggle: the point the scaling is about (CE `scale_about_point`). Default the centre. */
+  scaleAboutPoint?: Vec3 | number[] | null;
+  /** Wiggle: the point the rotation is about (CE `rotate_about_point`). Default the centre. */
+  rotateAboutPoint?: Vec3 | number[] | null;
+  /** Circumscribe: the class to draw, `Rectangle` (default) or `Circle`. */
+  shape?: typeof Rectangle | typeof _Circle;
+  /** Circumscribe: fade the shape in instead of drawing it (CE `fade_in`). */
+  fadeIn?: boolean;
   /** MoveAlongPath: rotate the mobject to track the path's tangent direction
    *  as it travels (GSAP MotionPathPlugin's `autoRotate`, default false). */
   autoRotate?: boolean;
@@ -110,6 +124,35 @@ interface ExtraConfig extends AnimationConfig {
    *  correctly without it. Recomputed every frame, so an orbiting camera
    *  (beginAmbientCameraRotation/moveCamera) is tracked correctly. */
   camera?: any;
+}
+
+// --- partial-movie cache keys -----------------------------------------------
+//
+// Scene.hashAnimations() sees a target's point count, two of its points and its
+// fill colour. The options below change the frames without changing those, so
+// each class adds them through `_hashExtra()`.
+
+/** A function of [0, 1] as cache-key text: its values, as two closures of one
+ *  factory (`(k) => (t) => t ** k`) have the same source. */
+export function functionFingerprint(fn: (t: number) => number): string {
+  const values: string[] = [];
+  for (let i = 0; i <= 32; i++) values.push(Number(fn(i / 32)).toFixed(6));
+  return values.join(",");
+}
+
+/** What a highlight built by the animation itself looks like. */
+function highlightFingerprint(mobject: any, opacities?: Array<{ fill: number; stroke: number; op: number }>): string {
+  return JSON.stringify([
+    mobject.getFamily().map((m: any) => [
+      m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation,
+    ]),
+    opacities ?? null, // the full ones, when begin() has already hidden the mobject
+  ]);
+}
+
+/** The camera a highlight is turned to, "" when it is not. */
+function billboardFingerprint(anim: { _billboard: boolean; _billboardCamera: any }): string {
+  return anim._billboard ? JSON.stringify(cameraBillboardBasis(anim._billboardCamera)) : "";
 }
 
 // Snapshot every family member's points (deep copy) for later reconstruction.
@@ -385,6 +428,11 @@ export class Indicate extends Animation {
     this.flashColor = config.color ?? "#FFFF00";
   }
 
+  /** Cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([this.scaleFactor, Color.parse(this.flashColor), functionFingerprint(this.rateFunc)]);
+  }
+
   setup(): void {
     this.startPoints = familyPoints(this.mobject);
     this.center = this.mobject.getCenter();
@@ -432,6 +480,17 @@ export class Indicate extends Animation {
 
 // --- flash / focus ---------------------------------------------------------
 
+/** CE `ShowPassingFlash._get_bounds`: draw only the slice of each path, `timeWidth` long, that `alpha` has reached. */
+function setPassingFlashWindow(mobject: any, alpha: number, timeWidth: number): void {
+  const upper = alpha * (1 + timeWidth);
+  const a = Math.max(0, Math.min(1, upper - timeWidth));
+  const b = Math.max(0, Math.min(1, upper));
+  mobject.getFamily().forEach((m: any) => {
+    m.strokeStart = a;
+    m.strokeEnd = b;
+  });
+}
+
 // Emit short lines radiating from a point, fading out over the animation.
 // Builds a temporary VGroup of Lines; introducer + remover.
 export class Flash extends Animation {
@@ -444,6 +503,8 @@ export class Flash extends Animation {
   _billboardFlashRadius!: number;
   _billboardLineLength!: number;
   _billboardNumLines!: number;
+  /** Length of the passing flash along each ray, or null when the rays fade out. */
+  timeWidth: number | null;
 
   constructor(point: any, config: ExtraConfig = {}) {
     const color = config.color ?? "#FFFFFF";
@@ -462,7 +523,7 @@ export class Flash extends Animation {
       const dir: number[] = [Math.cos(angle), Math.sin(angle), 0];
       const start = V.add(center, V.scale(dir, flashRadius));
       const end = V.add(center, V.scale(dir, flashRadius + lineLength));
-      const line = new Line(start, end);
+      const line = new Line(start, end, config.lineStrokeWidth != null ? { strokeWidth: config.lineStrokeWidth } : {});
       line.setColor(color);
       lines.add(line);
     }
@@ -480,6 +541,7 @@ export class Flash extends Animation {
     super(lines, { ...config, introducer: true, remover: true });
     this.point = center;
     this.lines = lines;
+    this.timeWidth = config.timeWidth ?? null;
     // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as a
     // lopsided starburst -- see "camera-facing billboarding" above.
     this._billboard = usesCameraBillboard(config, fixedInFrame, fixedOrientation);
@@ -488,6 +550,14 @@ export class Flash extends Animation {
     this._billboardFlashRadius = flashRadius;
     this._billboardLineLength = lineLength;
     this._billboardNumLines = numLines;
+  }
+
+  /** Cache-key salt: the rays (number, size, place, colour, stroke), the fade or flash, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.lines, this.startOpacities), this.timeWidth, billboardFingerprint(this),
+      this._billboardFlashRadius, this._billboardLineLength, functionFingerprint(this.rateFunc),
+    ].join("|");
   }
 
   setup(): void {
@@ -507,6 +577,10 @@ export class Flash extends Animation {
         const end = V.add(this._billboardCenter, V.scale(dir, this._billboardFlashRadius + this._billboardLineLength));
         (this.lines.submobjects[i] as any).setPointsAsCorners([start, end]);
       }
+    }
+    if (this.timeWidth != null) {
+      setPassingFlashWindow(this.mobject, alpha, this.timeWidth);
+      return;
     }
     // Fade out the rays over the animation.
     const fade = 1 - alpha;
@@ -530,6 +604,8 @@ export class Wiggle extends Animation {
   rotationAngle: number;
   nWiggles: number;
   axis: any;
+  scaleAboutPoint: any;
+  rotateAboutPoint: any;
   startPoints!: number[][][];
   center: any;
 
@@ -539,6 +615,16 @@ export class Wiggle extends Animation {
     this.rotationAngle = config.rotationAngle ?? 0.01 * V.TAU;
     this.nWiggles = config.nWiggles ?? 6;
     this.axis = config.axis ?? V.OUT;
+    this.scaleAboutPoint = config.scaleAboutPoint ?? null;
+    this.rotateAboutPoint = config.rotateAboutPoint ?? null;
+  }
+
+  /** Cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([
+      this.scaleValue, this.rotationAngle, this.nWiggles, this.axis, this.scaleAboutPoint, this.rotateAboutPoint,
+      functionFingerprint(this.rateFunc),
+    ]);
   }
 
   setup(): void {
@@ -552,12 +638,14 @@ export class Wiggle extends Animation {
     const s = 1 + (this.scaleValue - 1) * rf.thereAndBack(alpha);
     const wiggle = rf.thereAndBack(alpha) * Math.sin(this.nWiggles * Math.PI * alpha);
     const angle = this.rotationAngle * wiggle;
+    const scaleAbout = this.scaleAboutPoint ?? this.center;
+    const rotateAbout = this.rotateAboutPoint ?? this.center;
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {
       const start = this.startPoints[i];
       for (let j = 0; j < m.points.length; j++) {
-        const scaled = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
-        m.points[j] = V.add(this.center, V.rotateVector(V.sub(scaled, this.center), angle, this.axis));
+        const scaled = V.add(scaleAbout, V.scale(V.sub(start[j], scaleAbout), s));
+        m.points[j] = V.add(rotateAbout, V.rotateVector(V.sub(scaled, rotateAbout), angle, this.axis));
       }
     });
   }
@@ -572,11 +660,21 @@ export class Wiggle extends Animation {
   }
 }
 
-// Briefly draw a rectangle around the mobject's bounds, then fade.
-// introducer + remover.
+// Briefly draw a rectangle (or, with `shape: Circle`, a circle) around the
+// mobject's bounds, then fade. introducer + remover.
+//
+// CE's other looks: `timeWidth` runs a passing flash around the shape instead;
+// `fadeIn: true` fades the shape in and then undraws it from its start, or with
+// `fadeOut: true` as well fades it out again. `fadeOut` defaults to false (CE)
+// when `timeWidth` or `fadeIn` is given, and `timeWidth` is ignored with either
+// fade, as in CE.
 export class Circumscribe extends Animation {
+  /** The shape drawn: a Rectangle, or a Circle with `shape: Circle`. */
   rect: any;
   fadeOut: boolean;
+  fadeIn: boolean;
+  /** Length of the passing flash around the shape, or null when it is drawn. */
+  timeWidth: number | null;
   startOpacities!: Array<{ fill: number; stroke: number; op: number }>;
   _billboard: boolean;
   _billboardCamera: any;
@@ -588,7 +686,15 @@ export class Circumscribe extends Animation {
     const buff = config.buff ?? 0.1;
     const w = target.getWidth() + 2 * buff;
     const h = target.getHeight() + 2 * buff;
-    const rect = new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) });
+    const shape: any = config.shape ?? Rectangle;
+    if (shape !== Rectangle && shape !== _Circle) throw new TypeError("Circumscribe: shape should be Rectangle or Circle.");
+    // CE's circle goes through the corners of the target's box, plus `buff`.
+    const radius = Math.hypot(target.getWidth(), target.getHeight()) / 2 + buff;
+    const build = (): any => shape === _Circle
+      ? new _Circle({ radius: Math.max(radius, 1e-3) })
+      : new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) });
+    const rect = build();
+    if (config.strokeWidth != null) rect.strokeWidth = config.strokeWidth;
     rect.setColor(config.color ?? "#FFFF00");
     rect.fillOpacity = 0;
     rect.moveTo(target.getCenter());
@@ -605,13 +711,16 @@ export class Circumscribe extends Animation {
     (rect as any)._fixedOrientation = fixedOrientation;
 
     super(rect, {
-      rateFunc: config.rateFunc ?? rf.smooth,
+      // CE eases each half of the faded versions by itself (see interpolateMobject).
+      rateFunc: config.rateFunc ?? (config.fadeIn ? rf.linear : rf.smooth),
       ...config,
       introducer: true,
       remover: true,
     });
     this.rect = rect;
-    this.fadeOut = config.fadeOut ?? true;
+    this.fadeIn = config.fadeIn ?? false;
+    this.fadeOut = config.fadeOut ?? (!this.fadeIn && config.timeWidth == null);
+    this.timeWidth = this.fadeIn || this.fadeOut ? null : config.timeWidth ?? null;
     // Bug (issue #29): a genuinely-3D (non-fixed) target still rendered as a
     // skewed parallelogram -- see "camera-facing billboarding" above. The
     // rectangle's own LOCAL (origin-centered) points are captured once --
@@ -621,8 +730,16 @@ export class Circumscribe extends Animation {
     this._billboardCamera = config.camera;
     this._billboardCenter = target.getCenter();
     this._billboardLocalPoints = this._billboard
-      ? new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) }).points.map((p: number[]) => [...p])
+      ? build().points.map((p: number[]) => [...p])
       : null;
+  }
+
+  /** Cache-key salt: the shape (kind, size, place, colour, stroke), how it comes and goes, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.rect, this.startOpacities), this.fadeIn, this.fadeOut, this.timeWidth,
+      billboardFingerprint(this), JSON.stringify(this._billboardLocalPoints), functionFingerprint(this.rateFunc),
+    ].join("|");
   }
 
   setup(): void {
@@ -633,6 +750,20 @@ export class Circumscribe extends Animation {
     if (this._billboard) {
       const { right, up } = cameraBillboardBasis(this._billboardCamera);
       this.rect.points = billboardLocalPoints(this._billboardLocalPoints!, this._billboardCenter, right, up);
+    }
+    if (this.timeWidth != null) {
+      setPassingFlashWindow(this.mobject, alpha, this.timeWidth);
+      return;
+    }
+    if (this.fadeIn) {
+      const shown = alpha <= 0.5 ? rf.smooth(alpha * 2) : 1;
+      const gone = alpha <= 0.5 ? 0 : rf.smooth((alpha - 0.5) * 2);
+      this.mobject.getFamily().forEach((m: any, i: number) => {
+        const s = this.startOpacities[i];
+        m.strokeOpacity = s.stroke * shown * (this.fadeOut ? 1 - gone : 1);
+        m.strokeStart = this.fadeOut ? 0 : gone;
+      });
+      return;
     }
     // First half: draw the outline. Second half: fade it out.
     if (alpha <= 0.5) {
@@ -711,6 +842,14 @@ export class FocusOn extends Animation {
     this._billboardLocalPoints = this._billboard
       ? new Circle({ radius: startRadius }).points.map((p: number[]) => [...p])
       : null;
+  }
+
+  /** Cache-key salt: the circle (size, place, colour, fill, stroke), the camera it is turned to, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.circle, this.startOpacities ?? familyOpacities(this.circle)), this.startRadius,
+      billboardFingerprint(this), functionFingerprint(this.rateFunc),
+    ].join("|");
   }
 
   static _geometry(): { Circle: typeof _Circle } {

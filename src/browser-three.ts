@@ -15,6 +15,7 @@ import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
+import { drainRecorder } from "./recorder_drain.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
@@ -171,6 +172,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
+  await drainRecorder(recorder, frame);
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });
 }

@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { strokeFingerprint } from "./stroke_fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -780,9 +781,15 @@ export class Scene {
       const paint = fam.length
         ? `${fam[0]?.fillColor?.toHex?.() ?? ""}${fam[fam.length - 1]?.fillColor?.toHex?.() ?? ""}`
         : "";
+      // Only a family with an explicit fillRule adds it: every other key is as it was.
+      const rules = fam.some((m) => m?.fillRule) ? `:rules${fam.map((m) => m?.fillRule ?? "").join(",")}` : "";
       // Only an animation with a timeSpan adds its window: every other key is as it was.
       const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
-      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}`);
+      // Outlines, member by member; plain ones in the first member's fill colour add nothing.
+      const fill = fam[0]?.fillColor?.toHex?.();
+      const outlines = fam.map((m) => strokeFingerprint(m, fill));
+      const strokes = outlines.some(Boolean) ? `:strokes${fnv1a(outlines.join(";"))}` : "";
+      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}${strokes}`);
     }
     // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
     // families — their hash would be scene-blind, so two different scenes
@@ -860,6 +867,10 @@ export class Scene {
         `${f?.fillColor?.toHex?.() ?? ""},${Math.round((f?.opacity ?? 1) * 1000)},` +
         `${Math.round((f?.strokeEnd ?? 1) * 1000)}`,
       );
+      if (f?.fillRule) bits.push(`rule:${f.fillRule}`);
+      // Only an outline that differs from the plain one in the fill's colour adds itself.
+      const stroke = f?.points?.length ? strokeFingerprint(f, f.fillColor?.toHex?.()) : "";
+      if (stroke) bits.push(`stroke:${stroke}`);
       for (const u of f?.updaters ?? []) {
         if (typeof u?.hashExtra === "function") updaterBits.push(u.hashExtra());
       }

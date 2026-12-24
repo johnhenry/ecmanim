@@ -5,6 +5,7 @@
 
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
+import { roundedSubpath } from "./round_corners.ts";
 import { Color } from "../core/color.ts";
 import { lerpEffects } from "../core/effects.ts";
 import * as V from "../core/math/vector.ts";
@@ -31,6 +32,8 @@ export interface VMobjectConfig extends MobjectConfig {
   fillOpacity?: number;
   lineJoin?: CanvasLineJoin;
   lineCap?: CanvasLineCap;
+  /** Which parts of a self-overlapping or compound path are filled. See {@link VMobject.fillRule}. */
+  fillRule?: CanvasFillRule;
   backgroundStrokeColor?: ColorLike;
   backgroundStrokeWidth?: number;
   backgroundStrokeOpacity?: number;
@@ -47,6 +50,13 @@ export class VMobject extends Mobject {
   fillOpacity: number;
   lineJoin: CanvasLineJoin;
   lineCap: CanvasLineCap;
+  /**
+   * Fill rule for a path that overlaps itself or has several subpaths. Unset
+   * by default: the Canvas renderer then fills `evenodd` and the SVG renderer
+   * writes `nonzero`. Set, both use it. Fills through the 3D camera's depth
+   * buffer and the Three.js renderer do not read it.
+   */
+  declare fillRule?: CanvasFillRule;
   strokeStart: number;
   strokeEnd: number;
   _straightPath?: boolean;
@@ -72,6 +82,7 @@ export class VMobject extends Mobject {
     this.fillOpacity = config.fillOpacity ?? 0;
     this.lineJoin = config.lineJoin ?? "round";
     this.lineCap = config.lineCap ?? "round";
+    if (config.fillRule) this.fillRule = config.fillRule;
     // Fraction of the path drawn — used by Create/Write/ShowPartial.
     this.strokeStart = 0;
     this.strokeEnd = 1;
@@ -210,6 +221,33 @@ export class VMobject extends Mobject {
     this.subpathStarts = newStarts;
     if (mode === "jagged") this._straightPath = true;
     else this._straightPath = false;
+    return this;
+  }
+
+  /**
+   * Round this mobject's own corners with circular arcs of the given radius,
+   * tangent to both edges (Manim CE `Polygram.round_corners`, on any path). A
+   * corner is an anchor between two straight segments; curved segments and the
+   * ends of an open path are left alone. The arc is cut back so it uses at most
+   * half of each edge.
+   *
+   * An array gives one radius per corner, repeated as needed. As in CE the
+   * first entry of a closed path goes to its second vertex, so for a
+   * `Rectangle` the order is upper left, lower left, lower right, upper right.
+   * 0 leaves a corner sharp and a negative radius bends it inwards.
+   */
+  roundCorners(radius: number | number[] = 0.5): this {
+    const radii = Array.isArray(radius) ? radius : [radius];
+    if (radii.every((r) => !r)) return this;
+    const points: number[][] = [];
+    const starts: number[] = [];
+    for (const sp of this.getSubpaths()) {
+      starts.push(points.length);
+      points.push(...roundedSubpath(sp, radii));
+    }
+    this.points = points;
+    this.subpathStarts = starts;
+    this._straightPath = false;
     return this;
   }
 

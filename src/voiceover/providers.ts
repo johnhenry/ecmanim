@@ -75,17 +75,22 @@ async function nodeMods() {
   return { cp, fs, os, path, crypto };
 }
 
+// Every command here runs through execFileSync with an argument array, never a
+// shell string: text, voice names and cache paths come from the caller.
+
 function hasBinary(cp: any, bin: string): boolean {
-  try { cp.execSync(`${bin} ${bin === "say" ? "-?" : "--version"}`, { stdio: "ignore" }); return true; }
-  catch { try { cp.execSync(`command -v ${bin}`, { stdio: "ignore" }); return true; } catch { return false; } }
+  try { cp.execFileSync(bin, [bin === "say" ? "-?" : "--version"], { stdio: "ignore" }); return true; }
+  // A non-zero exit still means the program is there; ENOENT / EACCES mean it could not be started.
+  catch (err) { return !["ENOENT", "EACCES"].includes((err as any)?.code); }
 }
 
 /** Audio duration (seconds) via ffprobe. */
 export async function audioDurationSeconds(file: string): Promise<number> {
   const { cp } = await nodeMods();
   try {
-    const out = cp.execSync(
-      `ffprobe -v error -show_entries format=duration -of default=nk=1:nw=1 "${file}"`,
+    const out = cp.execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", "-i", file],
       { encoding: "utf8" },
     );
     const d = parseFloat(String(out).trim());
@@ -273,8 +278,9 @@ export const silentProvider: TTSProvider = {
     const file = clip.file;
     if (!fs.existsSync(file)) {
       try {
-        cp.execSync(
-          `ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=mono -t ${duration.toFixed(3)} -y "${file}"`,
+        cp.execFileSync(
+          "ffmpeg",
+          ["-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", duration.toFixed(3), "-y", file],
           { stdio: "ignore" },
         );
       } catch { /* ffmpeg missing: still return the (missing) path + estimate */ }
@@ -296,18 +302,16 @@ export const systemProvider: TTSProvider = {
     if (clip.recording) return recordingResult(clip.recording);
     const file = clip.file;
     if (!fs.existsSync(file)) {
-      // escape ", $, `, \ -- execSync runs this through a shell, and `text` is
-      // caller-supplied narration prose, not a fixed string.
-      const safe = text.replace(/[\\$`"]/g, "\\$&");
+      // "--" ends the options, so narration that starts with "-" is spoken, not parsed.
       try {
         if (hasBinary(cp, "say")) {
           // macOS `say` writes AIFF; convert to wav via ffmpeg.
           const aiff = file.replace(/\.wav$/, ".aiff");
-          cp.execSync(`say ${opts.voice ? `-v "${opts.voice}"` : ""} -o "${aiff}" "${safe}"`, { stdio: ["ignore", "ignore", "pipe"] });
-          cp.execSync(`ffmpeg -v error -i "${aiff}" -y "${file}"`, { stdio: ["ignore", "ignore", "pipe"] });
+          cp.execFileSync("say", [...(opts.voice ? ["-v", String(opts.voice)] : []), "-o", aiff, "--", text], { stdio: ["ignore", "ignore", "pipe"] });
+          cp.execFileSync("ffmpeg", ["-v", "error", "-i", aiff, "-y", file], { stdio: ["ignore", "ignore", "pipe"] });
         } else {
           const bin = hasBinary(cp, "espeak-ng") ? "espeak-ng" : "espeak";
-          cp.execSync(`${bin} -w "${file}" "${safe}"`, { stdio: ["ignore", "ignore", "pipe"] });
+          cp.execFileSync(bin, ["-w", file, "--", text], { stdio: ["ignore", "ignore", "pipe"] });
         }
       } catch (err) {
         // stdio:"ignore" on stderr used to swallow the real reason (missing

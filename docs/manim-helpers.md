@@ -79,10 +79,57 @@ drawn after their parent, so on a mobject that draws something itself (a shape w
 raster text) the rectangle covers it. Manim has the same limit. Use it on groups, `MathTex`
 and vector `Text`.
 
+`arrangeInGrid` (and `getGrid`) take CE's placement options:
+
+- `flowOrder`: any of `"rd"` (default), `"dr"`, `"ld"`, `"dl"`, `"ru"`, `"ur"`, `"lu"`, `"ul"`.
+  The first letter is the direction filled first.
+- `cellAlignment`: a direction such as `UL`, the side or corner of its cell each member
+  sits at (default centred).
+- `colAlignments` (`"l"`, `"c"`, `"r"`, one letter per column from the left) and
+  `rowAlignments` (`"u"`, `"c"`, `"d"`, one letter per row from the top). They win over
+  `cellAlignment`, and their length sets the number of columns or rows when that is not
+  given. A length that does not match throws a `RangeError`.
+
+```js
+labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that meet in the middle
+```
+
 Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
 generic `putStartAndEndOn` is not ported; it is `Line`-only
-([#130](https://github.com/johnhenry/ecmanim/issues/130)).
+([#130](https://github.com/johnhenry/ecmanim/issues/130)). On an `Arrow`, `Vector` or
+`DoubleArrow` it puts the start and the tip point exactly on the two points: the tip moves
+along at its own size, and `buff` is not applied again.
+
+## Rounded corners
+
+`mobject.roundCorners(radius)` on any `VMobject` replaces each corner between two straight
+segments by a circular arc tangent to both, as CE's `Polygram.round_corners` does. Curved
+segments and the ends of an open path are left alone. The arc uses at most half of the
+shorter edge. An array gives one radius per corner, repeated as needed: `0` keeps a corner
+sharp and a negative radius bends it inwards.
+
+`RoundedRectangle` and `SurroundingRectangle` take an array as `cornerRadius`. The order is
+CE's: upper left, lower left, lower right, upper right.
+
+```js
+new RoundedRectangle({ width: 4, height: 2, cornerRadius: [0.5, 0, 0, 0.5] }); // round on top only
+```
+
+With a single number, `Polygram.roundCorners` (so also `RoundedRectangle` and
+`SurroundingRectangle`) still draws the older two-segment bevel. Pass `[radius]` for arcs.
+
+## Shape matchers and labelled lines
+
+- `SurroundingRectangle` and `BackgroundRectangle` take an array of mobjects and enclose
+  them all (CE takes them as separate arguments). `buff` can be `[x, y]`.
+- `Cross` takes `strokeColor`, CE's name; `color` still works.
+- `LabeledLine` and `LabeledArrow` take a mobject as `label`, such as a `MathTex`. A string
+  is still drawn as `Text`; `labelConfig` has options for it. `boxConfig` styles the box
+  behind the label, and `frameConfig` adds an outline around it (`labelFrame`), white and
+  0.5 wide unless you say otherwise. CE draws that outline always; here only on request.
+- `PURE_YELLOW` is `#FFFF00`, CE's default colour for `SurroundingRectangle`, `Flash` and
+  `Circumscribe`. This package's `YELLOW` has the same value; CE's `YELLOW` is `#F7D96F`.
 
 ## VectorizedPoint
 
@@ -270,6 +317,22 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
   ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
 
+CE's options on the indication animations. Without them nothing changes:
+
+| Animation | Option | Does |
+|---|---|---|
+| `Flash` | `lineStrokeWidth` | Stroke width of the rays. |
+| `Flash` | `timeWidth` | Runs a flash of that length (a fraction of the ray) along each ray instead of fading them. |
+| `Wiggle` | `scaleAboutPoint`, `rotateAboutPoint` | The points it scales and turns about (default the centre). |
+| `ApplyWave` | `waveFunc`, `ripples` | CE's wave: `ripples` ripples, alternately up and down, with flanks of the shape `waveFunc` (default `smooth`). Giving either selects it; `wavelength` is then not used. |
+| `Circumscribe` | `shape` | `Rectangle` or `Circle` (the class). |
+| `Circumscribe` | `strokeWidth` | Stroke width of the shape. |
+| `Circumscribe` | `timeWidth` | Runs a flash of that length around the shape instead of drawing it. |
+| `Circumscribe` | `fadeIn` | Fades the shape in, then undraws it from its start; with `fadeOut: true`, fades it out. |
+
+`Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
+`timeWidth` is ignored when the shape fades, both as in CE.
+
 Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
 ([#142](https://github.com/johnhenry/ecmanim/issues/142)).
 
@@ -308,8 +371,10 @@ Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimatio
   itself (raster text such as `DecimalMatrix` numbers) it is added to the back of the table
   or matrix instead, so that it is not drawn over the entry.
 - `table.scale(factor, { scaleStroke: true })` also scales the grid lines' stroke widths.
-  `Table.getCell()` after a `scale()` still pads the cell with the unscaled `h_buff` /
-  `v_buff`; CE rescales them.
+  `scale()` also scales `h_buff` and `v_buff`, as in CE, so `Table.getCell()` and the
+  highlights fit the scaled grid; that includes `table.animate.scale(factor)` and other
+  animations between two states of a table. Scaling a group that contains the table, or
+  `stretch()`, does not change them, so `getCell()` is then still padded with the old values.
 - `Table` and `Matrix` take camelCase config keys as well as the snake_case ones:
   `vBuff`, `hBuff`, `rowLabels`, `colLabels`, `topLeftEntry`, `includeOuterLines`,
   `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
@@ -474,6 +539,13 @@ Scatter plots, live graphs and surfaces:
   `ValueTracker` keeps its graph up to date. The points are joined by a smooth curve, or by
   straight segments with `jagged: true`. ManimGL's `get_discontinuities` is not
   supported: the graph is one path.
+- `ThreeDAxes.getAxisLabels(x, y, z)`: a string becomes `MathTex` just past the positive end
+  of its axis (a mobject is centred on the end), as on 2D `Axes`. `getZAxisLabel(label)`
+  builds one, `addAxisLabels(x, y, z)` also adds them to the axes. String labels need
+  MathJax: outside `render()`, and in the browser, call `await initMathTex()` first or they
+  throw. The labels are flat in the
+  xy-plane; `scene.addFixedOrientationMobjects(...labels.submobjects)` turns them to the
+  camera.
 - `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)
   returns the `Surface` z = `func(x, y)` in the axes' coordinates. The ranges default to
   the axes' x and y ranges, `colorscale` colours the faces by height (or by x or y with
@@ -487,6 +559,14 @@ const a = new ValueTracker(1);
 const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValue() * x));
 // in construct(): this.add(axes, wave); await this.play(a.animate.setValue(3));
 ```
+
+## NumberPlane faded lines
+
+`fadedLineRatio: n` divides every grid step in `n` and draws the lines in between (CE's
+`faded_line_ratio`). The default is 1, no such lines, which is also CE's default.
+`fadedLineStyle` takes `strokeColor`, `strokeWidth` and `strokeOpacity`; by default they are
+the grid lines' colour, half their width and half their opacity. The lines are in
+`plane.fadedLines`.
 
 ## ComplexPlane
 
@@ -566,6 +646,18 @@ Without `sampleColors` it picks from the named palette (`RED`, `BLUE_D`, ...);
 without `seed` it uses `Math.random()`. The picks are not the ones CE makes for
 the same seed, because CE uses Python's `random` and a longer default list.
 `randomColor()` and `randomBrightColor()` are unchanged and unseeded.
+
+### Colouring a group
+
+| Method | Does |
+|---|---|
+| `setSubmobjectColorsByGradient(...colors)` | Gives the family members one flat colour each, evenly spaced along the gradient. |
+| `setColorsByRadialGradient(center, radius = 1, inner = white, outer = black)`, `setSubmobjectColorsByRadialGradient(...)` | Colours each family member by its centre's distance from `center` (default the mobject's own centre). |
+| `fadeTo(color, alpha, family = true)` | Moves each member's own colour the fraction `alpha` of the way to `color`. |
+| `toOriginalColor()` | Gives the whole family this mobject's own colour. |
+
+These count every family member that draws something, raster `Text` included.
+`setColorByGradient` is different: it is a smooth gradient across one shape.
 
 ## Debugging: `indexLabels`, `familyTree`, `printFamily`
 
@@ -705,7 +797,10 @@ const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, directio
   `new Sphere({ vRange: [Math.PI / 2, Math.PI] })` is the upper half.
 - Every surface takes `surfacePieceConfig` (the style of each face) and has
   `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
-  a move or turn made since it was created is undone. `Sphere` takes `center`, the
+  a move or turn made since it was created is undone, while a `point` option is
+  kept, as the middle of the part shown. The ends of a `Cylinder` follow its range of
+  u and the base of a `Cone` its range of v, given as an option or set later, and a
+  part of a turned one sits where it is on the whole. `Sphere` takes `center`, the
   middle of the whole sphere even when only a patch is shown.
 - `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
   surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.
@@ -849,6 +944,30 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 - `config` is one shared object, so two overlapping async `withConfig()` calls
   see each other's values. Run them one after the other, or pass per-call
   options to `render()` instead.
+
+## `Code` languages
+
+`language` picks the keywords and the comment, string and number syntax:
+
+| `language` | also |
+|---|---|
+| `js` (default), `ts`, `python` | `javascript`, `typescript`, `py` |
+| `json` | |
+| `bash` | `sh`, `shell`, `zsh` |
+| `rust` | `rs` |
+| `c` | `h` |
+| `cpp` | `c++`, `cc`, `cxx`, `hpp` |
+| `go` | `golang` |
+| `java` | |
+| `sql` | |
+
+Any other name is coloured as `js`. Block comments and strings that span lines (Rust and
+C++ raw strings, Go backquotes, Java text blocks) are followed from line to line, except
+in `js`, `ts` and `python`, which are read one line at a time and have no block comments.
+
+```js
+new Code("fn main() {\n    let mut n = 1_000u32; // count\n}", { language: "rust" });
+```
 
 ## `Code` line numbers from an offset
 

@@ -30,6 +30,15 @@ export interface SVGMobjectConfig {
   fillColor?: ColorLike;
   strokeColor?: ColorLike;
   color?: ColorLike;
+  /**
+   * What to do where the file does not say. By default ecmanim's own look is
+   * kept: round line caps and joins, stroke width 4, each renderer's fill rule,
+   * and `height`/`width` as the size of the drawn shapes. `"svg"` uses the SVG
+   * defaults (butt caps, miter joins, stroke width 1, `nonzero` fills) and
+   * makes `height`/`width`/`point` size and place the file's
+   * `viewBox`/`width`/`height` box, so its margins are kept.
+   */
+  fidelity?: "svg" | (string & {});
   [key: string]: any;
 }
 
@@ -39,7 +48,8 @@ type Affine = [number, number, number, number, number, number];
 // ---------------------------------------------------------------------------
 // 1. Minimal XML parser -> { tag, attrs, children } tree. Text nodes ignored.
 // Handles: elements, self-closing <x/>, nesting, single/double-quoted attrs,
-// comments <!-- -->, <?xml ?>, <!DOCTYPE>, and <![CDATA[ ]]> (all skipped).
+// comments <!-- -->, <?xml ?>, <!DOCTYPE>, and <![CDATA[ ]]> (all skipped, but
+// CDATA directly inside <style> is kept as its text).
 // ---------------------------------------------------------------------------
 export function parseXML(str: string): XmlNode {
   let i = 0;
@@ -76,14 +86,20 @@ export function parseXML(str: string): XmlNode {
 
   // Parse children of the current element until its matching close tag,
   // collecting both element nodes and the element's direct character data.
-  const parseNodes = (): { nodes: XmlNode[]; text: string } => {
+  const parseNodes = (parentTag = ""): { nodes: XmlNode[]; text: string } => {
     const nodes: XmlNode[] = [];
     let text = "";
     while (i < n) {
       if (str[i] === "<") {
         // Comment / declaration / CDATA — skip wholesale.
         if (str.startsWith("<!--", i)) { i = skipTo(str, i, "-->"); continue; }
-        if (str.startsWith("<![CDATA[", i)) { i = skipTo(str, i, "]]>"); continue; }
+        if (str.startsWith("<![CDATA[", i)) {
+          const end = skipTo(str, i, "]]>");
+          // Drawing programs wrap a stylesheet in CDATA.
+          if (parentTag === "style") text += str.slice(i + 9, end).replace(/\]\]>$/, "");
+          i = end;
+          continue;
+        }
         if (str[i + 1] === "?") { i = skipTo(str, i, "?>"); continue; }
         if (str[i + 1] === "!") { i = skipTo(str, i, ">"); continue; } // <!DOCTYPE ...>
         if (str[i + 1] === "/") { i = skipTo(str, i, ">"); return { nodes, text }; } // close tag
@@ -95,7 +111,7 @@ export function parseXML(str: string): XmlNode {
         let children: XmlNode[] = [];
         let childText = "";
         if (str[i] === "/") { i = skipTo(str, i, ">"); }        // self-closing
-        else { i++; const r = parseNodes(); children = r.nodes; childText = r.text; } // consume '>', recurse
+        else { i++; const r = parseNodes(tag); children = r.nodes; childText = r.text; } // consume '>', recurse
         nodes.push({ tag, attrs, children, text: decodeEntities(childText) });
       } else {
         text += str[i++]; // direct character data of the current element
@@ -226,31 +242,144 @@ function parseStyleString(s: string): Record<string, string> {
   return out;
 }
 
-// Collect the style-relevant props for a node, folding presentation attributes
-// and inline style together (style wins). Only defined keys are returned so
-// they can be layered over the inherited parent style.
-function readStyleProps(attrs: Record<string, string>): Record<string, string> {
-  const inline = parseStyleString(attrs.style);
-  const props: Record<string, string> = {};
-  const KEYS = ["fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity"];
-  for (const k of KEYS) {
-    if (inline[k] !== undefined) props[k] = inline[k];
-    else if (attrs[k] !== undefined) props[k] = attrs[k];
-  }
-  return props;
+/** Computes a node's own style props: presentation attributes, then `<style>` rules, then inline style. */
+type StyleReader = (node: XmlNode) => Record<string, string>;
+
+const STYLE_KEYS = [
+  "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
+  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color", "color",
+];
+
+interface CssRule {
+  tag: string | null;
+  id: string | null;
+  classes: string[];
+  specificity: number;
+  decls: Record<string, string>;
+  important: Record<string, string>;
 }
 
-// Parse a color token: none / #rgb / #rrggbb / rgb()/rgba()/hsl()/hsla() /
-// named-ish hex. Returns { color, isNone }.
-function parseColorToken(tok: string | null | undefined): { color: Color | null; isNone: boolean } {
+// Comments become spaces; one that is never closed runs to the end. By hand,
+// as a regular expression rescans the rest of the text from every open "/*".
+function stripCssComments(css: string): string {
+  let out = "", i = 0;
+  for (;;) {
+    const start = css.indexOf("/*", i);
+    if (start === -1) return out + css.slice(i);
+    out += css.slice(i, start) + " ";
+    const end = css.indexOf("*/", start + 2);
+    if (end === -1) return out;
+    i = end + 2;
+  }
+}
+
+// The value in "<value> !important", or null for a value without the flag. By
+// hand too: a regular expression takes quadratic time on a long run of spaces.
+function importantValue(value: string): string | null {
+  const v = value.trimEnd();
+  if (v.slice(-9).toLowerCase() !== "important") return null;
+  const rest = v.slice(0, -9).trimEnd();
+  return rest.endsWith("!") ? rest.slice(0, -1).trimEnd() : null;
+}
+
+// Read the tree's <style> blocks. Only selectors made of a tag, an id and
+// classes are understood (`path`, `.a`, `#b`, `rect.a.b`, `*`, and comma lists
+// of them); a rule with a combinator, an attribute selector or a pseudo-class
+// is skipped, and so is everything inside an at-rule such as @media. Returned
+// in cascade order: by specificity, then by position.
+function collectCssRules(root: XmlNode): CssRule[] {
+  let css = "";
+  const visit = (node: XmlNode) => {
+    if (node.tag === "style") css += (node.text ?? "") + "\n";
+    for (const child of node.children || []) visit(child);
+  };
+  visit(root);
+  const rules: CssRule[] = [];
+  if (!css.trim()) return rules;
+  css = stripCssComments(css);
+
+  let i = 0, semi = -2;
+  while (i < css.length) {
+    const open = css.indexOf("{", i);
+    // Looked up again only once passed: a file without any must not be searched to its end per rule.
+    if (semi !== -1 && semi < i) semi = css.indexOf(";", i);
+    // A statement without a block (@import, @charset).
+    if (semi !== -1 && (open === -1 || semi < open)) { i = semi + 1; continue; }
+    if (open === -1) break;
+    let depth = 1, end = open + 1;
+    while (end < css.length && depth > 0) {
+      if (css[end] === "{") depth++;
+      else if (css[end] === "}") depth--;
+      end++;
+    }
+    const prelude = css.slice(i, open).trim();
+    const body = css.slice(open + 1, depth === 0 ? end - 1 : end);
+    i = end;
+    if (prelude.startsWith("@") || body.includes("{")) continue;
+    const decls: Record<string, string> = {}, important: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parseStyleString(body))) {
+      const forced = importantValue(v);
+      if (forced !== null) important[k.toLowerCase()] = forced;
+      else decls[k.toLowerCase()] = v;
+    }
+    for (const selector of prelude.split(",")) {
+      const m = /^(\*|[A-Za-z][\w-]*)?((?:[.#][\w-]+)*)$/.exec(selector.trim());
+      if (!m || m[0] === "") continue;
+      const parts = m[2].match(/[.#][\w-]+/g) ?? [];
+      const ids = parts.filter((t) => t[0] === "#").map((t) => t.slice(1));
+      const classes = parts.filter((t) => t[0] === ".").map((t) => t.slice(1));
+      if (ids.length > 1) continue;
+      const tag = m[1] && m[1] !== "*" ? m[1] : null;
+      rules.push({
+        tag, id: ids[0] ?? null, classes, decls, important,
+        specificity: ids.length * 1e6 + classes.length * 1e3 + (tag ? 1 : 0),
+      });
+    }
+  }
+  return rules.sort((a, b) => a.specificity - b.specificity); // stable: ties keep file order
+}
+
+function makeStyleReader(rules: CssRule[]): StyleReader {
+  return (node) => {
+    const attrs = node.attrs || {};
+    const props: Record<string, string> = {};
+    const layer = (from: Record<string, string>) => {
+      for (const k of STYLE_KEYS) if (from[k] !== undefined) props[k] = from[k];
+    };
+    layer(attrs);
+    const classes = rules.length && attrs.class ? attrs.class.split(/\s+/) : [];
+    const matching = rules.filter((r) =>
+      (r.tag === null || r.tag === node.tag)
+      && (r.id === null || r.id === attrs.id)
+      && r.classes.every((c) => classes.includes(c)));
+    for (const r of matching) layer(r.decls);
+    if (attrs.style) layer(parseStyleString(attrs.style));
+    for (const r of matching) layer(r.important);
+    // Back to the parent's value: `inherit`, and `color: currentColor`, which means the same.
+    for (const k of Object.keys(props)) {
+      const v = props[k].trim().toLowerCase();
+      if (v === "inherit" || (k === "color" && v === "currentcolor")) delete props[k];
+    }
+    return props;
+  };
+}
+
+// A keyword property's value when it is one of `allowed`, else undefined.
+function keyword<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
+  const v = value?.trim().toLowerCase() as T;
+  return allowed.includes(v) ? v : undefined;
+}
+
+// Parse a color token: none / #rgb / #rrggbb (with or without the '#') /
+// rgb()/rgba()/hsl()/hsla() / a CSS color name / currentColor, which is the
+// value of the `color` property and black without one. Returns { color, isNone }.
+function parseColorToken(tok: string | null | undefined, currentColor?: string): { color: Color | null; isNone: boolean } {
   if (tok == null) return { color: null, isNone: false };
   const t = String(tok).trim().toLowerCase();
   if (t === "none" || t === "transparent") return { color: null, isNone: true };
-  // Functional notation (incl. hsl, which used to come out black) and CSS
-  // named colors — Color.parse handles both.
-  if (/^(?:rgb|hsl)a?\(/.test(t)) return { color: Color.parse(t), isNone: false };
-  // Hex (with or without '#'); Color.parse handles #rgb and #rrggbb.
-  return { color: Color.parse(t.startsWith("#") ? t : "#" + t.replace(/^#/, "")), isNone: false };
+  if (t === "currentcolor") return parseColorToken(currentColor ?? "#000000");
+  // Functional notation, CSS names and hex: Color.parse handles all of them.
+  return { color: Color.parse(t), isNone: false };
 }
 
 // Turn an inherited+merged style object into VMobject fill/stroke values.
@@ -258,6 +387,7 @@ function resolveStyle(
   style: Record<string, string>,
   overrideFill: ColorLike | null,
   overrideStroke: ColorLike | null,
+  defaultStrokeWidth = 4,
 ): { fillColor: Color; fillOpacity: number; strokeColor: Color; strokeWidth: number; strokeOpacity: number } {
   const fillTok = style.fill;                       // may be undefined -> SVG default black
   const strokeTok = style.stroke;                   // undefined -> no stroke
@@ -266,7 +396,7 @@ function resolveStyle(
   // Fill: default is black & opaque. `none` -> transparent.
   let fillColor = Color.parse("#000000");
   let fillOpacity = 1;
-  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok);
+  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok, style.color);
   if (f.isNone) { fillOpacity = 0; }
   else if (f.color) { fillColor = f.color; fillOpacity = 1; }
   if (style["fill-opacity"] !== undefined) fillOpacity = Number(style["fill-opacity"]);
@@ -276,9 +406,9 @@ function resolveStyle(
   let strokeOpacity = 0;
   let strokeWidth = 0;
   if (strokeTok !== undefined) {
-    const s = parseColorToken(strokeTok);
+    const s = parseColorToken(strokeTok, style.color);
     if (s.isNone) { strokeOpacity = 0; strokeWidth = 0; }
-    else if (s.color) { strokeColor = s.color; strokeOpacity = 1; strokeWidth = 4; }
+    else if (s.color) { strokeColor = s.color; strokeOpacity = 1; strokeWidth = defaultStrokeWidth; }
   }
   if (style["stroke-width"] !== undefined) strokeWidth = parseFloat(style["stroke-width"]);
   if (style["stroke-opacity"] !== undefined) strokeOpacity = Number(style["stroke-opacity"]);
@@ -325,6 +455,43 @@ function parsePoints(s: string): number[][] {
   return pts;
 }
 
+// A rect's corner radii: a missing (or invalid) rx or ry takes the other's
+// value, and neither exceeds half the side.
+function rectRadii(attrs: Record<string, string>, w: number, h: number): [number, number] {
+  const read = (v: string | undefined): number | null => {
+    const x = parseFloat(v as string);
+    return Number.isFinite(x) && x >= 0 ? x : null;
+  };
+  const rx = read(attrs.rx), ry = read(attrs.ry);
+  return [Math.min(rx ?? ry ?? 0, w / 2), Math.min(ry ?? rx ?? 0, h / 2)];
+}
+
+// Clockwise on screen from the end of the top left corner, as SVG draws it.
+function roundedRectSubpath(x: number, y: number, w: number, h: number, rx: number, ry: number): number[][] {
+  const K = 0.5522847498307936; // quarter ellipse as one cubic
+  const sp: number[][] = [[x + rx, y, 0]];
+  const line = (tx: number, ty: number) => {
+    const [ax, ay] = sp[sp.length - 1];
+    if (Math.abs(tx - ax) < 1e-12 && Math.abs(ty - ay) < 1e-12) return;
+    sp.push(...cornersToSubpath([[ax, ay], [tx, ty]], false).slice(1));
+  };
+  // From the current point to (tx, ty); (cx, cy) is the square corner between them.
+  const corner = (cx: number, cy: number, tx: number, ty: number) => {
+    const [ax, ay] = sp[sp.length - 1];
+    sp.push(
+      [ax + (cx - ax) * K, ay + (cy - ay) * K, 0],
+      [tx + (cx - tx) * K, ty + (cy - ty) * K, 0],
+      [tx, ty, 0],
+    );
+  };
+  const r = x + w, b = y + h;
+  line(r - rx, y); corner(r, y, r, y + ry);
+  line(r, b - ry); corner(r, b, r - rx, b);
+  line(x + rx, b); corner(x, b, x, b - ry);
+  line(x, y + ry); corner(x, y, x + rx, y);
+  return sp;
+}
+
 // Build the y-down subpaths for one drawable element (before any transform).
 function elementSubpaths(tag: string, attrs: Record<string, string>): number[][][] {
   switch (tag) {
@@ -332,7 +499,8 @@ function elementSubpaths(tag: string, attrs: Record<string, string>): number[][]
       return parsePathToSubpaths(attrs.d || "");
     case "rect": {
       const x = num(attrs.x), y = num(attrs.y), w = num(attrs.width), h = num(attrs.height);
-      // Rounded corners approximated as sharp.
+      const [rx, ry] = rectRadii(attrs, w, h);
+      if (rx > 0 && ry > 0) return [roundedRectSubpath(x, y, w, h, rx, ry)];
       return [cornersToSubpath([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true)];
     }
     case "circle": {
@@ -379,12 +547,10 @@ function applyAffineLinear(m: Affine, dx: number, dy: number): number[] {
   return [m[0] * dx + m[2] * dy, m[1] * dx + m[3] * dy];
 }
 
-// A <stop>'s color: stop-color/stop-opacity are their own attributes (or
-// inline style), not part of readStyleProps' fill/stroke key set.
-function parseStopColor(attrs: Record<string, string>): Color {
-  const inline = parseStyleString(attrs.style || "");
-  const tok = inline["stop-color"] ?? attrs["stop-color"] ?? "#000000";
-  const { color } = parseColorToken(tok);
+// A <stop>'s color, from its attribute, a <style> rule or inline style.
+function parseStopColor(stop: XmlNode, styleOf: StyleReader): Color {
+  const style = styleOf(stop);
+  const { color } = parseColorToken(style["stop-color"] ?? "#000000", style.color);
   return color ?? Color.parse("#000000");
 }
 
@@ -400,6 +566,7 @@ function resolveGradientFill(
   fillTok: string,
   defs: Map<string, XmlNode>,
   m: Affine,
+  styleOf: StyleReader,
 ): { colors: Color[]; direction: number[] } | null {
   const match = /^url\(#([^)]+)\)$/.exec(fillTok.trim());
   if (!match) return null;
@@ -407,7 +574,7 @@ function resolveGradientFill(
   if (!node || node.tag !== "linearGradient") return null;
   const stops = (node.children || []).filter((c) => c.tag === "stop");
   if (stops.length === 0) return null;
-  const colors = stops.map((s) => parseStopColor(s.attrs || {}));
+  const colors = stops.map((s) => parseStopColor(s, styleOf));
   const x1 = pctOrFrac(node.attrs.x1, 0), y1 = pctOrFrac(node.attrs.y1, 0);
   const x2 = pctOrFrac(node.attrs.x2, 1), y2 = pctOrFrac(node.attrs.y2, 0);
   const [dx, dy] = applyAffineLinear(m, x2 - x1, y2 - y1);
@@ -416,6 +583,47 @@ function resolveGradientFill(
   // of all point geometry -- negating now keeps it consistent with the
   // (soon-to-be-flipped) visible shape.
   return { colors, direction: [dx, -dy] };
+}
+
+// The element a <use> points at: `href`, or the older `xlink:href`, to an id
+// in the same document.
+function useTarget(node: XmlNode, defs: Map<string, XmlNode>): XmlNode | null {
+  const href = (node.attrs.href ?? node.attrs["xlink:href"] ?? "").trim();
+  return href.startsWith("#") ? defs.get(href.slice(1)) ?? null : null;
+}
+
+/**
+ * How many elements, and points in their shapes, the <use>s of one document may
+ * copy: nested ones multiply, so a small file can ask for billions. What the
+ * document draws in place is not counted.
+ */
+const MAX_USE_ELEMENTS = 100_000;
+const MAX_USE_POINTS = 2_000_000;
+
+interface Viewport { width: number; height: number }
+
+function parseViewBox(v: string | undefined): [number, number, number, number] | null {
+  const n = (v ?? "").trim().split(/[\s,]+/).map(Number);
+  return n.length === 4 && n.every(Number.isFinite) && n[2] > 0 && n[3] > 0 ? (n as [number, number, number, number]) : null;
+}
+
+// A width/height attribute in absolute units; null when missing or a percentage.
+function absoluteLength(v: string | undefined): number | null {
+  if (v == null || v.trim().endsWith("%")) return null;
+  const x = parseFloat(v);
+  return Number.isFinite(x) && x > 0 ? x : null;
+}
+
+// Map a viewBox onto a viewport at the origin, as preserveAspectRatio says.
+function viewBoxTransform([bx, by, bw, bh]: [number, number, number, number], view: Viewport, preserve = ""): Affine {
+  let sx = view.width / bw, sy = view.height / bh;
+  const mode = preserve.trim();
+  if (!/^none\b/.test(mode)) sx = sy = /\bslice\b/.test(mode) ? Math.max(sx, sy) : Math.min(sx, sy);
+  const at = (axis: "x" | "Y"): number => {
+    const m = new RegExp(`${axis}(Min|Mid|Max)`).exec(mode);
+    return m?.[1] === "Min" ? 0 : m?.[1] === "Max" ? 1 : 0.5;
+  };
+  return [sx, 0, 0, sy, (view.width - bw * sx) * at("x") - bx * sx, (view.height - bh * sy) * at("Y") - by * sy];
 }
 
 // Build a clip VMobject from a <clipPath>'s drawable children (rect/circle
@@ -434,10 +642,18 @@ function applyClipPath(
   if (!node || node.tag !== "clipPath") return mob;
 
   const clipMob = new VMobject();
-  for (const child of node.children || []) {
-    if (!DRAWABLE.has(child.tag)) continue;
+  for (let child of node.children || []) {
     let childM = m;
     if (child.attrs?.transform) childM = compose(m, parseTransform(child.attrs.transform));
+    if (child.tag === "use") {
+      // A <use> in a <clipPath> may only point at a shape.
+      const target = useTarget(child, defs);
+      if (!target) continue;
+      childM = compose(childM, [1, 0, 0, 1, num(child.attrs.x), num(child.attrs.y)]);
+      if (target.attrs?.transform) childM = compose(childM, parseTransform(target.attrs.transform));
+      child = target;
+    }
+    if (!DRAWABLE.has(child.tag)) continue;
     for (const sp of elementSubpaths(child.tag, child.attrs || {})) {
       if (!sp || sp.length < 1) continue;
       clipMob.subpathStarts.push(clipMob.points.length);
@@ -460,7 +676,9 @@ export class SVGMobject extends VGroup {
   /** Drawable mobjects keyed by their SVG element id (or nearest ancestor
    *  <g id>). One id can map to several mobjects (a <g id> containing many
    *  drawables). Ids inside <defs>/<clipPath>/... never appear here -- those
-   *  are consumed for url(#id) resolution, not rendered content. */
+   *  are consumed for url(#id) resolution, not rendered content. What a <use>
+   *  draws is listed under the <use>'s id (or its nearest ancestor's), not
+   *  under the ids of the elements it copies. */
   readonly ids = new Map<string, VMobject[]>();
   /** Bounds of the parsed geometry in the SVG's OWN (y-down) coordinate
    *  space, before the y-flip / world fit. Lets loaders (mermaid text
@@ -474,6 +692,16 @@ export class SVGMobject extends VGroup {
     this.config = config;
     const tree = parseXML(String(svgString));
     const defs = collectDefs(tree);
+    const styleOf = makeStyleReader(collectCssRules(tree));
+    const specDefaults = config.fidelity === "svg";
+    const viewBox = parseViewBox(tree.attrs?.viewBox);
+    const rootWidth = absoluteLength(tree.attrs?.width), rootHeight = absoluteLength(tree.attrs?.height);
+    // The document's own viewport, when it declares one.
+    const viewport: Viewport | null = rootWidth && rootHeight
+      ? { width: rootWidth, height: rootHeight }
+      : viewBox && { width: viewBox[2], height: viewBox[3] };
+    // Its size in the units the shapes use: what "100%" means in the file.
+    const userSpace: Viewport | null = viewBox ? { width: viewBox[2], height: viewBox[3] } : viewport;
 
     const overrideFill = config.fillColor ?? config.color ?? null;
     const overrideStroke = config.strokeColor ?? null;
@@ -482,19 +710,32 @@ export class SVGMobject extends VGroup {
 
     // Depth-first walk accumulating transform (parent->child), style, and the
     // nearest id (an element's own id wins over an inherited <g id>).
-    const walk = (node: XmlNode, transform: Affine, parentStyle: Record<string, string>, inheritedId: string | null) => {
+    // `instance` is set inside a <use>: the ids of the copied elements name the
+    // originals, so everything in the copy is recorded under the <use>'s id.
+    const walk = (
+      node: XmlNode, transform: Affine, parentStyle: Record<string, string>, inheritedId: string | null, instance = false,
+    ) => {
       // Definition-only containers (<defs>, <clipPath>, <linearGradient>,
       // ...): their contents are referenced by id elsewhere, not rendered
       // in place -- don't descend into them at all.
       if (NON_RENDERING_CONTAINERS.has(node.tag)) return;
+      if (instance && !countCopy(1, 0)) return;
 
       const attrs = node.attrs || {};
-      const effectiveId = attrs.id || inheritedId;
+      const effectiveId = (!instance && attrs.id) || inheritedId;
       // Accumulate this node's own transform (present on <g> and any element).
       let m = transform;
       if (attrs.transform) m = compose(m, parseTransform(attrs.transform));
       // Merge inherited style with this node's props (child overrides).
-      const style = { ...parentStyle, ...readStyleProps(attrs) };
+      const style = { ...parentStyle, ...styleOf(node) };
+
+      if (node.tag === "use") {
+        const target = useTarget(node, defs);
+        open.add(node);
+        if (target) instantiate(node, target, m, style, effectiveId);
+        open.delete(node);
+        return;
+      }
 
       if (DRAWABLE.has(node.tag)) {
         const subpaths = elementSubpaths(node.tag, attrs);
@@ -507,15 +748,16 @@ export class SVGMobject extends VGroup {
             mob.points.push([x, y, 0]); // still y-down; flipped globally later
           }
         }
+        if (instance && !countCopy(0, mob.points.length)) return;
         if (mob.points.length) {
-          const gradient = style.fill ? resolveGradientFill(style.fill, defs, m) : null;
+          const gradient = style.fill ? resolveGradientFill(style.fill, defs, m, styleOf) : null;
           // A url(#...) fill isn't a color resolveStyle understands; resolve
           // stroke/opacity normally, then layer the gradient's colors on top
           // (config-level overrideFill still wins over an SVG-authored fill,
           // gradient or otherwise -- matching the existing override contract).
           let styleForResolve = style;
           if (gradient) { const { fill: _fill, ...rest } = style; styleForResolve = rest; }
-          const s = resolveStyle(styleForResolve, overrideFill, overrideStroke);
+          const s = resolveStyle(styleForResolve, overrideFill, overrideStroke, specDefaults ? 1 : 4);
           mob.fillColor = s.fillColor;
           mob.fillOpacity = s.fillOpacity;
           mob.strokeColor = s.strokeColor;
@@ -526,7 +768,14 @@ export class SVGMobject extends VGroup {
             mob.gradientColors = gradient.colors;
             mob.sheenDirection = gradient.direction;
           }
+          const fillRule = keyword(style["fill-rule"], ["nonzero", "evenodd"]) ?? (specDefaults ? "nonzero" : undefined);
+          if (fillRule) mob.fillRule = fillRule;
           if (attrs["clip-path"]) mob = applyClipPath(mob, attrs["clip-path"], defs, m);
+          // Set on the final mobject: clipping builds a new one.
+          const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"]) ?? (specDefaults ? "butt" : undefined);
+          const join = keyword(style["stroke-linejoin"], ["miter", "round", "bevel"]) ?? (specDefaults ? "miter" : undefined);
+          if (cap) mob.lineCap = cap;
+          if (join) mob.lineJoin = join;
           if (mob.points.length) {
             mobs.push(mob);
             // Record on the FINAL mob (applyClipPath may have replaced it).
@@ -539,14 +788,58 @@ export class SVGMobject extends VGroup {
         }
       }
 
-      for (const child of node.children || []) walk(child, m, style, effectiveId);
+      open.add(node);
+      for (const child of node.children || []) walk(child, m, style, effectiveId, instance);
+      open.delete(node);
+    };
+
+    // The elements being drawn right now, from the root down through any <use>.
+    const open = new Set<XmlNode>();
+    // What the <use>s have copied so far. False once that is over a limit:
+    // nothing more is copied then, and the warning is given once.
+    let copiedElements = 0, copiedPoints = 0, full = false;
+    const countCopy = (elements: number, points: number): boolean => {
+      if (full) return false;
+      copiedElements += elements;
+      copiedPoints += points;
+      if (copiedElements <= MAX_USE_ELEMENTS && copiedPoints <= MAX_USE_POINTS) return true;
+      full = true;
+      console.warn(`[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
+      return false;
+    };
+    // Draw a <use>'s target in its place: moved by the <use>'s x and y, and
+    // with a <symbol>'s (or <svg>'s) viewBox fitted to its width and height.
+    const instantiate = (use: XmlNode, target: XmlNode, m: Affine, style: Record<string, string>, id: string | null) => {
+      if (open.has(target)) return; // refers to itself or to something it is inside
+      if (full) return;
+      let at = compose(m, [1, 0, 0, 1, num(use.attrs.x), num(use.attrs.y)]);
+      if (target.tag !== "symbol" && target.tag !== "svg") {
+        walk(target, at, style, id, true);
+        return;
+      }
+      if (!countCopy(1, 0)) return;
+      const t = target.attrs || {};
+      if (t.transform) at = compose(at, parseTransform(t.transform));
+      const box = parseViewBox(t.viewBox);
+      if (box) {
+        // Without a size, a symbol fills the space the document's shapes are drawn in.
+        const width = absoluteLength(use.attrs.width) ?? absoluteLength(t.width) ?? userSpace?.width ?? box[2];
+        const height = absoluteLength(use.attrs.height) ?? absoluteLength(t.height) ?? userSpace?.height ?? box[3];
+        at = compose(at, viewBoxTransform(box, { width, height }, t.preserveAspectRatio));
+      }
+      const inner = { ...style, ...styleOf(target) };
+      open.add(target);
+      for (const child of target.children || []) walk(child, at, inner, id, true);
+      open.delete(target);
     };
 
     // Root style seeds the SVG defaults (fill black, no stroke) plus any style
     // declared on the <svg> element itself.
-    walk(tree, IDENTITY.slice() as Affine, readStyleProps(tree.attrs || {}), null);
+    walk(tree, IDENTITY.slice() as Affine, styleOf(tree), null);
 
-    this.add(...mobs);
+    // Not add(...mobs): a large file has more shapes than a call takes
+    // arguments. They are new and distinct, so add()'s checks have nothing to find.
+    for (const mob of mobs) this.submobjects.push(mob);
 
     // Record the geometry's bounds in SVG space (points are still y-down
     // here), for loaders that need the svg->world mapping afterwards.
@@ -560,6 +853,19 @@ export class SVGMobject extends VGroup {
       }
     }
     if (minX <= maxX) this.sourceBounds = { minX, minY, maxX, maxY };
+
+    if (specDefaults && viewport) {
+      // Fit the document's box, not its shapes: y-down user space -> viewport
+      // -> world, with the box centred on `point`.
+      const fit = viewBox ? viewBoxTransform(viewBox, viewport, tree.attrs.preserveAspectRatio) : IDENTITY;
+      const scale = config.width != null ? config.width / viewport.width : (config.height ?? 2) / viewport.height;
+      const c = config.point ?? [0, 0, 0];
+      this.applyToPoints((p) => {
+        const [x, y] = applyAffine(fit, p[0], p[1]);
+        return [c[0] + (x - viewport.width / 2) * scale, c[1] - (y - viewport.height / 2) * scale, c[2] ?? 0];
+      });
+      return;
+    }
 
     // The SVG coordinate space is y-DOWN. Flip Y exactly once so the result is
     // upright in manim's y-UP world. (Small SVG-y -> large world-y.)
@@ -592,7 +898,9 @@ export class SVGMobject extends VGroup {
       const available = [...this.ids.keys()].join(", ") || "(none)";
       throw new Error(`SVGMobject.byId: no drawable element with id "${id}". Available ids: ${available}`);
     }
-    return new VGroup(...list);
+    const group = new VGroup();
+    for (const mob of list) group.submobjects.push(mob); // as in the constructor: may be too many to spread
+    return group;
   }
 }
 

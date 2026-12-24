@@ -207,7 +207,8 @@ The provider's words do not have to match the script's spacing. A bookmark is
 matched to the provider's words by letters and digits, so free-standing
 punctuation, a number the provider splits (`3.14` as `3` and `14`) or spells out
 (`3` as `three`), and text without spaces (Chinese, Japanese) all land on the
-word that follows the bookmark.
+word that follows the bookmark. A bookmark after the last word fires when that
+word ends.
 
 ## Voiceover in the browser (live speech)
 
