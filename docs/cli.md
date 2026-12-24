@@ -34,6 +34,7 @@ Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--every-frame] [--json] [--output <file>]
                 [--from <s>] [--to <s>] [--fps <n>] [--min-text-px <n>]
                 [--fail-on error|warning|note] [--storyboard <dir>]
+                [--no-marks] [--before <file>] [--before-scene <name>]
 ```
 
 Runs a scene without encoding and checks what is on screen for layout problems:
@@ -58,8 +59,18 @@ saying what was written goes to stderr. With `--from`/`--to` only the frames
 whose time is inside that window are drawn. It cannot be combined with
 `--every-frame`, and it needs `@napi-rs/canvas`. Problems are boxed in red with
 their number, 1 for the first problem of the report; stderr lists each number
-with the problem's `key`. See
-[measurement.md](measurement.md#storyboards).
+with the problem's `key`. `--no-marks` leaves the boxes out of the pictures; the
+list on stderr stays. See [measurement.md](measurement.md#storyboards).
+
+`--before <file>` compares with an earlier version of the scene and writes
+`before-after-01.png` and so on instead: each moment before the change on the
+left and after it on the right, three pairs to a sheet. It takes the scene of the
+same name from that file; `--before-scene <name>` names another, and on its own
+compares two scenes of one file. stderr says which problems are resolved,
+unresolved, new or unknown. The report and the exit status stay those of
+`<file>`. A file with relative imports needs them where the copy is, so keep the
+earlier version beside the new one. The three flags need `--storyboard`. See
+[measurement.md](measurement.md#before-and-after).
 
 ---
 

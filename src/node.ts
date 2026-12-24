@@ -22,7 +22,9 @@ import type { EncoderPreset } from "./core/encoder_settings.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
 import type { ContactSheet, ContactSheetBox, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
 import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
-import { visibleFrame } from "./measure/spaces.ts";
+import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
+import type { ComparableReport, ComparedProblem } from "./measure/before_after.ts";
+import { isThreeDCamera, visibleFrame } from "./measure/spaces.ts";
 import type { MotionReport, NumberedProblem, StoryboardFrame } from "./measure/motion.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
@@ -343,13 +345,7 @@ export async function renderStoryboard(
   contactSheetLayout(0, sheet);
   const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
   const { explicit, frames } = storyboardFrames(report, window);
-  const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
-  const seeker = await createFrameSeeker(sceneOrConstruct, {
-    ...renderOptions,
-    ...(sized ? {} : { pixelWidth: sheet.tileWidth ?? 960, pixelHeight: sheet.tileHeight ?? 540 }),
-    fps: report.fps,
-    keep: frames.map((f) => f.frame),
-  });
+  const seeker = await storyboardSeeker(sceneOrConstruct, report.fps, frames, renderOptions, sheet);
   const drop = dropIdentical ?? !explicit;
   const entries: StoryboardEntry[] = [];
   const shown: ContactSheetFrame[] = [];
@@ -374,6 +370,176 @@ export async function renderStoryboard(
   const sheets = await contactSheets(shown, { ...sheet, canvasModule });
   sheets.forEach((s, i) => { for (const tile of s.tiles) { shownEntries[tile.frame].sheet = i; shownEntries[tile.frame].tile = tile; } });
   return { sheets, frames: entries, fps: seeker.fps, pixelWidth: seeker.pixelWidth, pixelHeight: seeker.pixelHeight };
+}
+
+/** Run a scene once, keeping only the frames a storyboard shows, at the tile's size unless a size was asked for. */
+function storyboardSeeker(scene: any, fps: number, frames: ReadonlyArray<StoryboardFrame>, renderOptions: RenderOptions, sheet: ContactSheetOptions): Promise<FrameSeeker> {
+  const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
+  return createFrameSeeker(scene, {
+    ...renderOptions,
+    ...(sized ? {} : { pixelWidth: sheet.tileWidth ?? 960, pixelHeight: sheet.tileHeight ?? 540 }),
+    fps,
+    keep: frames.map((f) => f.frame),
+  });
+}
+
+/** One of the two scenes of a {@link renderStoryboardComparison}: the scene, and the `inspectMotion()` report of it. */
+export interface StoryboardSubject {
+  scene: any;
+  report: ComparableReport & Pick<MotionReport, "fps">;
+}
+
+/** What the camera showed at a frame, to tell a moved object from a moved camera. */
+export interface StoryboardCameraView {
+  /** Middle of the visible frame, in scene units. */
+  center: number[];
+  /** Size of the visible frame, in scene units. */
+  width: number;
+  height: number;
+  /** Roll in radians. */
+  rotation: number;
+  /** 3D cameras only: the viewing angles in radians. */
+  phi?: number;
+  theta?: number;
+  gamma?: number;
+}
+
+/** One side of a pair: a frame, how it was captioned and what was seen there. */
+export interface StoryboardPairSide extends StoryboardFrame {
+  caption: string;
+  /** Where it is on the pair's sheet, or null when the pair was dropped. */
+  tile: ContactSheetTile | null;
+  /** The problems this side's report saw at the frame, by the comparison's numbers. Boxed unless `marks` is false. */
+  problems: NumberedProblem[];
+  camera: StoryboardCameraView | null;
+}
+
+/** Two frames of the same moment, before on the left and after on the right. */
+export interface StoryboardPairEntry {
+  /** null when the scene has no such frame: its tile is empty and says so. */
+  before: StoryboardPairSide | null;
+  after: StoryboardPairSide | null;
+  /** Which sheet it is on (0-based), or null when it was dropped. */
+  sheet: number | null;
+  /** Both pictures equal those of the pair before it, and neither shows a further problem. */
+  dropped?: "identical";
+  /** The two pictures are the same, pixel for pixel (null when a side is missing). */
+  samePicture: boolean | null;
+  /** The camera showed the same view on both sides (null when a side is missing). */
+  sameCamera: boolean | null;
+  /** Seconds by which the moment comes later after the change (null when a side is missing). */
+  timeShift: number | null;
+}
+
+export interface StoryboardComparison {
+  sheets: ContactSheet[];
+  /** Every pair, in order, dropped ones included. */
+  pairs: StoryboardPairEntry[];
+  /** What became of each problem. Their numbers are the ones on the boxes, the same on both sides. */
+  problems: ComparedProblem[];
+}
+
+/**
+ * Draw two versions of a scene side by side (#173): for every moment of the
+ * storyboard, the frame before a change on the left and the one after it on the
+ * right, three pairs to a sheet. Each side is a scene and its `inspectMotion()`
+ * report, both sampled alike. A problem has one number on both sides, and
+ * `problems` says whether it is unresolved, resolved, new or unknown (see
+ * `compareProblems`). Takes `renderStoryboard`'s options; `sheet.columns` must
+ * be even. Returns PNG bytes; writes nothing.
+ *
+ * ```ts
+ * const opts = { sampling: { mode: "segments" }, allOccurrences: true };
+ * const { sheets, problems } = await renderStoryboardComparison(
+ *   { scene: Draft, report: await inspectMotion(Draft, opts) },
+ *   { scene: Fixed, report: await inspectMotion(Fixed, opts) },
+ * );
+ * ```
+ */
+export async function renderStoryboardComparison(
+  before: StoryboardSubject, after: StoryboardSubject, options: StoryboardOptions = {},
+): Promise<StoryboardComparison> {
+  const { sheet: given = {}, dropIdentical, window, marks = true, ...renderOptions } = options;
+  const sheet: ContactSheetOptions = { columns: 2, rows: 3, ...given };
+  contactSheetLayout(0, sheet);
+  if (sheet.columns! % 2) throw new RangeError(`renderStoryboardComparison: sheet.columns must be even, to keep each pair in one row (got ${sheet.columns})`);
+  const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
+  const { explicit, pairs } = storyboardPairs(before.report, after.report, window);
+  const problems = compareProblems(before.report, after.report);
+  const sides = ["before", "after"] as const;
+  const seekers = {} as Record<(typeof sides)[number], FrameSeeker>;
+  for (const side of sides) {
+    const subject = side === "before" ? before : after;
+    seekers[side] = await storyboardSeeker(subject.scene, subject.report.fps, pairs.flatMap((p) => p[side] ?? []), renderOptions, sheet);
+  }
+
+  const drop = dropIdentical ?? !explicit;
+  const entries: StoryboardPairEntry[] = [];
+  const shown: ContactSheetFrame[] = [];
+  const shownPairs: StoryboardPairEntry[] = [];
+  type Picture = { data: Uint8ClampedArray; width: number; height: number };
+  const same = (a: Picture | null, b: Picture | null) => (a && b ? a.width === b.width && sameBytes(a.data, b.data) : a === b);
+  let previous: { pictures: Array<Picture | null>; seen: Set<string> } | null = null;
+  for (const pair of pairs) {
+    const pictures: Array<Picture | null> = [];
+    const parts: Array<StoryboardPairSide | null> = [];
+    const tiles: ContactSheetFrame[] = [];
+    for (const side of sides) {
+      const f = pair[side], seeker = seekers[side];
+      if (!f || f.frame >= seeker.frameCount) {
+        const named = (f ?? pair[side === "before" ? "after" : "before"])!;
+        pictures.push(null);
+        parts.push(null);
+        tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : `#${named.index}`}: no such frame` });
+        continue;
+      }
+      const picture = { data: await seeker.renderFrameRGBA(f.frame), width: seeker.pixelWidth, height: seeker.pixelHeight };
+      const camera = seeker.recording.snapshot(f.frame)?.camera ?? null;
+      const seen = comparedProblemsAtFrame(problems, side, f.frame);
+      const boxes = marks ? problemBoxes(seen, camera, picture.width, picture.height) : [];
+      const caption = `${side} ${storyboardCaption(f)}`;
+      pictures.push(picture);
+      parts.push({ ...f, caption, tile: null, problems: seen, camera: camera && cameraView(camera) });
+      tiles.push({ ...picture, caption, ...(boxes.length ? { boxes } : {}) });
+    }
+    const [b, a] = parts;
+    const entry: StoryboardPairEntry = {
+      before: b, after: a, sheet: null,
+      samePicture: b && a ? same(pictures[0], pictures[1]) : null,
+      sameCamera: b?.camera && a?.camera ? sameView(b.camera, a.camera) : null,
+      timeShift: b && a ? a.time - b.time : null,
+    };
+    entries.push(entry);
+    const seen = new Set(parts.flatMap((p, i) => (p?.problems ?? []).map((q) => `${sides[i]} ${q.number}`)));
+    const nothingNew = !marks || [...seen].every((k) => previous?.seen.has(k));
+    if (drop && previous && nothingNew && pictures.every((p, i) => same(p, previous!.pictures[i]))) { entry.dropped = "identical"; continue; }
+    previous = { pictures, seen };
+    shown.push(...tiles);
+    shownPairs.push(entry);
+  }
+  const sheets = await contactSheets(shown, { ...sheet, canvasModule });
+  sheets.forEach((s, i) => {
+    for (const tile of s.tiles) {
+      const entry = shownPairs[tile.frame >> 1], part = entry[sides[tile.frame % 2]];
+      entry.sheet = i;
+      if (part) part.tile = tile;
+    }
+  });
+  return { sheets, pairs: entries, problems };
+}
+
+function cameraView(camera: any): StoryboardCameraView {
+  const angles = isThreeDCamera(camera) ? { phi: camera.phi ?? 0, theta: camera.theta ?? 0, gamma: camera.gamma ?? 0 } : {};
+  // Camera effects (a shake, a kick) move the picture as a pan or roll of the camera would.
+  const [dx, dy] = camera.effectOffset ?? [0, 0];
+  const center = [camera.frameCenter[0] + dx, camera.frameCenter[1] + dy, camera.frameCenter[2] ?? 0];
+  return { center, ...visibleFrame(camera), rotation: (camera.rotation ?? 0) + (camera.effectRoll ?? 0), ...angles };
+}
+
+function sameView(a: StoryboardCameraView, b: StoryboardCameraView): boolean {
+  const flat = (v: StoryboardCameraView) => [...v.center, v.width, v.height, v.rotation, v.phi ?? 0, v.theta ?? 0, v.gamma ?? 0];
+  const x = flat(a), y = flat(b);
+  return x.length === y.length && ("phi" in a) === ("phi" in b) && x.every((v, i) => Math.abs(v - y[i]) < 1e-6);
 }
 
 // Camera space is centred on the visible frame, y up, in the scene units the camera shows: map it onto the picture.
