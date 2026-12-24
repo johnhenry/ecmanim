@@ -182,6 +182,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - The ASS golden-frame tests (`test/ass-mobject.test.ts`) load the font their goldens were drawn with, DejaVu Sans 2.37, by name (or `ECMANIM_PINNED_FONT=<path>`) instead of the machine's default sans. On a machine whose default sans is another font (Noto Sans on NixOS, Helvetica on macOS) 20 of them failed with 1-3% pixel differences. Without that font they skip with the reason printed; in CI, or with `ECMANIM_REQUIRE_PINNED_FONT=1`, a missing font is a failure, and CI installs `fonts-dejavu-core` for the main test job. Test-only; no golden changed.
 - `ecmanim init` and the `py2ts` command import from the package name they were installed under, so their output resolves with `@johnhenry/ecmanim`. The `py2ts()` function's default is unchanged.
+- `Table.getCell()`, `getHighlightedCell()` and `addHighlightedCell()` return a cell of the right size after `table.scale()` (#245): `scale()` now also scales the table's `h_buff` and `v_buff`, as Manim CE does, and animations such as `table.animate.scale(2)` carry them along. A cell taken from a scaled table is therefore larger or smaller than before; tables that are not scaled are unchanged.
 - `renderGL` scene modules may import `@johnhenry/ecmanim/browser-three`.
 - The render-service worker no longer waits forever on a progress report that never settles (#190).
 - The `ecmanim-practical-authoring` skill's `layout.ts` imports `@johnhenry/ecmanim/node`.
