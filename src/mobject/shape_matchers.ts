@@ -8,7 +8,8 @@ import { Mobject, _registerBackgroundRectangle } from "./Mobject.ts";
 import { Rectangle, Line } from "./geometry.ts";
 import { RoundedRectangle } from "./polygram.ts";
 import * as V from "../core/math/vector.ts";
-import { YELLOW, BLACK, RED } from "../core/color.ts";
+import { YELLOW, RED } from "../core/color.ts";
+import { config as defaultConfig } from "../_config.ts";
 import type { ColorLike } from "../core/types.ts";
 
 export interface SurroundingRectangleConfig extends VMobjectConfig {
@@ -66,16 +67,21 @@ export interface BackgroundRectangleConfig extends VMobjectConfig {
   buff?: number | [number, number];
 }
 
-/** A filled rectangle placed behind `mobject`, or behind several given as an array (default translucent black). */
+/**
+ * A filled rectangle placed behind `mobject`, or behind several given as an
+ * array. The default colour is `config.background` when it is built, at 75%
+ * opacity: black unless you set another background there. A background given
+ * only to one `render()` call is not seen; pass `color` then.
+ */
 export class BackgroundRectangle extends SurroundingRectangle {
   originalFillOpacity: number;
 
   constructor(mobject: Mobject | Mobject[], config: BackgroundRectangleConfig = {}) {
     const fillOpacity = config.fillOpacity ?? 0.75;
     super(mobject, {
-      buff: config.buff ?? 0,
-      color: config.color ?? BLACK,
       ...config,
+      buff: config.buff ?? 0,
+      color: config.color ?? defaultConfig.background,
       fillOpacity,
       strokeWidth: config.strokeWidth ?? 0,
     });

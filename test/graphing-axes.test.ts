@@ -155,9 +155,9 @@ test("c2p places coordinates on the rendered axis line for an asymmetric xRange 
   // its zero-reference — producing a constant horizontal offset for any
   // range whose reference isn't the midpoint.
   const ax = new Axes({ xRange: [0, 70, 10], yRange: [0, 1, 0.5] });
-  const linePoints = ax.xAxis.axisLine.points;
-  const lineStartX = linePoints[0][0];
-  const lineEndX = linePoints[linePoints.length - 1][0];
+  // From the start to the tip's point; the shaft itself stops at the tip's base (#127).
+  const lineStartX = ax.xAxis.axisLine.getStart()[0];
+  const lineEndX = ax.xAxis.axisLine.getEnd()[0];
   assert.ok(Math.abs(ax.c2p(0, 0)[0] - lineStartX) < 1e-9);
   assert.ok(Math.abs(ax.c2p(70, 0)[0] - lineEndX) < 1e-9);
 
@@ -218,8 +218,8 @@ test("c2p reflects a shift() applied after construction (issue #2)", () => {
 
   // The shifted c2p() output must still land exactly on the shifted,
   // rendered axis line.
-  const lineStartX = ax.xAxis.axisLine.points[0][0];
-  const lineEndX = ax.xAxis.axisLine.points[ax.xAxis.axisLine.points.length - 1][0];
+  const lineStartX = ax.xAxis.axisLine.getStart()[0];
+  const lineEndX = ax.xAxis.axisLine.getEnd()[0];
   assert.ok(Math.abs(ax.c2p(-4, 0)[0] - lineStartX) < 1e-9);
   assert.ok(Math.abs(ax.c2p(4, 0)[0] - lineEndX) < 1e-9);
 
@@ -232,9 +232,9 @@ test("c2p reflects a shift() applied after construction (issue #2)", () => {
   // construction shift (issue #2) must compose correctly.
   const ax2 = new Axes({ xRange: [0, 70, 10], yRange: [0, 1, 0.5] });
   ax2.shift([3, -2, 0]);
-  const l2 = ax2.xAxis.axisLine.points;
-  assert.ok(Math.abs(ax2.c2p(0, 0)[0] - l2[0][0]) < 1e-9);
-  assert.ok(Math.abs(ax2.c2p(70, 0)[0] - l2[l2.length - 1][0]) < 1e-9);
+  const l2 = ax2.xAxis.axisLine;
+  assert.ok(Math.abs(ax2.c2p(0, 0)[0] - l2.getStart()[0]) < 1e-9);
+  assert.ok(Math.abs(ax2.c2p(70, 0)[0] - l2.getEnd()[0]) < 1e-9);
 });
 
 test("NumberPlane with LogBase scaling maps 100 correctly", () => {

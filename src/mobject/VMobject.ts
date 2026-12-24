@@ -896,8 +896,16 @@ export class VMobject extends Mobject {
     return this;
   }
 
-  // Fill/stroke with a gradient across the mobject; stored for the renderer.
+  /**
+   * On a shape: fill and stroke with one smooth gradient across it. On a group
+   * (submobjects and no points of its own): colour the family members in
+   * sequence along the gradient, one flat colour each, as CE does (see
+   * {@link setSubmobjectColorsByGradient}).
+   */
   setColorByGradient(...colors: ColorLike[]): this {
+    if (colors.length > 0 && this.points.length === 0 && this.submobjects.length > 0) {
+      return this.setSubmobjectColorsByGradient(...colors);
+    }
     this.gradientColors = colors.map((c) => Color.parse(c));
     if (colors.length > 0) {
       this.fillColor = Color.parse(colors[0]);

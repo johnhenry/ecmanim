@@ -534,9 +534,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`Write` is `Create`-based, not `DrawBorderThenFill`-based.** It reproduces CE's border-then-fill
   look and length-based defaults, but `Write` still extends `Create` (so `instanceof Create` holds),
   and raster `Text` reveals as a typewriter rather than tracing glyph outlines.
-- **`DoubleArrow` is a plain `Line` with two tips.** It has no default `buff` (CE:
-  0.25) and does not retract the shaft to the tip bases; `Arrow` also leaves the
-  shaft running to the tip point. Tip length/width defaults and the length ratio clamp do match CE.
+- **Arrow tips are flat in the XY plane.** `Arrow` and `DoubleArrow` match CE's `buff`, tip sizes and
+  shafts that stop at the tip's base, but an `Arrow` that leaves the XY plane keeps its shaft running to
+  the tip's point (use `Arrow3D` there). `CurvedArrow` shafts also still run to the point.
 - **`StreamLines` is not a line-for-line port.** The `create` / `startAnimation` / `endAnimation`
   animations follow CE, but random choices (shuffle order, flow start offsets) use a seeded
   generator so renders are repeatable, `endAnimation` is closed-form in its progress instead of

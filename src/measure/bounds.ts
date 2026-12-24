@@ -490,7 +490,8 @@ export function measureAnchors(mob: Mobject, opts: AnchorOptions = {}): AnchorRe
     seen.add(m);
     if ((m.points?.length ?? 0) > 0 && typeof m.getSubpaths === "function" && !m._isImage && !m._isText) pathMembers.push(m);
   }
-  const firstPt = pathMembers.length ? pathMembers[0].points[0] : null;
+  // A DoubleArrow's first path is its shaft, which starts at the base of the start tip.
+  const firstPt = pathMembers.length ? (pathMembers[0].tipStart ? pathMembers[0].getStart() : pathMembers[0].points[0]) : null;
   const lastMember = pathMembers.length ? pathMembers[pathMembers.length - 1] : null;
   const lastPt = lastMember ? lastMember.points[lastMember.points.length - 1] : null;
   if (firstPt && lastPt) {

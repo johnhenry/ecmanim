@@ -189,6 +189,7 @@ export class Table extends VGroup {
         rows: this._nRows,
         cols: this._nCols,
         buff: [this.h_buff, this.v_buff],
+        uniformCells: true,
       });
     }
     this._entriesGroup = entriesGroup;

@@ -85,8 +85,8 @@ test("DoubleArrow tips default to 0.35, clamped to 0.25 * length", () => {
   near(d.tipLength, 0.35);
   const tipSpan = Math.abs(d.tipEnd.points[3][1] - d.tipEnd.points[6][1]);
   near(tipSpan, 0.35);
-  const s = new DoubleArrow([0, 0, 0], [1, 0, 0]);
-  near(s.tipLength, 0.25);
+  near(new DoubleArrow([0, 0, 0], [1, 0, 0], { buff: 0 }).tipLength, 0.25);
+  near(new DoubleArrow([0, 0, 0], [1, 0, 0]).tipLength, 0.125); // of the length left after the default buff
 });
 
 test("CurvedArrow / CurvedDoubleArrow tips default to 0.35", () => {
