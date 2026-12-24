@@ -4,7 +4,7 @@
 import { Animation, Create, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { Succession } from "./composition.ts";
-import { Wiggle } from "./extra.ts";
+import { Wiggle, functionFingerprint } from "./extra.ts";
 import { Circle } from "../mobject/geometry.ts";
 import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";
 import { YELLOW } from "../core/color.ts";
@@ -172,6 +172,14 @@ export class ApplyWave extends Animation {
     this.startPoints = [];
     this.axisMin = 0;
     this.axisSpan = 1;
+  }
+
+  /** Partial-movie cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([
+      this.direction, this.amplitude, this.wavelength, this.timeWidth, this.ripples,
+      this.waveFunc && functionFingerprint(this.waveFunc), functionFingerprint(this.rateFunc),
+    ]);
   }
 
   setup(): void {

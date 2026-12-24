@@ -135,6 +135,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- The options of `Flash`, `Wiggle`, `Circumscribe` and `ApplyWave` are part of the partial-movie cache key (#143), the older ones too (`nWiggles`, `fadeOut`, `amplitude`, `rateFunc`, ...). Changing only such an option used to give the same key, so a stale cached segment could be reused. Segments with these animations are rendered once more after the update.
 - **The Three/WebGL renderer honours fixed-in-frame and fixed-orientation mobjects** (#160). `addFixedInFrameMobjects()` / `fixInFrame()` and `addFixedOrientationMobjects()` were read only by the Canvas renderer, so under `renderGL` and the browser Three backend a title or HUD orbited with the 3D camera. `ThreeRenderer` now draws them as the Canvas renderer does: flat, on top of the scene, a fixed-in-frame mobject at its frame coordinates and a fixed-orientation mobject around the point its centre projects to. Scenes without such mobjects, and 2D cameras, render as before. `collectBuffers(mobjects, skip?)` takes an optional set of mobjects to leave out. See "Fixed-in-frame and fixed-orientation mobjects" in `docs/renderers.md`.
 - **A copy names its own children** (#237). `Mobject.copy()` copied a property
   that names a child (`axes.xAxis`, `numberLine.axisLine`, `arrow.tip`,
