@@ -186,6 +186,10 @@ compatibility rules" section of `AGENTS.md`.
 - The render-service worker no longer waits forever on a progress report that never settles (#190).
 - The `ecmanim-practical-authoring` skill's `layout.ts` imports `@johnhenry/ecmanim/node`.
 
+### Security
+
+- The built-in voiceover providers no longer build shell commands. The `"system"` provider passed the `voice` name to a shell without escaping it, so a crafted name could run commands; cache paths had the same problem in the `"system"` and `"silent"` providers and in `audioDurationSeconds()`. `say`, `espeak-ng`, `ffmpeg` and `ffprobe` now get their arguments directly, without a shell. Narration that starts with `-` is spoken instead of being read as an option.
+
 ## 0.20.0 — 2026-12-19
 
 ### Added
