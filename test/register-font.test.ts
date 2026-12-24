@@ -99,13 +99,18 @@ test("registerFont (Node): reads a path, registers vector outlines and queues th
 test("registerFont (Node): the real canvas knows the family after its fonts are set up", async (t) => {
   const sys = resolveFontPath();
   if (!sys) return t.skip("no system font file to register");
-  const { GlobalFonts } = await import("@napi-rs/canvas");
+  const { GlobalFonts, createCanvas } = await import("@napi-rs/canvas");
   assert.equal(GlobalFonts.has("Ecm Canvas Family 137"), false);
   registerFontSync(sys, "Ecm Canvas Family 137");
   autoRegisterFonts(GlobalFonts); // what render(), frame seekers, workers and the CLI call
   assert.equal(GlobalFonts.has("Ecm Canvas Family 137"), true);
   registerFontSync(sys, "Ecm Late Family 137"); // e.g. inside construct(): the canvas is already set up
   assert.equal(GlobalFonts.has("Ecm Late Family 137"), true);
+  // Registering the name again replaces the font on the canvas too.
+  const width = () => { const x = createCanvas(8, 8).getContext("2d"); x.font = '20px "Ecm Late Family 137"'; return x.measureText("AAAA").width; };
+  const before = width();
+  registerFontSync(boxFontBytes(), "Ecm Late Family 137");
+  assert.notEqual(width(), before);
   unregisterFont("Ecm Late Family 137");
   unregisterFont("Ecm Canvas Family 137");
 });

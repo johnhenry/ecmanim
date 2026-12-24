@@ -98,7 +98,7 @@ export async function loadVectorFont(pattern = "sans-serif") {
 export interface RegisteredFontEntry { family: string; path?: string; bytes?: Uint8Array; /** Hash of the font bytes, for the partial-cache key. */ digest?: string }
 
 const _registeredFonts: RegisteredFontEntry[] = [];
-const _appliedTo = new WeakMap<object, Set<RegisteredFontEntry>>();
+const _appliedTo = new WeakMap<object, Map<string, { entry: RegisteredFontEntry; key: any }>>();
 // The canvas module's GlobalFonts once a backend has set it up. A family
 // registered after that (e.g. inside construct()) is applied right away.
 let _liveGlobalFonts: any = null;
@@ -191,14 +191,18 @@ export function restoreRegisteredFonts(entries: RegisteredFontEntry[] | undefine
 export function applyRegisteredFonts(GlobalFonts: any): number {
   if (!GlobalFonts || _registeredFonts.length === 0) return 0;
   let done = _appliedTo.get(GlobalFonts);
-  if (!done) _appliedTo.set(GlobalFonts, (done = new Set()));
+  if (!done) _appliedTo.set(GlobalFonts, (done = new Map()));
   let n = 0;
   for (const e of _registeredFonts) {
-    if (done.has(e)) continue;
-    done.add(e);
+    const name = e.family.toLowerCase();
+    const old = done.get(name);
+    if (old?.entry === e) continue;
+    done.set(name, { entry: e, key: null });
     try {
-      if (e.path) GlobalFonts.registerFromPath(e.path, e.family);
-      else if (e.bytes) GlobalFonts.register(Buffer.from(e.bytes), e.family);
+      // The canvas keeps the first font of a family, so a replaced one is removed.
+      if (old?.key) GlobalFonts.remove?.(old.key);
+      const key = e.path ? GlobalFonts.registerFromPath(e.path, e.family) : GlobalFonts.register(Buffer.from(e.bytes!), e.family);
+      done.set(name, { entry: e, key });
       n++;
     } catch { /* ignore individual failures, as autoRegisterFonts does */ }
   }
