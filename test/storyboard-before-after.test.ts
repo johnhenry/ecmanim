@@ -189,6 +189,7 @@ test("a scene without play() or wait() has one frame, alone and in a comparison"
 });
 
 test("contactSheets: a long `before #3 t=` caption loses the start of its path, not the time", async () => {
+  // The default caption font: what the generic "sans-serif" measures depends on the machine and the tests before.
   const texts: string[] = [];
   const canvasModule = await import("@napi-rs/canvas");
   const spying = { ...canvasModule, createCanvas: (w: number, h: number) => {
@@ -199,7 +200,7 @@ test("contactSheets: a long `before #3 t=` caption loses the start of its path, 
   const tail = "scenes/a/very/long/path/that/does/not/fit/intro.ts:42";
   for (const head of ["before #3 t=1.50 ", "#3 t=1.50 "]) {
     texts.length = 0;
-    await contactSheets([{ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: head + tail }], { tileWidth: 420, tileHeight: 40, captionFontFamily: "sans-serif", canvasModule: spying });
+    await contactSheets([{ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: head + tail }], { tileWidth: 480, tileHeight: 40, canvasModule: spying });
     assert.ok(texts[0].startsWith(head + "...") && texts[0].endsWith("intro.ts:42"), texts[0]);
   }
 });
