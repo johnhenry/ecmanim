@@ -282,6 +282,17 @@ function importantValue(value: string): string | null {
   return rest.endsWith("!") ? rest.slice(0, -1).trimEnd() : null;
 }
 
+/** Declarations by lower-case name, those marked `!important` apart and without the flag. */
+function splitImportant(style: Record<string, string>): { decls: Record<string, string>; important: Record<string, string> } {
+  const decls: Record<string, string> = {}, important: Record<string, string> = {};
+  for (const [k, v] of Object.entries(style)) {
+    const forced = importantValue(v);
+    if (forced !== null) important[k.toLowerCase()] = forced;
+    else decls[k.toLowerCase()] = v;
+  }
+  return { decls, important };
+}
+
 // Read the tree's <style> blocks. Only selectors made of a tag, an id and
 // classes are understood (`path`, `.a`, `#b`, `rect.a.b`, `*`, and comma lists
 // of them); a rule with a combinator, an attribute selector or a pseudo-class
@@ -316,12 +327,7 @@ function collectCssRules(root: XmlNode): CssRule[] {
     const body = css.slice(open + 1, depth === 0 ? end - 1 : end);
     i = end;
     if (prelude.startsWith("@") || body.includes("{")) continue;
-    const decls: Record<string, string> = {}, important: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parseStyleString(body))) {
-      const forced = importantValue(v);
-      if (forced !== null) important[k.toLowerCase()] = forced;
-      else decls[k.toLowerCase()] = v;
-    }
+    const { decls, important } = splitImportant(parseStyleString(body));
     for (const selector of prelude.split(",")) {
       const m = /^(\*|[A-Za-z][\w-]*)?((?:[.#][\w-]+)*)$/.exec(selector.trim());
       if (!m || m[0] === "") continue;
@@ -353,8 +359,10 @@ function makeStyleReader(rules: CssRule[]): StyleReader {
       && (r.id === null || r.id === attrs.id)
       && r.classes.every((c) => classes.includes(c)));
     for (const r of matching) layer(r.decls);
-    if (attrs.style) layer(parseStyleString(attrs.style));
+    const inline = splitImportant(attrs.style ? parseStyleString(attrs.style) : {});
+    layer(inline.decls);
     for (const r of matching) layer(r.important);
+    layer(inline.important);
     // Back to the parent's value: `inherit`, and `color: currentColor`, which means the same.
     for (const k of Object.keys(props)) {
       const v = props[k].trim().toLowerCase();

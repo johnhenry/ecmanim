@@ -786,7 +786,11 @@ export class Scene {
       const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
       // Outlines, member by member; plain ones in the first member's fill colour add nothing.
       const fill = fam[0]?.fillColor?.toHex?.();
-      const outlines = fam.map((m) => strokeFingerprint(m, fill));
+      // Where one ends counts too, unless it is whole or, as Create starts, not drawn yet.
+      const outlines = fam.map((m) => {
+        const end = m?.strokeEnd ?? 1;
+        return strokeFingerprint(m, fill) + (end === 0 || end === 1 ? "" : `:end${Math.round(end * 1e4) / 1e4}`);
+      });
       const strokes = outlines.some(Boolean) ? `:strokes${fnv1a(outlines.join(";"))}` : "";
       parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}${strokes}`);
     }
