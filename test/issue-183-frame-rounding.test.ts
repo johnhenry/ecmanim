@@ -94,6 +94,9 @@ test("grid: a segment too short for a frame still runs its animation, updaters a
   });
   assert.equal(frames.length, 1);
   assert.ok(Math.abs(s.time - 0.1) < 1e-9);
+  // A frame drawn by hand is one the next segment does not draw.
+  const manual = await run(10, "grid", async (scene) => { await scene.wait(0); await scene.emitFrame(); await scene.wait(0.5); });
+  assert.equal(manual.frames.length, 5);
   // Ends on a frame anyway when the condition could only be checked there.
   const until = await run(10, "grid", async (scene) => { await scene.wait(0.01, { stopCondition: () => true }); });
   assert.equal(until.frames.length, 1);

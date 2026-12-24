@@ -109,6 +109,8 @@ With `"grid"`:
 - A segment too short to reach the next frame draws none. Its animation still
   ends in its final state, updaters and background tasks get the time, and the
   clock moves on. (A `wait()` with a `stopCondition` always draws at least one.)
+- `wait(0)` draws no frame, and frames you draw yourself with `scene.emitFrame()`
+  without moving `scene.time` count: the next segment draws that many fewer.
 - A drawn frame's state is a function of the clock, so a source sampled at
   `scene.time` gives the same value for the same time after a seek, backwards,
   or in a second pass.
