@@ -185,7 +185,8 @@ export class Star extends Polygram {
       // the default density); here the largest density that n has is used, and
       // density 1 gives the regular polygon.
       const d = Math.max(1, Math.min(density, Math.ceil(n / 2) - 1));
-      innerRadius = outerRadius * Math.cos((Math.PI * d) / n) / Math.cos((Math.PI * (d - 1)) / n);
+      // Fewer than three points have no polygram at all; they keep the half they had.
+      innerRadius = outerRadius * (n < 3 ? 0.5 : Math.cos((Math.PI * d) / n) / Math.cos((Math.PI * (d - 1)) / n));
     }
 
     const verts: number[][] = [];

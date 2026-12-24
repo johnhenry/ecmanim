@@ -89,7 +89,7 @@ test("Star's default inner radius is Manim CE's: where the chords of the polygra
 
 test("Star: innerRadius is used as given, and a density n has no polygram for still draws", () => {
   assert.ok(Math.abs(V.length(new Star(5, { innerRadius: 0.7 }).getVertices()[1]) - 0.7) < 1e-12);
-  for (const [n, density] of [[3, 2], [4, 2], [5, 9], [5, 1], [6, 3], [5, 0], [5, 2.5]]) {
+  for (const [n, density] of [[1, 2], [2, 2], [3, 2], [4, 2], [5, 9], [5, 1], [6, 3], [5, 0], [5, 2.5]]) {
     const r = V.length(new Star(n, { density }).getVertices()[1]);
     assert.ok(r > 0 && r < 1, `Star(${n}, density ${density}): ${r}`);
   }
