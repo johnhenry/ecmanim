@@ -94,9 +94,10 @@ compatibility rules" section of `AGENTS.md`.
   code, with no SVG asset, font or TeX. A bubble fits its body to `content`,
   takes the side its tail leaves on as `direction`, and has `getTip()`,
   `getBodyCenter()`, `moveTipTo()`, `pinTo()`, `addContent()` and
-  `positionMobjectInside()`. See [docs/icons.md](docs/icons.md), which also
-  lists what is not built yet (the body does not resize for later content,
-  `pinTo()` does not flip the bubble, and the remaining ManimGL drawings).
+  `positionMobjectInside()`. See [docs/icons.md](docs/icons.md).
+- The remaining ManimGL icons (#165): `Lightbulb`, `VideoIcon`, `DieFace`, `Clock` with the animation `ClockPassesTime`, `Speedometer`, `Laptop` (a flat drawing), `Dartboard` and `Piano`. `VectorizedEarth` is a globe with real coastlines, turned by `view: [longitude, latitude]`; it has its own entry point, `@johnhenry/ecmanim/earth`, so its 12 KB of outlines (Natural Earth 1:110m land, public domain) load only when used. Bubbles: `resizeToContent(buff?)`, `addContent(mobject, { resize: true })` and `pinTo(target, { autoFlip: true })`; the defaults are unchanged. See `docs/icons.md`.
+- Before/after storyboards (#173): `ecmanim inspect new.ts --storyboard <dir> --before old.ts` (or `--before-scene <name>`) writes `before-after-01.png` and so on, each moment before the change on the left and after it on the right, with one number for a problem on both sides, and lists which problems are resolved, unresolved, new or unknown. `--no-marks` draws a storyboard without boxes. The report and exit status do not change. From code: `renderStoryboardComparison` in `./node`; `compareProblems`, `comparedProblemsAtFrame` and `storyboardPairs` in `./measure`. See `docs/measurement.md`.
+- `inspect --storyboard` works for a scene that has no `play()` or `wait()` (#173): it stopped with `Storyboard failed: [object Object]`. `recordScene()` and `createFrameSeeker()` with `keep: [0]` failed on such a scene for the same reason.
 
 - **Docs: [Render service API](docs/service.md)**, a page for the 18 exports of
   `@johnhenry/ecmanim/service` (start a coordinator and a worker from code,

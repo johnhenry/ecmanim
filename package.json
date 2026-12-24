@@ -55,6 +55,10 @@
       "types": "./dist/skeletal.d.ts",
       "default": "./dist/skeletal.js"
     },
+    "./earth": {
+      "types": "./dist/earth.d.ts",
+      "default": "./dist/earth.js"
+    },
     "./physics/rapier2d": {
       "types": "./dist/physics/rapier2d.d.ts",
       "default": "./dist/physics/rapier2d.js"

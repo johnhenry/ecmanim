@@ -135,14 +135,15 @@ export async function loadContactSheetCanvas(importer: () => Promise<any> = () =
   }
 }
 
-/** Shorten `text` from the left (keeping the end, where the line number is) until it fits `maxWidth`. */
 /** The name the default caption font is registered under. */
 const CAPTION_FAMILY = "ecmanim-caption";
 
+/** Shorten `text` from the left (keeping the end, where the line number is) until it fits `maxWidth`. */
 function fitCaption(ctx: any, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
-  // Keep the `#idx t=` head and the tail of the location: "#3 t=1.50 ...intro.ts:42".
-  const cut = text.indexOf(" ", text.indexOf(" ") + 1);
+  // Keep the `#idx t=` head and the tail of the location: "#3 t=1.50 ...intro.ts:42", "before #3 t=1.50 ...intro.ts:42".
+  const time = /^(?:before |after )?#-?\d+ t=\S+ /.exec(text);
+  const cut = time ? time[0].length - 1 : text.indexOf(" ", text.indexOf(" ") + 1);
   const head = cut > 0 ? text.slice(0, cut + 1) : "";
   let tail = cut > 0 ? text.slice(cut + 1) : text;
   while (tail.length > 1 && ctx.measureText(`${head}...${tail}`).width > maxWidth) tail = tail.slice(1);

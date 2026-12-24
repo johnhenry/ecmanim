@@ -3,7 +3,9 @@
 // their shared Bubble base. Named after ManimGL's `svg/drawings.py`, which
 // builds the same shapes from TeX dingbats and SVG files; these are original
 // outlines, so they render identically in Node and the browser and need
-// neither MathJax nor an asset.
+// neither MathJax nor an asset. The ones made of several parts (Clock,
+// DieFace, Speedometer, ...) are in icons_composite.ts, and VectorizedEarth is
+// behind its own entry point (src/earth.ts).
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
@@ -91,8 +93,8 @@ const KAPPA = 0.5522847498;
  * points at the speaker. Not meant to be constructed directly; it has no outline of its own.
  */
 export class Bubble extends VMobject {
-  /** The side the tail leaves on, `-1` (left) or `1` (right), as constructed. */
-  readonly directionSign: -1 | 1;
+  /** The side the tail leaves on, `-1` (left) or `1` (right): as constructed, or as `pinTo(..., { autoFlip: true })` turned it. */
+  directionSign: -1 | 1;
   /** The mobject placed inside the body, if any. */
   content: Mobject | null = null;
   /** Indices of the points whose mean is the tip. */
@@ -109,11 +111,17 @@ export class Bubble extends VMobject {
   }
 
   /** Body size for the configured width/height, else fitted to the content, else `fallback`. */
-  protected _bodySize(config: BubbleConfig, fit: (w: number, h: number) => [number, number], fallback: [number, number]): [number, number] {
-    const fitted = config.content
-      ? fit(config.content.getWidth() + 2 * this._buff, config.content.getHeight() + 2 * this._buff)
-      : fallback;
+  protected _bodySize(config: BubbleConfig, fallback: [number, number]): [number, number] {
+    const fitted = config.content ? this._fit(config.content.getWidth(), config.content.getHeight()) : fallback;
     return [config.width ?? fitted[0], config.height ?? fitted[1]];
+  }
+
+  /** Replace the outline by one with a body `w` by `h` centered on the origin. */
+  protected _draw(_w: number, _h: number): void {}
+
+  /** The body size that fits content `w` by `h` with the bubble's `buff` around it. */
+  protected _fit(w: number, h: number): [number, number] {
+    return [w + 2 * this._buff, h + 2 * this._buff];
   }
 
   protected _finish(config: BubbleConfig): void {
@@ -145,8 +153,16 @@ export class Bubble extends VMobject {
   /**
    * Put the tip on a speaker: for a mobject, its upper corner on the side away from the tail (a bubble whose tail
    * leaves on the left sits up and to the right of the speaker, as in ManimGL); for a point, that point.
+   *
+   * `autoFlip: true` (ManimGL's `auto_flip`) first mirrors the bubble when that leaves it room: a speaker in the right
+   * half of the frame gets a tail on the right, so the bubble leans back over the frame, and the left half the reverse.
+   * A speaker exactly in the middle, x = 0, changes nothing. The content is never mirrored.
    */
-  pinTo(target: Mobject | number[]): this {
+  pinTo(target: Mobject | number[], options: { autoFlip?: boolean } = {}): this {
+    if (options.autoFlip) {
+      const x = target instanceof Mobject ? target.getCenter()[0] : target[0];
+      if (Math.abs(x) > 1e-9 && Math.sign(x) !== this.directionSign) this._flipOutline();
+    }
     if (target instanceof Mobject) return this.moveTipTo(target.getCorner([-this.directionSign, 1, 0]));
     return this.moveTipTo(target);
   }
@@ -157,13 +173,51 @@ export class Bubble extends VMobject {
     return this;
   }
 
-  /** Center `mobject` in the body and add it as a submobject, replacing earlier content. */
-  addContent(mobject: Mobject): this {
+  /** Mirror the outline, not the content, left to right about the body's center. */
+  protected _flipOutline(): void {
+    const x = this.getBodyCenter()[0];
+    this.points = this.points.map((p) => [2 * x - p[0], p[1], p[2]]);
+    this.directionSign = this.directionSign < 0 ? 1 : -1;
+  }
+
+  /**
+   * Center `mobject` in the body and add it as a submobject, replacing earlier content. The body keeps its size unless
+   * `resize: true`, which calls `resizeToContent()` afterwards.
+   */
+  addContent(mobject: Mobject, options: { resize?: boolean } = {}): this {
     if (this.content) this.remove(this.content);
     this.positionMobjectInside(mobject);
     this.content = mobject;
     this.add(mobject);
+    return options.resize ? this.resizeToContent() : this;
+  }
+
+  /**
+   * Redraw the outline to fit the content as it is now (ManimGL's `resize_to_content`), larger or smaller, with `buff`
+   * around it (default: the bubble's own). The tip stays where it is, so a pinned bubble stays pinned. The new outline
+   * is upright, with the tail and corners as constructed: a rotation or scale of the bubble is not kept in it. Without
+   * content nothing changes.
+   */
+  resizeToContent(buff?: number): this {
+    if (!this.content) return this;
+    if (buff != null) this._buff = buff;
+    const tip = this.getTip();
+    const z = this.getBodyCenter()[2];
+    const [w, h] = this._fit(this.content.getWidth(), this.content.getHeight());
+    this.points = [];
+    this.subpathStarts = [];
+    this._draw(w, h);
+    this.points = this.points.map((p) => [p[0], p[1], p[2] + z]);
+    const move = V.sub(tip, this.getTip());
+    this.points = this.points.map((p) => V.add(p, move));
+    this.positionMobjectInside(this.content);
     return this;
+  }
+
+  /** Partial-movie-cache fingerprint: a bubble and its mirror image have the same center and point count. */
+  _fingerprintExtra(): string {
+    // An outline replaced from elsewhere (become(), a Transform) may have fewer points than the tip's indices.
+    return this._tipPoints.length && this._tipPoints.every((i) => i < this.points.length) ? `tip:${this.getTip().map((v) => Math.round(v * 1000)).join(",")}` : "";
   }
 
   copy(options?: CopyOptions): this {
@@ -183,12 +237,26 @@ export interface SpeechBubbleConfig extends BubbleConfig {
 
 /** A rounded box with a pointed tail (ManimGL `SpeechBubble`), one closed path. */
 export class SpeechBubble extends Bubble {
+  protected _cornerRadius: number;
+  protected _tailHeight: number;
+
   constructor(config: SpeechBubbleConfig = {}) {
     const { cornerRadius, tailHeight, ...bubble } = config;
     super(bubble);
-    const [w, h] = this._bodySize(config, (cw, ch) => [Math.max(cw, 1.2), Math.max(ch, 0.8)], [3, 2]);
-    const r = Math.max(0, Math.min(cornerRadius ?? 0.3, w / 2, h / 2));
-    const tail = tailHeight ?? 0.6;
+    this._cornerRadius = cornerRadius ?? 0.3;
+    this._tailHeight = tailHeight ?? 0.6;
+    this._draw(...this._bodySize(config, [3, 2]));
+    this._finish(config);
+  }
+
+  protected _fit(w: number, h: number): [number, number] {
+    const [bw, bh] = super._fit(w, h);
+    return [Math.max(bw, 1.2), Math.max(bh, 0.8)];
+  }
+
+  protected _draw(w: number, h: number): void {
+    const r = Math.max(0, Math.min(this._cornerRadius, w / 2, h / 2));
+    const tail = this._tailHeight;
     const s = this.directionSign;
     const x = w / 2, y = h / 2, k = r * KAPPA;
     // The tail leaves the bottom edge near the `direction` side and leans further that way.
@@ -213,7 +281,6 @@ export class SpeechBubble extends Bubble {
     this.close();
     // The eight anchors where the corners meet the sides: symmetric about the body's center.
     this._bodyPoints = Array.from({ length: 8 }, (_, i) => 3 * i);
-    this._finish(config);
   }
 }
 
@@ -226,13 +293,27 @@ export interface ThoughtBubbleConfig extends BubbleConfig {
 
 /** A cloud with a trail of three shrinking bubbles (ManimGL `ThoughtBubble`): four subpaths of one mobject. */
 export class ThoughtBubble extends Bubble {
+  protected _bumps: number;
+  protected _tailHeight: number;
+
   constructor(config: ThoughtBubbleConfig = {}) {
     const { bumps, tailHeight, ...bubble } = config;
     super(bubble);
+    this._bumps = Math.max(5, Math.round(bumps ?? 9));
+    this._tailHeight = tailHeight ?? 0.9;
+    this._draw(...this._bodySize(config, [3, 2]));
+    this._finish(config);
+  }
+
+  protected _fit(w: number, h: number): [number, number] {
     // Content sits inside the ellipse the bumps stand on, so the ellipse is the content's box times sqrt(2).
-    const [w, h] = this._bodySize(config, (cw, ch) => [Math.max(cw * Math.SQRT2, 1.6), Math.max(ch * Math.SQRT2, 1.1)], [3, 2]);
-    const n = Math.max(5, Math.round(bumps ?? 9));
-    const tail = tailHeight ?? 0.9;
+    const [bw, bh] = super._fit(w, h);
+    return [Math.max(bw * Math.SQRT2, 1.6), Math.max(bh * Math.SQRT2, 1.1)];
+  }
+
+  protected _draw(w: number, h: number): void {
+    const n = this._bumps;
+    const tail = this._tailHeight;
     const s = this.directionSign;
     const rx = w / 2, ry = h / 2;
     const on = (a: number, grow = 1): number[] => [rx * grow * Math.cos(a), ry * grow * Math.sin(a), 0];
@@ -263,6 +344,5 @@ export class ThoughtBubble extends Bubble {
       // The tip is the center of the last circle: the mean of its right, top, left and bottom anchors.
       if (i === radii.length - 1) this._tipPoints = [start, start + 3, start + 6, start + 9];
     });
-    this._finish(config);
   }
 }

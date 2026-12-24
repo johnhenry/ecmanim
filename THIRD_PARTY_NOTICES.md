@@ -31,3 +31,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Natural Earth
+
+`src/earth_data.ts`, the land outlines that `VectorizedEarth`
+(`@johnhenry/ecmanim/earth`) draws, is made from
+[Natural Earth](https://www.naturalearthdata.com/)'s 1:110m physical vectors,
+"land", version 5.2.0-pre, by `packages/natural-earth/build.mjs`: positions
+rounded to 0.1 degree, and the pieces the flat map cuts at 180 degrees joined.
+
+Natural Earth is in the public domain. Its
+[terms of use](https://www.naturalearthdata.com/about/terms-of-use/) allow any
+use, modification and redistribution without permission or credit. It is listed
+here so the source is known.

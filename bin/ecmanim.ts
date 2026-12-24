@@ -153,6 +153,12 @@ Inspect (layout checks without rendering):
                              play/wait, six to a sheet, captioned #idx t= file:line, with each problem boxed in red
                              and numbered in report order. With -t: those frames.
                              With --from/--to: only the frames inside that window
+      --no-marks             With --storyboard: the pictures alone, without boxes and numbers
+      --before <file>        With --storyboard: compare with an earlier version of the scene. Writes
+                             before-after-01.png, ... instead: each moment before (left) and after (right), a problem
+                             with the same number on both sides, and lists on stderr which problems are resolved,
+                             unresolved, new or unknown. The report and exit status are those of <file> alone
+      --before-scene <name>  The scene to compare with (default: the same scene name; alone: in the same file)
       --output <file>        Write the report there instead of stdout
                              Exit status: 0 clean, 1 problems, 2 could not run
 
@@ -400,7 +406,7 @@ async function cmdInspect(): Promise<number> {
   const flag: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard"];
+    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
     const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
     if (VALUE.includes(name)) {
       flag[name] = argv[++i] ?? "";
@@ -424,6 +430,12 @@ async function cmdInspect(): Promise<number> {
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
   if (flag["storyboard"] !== undefined && (typeof flag["storyboard"] !== "string" || !flag["storyboard"])) return fail("--storyboard needs a directory to write the sheets to");
   if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait, or the -t times");
+  for (const k of ["no-marks", "before", "before-scene"]) if (flag[k] !== undefined && flag["storyboard"] === undefined) return fail(`--${k} needs --storyboard <dir>`);
+  if (flag["before"] !== undefined && !flag["before"]) return fail("--before needs a scene file");
+  if (flag["before-scene"] !== undefined && !flag["before-scene"]) return fail("--before-scene needs a scene name");
+  const comparing = flag["before"] !== undefined || flag["before-scene"] !== undefined;
+  const beforeFile = (flag["before"] as string | undefined) ?? file;
+  if (comparing && !existsSync(resolve(beforeFile))) return fail(`Scene file not found: ${beforeFile}`);
 
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const measure: any = await import(nodePath("../src/measure/index.ts"));
@@ -435,23 +447,29 @@ async function cmdInspect(): Promise<number> {
     if (!t.ok) return fail(`-t: ${t.reason}`);
     sampling = t.value;
   }
-  let mod: any;
-  try { mod = await import(pathToFileURL(resolve(file)).href); } catch (e: any) { return fail(`Could not load ${file}: ${e?.message ?? e}`); }
+  const load = async (path: string, name: string | undefined): Promise<{ scene: any } | { error: string }> => {
+    let mod: any;
+    try { mod = await import(pathToFileURL(resolve(path)).href); } catch (e: any) { return { error: `Could not load ${path}: ${e?.message ?? e}` }; }
+    if (name && !isSceneLike(mod[name])) {
+      const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
+      return { error: `No scene named ${name} in ${path}` + (names.length ? ` (found: ${names.join(", ")})` : "") };
+    }
+    const scene = (name && mod[name]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
+    return scene ? { scene } : { error: "No scene found in " + path };
+  };
   const sceneName = (flag["scene"] as string | undefined) ?? pos[1];
-  if (sceneName && !isSceneLike(mod[sceneName])) {
-    const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
-    return fail(`No scene named ${sceneName} in ${file}` + (names.length ? ` (found: ${names.join(", ")})` : ""));
-  }
-  const target = (sceneName && mod[sceneName]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
-  if (!target) return fail("No scene found in " + file);
+  const loaded = await load(file, sceneName);
+  if ("error" in loaded) return fail(loaded.error);
+  const target = loaded.scene;
+  const inspect = (scene: any): Promise<any> => measure.inspectMotion(scene, {
+    fps: num("fps", 30), sampling,
+    range: { from: num("from"), to: num("to") },
+    ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
+    ...(flag["storyboard"] !== undefined ? { allOccurrences: true } : {}),
+  });
   let report: any;
   try {
-    report = await measure.inspectMotion(target, {
-      fps: num("fps", 30), sampling,
-      range: { from: num("from"), to: num("to") },
-      ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
-      ...(flag["storyboard"] !== undefined ? { allOccurrences: true } : {}),
-    });
+    report = await inspect(target);
   } catch (e: any) { return fail(`Inspection failed: ${e?.message ?? e}`); }
   if (report.unreached?.length) {
     const d = report.sceneDuration;
@@ -464,16 +482,46 @@ async function cmdInspect(): Promise<number> {
   else console.log(text);
   if (typeof flag["storyboard"] === "string") {
     // Pictures of the same frames the report describes, six to a sheet (#173).
-    const { renderStoryboard } = await import(nodePath("../src/node.ts"));
+    const { renderStoryboard, renderStoryboardComparison } = await import(nodePath("../src/node.ts"));
     const { mkdirSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     let board: any;
     // With --from/--to only the frames inside the window are drawn.
     const window = num("from") !== undefined || num("to") !== undefined ? { window: { from: num("from"), to: num("to") } } : {};
-    try { board = await renderStoryboard(target, report, { verbose: false, ...window }); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    const drawing = { verbose: false, ...window, ...(flag["no-marks"] ? { marks: false } : {}) };
     const dir = resolve(flag["storyboard"]);
-    mkdirSync(dir, { recursive: true });
-    board.sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `storyboard-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
+    const save = (stem: string, sheets: any[]): void => {
+      mkdirSync(dir, { recursive: true });
+      sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `${stem}-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
+    };
+    const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+    if (comparing) {
+      // The earlier version runs second, so it cannot change the ids in the report above.
+      const earlier = await load(beforeFile, (flag["before-scene"] as string | undefined) ?? sceneName);
+      if ("error" in earlier) return fail(earlier.error);
+      let made: any;
+      try {
+        made = await renderStoryboardComparison({ scene: earlier.scene, report: await inspect(earlier.scene) }, { scene: target, report }, drawing);
+      } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+      save("before-after", made.sheets);
+      const drawn = made.pairs.filter((p: any) => p.sheet !== null);
+      const same = made.pairs.length - drawn.length;
+      console.error(`Wrote ${plural(made.sheets.length, "before/after sheet")} (${plural(drawn.length, "pair")}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
+      const tag = (p: any): string => `#${(p.after ?? p.before).index}`;
+      for (const p of made.problems) {
+        const on = drawn.filter((d: any) => [d.before, d.after].some((s: any) => s?.problems.some((q: any) => q.number === p.number))).map(tag);
+        const key = p.after?.key ?? p.before.key;
+        console.error(`  ${p.number}  ${p.change} ${p.check} ${key}  ${on.length ? `on ${[...new Set(on)].join(", ")}` : "not on a drawn frame"}` +
+          (p.reason ? ` (${p.reason})` : "") + (p.ambiguous ? " (several alike, matched by time and place: name the objects to tell them apart)" : ""));
+      }
+      for (const p of made.pairs) {
+        if (p.timeShift && Math.abs(p.timeShift) > 1e-6) console.error(`  ${tag(p)}  is ${Math.abs(p.timeShift).toFixed(2)} s ${p.timeShift > 0 ? "later" : "earlier"} than before`);
+        if (p.sameCamera === false) console.error(`  ${tag(p)}  the camera shows another view than before`);
+      }
+      return measure.inspectExitCode(report, failOn);
+    }
+    try { board = await renderStoryboard(target, report, drawing); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    save("storyboard", board.sheets);
     const shown = board.frames.filter((f: any) => f.sheet !== null).length;
     const same = board.frames.filter((f: any) => f.dropped === "identical").length;
     console.error(`Wrote ${board.sheets.length} storyboard sheet${board.sheets.length === 1 ? "" : "s"} (${shown} frame${shown === 1 ? "" : "s"}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);

@@ -51,6 +51,7 @@ export * from "./mobject/arcs.ts";
 export * from "./mobject/polygram.ts";
 export * from "./mobject/shape_matchers.ts";
 export * from "./mobject/icons.ts";
+export * from "./mobject/icons_composite.ts";
 export * from "./mobject/vectors.ts";
 export * from "./mobject/labeled.ts";
 export * from "./mobject/boolean_ops.ts";
@@ -245,6 +246,8 @@ export {
   GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
 } from "./animation/extra.ts";
+export { ClockPassesTime } from "./animation/clock.ts";
+export type { ClockPassesTimeConfig } from "./animation/clock.ts";
 export {
   DrawBorderThenFill, Unwrite, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
   AddTextLetterByLetter, RemoveTextLetterByLetter, AddTextWordByWord,
