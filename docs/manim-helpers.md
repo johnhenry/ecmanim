@@ -478,7 +478,9 @@ Scatter plots, live graphs and surfaces:
   supported: the graph is one path.
 - `ThreeDAxes.getAxisLabels(x, y, z)`: a string becomes `MathTex` just past the positive end
   of its axis (a mobject is centred on the end), as on 2D `Axes`. `getZAxisLabel(label)`
-  builds one, `addAxisLabels(x, y, z)` also adds them to the axes. The labels are flat in the
+  builds one, `addAxisLabels(x, y, z)` also adds them to the axes. String labels need
+  MathJax: outside `render()`, and in the browser, call `await initMathTex()` first or they
+  throw. The labels are flat in the
   xy-plane; `scene.addFixedOrientationMobjects(...labels.submobjects)` turns them to the
   camera.
 - `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)

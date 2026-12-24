@@ -4,7 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SVGMobject } from "../src/mobject/svg_mobject.ts";
-import { VMobject } from "../src/mobject/VMobject.ts";
+import { VMobject, VGroup } from "../src/mobject/VMobject.ts";
+import { Scene } from "../src/scene/Scene.ts";
+import { FadeOut } from "../src/animation/Animation.ts";
 import { CanvasRenderer, Camera } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
 
@@ -85,11 +87,38 @@ test("references that loop, are missing or are external draw nothing and do not 
 
 test("nested <use>s cannot multiply without bound", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
-  let defs = '<g id="l0"/>';
-  for (let i = 1; i <= 12; i++) defs += `<g id="l${i}">${`<use href="#l${i - 1}"/>`.repeat(10)}</g>`;
-  load(`<defs>${defs}</defs><use href="#l12"/>`);
-  assert.equal(warn.mock.callCount(), 1);
+  const levels = (leaf: string, n: number) => {
+    let defs = `<g id="l0">${leaf}</g>`;
+    for (let i = 1; i <= n; i++) defs += `<g id="l${i}">${`<use href="#l${i - 1}"/>`.repeat(10)}</g>`;
+    return `<defs>${defs}</defs><use href="#l${n}"/><rect id="last" width="1" height="1"/>`;
+  };
+  const warned = () => { const n = warn.mock.callCount(); warn.mock.resetCalls(); return n; };
+  // 13 paths 10,000 times over: few enough <use>s, too many shapes.
+  const m = load(levels('<path d="M0 0H1V1Z"/>'.repeat(13), 4));
   assert.match(String(warn.mock.calls[0].arguments[0]), /<use>/);
+  assert.equal(warned(), 1);
+  assert.ok(m.submobjects.length > 50_000 && m.submobjects.length <= 100_002, String(m.submobjects.length));
+  assert.equal(m.byId("last").submobjects.length, 1, "what the file draws in place is still drawn");
+  assert.equal(new VGroup(m).getFamily().length, m.submobjects.length + 2, "usable inside another group");
+  // Twelve levels, of a shape and of nothing at all.
+  assert.ok(load(levels('<path d="M0 0H1V1Z"/>', 12)).submobjects.length <= 100_002);
+  assert.equal(warned(), 1);
+  assert.equal(shapes(load(levels("", 12))).length, 1);
+  assert.equal(warned(), 1);
+  // Few shapes with many points each.
+  const points = load(levels(`<path d="M0 0${"h1v1".repeat(2000)}"/>`, 3)).submobjects.reduce((n, s) => n + s.points.length, 0);
+  assert.ok(points > 1_000_000 && points < 2_000_100, String(points));
+  assert.equal(warned(), 1);
+  // Below the limits nothing is left out.
+  assert.equal(shapes(load(levels('<path d="M0 0H1V1Z"/>'.repeat(3), 3))).length, 3001);
+  assert.equal(warned(), 0);
+});
+
+test("a file may have more shapes than a call takes arguments", () => {
+  const m = load(`<g id="all">${'<path d="M0 0H1"/>'.repeat(130_000)}</g>`);
+  assert.equal(m.submobjects.length, 130_001);
+  assert.equal(m.byId("all").submobjects.length, 130_000);
+  assert.equal(new VGroup(m).getFamily().length, 130_003, "also as part of a group");
 });
 
 test("glyphs the way dvisvgm --no-fonts writes them", () => {
@@ -169,6 +198,26 @@ test("<style>: CDATA, inheritance from a group, inherit, and gradient stops", ()
   assert.deepEqual(g.gradientColors!.map((c) => c.toHex().toLowerCase()), ["#ff0000", "#0000ff"]);
 });
 
+test("<style>: !important however it is spaced, and unclosed comments", () => {
+  const one = (css: string) => fill(shapes(load(`<style>${css}</style><rect width="1" height="1" class="a" style="fill:#222222"/>`))[0]);
+  for (const flag of ["!important", " !important", "\n ! IMPORTANT ", "  !\timportant"]) assert.equal(one(`.a{fill:#ff0000${flag}}`), "#ff0000", JSON.stringify(flag));
+  for (const not of ["important", "! importants", "!important x"]) assert.equal(one(`.a{fill:#ff0000 ${not}}`), "#222222", not);
+  assert.equal(one(".a{fill:#ff0000 !important} /* .a{fill:#00ff00 !important}"), "#ff0000", "an unclosed comment runs to the end");
+  assert.equal(one("/* a */.a{/**/fill:/* b */#ff0000/* c */!important}"), "#ff0000");
+});
+
+test("<style> is read in linear time", () => {
+  const ms = (css: string) => {
+    const from = performance.now();
+    load(`<style>${css}</style><rect width="1" height="1"/>`);
+    return performance.now() - from;
+  };
+  // Each took seconds to minutes when quadratic.
+  assert.ok(ms(`.a{fill:x${" ".repeat(200_000)}x}`) < 1000, "spaces before a missing !important");
+  assert.ok(ms(`.a{fill:x!${" ".repeat(200_000)}x}`) < 1000, "spaces after the !");
+  assert.ok(ms("/*".repeat(200_000)) < 1000, "unclosed comments");
+});
+
 test("config colours still win over <style>", () => {
   const [m] = shapes(load('<style>.a{fill:#00ff00}</style><rect class="a" width="1" height="1"/>', { fillColor: "#ff00ff" }));
   assert.equal(fill(m), "#ff00ff");
@@ -218,6 +267,21 @@ test("both renderers read fillRule, and keep their own rule when it is unset", (
   const outlined = nested("evenodd");
   outlined.strokeWidth = 2;
   assert.equal(svgRule(outlined), "evenodd", "with a stroke");
+});
+
+test("an explicit fillRule is part of the cache key, of a wait() and of a play()", async () => {
+  const hashes = async (fillRule?: CanvasFillRule) => {
+    const s = new Scene({ fps: 30 });
+    const m = nested(fillRule);
+    s.add(new VGroup(new VMobject(), m));
+    await s.wait(0.1);
+    await s.play(new FadeOut(s.mobjects[0], { runTime: 0.1 }));
+    return s.playRecords.map((r) => r.hash);
+  };
+  const [unset, even, non] = [await hashes(), await hashes("evenodd"), await hashes("nonzero")];
+  for (const i of [0, 1]) assert.equal(new Set([unset[i], even[i], non[i]]).size, 3, ["wait", "play"][i]);
+  assert.deepEqual(await hashes("evenodd"), even);
+  assert.deepEqual(unset, ["3c659cf3", "f2bbc5a8"], "the keys from before fillRule existed");
 });
 
 // --- fidelity: "svg" -------------------------------------------------------------------

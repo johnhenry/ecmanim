@@ -106,7 +106,9 @@ gradients, and:
 - `<use>`, of a shape, a group or a `<symbol>` in the same file. A symbol's
   `viewBox` is fitted to the `<use>`'s `width` and `height`; what falls outside
   it is not cut off. `svg.byId()` finds the result under the `<use>`'s id, not
-  under the ids inside the original.
+  under the ids inside the original. The `<use>`s of one file copy at most
+  100,000 elements and 2,000,000 points; past that a warning is logged and the
+  rest is not drawn.
 - `<rect>` corners (`rx`, `ry`).
 - `<style>` rules whose selector is made of a tag, an id and classes (`path`,
   `.a`, `#b`, `rect.a`). Rules with other selectors (`g .a`, `[x]`, `:hover`) and

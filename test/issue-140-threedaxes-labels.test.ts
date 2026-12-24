@@ -7,7 +7,20 @@ import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { Square } from "../src/mobject/geometry.ts";
 
+// Before MathJax is loaded, as in Node code outside render().
+const early = (() => {
+  const axes = new ThreeDAxes();
+  let message = "";
+  try { axes.getAxisLabels(); } catch (e) { message = (e as Error).message; }
+  return { message, own: axes.getAxisLabels(new Square(), 1, 2).submobjects.length };
+})();
+
 await initMathTex();
+
+test("without MathJax a string label throws and says what to call; mobjects and numbers work", () => {
+  assert.match(early.message, /await initMathTex\(\)/);
+  assert.equal(early.own, 3);
+});
 
 test("string labels are MathTex with points, just past the axis ends", () => {
   const axes = new ThreeDAxes({ xRange: [-2, 3, 1], yRange: [-2, 4, 1], zRange: [-1, 2, 1] });

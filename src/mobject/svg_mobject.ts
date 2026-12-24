@@ -259,6 +259,29 @@ interface CssRule {
   important: Record<string, string>;
 }
 
+// Comments become spaces; one that is never closed runs to the end. By hand,
+// as a regular expression rescans the rest of the text from every open "/*".
+function stripCssComments(css: string): string {
+  let out = "", i = 0;
+  for (;;) {
+    const start = css.indexOf("/*", i);
+    if (start === -1) return out + css.slice(i);
+    out += css.slice(i, start) + " ";
+    const end = css.indexOf("*/", start + 2);
+    if (end === -1) return out;
+    i = end + 2;
+  }
+}
+
+// The value in "<value> !important", or null for a value without the flag. By
+// hand too: a regular expression takes quadratic time on a long run of spaces.
+function importantValue(value: string): string | null {
+  const v = value.trimEnd();
+  if (v.slice(-9).toLowerCase() !== "important") return null;
+  const rest = v.slice(0, -9).trimEnd();
+  return rest.endsWith("!") ? rest.slice(0, -1).trimEnd() : null;
+}
+
 // Read the tree's <style> blocks. Only selectors made of a tag, an id and
 // classes are understood (`path`, `.a`, `#b`, `rect.a.b`, `*`, and comma lists
 // of them); a rule with a combinator, an attribute selector or a pseudo-class
@@ -273,12 +296,13 @@ function collectCssRules(root: XmlNode): CssRule[] {
   visit(root);
   const rules: CssRule[] = [];
   if (!css.trim()) return rules;
-  css = css.replace(/\/\*[\s\S]*?\*\//g, " ");
+  css = stripCssComments(css);
 
-  let i = 0;
+  let i = 0, semi = -2;
   while (i < css.length) {
     const open = css.indexOf("{", i);
-    const semi = css.indexOf(";", i);
+    // Looked up again only once passed: a file without any must not be searched to its end per rule.
+    if (semi !== -1 && semi < i) semi = css.indexOf(";", i);
     // A statement without a block (@import, @charset).
     if (semi !== -1 && (open === -1 || semi < open)) { i = semi + 1; continue; }
     if (open === -1) break;
@@ -294,8 +318,8 @@ function collectCssRules(root: XmlNode): CssRule[] {
     if (prelude.startsWith("@") || body.includes("{")) continue;
     const decls: Record<string, string> = {}, important: Record<string, string> = {};
     for (const [k, v] of Object.entries(parseStyleString(body))) {
-      const m = /^(.*?)\s*!\s*important$/i.exec(v);
-      if (m) important[k.toLowerCase()] = m[1];
+      const forced = importantValue(v);
+      if (forced !== null) important[k.toLowerCase()] = forced;
       else decls[k.toLowerCase()] = v;
     }
     for (const selector of prelude.split(",")) {
@@ -568,8 +592,13 @@ function useTarget(node: XmlNode, defs: Map<string, XmlNode>): XmlNode | null {
   return href.startsWith("#") ? defs.get(href.slice(1)) ?? null : null;
 }
 
-/** How many <use> instances one document may expand to: nested ones multiply, so a small file can ask for billions. */
-const MAX_USE_INSTANCES = 100_000;
+/**
+ * How many elements, and points in their shapes, the <use>s of one document may
+ * copy: nested ones multiply, so a small file can ask for billions. What the
+ * document draws in place is not counted.
+ */
+const MAX_USE_ELEMENTS = 100_000;
+const MAX_USE_POINTS = 2_000_000;
 
 interface Viewport { width: number; height: number }
 
@@ -690,6 +719,7 @@ export class SVGMobject extends VGroup {
       // ...): their contents are referenced by id elsewhere, not rendered
       // in place -- don't descend into them at all.
       if (NON_RENDERING_CONTAINERS.has(node.tag)) return;
+      if (instance && !countCopy(1, 0)) return;
 
       const attrs = node.attrs || {};
       const effectiveId = (!instance && attrs.id) || inheritedId;
@@ -718,6 +748,7 @@ export class SVGMobject extends VGroup {
             mob.points.push([x, y, 0]); // still y-down; flipped globally later
           }
         }
+        if (instance && !countCopy(0, mob.points.length)) return;
         if (mob.points.length) {
           const gradient = style.fill ? resolveGradientFill(style.fill, defs, m, styleOf) : null;
           // A url(#...) fill isn't a color resolveStyle understands; resolve
@@ -764,22 +795,29 @@ export class SVGMobject extends VGroup {
 
     // The elements being drawn right now, from the root down through any <use>.
     const open = new Set<XmlNode>();
-    let instances = 0;
+    // What the <use>s have copied so far. False once that is over a limit:
+    // nothing more is copied then, and the warning is given once.
+    let copiedElements = 0, copiedPoints = 0, full = false;
+    const countCopy = (elements: number, points: number): boolean => {
+      if (full) return false;
+      copiedElements += elements;
+      copiedPoints += points;
+      if (copiedElements <= MAX_USE_ELEMENTS && copiedPoints <= MAX_USE_POINTS) return true;
+      full = true;
+      console.warn(`[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
+      return false;
+    };
     // Draw a <use>'s target in its place: moved by the <use>'s x and y, and
     // with a <symbol>'s (or <svg>'s) viewBox fitted to its width and height.
     const instantiate = (use: XmlNode, target: XmlNode, m: Affine, style: Record<string, string>, id: string | null) => {
       if (open.has(target)) return; // refers to itself or to something it is inside
-      if (++instances > MAX_USE_INSTANCES) {
-        if (instances === MAX_USE_INSTANCES + 1) {
-          console.warn(`[ecmanim] SVGMobject: more than ${MAX_USE_INSTANCES} <use> instances; the rest are not drawn.`);
-        }
-        return;
-      }
+      if (full) return;
       let at = compose(m, [1, 0, 0, 1, num(use.attrs.x), num(use.attrs.y)]);
       if (target.tag !== "symbol" && target.tag !== "svg") {
         walk(target, at, style, id, true);
         return;
       }
+      if (!countCopy(1, 0)) return;
       const t = target.attrs || {};
       if (t.transform) at = compose(at, parseTransform(t.transform));
       const box = parseViewBox(t.viewBox);
@@ -799,7 +837,9 @@ export class SVGMobject extends VGroup {
     // declared on the <svg> element itself.
     walk(tree, IDENTITY.slice() as Affine, styleOf(tree), null);
 
-    this.add(...mobs);
+    // Not add(...mobs): a large file has more shapes than a call takes
+    // arguments. They are new and distinct, so add()'s checks have nothing to find.
+    for (const mob of mobs) this.submobjects.push(mob);
 
     // Record the geometry's bounds in SVG space (points are still y-down
     // here), for loaders that need the svg->world mapping afterwards.
@@ -858,7 +898,9 @@ export class SVGMobject extends VGroup {
       const available = [...this.ids.keys()].join(", ") || "(none)";
       throw new Error(`SVGMobject.byId: no drawable element with id "${id}". Available ids: ${available}`);
     }
-    return new VGroup(...list);
+    const group = new VGroup();
+    for (const mob of list) group.submobjects.push(mob); // as in the constructor: may be too many to spread
+    return group;
   }
 }
 
