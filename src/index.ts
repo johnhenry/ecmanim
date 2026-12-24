@@ -66,6 +66,7 @@ export * from "./mobject/text/code.ts";
 export * from "./mobject/text/variable.ts";
 export { ChangingDecimal, ChangeDecimalToValue, CountInFrom } from "./animation/numbers.ts";
 export { VText, setDefaultFont, setDefaultFontSync, getDefaultFont } from "./mobject/vectorized_text.ts";
+export { registerFont, registerFontSync, getRegisteredFont, unregisterFont } from "./mobject/vectorized_text.ts";
 export {
   setTextShapingBackend, getTextShapingBackend, isTextShapingBackendActive,
   buildGlyphRun, measureGlyphRunWidth,
@@ -135,6 +136,10 @@ export type { MeshOBJImportOptions } from "./loaders/mesh_obj.ts";
 export { loadMeshSTL } from "./loaders/mesh_stl.ts";
 export type { MeshSTLImportOptions } from "./loaders/mesh_stl.ts";
 export { Mesh3D } from "./mobject/mesh3d.ts";
+export { LightMobject, AmbientLight, SunLight, PointLight, SpotLight } from "./mobject/lights.ts";
+export type {
+  LightType, LightConfig, AmbientLightConfig, SunLightConfig, PointLightConfig, SpotLightConfig,
+} from "./mobject/lights.ts";
 export { ShaderMobject } from "./mobject/shader_mobject.ts";
 export type { ShaderMobjectConfig, ShaderUniformValue } from "./mobject/shader_mobject.ts";
 export { loadMesh3D } from "./loaders/mesh3d_loader.ts";
@@ -184,6 +189,7 @@ export { CanvasRenderer, Camera } from "./renderer/CanvasRenderer.ts";
 export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.ts";
 export type { SVGRenderOptions } from "./renderer/SVGRenderer.ts";
 export { Scene } from "./scene/Scene.ts";
+export { SceneState } from "./scene/scene_state.ts";
 export type { TaskHandle, SceneObserver, SceneSegmentStart, SceneFrameInfo } from "./scene/Scene.ts";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.ts";
 export { CameraFrameTween } from "./scene/moving_camera_scene.ts";

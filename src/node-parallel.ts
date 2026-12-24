@@ -41,6 +41,8 @@ import type { SegmentRecord } from "./scene/render_frame.ts";
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
+import { registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
+import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset, EncoderSettings } from "./core/encoder_settings.ts";
@@ -60,6 +62,10 @@ export interface RenderParallelOptions {
   workers?: number;
   verbose?: boolean;
   disableCaching?: boolean;
+  /** Cap on the files kept in `<output dir>/partial`; same contract as
+   *  RenderOptions.maxFilesCached. Pruning runs once, in the main thread,
+   *  after the concat; workers never delete cache files. */
+  maxFilesCached?: number | null;
   camera?: any;
   /** libx264 preset / CRF for mp4 output, ffmpeg `-threads`, and the `draft`
    *  shortcut (ultrafast + crf 28). Same contract as RenderOptions; workers
@@ -216,6 +222,8 @@ export async function renderSegmentRange(
   sceneExportName: string,
   assignedIndices: number[],
   options: RenderParallelOptions,
+  /** Registered-font cache salt of the main thread; default: this thread's own. */
+  fontSalt?: string,
 ): Promise<{ encoded: number; reused: number }> {
   const r = resolveRender(options);
   const verbose = options.verbose ?? false;
@@ -247,7 +255,7 @@ export async function renderSegmentRange(
   const params = await resolveParams(target, options.params);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt());
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   mkdirSync(r.cacheDir, { recursive: true });
@@ -281,6 +289,7 @@ export async function renderSegmentRange(
     return undefined; // emit frames for this segment
   };
 
+  scene.writingFrames = true; // frames go to partial files: no scene.restoreState() here (#159)
   scene.frameHandler = createRgbaFrameHandler(renderer, ctx, r.pixelWidth, r.pixelHeight, async (frame) => {
     const hash = segHashes.get(activeSeg) ?? `seg${activeSeg}`;
     await segments.write(activeSeg, join(r.cacheDir, `${keyed(hash)}.${r.partialExt}`), frame);
@@ -292,6 +301,8 @@ export async function renderSegmentRange(
   } catch (err) {
     await segments.abort();
     throw err;
+  } finally {
+    scene.writingFrames = false;
   }
 
   return { encoded: segments.encoded, reused: reused + segments.reused };
@@ -307,6 +318,7 @@ export async function renderParallel(
 ): Promise<{ outPath: string; segments: number; workers: number; reused: number; timeline?: string }> {
   const verbose = options.verbose ?? false;
   const r = resolveRender(options);
+  const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
   const workers = Math.max(1, Math.floor(options.workers ?? Math.max(1, os.cpus().length - 2)));
 
   // See Scene.ts's computeRenderConfigHash() doc comment and renderSegmentRange()'s
@@ -320,9 +332,12 @@ export async function renderParallel(
   //    participate in discovery too — they can change the segment structure.
   const target = await loadSceneTarget(sceneModulePath, sceneExportName);
   const params = await resolveParams(target, options.params);
+  // Taken once and handed to the workers: a registerFont() inside construct()
+  // must not give the workers other file names than the concat step looks for.
+  const fontSalt = registeredFontsCacheSalt();
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt;
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt;
   const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
   const manifest: SegmentRecord[] = await discoverSegments(
@@ -354,6 +369,7 @@ export async function renderParallel(
       verbose: options.verbose,
       vectorFont: options.vectorFont,
       fonts: options.fonts,
+      ...(options.maxFilesCached !== undefined ? { maxFilesCached: options.maxFilesCached } : {}),
       params: options.params,
       onProgress: options.onProgress,
       ...(options.timeline ? { timeline: options.timeline } : {}),
@@ -394,6 +410,8 @@ export async function renderParallel(
     timeline: undefined,
   };
 
+  const registeredFonts = registeredFontEntries();
+
   const jobs = buckets
     .map((indices, i) => ({ indices, i }))
     .filter((j) => j.indices.length > 0);
@@ -410,6 +428,9 @@ export async function renderParallel(
           sceneExportName,
           assignedIndices: indices,
           options: workerOpts,
+          // Families registered with registerFont() in this thread (#137).
+          registeredFonts,
+          fontSalt,
         },
       });
       w.once("message", (m: any) => {
@@ -442,6 +463,14 @@ export async function renderParallel(
     await remuxCopy(concatList[0], r.outPath, verbose);
   } else {
     await concatPartials(concatList, r.outPath, verbose);
+  }
+
+  // max_files_cached (#146): off unless set. Runs here only, after every worker
+  // has finished and the output is written, so no worker's partial is removed
+  // before it is concatenated; this render's own partials are always kept.
+  if (maxFilesCached !== null) {
+    const pruned = prunePartialCache(r.cacheDir, maxFilesCached, concatList);
+    if (verbose && pruned.removed.length) console.log(`[parallel] pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
   }
 
   if (verbose) {
@@ -481,7 +510,9 @@ export async function renderParallel(
 // ---------------------------------------------------------------------------
 if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   const wd = workerData as any;
-  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options)
+  // Re-create the main thread's registerFont() families before the scene is built (#137).
+  restoreRegisteredFonts(wd.registeredFonts);
+  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));
 }

@@ -385,6 +385,51 @@ where it will be drawn; the quad, the built-in time and resolution uniforms, ani
 uniforms and GLSL error reporting are tracked in
 [#161](https://github.com/johnhenry/ecmanim/issues/161).
 
+### Light mobjects
+
+`AmbientLight`, `SunLight`, `PointLight` and `SpotLight`
+(`src/mobject/lights.ts`) light a scene on the Three.js backend when it is
+created with `lit: true` (an option of `browser-three`'s `play()` / `record()`,
+of `renderGL()` and of `ThreeRenderer`):
+
+```js
+import { play, Scene, Sphere, SunLight, AmbientLight } from "@johnhenry/ecmanim/browser-three";
+
+const sun = new SunLight({ direction: [-1, 0, -1], color: "#ffe0b0", intensity: 2 });
+await play(async (scene) => {
+  scene.add(new AmbientLight({ intensity: 0.2 }), sun, new Sphere({ radius: 1 }));
+  await scene.play(sun.animate.setIntensity(0.5));
+}, { canvas, lit: true });
+```
+
+- When the scene holds at least one light, the lights **replace** the default
+  pair (a directional light of intensity 1 and an ambient one of 0.35). With no
+  light mobject the default pair is used, as before. `lit` itself is off by
+  default: fills are unlit.
+- A light is a mobject with no geometry (all four extend `LightMobject`). `position` (and `lookAt` for
+  `SunLight` and `SpotLight`) place it; `shift`, `moveTo`, `rotate`, `.animate`
+  and updaters move it. Its `opacity` scales its intensity, so `FadeIn` and
+  `FadeOut` work.
+- Transform the light itself. Moving a `Group` moves its members' points, and a
+  light has none, so a light inside a moved group stays where it is.
+- `PointLight` and `SpotLight` take `distance` and `decay`; `SpotLight` also
+  takes `angle` (the half-angle, radians) and `penumbra`. The values are passed
+  to the Three.js light of the same kind.
+
+| Renderer | What a light does |
+|---|---|
+| ThreeRenderer, `lit: true` | lights the scene |
+| ThreeRenderer, `lit` off | nothing, warns once per light |
+| CanvasRenderer (2D and 3D) | nothing, warns once per light; 3D shading follows the camera's `lightSource` |
+| SVGRenderer | nothing, no warning |
+
+`lit` shades on top of the colours the geometry already has, and surfaces bake
+their CPU shading into those colours, so a lit surface is darker on its far side
+than its material alone would make it. Shadows, HDR environments, SSAO and AgX
+tone mapping are tracked in
+[#180](https://github.com/johnhenry/ecmanim/issues/180); per-mobject metallic and
+roughness values in [#160](https://github.com/johnhenry/ecmanim/issues/160).
+
 ## GPU post-processing (ThreeRenderer)
 
 The WebGL backend supports EffectComposer-based post-processing via

@@ -27,3 +27,5 @@ export type {
   RigConstraint, BoundConstraint, ConnectorConstraint, WeightedJointConstraint, WeightedAnchor,
   AngleLockConstraint, StretchConstraint, ConstraintSetOptions, ConstraintApplyResult,
 } from "./mobject/skeleton_constraints.ts";
+export { rigToJSON, rigFromJSON, RIG_JSON_VERSION } from "./mobject/skeleton_json.ts";
+export type { RigJSON, RigStyleJSON, RigConstraintJSON, RigToJSONOptions } from "./mobject/skeleton_json.ts";

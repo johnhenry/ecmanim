@@ -462,6 +462,7 @@ export class CanvasRenderer {
       // so rasterizing it here would draw a wrong box shape. There is
       // deliberately no CPU fallback for this tier (see the mesh-import
       // plan's Phase 2 perf gate) -- render via ThreeRenderer instead.
+      if (m._isLight) this._warnLight(m);
       if (m._isMesh3D) {
         // skip
       } else if (m._isShader) {
@@ -640,6 +641,20 @@ export class CanvasRenderer {
     }
   }
 
+  // Light mobjects (src/mobject/lights.ts) only light the Three.js backend.
+  // This renderer shades 3D surfaces from the camera's `lightSource`, so a
+  // light in the scene would be ignored without a word: warn once per light.
+  private _warnedLights = new WeakSet<object>();
+  _warnLight(light: any): void {
+    if (this._warnedLights.has(light)) return;
+    this._warnedLights.add(light);
+    console.warn(
+      `[ecmanim] CanvasRenderer: ${light.constructor?.name ?? "light"} has no effect on this renderer ` +
+      "(light mobjects are used by the Three.js backend with `lit: true`; see docs/renderers.md). " +
+      "3D shading here follows the camera's lightSource.",
+    );
+  }
+
   renderMobjects(mobjects: any[]): void {
     // Draw in z-index order, stable for equal z. With a 3D camera, break ties by
     // painter's depth (far faces first) so surfaces self-occlude correctly.
@@ -658,6 +673,7 @@ export class CanvasRenderer {
         if (m.submobjects.length) flat.push({ mob: m, z, depth: 0, seq: seq++, effects });
         return;
       }
+      if (m._isLight) this._warnLight(m);
       // Mesh3D is GPU-only (see renderScene3D()'s equivalent skip above) --
       // its `points` is just a bounding-box proxy, not real geometry.
       // ShaderMobject is GPU-only as well, but warns (once per type).
