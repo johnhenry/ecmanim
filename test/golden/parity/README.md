@@ -55,6 +55,11 @@ npm run corpus -- record d3-parity/11-treemap # refresh case.json without render
 npm run corpus -- review d3-parity/11-treemap --verdict accepted --note "..."
 ```
 
+`render` compares at this directory's tolerance, but a machine whose fonts are
+not CI's (`fonts-dejavu-core`) can still go beyond it on text-heavy demos with no
+change in the code. Look at the rewritten PNGs in `git diff` before committing
+them, and restore the ones you did not mean to change.
+
 Each campaign's scorecard README stays the source for its numbers.
 
 ## Regenerating
