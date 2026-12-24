@@ -455,7 +455,8 @@ Assigning scales the built mobject about its centre by `new / old`; a size that 
 positive finite number throws a `RangeError`. For `MathTex` the size is the height the
 whole formula is scaled to, not a per-glyph size, as for its option. Unlike Manim CE, the
 value read back is the size last given: `scale()` does not change it. `RasterText` (and so
-`DecimalNumber`) keeps `fontSize` as a plain field. `measureText()` reports `fontSize: 0`
+`DecimalNumber`) keeps `fontSize` as a plain field; `VectorDecimalNumber.fontSize` can be
+assigned ([docs/primitives.md](primitives.md#vectordecimalnumber)). `measureText()` reports `fontSize: 0`
 for a formula, as before.
 
 ## Typed `.animate` and closed option types
