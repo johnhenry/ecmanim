@@ -103,6 +103,9 @@ and works on every backend.
 Shapes, groups, `transform`, colours, opacity and stroke widths, linear
 gradients, and:
 
+- Colours as hex, `rgb()`, `hsl()`, CSS names and `currentColor` (the inherited
+  `color` property, black without one; a gradient stop sees only its own
+  `color`). Anything else is black.
 - `<use>`, of a shape, a group or a `<symbol>` in the same file. A symbol's
   `viewBox` is fitted to the `<use>`'s `width` and `height`; what falls outside
   it is not cut off. `svg.byId()` finds the result under the `<use>`'s id, not

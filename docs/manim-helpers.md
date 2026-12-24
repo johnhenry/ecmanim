@@ -796,7 +796,8 @@ const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, directio
   `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
   a move or turn made since it was created is undone, while a `point` option is
   kept, as the middle of the part shown. The ends of a `Cylinder` and the base of a
-  `Cone` follow `setVRange`. `Sphere` takes `center`, the
+  `Cone` follow `setVRange` and the `vRange` option, and a part of a turned one sits
+  where it is on the whole. `Sphere` takes `center`, the
   middle of the whole sphere even when only a patch is shown.
 - `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
   surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.

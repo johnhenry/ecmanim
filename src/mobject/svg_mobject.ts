@@ -247,7 +247,7 @@ type StyleReader = (node: XmlNode) => Record<string, string>;
 
 const STYLE_KEYS = [
   "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
-  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color",
+  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color", "color",
 ];
 
 interface CssRule {
@@ -280,6 +280,17 @@ function importantValue(value: string): string | null {
   if (v.slice(-9).toLowerCase() !== "important") return null;
   const rest = v.slice(0, -9).trimEnd();
   return rest.endsWith("!") ? rest.slice(0, -1).trimEnd() : null;
+}
+
+/** Declarations by lower-case name, those marked `!important` apart and without the flag. */
+function splitImportant(style: Record<string, string>): { decls: Record<string, string>; important: Record<string, string> } {
+  const decls: Record<string, string> = {}, important: Record<string, string> = {};
+  for (const [k, v] of Object.entries(style)) {
+    const forced = importantValue(v);
+    if (forced !== null) important[k.toLowerCase()] = forced;
+    else decls[k.toLowerCase()] = v;
+  }
+  return { decls, important };
 }
 
 // Read the tree's <style> blocks. Only selectors made of a tag, an id and
@@ -316,12 +327,7 @@ function collectCssRules(root: XmlNode): CssRule[] {
     const body = css.slice(open + 1, depth === 0 ? end - 1 : end);
     i = end;
     if (prelude.startsWith("@") || body.includes("{")) continue;
-    const decls: Record<string, string> = {}, important: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parseStyleString(body))) {
-      const forced = importantValue(v);
-      if (forced !== null) important[k.toLowerCase()] = forced;
-      else decls[k.toLowerCase()] = v;
-    }
+    const { decls, important } = splitImportant(parseStyleString(body));
     for (const selector of prelude.split(",")) {
       const m = /^(\*|[A-Za-z][\w-]*)?((?:[.#][\w-]+)*)$/.exec(selector.trim());
       if (!m || m[0] === "") continue;
@@ -352,13 +358,16 @@ function makeStyleReader(rules: CssRule[]): StyleReader {
       (r.tag === null || r.tag === node.tag)
       && (r.id === null || r.id === attrs.id)
       && r.classes.every((c) => classes.includes(c)));
-    for (const r of matching) {
-      layer(r.decls);
-      // `inherit` in a rule: back to the parent's value.
-      for (const k of STYLE_KEYS) if (r.decls[k]?.toLowerCase() === "inherit") delete props[k];
-    }
-    if (attrs.style) layer(parseStyleString(attrs.style));
+    for (const r of matching) layer(r.decls);
+    const inline = splitImportant(attrs.style ? parseStyleString(attrs.style) : {});
+    layer(inline.decls);
     for (const r of matching) layer(r.important);
+    layer(inline.important);
+    // Back to the parent's value: `inherit`, and `color: currentColor`, which means the same.
+    for (const k of Object.keys(props)) {
+      const v = props[k].trim().toLowerCase();
+      if (v === "inherit" || (k === "color" && v === "currentcolor")) delete props[k];
+    }
     return props;
   };
 }
@@ -369,17 +378,16 @@ function keyword<T extends string>(value: string | undefined, allowed: readonly 
   return allowed.includes(v) ? v : undefined;
 }
 
-// Parse a color token: none / #rgb / #rrggbb / rgb()/rgba()/hsl()/hsla() /
-// named-ish hex. Returns { color, isNone }.
-function parseColorToken(tok: string | null | undefined): { color: Color | null; isNone: boolean } {
+// Parse a color token: none / #rgb / #rrggbb (with or without the '#') /
+// rgb()/rgba()/hsl()/hsla() / a CSS color name / currentColor, which is the
+// value of the `color` property and black without one. Returns { color, isNone }.
+function parseColorToken(tok: string | null | undefined, currentColor?: string): { color: Color | null; isNone: boolean } {
   if (tok == null) return { color: null, isNone: false };
   const t = String(tok).trim().toLowerCase();
   if (t === "none" || t === "transparent") return { color: null, isNone: true };
-  // Functional notation (incl. hsl, which used to come out black) and CSS
-  // named colors — Color.parse handles both.
-  if (/^(?:rgb|hsl)a?\(/.test(t)) return { color: Color.parse(t), isNone: false };
-  // Hex (with or without '#'); Color.parse handles #rgb and #rrggbb.
-  return { color: Color.parse(t.startsWith("#") ? t : "#" + t.replace(/^#/, "")), isNone: false };
+  if (t === "currentcolor") return parseColorToken(currentColor ?? "#000000");
+  // Functional notation, CSS names and hex: Color.parse handles all of them.
+  return { color: Color.parse(t), isNone: false };
 }
 
 // Turn an inherited+merged style object into VMobject fill/stroke values.
@@ -396,7 +404,7 @@ function resolveStyle(
   // Fill: default is black & opaque. `none` -> transparent.
   let fillColor = Color.parse("#000000");
   let fillOpacity = 1;
-  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok);
+  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok, style.color);
   if (f.isNone) { fillOpacity = 0; }
   else if (f.color) { fillColor = f.color; fillOpacity = 1; }
   if (style["fill-opacity"] !== undefined) fillOpacity = Number(style["fill-opacity"]);
@@ -406,7 +414,7 @@ function resolveStyle(
   let strokeOpacity = 0;
   let strokeWidth = 0;
   if (strokeTok !== undefined) {
-    const s = parseColorToken(strokeTok);
+    const s = parseColorToken(strokeTok, style.color);
     if (s.isNone) { strokeOpacity = 0; strokeWidth = 0; }
     else if (s.color) { strokeColor = s.color; strokeOpacity = 1; strokeWidth = defaultStrokeWidth; }
   }
@@ -549,8 +557,8 @@ function applyAffineLinear(m: Affine, dx: number, dy: number): number[] {
 
 // A <stop>'s color, from its attribute, a <style> rule or inline style.
 function parseStopColor(stop: XmlNode, styleOf: StyleReader): Color {
-  const tok = styleOf(stop)["stop-color"] ?? "#000000";
-  const { color } = parseColorToken(tok);
+  const style = styleOf(stop);
+  const { color } = parseColorToken(style["stop-color"] ?? "#000000", style.color);
   return color ?? Color.parse("#000000");
 }
 

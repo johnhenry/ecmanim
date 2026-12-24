@@ -294,6 +294,10 @@ not an ffmpeg/transcode issue. It has since been fixed; if you see it again,
 check that `record()`'s frame handler still throttles to `fps` before
 capturing the next frame.
 
+A captured frame is read back and encoded in the background, so the recorder is
+stopped only once every frame has been written. If some never come (the page was
+not drawn), it stops a second after the last one.
+
 ### Frame-exact capture with WebCodecs (`capture: "webcodecs"`)
 
 `renderGL({ ..., capture: "webcodecs" })` encodes each frame in the page with a

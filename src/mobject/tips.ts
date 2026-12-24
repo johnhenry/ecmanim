@@ -137,19 +137,21 @@ export class ArrowSquareTip extends ArrowTip {
     ]);
   }
 
-  // Front edge midpoint is the effective tip for a square; the back edge
-  // midpoint is its base. (pointFromProportion(0.5) lands on a side, not the
-  // back edge, so we compute these from the outline explicitly.)
+  // The middle of the front edge is the effective tip of a square, and the
+  // middle of the back edge its base. Read from the corners, so they hold
+  // after the tip is turned, moved or scaled.
   getTipPoint(): number[] {
-    const front = this.points[0] ?? [0, 0, 0];
-    return [front[0], 0, 0];
+    return this._edgeMiddle(0);
   }
 
   getBase(): number[] {
-    // Back edge center: the min-x among the corner anchors, y = 0.
-    let minX = Infinity;
-    for (const p of this.getAnchors()) minX = Math.min(minX, p[0]);
-    return [minX, 0, 0];
+    return this._edgeMiddle(6);
+  }
+
+  // The corners are points[0], [3], [6] and [9]; an edge runs from one to the next.
+  private _edgeMiddle(from: number): number[] {
+    const a = this.points[from], b = this.points[from + 3];
+    return a && b ? V.midpoint(a, b) : [0, 0, 0];
   }
 }
 

@@ -127,7 +127,8 @@ export class Color {
       if (fn) return fn;
       // Resolve plugin-registered / named colors (e.g. "RED") to their hex,
       // then the standard CSS named-color table (e.g. "lightseagreen").
-      const named = registry.colors.get(input) ?? CSS_NAMED_COLORS[input.toLowerCase()];
+      const name = input.toLowerCase();
+      const named = registry.colors.get(input) ?? (Object.hasOwn(CSS_NAMED_COLORS, name) ? CSS_NAMED_COLORS[name] : undefined);
       return Color.fromHex(named ?? input);
     }
     if (Array.isArray(input)) return new Color(input[0], input[1], input[2], input[3] ?? 1);
