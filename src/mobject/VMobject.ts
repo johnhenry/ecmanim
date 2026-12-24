@@ -5,6 +5,7 @@
 
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
+import { roundedSubpath } from "./round_corners.ts";
 import { Color } from "../core/color.ts";
 import { lerpEffects } from "../core/effects.ts";
 import * as V from "../core/math/vector.ts";
@@ -210,6 +211,33 @@ export class VMobject extends Mobject {
     this.subpathStarts = newStarts;
     if (mode === "jagged") this._straightPath = true;
     else this._straightPath = false;
+    return this;
+  }
+
+  /**
+   * Round this mobject's own corners with circular arcs of the given radius,
+   * tangent to both edges (Manim CE `Polygram.round_corners`, on any path). A
+   * corner is an anchor between two straight segments; curved segments and the
+   * ends of an open path are left alone. The arc is cut back so it uses at most
+   * half of each edge.
+   *
+   * An array gives one radius per corner, repeated as needed. As in CE the
+   * first entry of a closed path goes to its second vertex, so for a
+   * `Rectangle` the order is upper left, lower left, lower right, upper right.
+   * 0 leaves a corner sharp and a negative radius bends it inwards.
+   */
+  roundCorners(radius: number | number[] = 0.5): this {
+    const radii = Array.isArray(radius) ? radius : [radius];
+    if (radii.every((r) => !r)) return this;
+    const points: number[][] = [];
+    const starts: number[] = [];
+    for (const sp of this.getSubpaths()) {
+      starts.push(points.length);
+      points.push(...roundedSubpath(sp, radii));
+    }
+    this.points = points;
+    this.subpathStarts = starts;
+    this._straightPath = false;
     return this;
   }
 
