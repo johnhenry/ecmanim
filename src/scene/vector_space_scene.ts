@@ -92,7 +92,17 @@ export class VectorScene extends Scene {
 }
 
 export interface LinearTransformationSceneConfig extends SceneConfig {
+  /**
+   * Show the still plane behind everything. Default true. With false,
+   * `backgroundPlane` is still built, so its coordinate methods work, but it is
+   * not in the scene.
+   */
   includeBackgroundPlane?: boolean;
+  /**
+   * Show the plane the matrices transform. Default true. With false, `plane` is
+   * still built, so its coordinate methods work, but it is neither in the scene
+   * nor transformed.
+   */
   includeForegroundPlane?: boolean;
   showBasisVectors?: boolean;
   iHatColor?: any;
@@ -127,12 +137,14 @@ export class LinearTransformationScene extends VectorScene {
   setupScene(config: LinearTransformationSceneConfig): void {
     const bgPlane = new NumberPlane(config.backgroundPlaneConfig ?? {});
     this.backgroundPlane = bgPlane;
-    this.add(bgPlane);
+    if (config.includeBackgroundPlane ?? true) this.add(bgPlane);
 
     const plane = new NumberPlane(config.foregroundPlaneConfig ?? { color: YELLOW });
     this.plane = plane;
-    this.addTransformableMobject(plane);
-    this.add(plane);
+    if (config.includeForegroundPlane ?? true) {
+      this.addTransformableMobject(plane);
+      this.add(plane);
+    }
 
     if (this.showBasisVectors) {
       this.iHat = new Vector([1, 0, 0], { color: this.iHatColor });

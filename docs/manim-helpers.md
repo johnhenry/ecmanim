@@ -97,7 +97,9 @@ labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that me
 Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
 generic `putStartAndEndOn` is not ported; it is `Line`-only
-([#130](https://github.com/johnhenry/ecmanim/issues/130)).
+([#130](https://github.com/johnhenry/ecmanim/issues/130)). On an `Arrow`, `Vector` or
+`DoubleArrow` it puts the start and the tip point exactly on the two points: the tip moves
+along at its own size, and `buff` is not applied again.
 
 ## Rounded corners
 
@@ -537,6 +539,13 @@ Scatter plots, live graphs and surfaces:
   `ValueTracker` keeps its graph up to date. The points are joined by a smooth curve, or by
   straight segments with `jagged: true`. ManimGL's `get_discontinuities` is not
   supported: the graph is one path.
+- `ThreeDAxes.getAxisLabels(x, y, z)`: a string becomes `MathTex` just past the positive end
+  of its axis (a mobject is centred on the end), as on 2D `Axes`. `getZAxisLabel(label)`
+  builds one, `addAxisLabels(x, y, z)` also adds them to the axes. String labels need
+  MathJax: outside `render()`, and in the browser, call `await initMathTex()` first or they
+  throw. The labels are flat in the
+  xy-plane; `scene.addFixedOrientationMobjects(...labels.submobjects)` turns them to the
+  camera.
 - `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)
   returns the `Surface` z = `func(x, y)` in the axes' coordinates. The ranges default to
   the axes' x and y ranges, `colorscale` colours the faces by height (or by x or y with
@@ -833,6 +842,30 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 - `config` is one shared object, so two overlapping async `withConfig()` calls
   see each other's values. Run them one after the other, or pass per-call
   options to `render()` instead.
+
+## `Code` languages
+
+`language` picks the keywords and the comment, string and number syntax:
+
+| `language` | also |
+|---|---|
+| `js` (default), `ts`, `python` | `javascript`, `typescript`, `py` |
+| `json` | |
+| `bash` | `sh`, `shell`, `zsh` |
+| `rust` | `rs` |
+| `c` | `h` |
+| `cpp` | `c++`, `cc`, `cxx`, `hpp` |
+| `go` | `golang` |
+| `java` | |
+| `sql` | |
+
+Any other name is coloured as `js`. Block comments and strings that span lines (Rust and
+C++ raw strings, Go backquotes, Java text blocks) are followed from line to line, except
+in `js`, `ts` and `python`, which are read one line at a time and have no block comments.
+
+```js
+new Code("fn main() {\n    let mut n = 1_000u32; // count\n}", { language: "rust" });
+```
 
 ## `Code` line numbers from an offset
 

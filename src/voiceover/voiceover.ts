@@ -67,7 +67,8 @@ function alignChars(script: string[], spoken: string[]): Int32Array {
 // split words where the script has spaces (a free-standing "," or "-" is no
 // word, "3.14" may come back as "3" and "14", Chinese or Japanese has no
 // spaces at all). The bookmark takes the start of the provider word holding
-// the first letter or digit after it. Where the provider spells a word
+// the first letter or digit after it, or, with none after it, the end of the
+// last word. Where the provider spells a word
 // differently (a "3" reported as "three") the rest still lines up.
 function charIndexToTime(
   charIndex: number,
@@ -76,12 +77,18 @@ function charIndexToTime(
   wordBoundaries?: WordBoundary[],
 ): number {
   if (!cleanText.length) return 0;
+  // A bookmark after the last word: the time that word ends.
+  const endOfSpeech = (): number => {
+    const endMs = wordBoundaries?.[wordBoundaries.length - 1]?.endMs;
+    return typeof endMs === "number" && Number.isFinite(endMs) ? endMs / 1000 : durationSeconds;
+  };
   if (wordBoundaries && wordBoundaries.length) {
     const words = wordBoundaries.map((wb) => alnums(String(wb?.word ?? "")));
     const spoken = words.flat();
     const script = alnums(cleanText);
     if (spoken.length > 0 && script.length > 0) {
       const before = alnums(cleanText.slice(0, charIndex)).length;
+      if (before >= script.length) return endOfSpeech();
       // The spoken character the bookmark sits in front of.
       let target = (before / script.length) * spoken.length;
       const same = spoken.length === script.length && spoken.every((c, i) => c === script[i]);
@@ -100,6 +107,7 @@ function charIndexToTime(
       return (wordBoundaries[wordBoundaries.length - 1].startMs ?? 0) / 1000;
     }
     // No letters or digits to align on (words without text): count whitespace tokens.
+    if (!cleanText.slice(charIndex).trim()) return endOfSpeech();
     const before = cleanText.slice(0, charIndex).trim();
     const wordIndex = before.length ? before.split(/\s+/).length : 0;
     const wb = wordBoundaries[Math.min(wordIndex, wordBoundaries.length - 1)];

@@ -6,7 +6,7 @@ import type { VMobjectConfig } from "./VMobject.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
-import { ArrowTriangleFilledTip } from "./tips.ts";
+import { ArrowSquareTip, ArrowTriangleFilledTip } from "./tips.ts";
 import type { ArrowTip } from "./tips.ts";
 
 export interface ArcConfig extends VMobjectConfig {
@@ -255,6 +255,34 @@ function samePoint(a: number[], b: number[]): boolean {
   return a[0] === b[0] && a[1] === b[1] && (a[2] ?? 0) === (b[2] ?? 0);
 }
 
+/**
+ * Turn `tip` (whose sharp point is `tipPoint` and whose back is centred on
+ * `base`) to point along `direction` and put its point on `at`, keeping its
+ * size. With a zero `direction` it is only moved. Returns false, and does
+ * nothing, for a tip without a length: it has no direction to turn and would
+ * stay invisible, so the caller builds a new one.
+ */
+export function placeTip(tip: VMobject, tipPoint: number[], base: number[], at: number[], direction: number[]): boolean {
+  const from = V.sub(tipPoint, base);
+  if (V.length(from) < 1e-9) return false;
+  if (V.length(direction) > 1e-9) {
+    const a = V.normalize(from), b = V.normalize(direction);
+    const cross = V.cross(a, b);
+    const sin = V.length(cross), cos = V.dot(a, b);
+    if (sin > 1e-12) {
+      tip.rotate(Math.atan2(sin, cos), { axis: V.scale(cross, 1 / sin), aboutPoint: tipPoint });
+    } else if (cos < 0) {
+      // Reversed: turn in the plane of the screen, or about any perpendicular
+      // axis for an arrow along z.
+      const axis = Math.abs(a[2]) < 1 - 1e-9 ? V.OUT : V.UP;
+      const across = V.sub(axis, V.scale(a, V.dot(axis, a)));
+      tip.rotate(Math.PI, { axis: V.normalize(across), aboutPoint: tipPoint });
+    }
+  }
+  tip.shift(V.sub(at, tipPoint));
+  return true;
+}
+
 export interface ArrowConfig extends LineConfig {
   tipLength?: number;
   buff?: number;
@@ -319,7 +347,30 @@ export class Arrow extends Line {
     if (this.strokeWidth > maxStroke) this.strokeWidth = maxStroke;
   }
 
+  /**
+   * CE `put_start_and_end_on` on an arrow: the shaft runs exactly from `start`
+   * to `end`, and the tip moves with it, its point on `end`. The tip keeps its
+   * size and `buff` is not applied again (it only shapes a new arrow).
+   */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    super.putStartAndEndOn(start, end);
+    const tip = this.tip as unknown as ArrowTip | undefined;
+    // A tip the caller removed stays removed.
+    if (!tip || !this.submobjects.includes(this.tip)) return this;
+    let point = tip.getTipPoint(), base = tip.getBase();
+    if (tip instanceof ArrowSquareTip) {
+      // Its own two methods are right only before it is turned or moved, so
+      // read the middle of the front and back edges from the outline.
+      point = V.midpoint(tip.points[0], tip.points[3]);
+      base = V.midpoint(tip.points[6], tip.points[9]);
+    }
+    if (!placeTip(this.tip, point, base, end, V.sub(end, start))) this.buildTip();
+    return this;
+  }
+
+  /** Build the tip for the current shaft. Replaces the tip the arrow has, if any. */
   buildTip(): this {
+    if (this.tip) this.remove(this.tip);
     const TipClass = this.tipShape ?? ArrowTriangleFilledTip;
     // manim get_default_tip_length: min(tip_length, max_ratio * length).
     const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this.getEnd()));

@@ -94,9 +94,54 @@ scene.add(logo);
 ```
 
 `config` is `SVGMobject`'s: `height`, `width`, `point`, `fillColor`,
-`strokeColor` and `color`. If you already have the SVG text, skip the loader
+`strokeColor`, `color` and `fidelity`. If you already have the SVG text, skip the loader
 and call `new SVGMobject(text, config)`, which is exported from the root entry
 and works on every backend.
+
+### What is read from the file
+
+Shapes, groups, `transform`, colours, opacity and stroke widths, linear
+gradients, and:
+
+- `<use>`, of a shape, a group or a `<symbol>` in the same file. A symbol's
+  `viewBox` is fitted to the `<use>`'s `width` and `height`; what falls outside
+  it is not cut off. `svg.byId()` finds the result under the `<use>`'s id, not
+  under the ids inside the original. The `<use>`s of one file copy at most
+  100,000 elements and 2,000,000 points; past that a warning is logged and the
+  rest is not drawn.
+- `<rect>` corners (`rx`, `ry`).
+- `<style>` rules whose selector is made of a tag, an id and classes (`path`,
+  `.a`, `#b`, `rect.a`). Rules with other selectors (`g .a`, `[x]`, `:hover`) and
+  anything inside `@media` are skipped. The properties used are the ones on this
+  list.
+- `fill-rule`, `stroke-linecap` and `stroke-linejoin`. The 3D camera's depth
+  buffer and the Three.js renderer do not use them.
+
+Dashes, `stroke-miterlimit`, radial gradients, masks, patterns and text are not
+read.
+
+### `fidelity: "svg"`
+
+Where the file does not say, ecmanim's own look is used: round caps and joins, a
+stroke width of 4, and the renderer's fill rule (Canvas `evenodd`, SVG output
+`nonzero`). `height`, `width` and `point` size and place the drawn shapes.
+With `fidelity: "svg"` the SVG defaults are used instead, and the size and place
+are those of the file's `viewBox` (or its `width` and `height`), margins
+included:
+
+```js
+const icon = await loadSVG("assets/icon.svg", { height: 2, fidelity: "svg" });
+```
+
+| Not stated in the file | default | `fidelity: "svg"` |
+|---|---|---|
+| `stroke-linecap` | round | butt |
+| `stroke-linejoin` | round | miter |
+| `stroke-width` | 4 | 1 |
+| `fill-rule` | the renderer's own | `nonzero` |
+| `height` / `width` / `point` apply to | the drawn shapes | the `viewBox` |
+
+Stroke widths stay in ecmanim's units; they are not scaled with the picture.
 
 ## What is not here
 

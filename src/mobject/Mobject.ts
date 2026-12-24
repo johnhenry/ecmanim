@@ -331,7 +331,8 @@ export class Mobject {
   // All mobjects in this subtree that actually carry points (family members).
   getFamily(): Mobject[] {
     const out: Mobject[] = [this];
-    for (const s of this.submobjects) out.push(...s.getFamily());
+    // One by one: a large family is more than a call takes arguments.
+    for (const s of this.submobjects) for (const m of s.getFamily()) out.push(m);
     return out;
   }
 

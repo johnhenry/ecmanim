@@ -32,6 +32,8 @@ export interface VMobjectConfig extends MobjectConfig {
   fillOpacity?: number;
   lineJoin?: CanvasLineJoin;
   lineCap?: CanvasLineCap;
+  /** Which parts of a self-overlapping or compound path are filled. See {@link VMobject.fillRule}. */
+  fillRule?: CanvasFillRule;
   backgroundStrokeColor?: ColorLike;
   backgroundStrokeWidth?: number;
   backgroundStrokeOpacity?: number;
@@ -48,6 +50,13 @@ export class VMobject extends Mobject {
   fillOpacity: number;
   lineJoin: CanvasLineJoin;
   lineCap: CanvasLineCap;
+  /**
+   * Fill rule for a path that overlaps itself or has several subpaths. Unset
+   * by default: the Canvas renderer then fills `evenodd` and the SVG renderer
+   * writes `nonzero`. Set, both use it. Fills through the 3D camera's depth
+   * buffer and the Three.js renderer do not read it.
+   */
+  declare fillRule?: CanvasFillRule;
   strokeStart: number;
   strokeEnd: number;
   _straightPath?: boolean;
@@ -73,6 +82,7 @@ export class VMobject extends Mobject {
     this.fillOpacity = config.fillOpacity ?? 0;
     this.lineJoin = config.lineJoin ?? "round";
     this.lineCap = config.lineCap ?? "round";
+    if (config.fillRule) this.fillRule = config.fillRule;
     // Fraction of the path drawn — used by Create/Write/ShowPartial.
     this.strokeStart = 0;
     this.strokeEnd = 1;
