@@ -1,10 +1,13 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   openaiBlobProvider, elevenLabsBlobProvider, registerTTSProvider, voiceover, Scene,
 } from "../src/browser.ts";
 import { mixSounds } from "../src/scene_audio.ts";
-import { readTimingSidecar } from "../src/voiceover/providers.ts";
+import { elevenLabsProvider, openaiProvider, readTimingSidecar } from "../src/voiceover/providers.ts";
 
 const g = globalThis as any;
 const saved = { fetch: g.fetch, Offline: g.OfflineAudioContext };
@@ -74,6 +77,65 @@ test("one request per text and settings, also for calls at the same time; a fail
   p.clear();
   assert.notEqual((await p.synthesize("a")).file, a.file);
   p.clear();
+});
+
+test("a voice id that would send the request to another path is refused, in a page and in Node", async (t) => {
+  reset();
+  const key = process.env.ELEVENLABS_API_KEY;
+  t.after(() => { if (key === undefined) delete process.env.ELEVENLABS_API_KEY; else process.env.ELEVENLABS_API_KEY = key; });
+  process.env.ELEVENLABS_API_KEY = "test-key";
+  const cacheDir = mkdtempSync(join(tmpdir(), "ecmanim-251-"));
+  t.after(() => rmSync(cacheDir, { recursive: true, force: true }));
+  for (const p of [elevenLabsBlobProvider({ apiKey: "test-key" }), elevenLabsProvider]) for (const timestamps of [false, true]) {
+    for (const voice of [".", "..", ""]) await assert.rejects(p.synthesize("a", { voice, timestamps, cacheDir }), /not a voice id/);
+  }
+  assert.equal(calls.length, 0);
+  await elevenLabsProvider.synthesize("a", { voice: "../../x?y", cacheDir });
+  assert.equal(calls[0].url, "https://api.elevenlabs.io/v1/text-to-speech/..%2F..%2Fx%3Fy");
+});
+
+test("the key is in no error: a key that is no header value, a response that quotes it", async (t) => {
+  const saved = { o: process.env.OPENAI_API_KEY, e: process.env.ELEVENLABS_API_KEY };
+  t.after(() => {
+    if (saved.o === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = saved.o;
+    if (saved.e === undefined) delete process.env.ELEVENLABS_API_KEY; else process.env.ELEVENLABS_API_KEY = saved.e;
+  });
+  const cacheDir = mkdtempSync(join(tmpdir(), "ecmanim-251-"));
+  t.after(() => rmSync(cacheDir, { recursive: true, force: true }));
+  const quiet = (re: RegExp) => (e: Error) => { assert.match(e.message, re); assert.doesNotMatch(String(e.stack) + String(e.cause), /k3y/); return true; };
+  reset();
+  for (const bad of ["k3y\nx", "k3y\u200b"]) {
+    process.env.OPENAI_API_KEY = process.env.ELEVENLABS_API_KEY = bad.replace("\u200b", "\r\n x");
+    for (const p of [openaiBlobProvider({ apiKey: bad }), elevenLabsBlobProvider({ apiKey: () => bad }), openaiBlobProvider({ baseUrl: "/x", headers: { "x-session": bad } }), openaiProvider, elevenLabsProvider]) {
+      await assert.rejects(p.synthesize("a", { cacheDir }), quiet(/character that cannot be sent/));
+    }
+  }
+  assert.equal(calls.length, 0);
+  reset(() => new Response("k3y is not valid"));
+  process.env.ELEVENLABS_API_KEY = "k3y";
+  for (const p of [elevenLabsBlobProvider({ apiKey: "k3y" }), elevenLabsProvider]) {
+    await assert.rejects(p.synthesize("a", { timestamps: true, cacheDir }), quiet(/ElevenLabs TTS failed: the response is not JSON/));
+  }
+});
+
+test("clear() leaves a request under way alone, so its caller gets a URL that works", async () => {
+  let answer = () => {};
+  reset();
+  const plain = g.fetch;
+  g.fetch = async (...a: any[]) => { if (String(a[0]).startsWith("blob:")) return saved.fetch(a[0]); await new Promise<void>((r) => { answer = r; }); return plain(...a); };
+  try {
+    const p = openaiBlobProvider({ baseUrl: "/tts" });
+    const pending = p.synthesize("a");
+    await new Promise((r) => setTimeout(r, 5));
+    p.clear();
+    answer();
+    const { file } = await pending;
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal((await (await g.fetch(file)).blob()).size, 20);
+    assert.equal((await p.synthesize("a")).file, file);
+    p.clear();
+    await assert.rejects(g.fetch(file));
+  } finally { g.fetch = plain; }
 });
 
 test("without a key or a route it is unavailable and sends nothing", async () => {

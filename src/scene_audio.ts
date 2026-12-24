@@ -200,6 +200,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
 
     let base = 0; // ctx time of scene time 0
     let frame = 0;
+    let soundEnd = 0; // ctx time at which the last sound so far is over
     const seen = new Set<PlacedSound>();
     const decoded = new Map<string, AudioBuffer>();
     // Suspending is asynchronous, so pauses and resumes queue up behind each other.
@@ -238,8 +239,17 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       const cold = frame === 0 || paused;
       await resume();
       if (cold && added.length) base += LEAD;
+      if (added.length) {
+        // construct() kept the page busy, so no timer could pause the clock:
+        // move the scene on to now instead of cutting the start off the new
+        // sounds. Not past a sound that is still playing, which the picture
+        // has to catch up with.
+        const start = base + Math.max(frame / fps, Math.min(...added.map((s) => Math.max(0, s.time ?? 0))));
+        base += Math.max(0, ctx.currentTime - Math.max(start, soundEnd));
+      }
       for (const s of added) {
         seen.add(s);
+        soundEnd = Math.max(soundEnd, base + Math.max(0, s.time ?? 0) + decoded.get(s.file)!.duration);
         startSound(ctx, out, decoded.get(s.file)!, s.gain, base + Math.max(0, s.time ?? 0));
       }
       // Wait first and draw then: construct() runs a frame ahead, which gives a

@@ -10,7 +10,7 @@
 //   await voiceover(this, "Hello.", cb, { provider: "openai" });
 
 import { decodeAudioBytes } from "../scene_audio.ts";
-import { wordsFromCharacterTimings } from "./providers.ts";
+import { ttsHeaders, ttsJson, voiceSegment, wordsFromCharacterTimings } from "./providers.ts";
 import type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./providers.ts";
 
 export interface BlobTTSProviderOptions {
@@ -45,7 +45,7 @@ export interface BlobTTSResult extends TTSResult {
 
 export interface BlobTTSProvider extends TTSProvider {
   synthesize(text: string, opts?: TTSSynthesizeOptions): Promise<BlobTTSResult>;
-  /** Forget the finished clips and revoke their Blob URLs. Scenes that still name one can no longer play or record it. */
+  /** Forget the finished clips and revoke their Blob URLs; a request under way is kept. Scenes that still name one can no longer play or record it. */
   clear(): void;
 }
 
@@ -80,7 +80,7 @@ const ELEVENLABS: Service = {
   model: "eleven_multilingual_v2",
   keyHeader: (key) => ({ "xi-api-key": key }),
   request: (text, voice, model_id, timestamps) => ({
-    path: `/text-to-speech/${encodeURIComponent(voice)}${timestamps ? "/with-timestamps" : ""}`,
+    path: `/text-to-speech/${voiceSegment("ElevenLabs", voice)}${timestamps ? "/with-timestamps" : ""}`,
     body: { text, model_id },
   }),
   timestamps: true,
@@ -97,6 +97,7 @@ function blobProvider(service: Service, options: BlobTTSProviderOptions): BlobTT
   // One request per text and settings while the page lives, so a looped play()
   // or a recording after a preview does not pay for the clip again.
   const clips = new Map<string, Promise<BlobTTSResult>>();
+  const finished = new Map<string, string>(); // the same keys, to the Blob URL
 
   async function fetchClip(text: string, voice: string, model: string, timestamps: boolean): Promise<BlobTTSResult> {
     const { path, body } = service.request(text, voice, model, timestamps);
@@ -104,7 +105,7 @@ function blobProvider(service: Service, options: BlobTTSProviderOptions): BlobTT
     const url = (options.baseUrl ?? service.baseUrl).replace(/\/+$/, "") + path;
     const resp = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(key ? service.keyHeader(key) : {}), ...options.headers },
+      headers: ttsHeaders(service.label, { "Content-Type": "application/json", ...(key ? service.keyHeader(key) : {}), ...options.headers }),
       body: JSON.stringify(body),
     });
     // Status only: an error body can quote part of the key.
@@ -112,7 +113,7 @@ function blobProvider(service: Service, options: BlobTTSProviderOptions): BlobTT
     let bytes: ArrayBuffer;
     let wordBoundaries: WordBoundary[] = [];
     if (timestamps) {
-      const data: any = await resp.json();
+      const data = await ttsJson(service.label, resp);
       if (typeof data?.audio_base64 !== "string") throw new Error(`${service.label} TTS failed: the response has no audio_base64`);
       bytes = bytesFromBase64(data.audio_base64);
       wordBoundaries = wordsFromCharacterTimings(data.alignment ?? data.normalized_alignment);
@@ -146,14 +147,15 @@ function blobProvider(service: Service, options: BlobTTSProviderOptions): BlobTT
         clip = fetchClip(text, voice, model, timestamps);
         clips.set(id, clip);
         // A failed request is not remembered: the next call tries again.
-        clip.catch(() => { if (clips.get(id) === clip) clips.delete(id); });
+        clip.then((r) => { finished.set(id, r.file); }, () => { clips.delete(id); });
       }
       const result = await clip;
       return result.wordBoundaries ? { ...result, wordBoundaries: result.wordBoundaries.map((w) => ({ ...w })) } : { ...result };
     },
     clear() {
-      for (const clip of clips.values()) clip.then((r) => URL.revokeObjectURL(r.file), () => {});
-      clips.clear();
+      // A clip still being made is kept: whoever asked for it is about to get its URL.
+      for (const [id, file] of finished) { URL.revokeObjectURL(file); clips.delete(id); }
+      finished.clear();
     },
   };
 }

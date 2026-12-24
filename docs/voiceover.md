@@ -311,8 +311,9 @@ scene runs in both. Its options:
 - ElevenLabs returns word timings with `timestamps: true` on the call, as in
   Node. OpenAI returns none, so bookmarks are proportional.
 - The same text with the same settings is requested once per page. There is no
-  cache beyond that. `provider.clear()` forgets the clips and revokes their Blob
-  URLs; scenes that already hold one can then no longer play it.
+  cache beyond that. `provider.clear()` forgets the finished clips and revokes
+  their Blob URLs; scenes that already hold one can then no longer play it. A
+  request still under way is kept.
 - `synthesize(text, options)` can be called on its own. The result also has
   `blob`, the audio itself.
 
@@ -334,7 +335,8 @@ a bundler puts in from an environment variable. So in a published page:
   (`apiKey: () => input.value`) and do not store the key.
 
 The provider sends the key only as that header to `baseUrl`. It is not in the
-clip cache, and an error names the HTTP status only.
+clip cache, and errors say what failed or the HTTP status, never the key or the
+response body.
 
 ### Sound in a recording
 
@@ -349,7 +351,9 @@ recordings are as before.
 - **`record()`** (WebM) captures in real time. Browsers allow sound only after
   the user has clicked or pressed a key on the page, so call it from such an
   event; it throws otherwise. Time spent waiting for a clip is left out, but a
-  clip that had to be waited for starts after a pause of about 0.1 s.
+  clip that had to be waited for starts after a pause of about 0.1 s. Heavy
+  work in `construct()` that blocks the page is not left out: it is a still
+  picture in the file, and the next sound starts after it.
   Sound and picture are within about a tenth of a second of each other; use
   `recordMp4()` where they must match exactly.
 - **GIF, APNG and ZIP** have no sound; `audio` does nothing there.

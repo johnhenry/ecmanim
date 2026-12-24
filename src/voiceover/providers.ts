@@ -84,6 +84,26 @@ function hasBinary(cp: any, bin: string): boolean {
   catch (err) { return !["ENOENT", "EACCES"].includes((err as any)?.code); }
 }
 
+/** @internal Request headers that are safe to give to fetch(): its own error for a value it cannot send quotes the value, which may be the API key. */
+export function ttsHeaders(label: string, headers: Record<string, string>): Record<string, string> {
+  try { new Headers(headers); } catch {
+    throw new Error(`${label} TTS: the API key or another request header has a character that cannot be sent, such as a line break`);
+  }
+  return headers;
+}
+
+/** @internal A voice id as one path segment. "." and ".." survive escaping and would send the request, with the key, to another path. */
+export function voiceSegment(label: string, voice: unknown): string {
+  const id = String(voice);
+  if (id === "" || id === "." || id === "..") throw new Error(`${label} TTS: "${id}" is not a voice id`);
+  return encodeURIComponent(id);
+}
+
+/** @internal The JSON of a response. The parser's own error quotes the body, so it is not passed on. */
+export async function ttsJson(label: string, resp: Response): Promise<any> {
+  try { return await resp.json(); } catch { throw new Error(`${label} TTS failed: the response is not JSON`); }
+}
+
 /** Audio duration (seconds) via ffprobe. */
 export async function audioDurationSeconds(file: string): Promise<number> {
   const { cp } = await nodeMods();
@@ -339,7 +359,7 @@ export const openaiProvider: TTSProvider = {
     if (!fs.existsSync(file)) {
       const resp = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
-        headers: { "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+        headers: ttsHeaders("OpenAI", { "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" }),
         body: JSON.stringify({ model: opts.model ?? "gpt-4o-mini-tts", voice: opts.voice ?? "alloy", input: text }),
       });
       if (!resp.ok) throw new Error("OpenAI TTS failed: " + resp.status);
@@ -369,14 +389,14 @@ export const elevenLabsProvider: TTSProvider = {
       if (cached?.wordBoundaries?.length) {
         return { file, durationSeconds: (await audioDurationSeconds(file)) || cached.durationSeconds || 0, wordBoundaries: cached.wordBoundaries };
       }
-      const voice = opts.voice ?? "21m00Tcm4TlvDq8ikWAM";
+      const voice = voiceSegment("ElevenLabs", opts.voice ?? "21m00Tcm4TlvDq8ikWAM");
       const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps`, {
         method: "POST",
-        headers: { "xi-api-key": String(process.env.ELEVENLABS_API_KEY), "Content-Type": "application/json" },
+        headers: ttsHeaders("ElevenLabs", { "xi-api-key": String(process.env.ELEVENLABS_API_KEY), "Content-Type": "application/json" }),
         body: JSON.stringify({ text, model_id: opts.model ?? "eleven_multilingual_v2" }),
       });
       if (!resp.ok) throw new Error("ElevenLabs TTS failed: " + resp.status);
-      const data: any = await resp.json();
+      const data = await ttsJson("ElevenLabs", resp);
       if (typeof data?.audio_base64 !== "string") throw new Error("ElevenLabs TTS failed: the response has no audio_base64");
       fs.writeFileSync(file, Buffer.from(data.audio_base64, "base64"));
       const wordBoundaries = wordsFromCharacterTimings(data.alignment ?? data.normalized_alignment);
@@ -390,10 +410,10 @@ export const elevenLabsProvider: TTSProvider = {
       return out;
     }
     if (!fs.existsSync(file)) {
-      const voice = opts.voice ?? "21m00Tcm4TlvDq8ikWAM";
+      const voice = voiceSegment("ElevenLabs", opts.voice ?? "21m00Tcm4TlvDq8ikWAM");
       const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}`, {
         method: "POST",
-        headers: { "xi-api-key": String(process.env.ELEVENLABS_API_KEY), "Content-Type": "application/json" },
+        headers: ttsHeaders("ElevenLabs", { "xi-api-key": String(process.env.ELEVENLABS_API_KEY), "Content-Type": "application/json" }),
         body: JSON.stringify({ text, model_id: opts.model ?? "eleven_multilingual_v2" }),
       });
       if (!resp.ok) throw new Error("ElevenLabs TTS failed: " + resp.status);

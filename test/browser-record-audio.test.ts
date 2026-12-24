@@ -32,23 +32,32 @@ class S extends E.Scene {
     await this.wait(0.5);
   }
 }
-window.run = async (how, options) => {
+// construct() blocks the page for longer than the second beep lasts.
+class Busy extends E.Scene {
+  async construct() {
+    const beep = () => E.voiceover(this, "beep", () => {}, { provider: "openai" });
+    await beep();
+    for (const until = performance.now() + 800; performance.now() < until;);
+    await beep();
+  }
+}
+window.run = async (how, options, busy = false) => {
   provider.clear(); // ask the slow service again
-  const blob = await E[how](S, { pixelWidth: 160, pixelHeight: 90, fps: 20, ...options });
+  const blob = await E[how](busy ? Busy : S, { pixelWidth: 160, pixelHeight: 90, fps: 20, ...options });
   const bytes = await blob.arrayBuffer();
-  let onset = null, length = null, sound = null;
+  let onset = null, length = null, sound = null, loud = 0;
   try {
     const a = await new OfflineAudioContext(1, 1, ${RATE}).decodeAudioData(bytes.slice(0));
     const d = a.getChannelData(0);
     let first = -1, last = -1;
-    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.1) { if (first < 0) first = i; last = i; }
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.1) { if (first < 0) first = i; last = i; loud++; }
     sound = a.duration; onset = first / ${RATE}; length = (last - first) / ${RATE};
   } catch {}
   const v = document.createElement("video");
   v.muted = true; v.src = URL.createObjectURL(blob);
   await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
   if (v.duration === Infinity) { await new Promise((r) => { v.ondurationchange = r; v.currentTime = 1e9; }); }
-  return { type: blob.type, size: blob.size, video: v.duration, sound, onset, length };
+  return { type: blob.type, size: blob.size, video: v.duration, sound, onset, length, loud: loud / ${RATE} };
 };
 window.ready = true;
 </script>`;
@@ -90,6 +99,9 @@ test("recordings with audio: true carry the narration at its scene time; without
       near(webm.onset, 0.65, 0.2, `${entry} webm onset`);
       near(webm.length, 0.5, 0.15, `${entry} webm beep length`);
       near(webm.sound, 1.65, 0.3, `${entry} webm duration`);
+
+      const busy = await page.evaluate(() => (window as any).run("record", { audio: true }, true));
+      near(busy.loud, 2 * mp4.loud, 0.15, `${entry} webm: both beeps are whole after a blocked page`);
 
       const silent = await run("recordMp4", {});
       assert.equal(silent.sound, null, `${entry}: no audio track by default`);

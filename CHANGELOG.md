@@ -195,6 +195,7 @@ compatibility rules" section of `AGENTS.md`.
 - `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
 - `docs/manim-helpers.md` documents the helpers above.
 - `voiceover()` in a page works with a provider of your own that returns an audio URL (#251): it failed on loading `node:child_process` unless the provider returned word timings. The browser's `play()` no longer hurries the picture ahead of the clip after waiting for a slow provider.
+- The ElevenLabs provider sends `voice` as one path segment and refuses `.`, `..` and an empty one. The OpenAI and ElevenLabs providers no longer pass on errors that can quote the API key: a key with a line break in it, or a response that is not JSON (#251).
 
 ### Fixed
 
