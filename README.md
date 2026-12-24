@@ -208,6 +208,7 @@ Runnable examples: [`examples/measure-labels.ts`](examples/measure-labels.ts),
 | `ecmanim/physics/rapier2d`, `ecmanim/physics/rapier3d` | optional dependency | rigid-body physics | real collision engines over optional Rapier WASM ([docs/physics.md](docs/physics.md)) |
 | `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 | `ecmanim/skeletal` | Node + browser | skeletal animation | `Skeleton`, FK, `Pose` tweening, `PoseLibrary` ([docs/skeletal.md](docs/skeletal.md)) |
+| `ecmanim/earth` | Node + browser | globe mobject | `VectorizedEarth`, with 12 KB of public-domain coastlines kept out of the core ([docs/icons.md](docs/icons.md#vectorizedearth)) |
 | `ecmanim/mcp` | Node | MCP server library (optional peers `@modelcontextprotocol/server`, `zod`) | `createEcmanimMcpServer`, `serveEcmanimMcpStdio`, `loadSkillCatalog` ([docs/mcp.md](docs/mcp.md)) |
 | `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 
@@ -394,6 +395,7 @@ src/
     labeled.ts         LabeledLine, LabeledArrow
     shape_matchers.ts  SurroundingRectangle, BackgroundRectangle, Cross, Underline
     icons.ts           Checkmark, Exmark, SpeechBubble, ThoughtBubble
+    icons_composite.ts Clock, Speedometer, DieFace, Lightbulb, VideoIcon, Laptop, Dartboard, Piano
     coordinate_systems.ts NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval
     functions.ts       ParametricFunction, FunctionGraph, ImplicitFunction
     graphing_scale.ts  LogBase and axis scaling helpers
@@ -648,9 +650,9 @@ npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundl
 
 Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
-and browser bundlers via the package `exports` map, which has 13 entry points: `.`, `./node`,
+and browser bundlers via the package `exports` map, which has 14 entry points: `.`, `./node`,
 `./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
-`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d`,
+`./authoring`, `./studio`, `./skeletal`, `./earth`, `./physics/rapier2d`,
 `./physics/rapier3d` and `./mcp` (see the [Backends and entry points](#backends) table).
 
 ## License

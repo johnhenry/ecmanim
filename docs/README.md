@@ -47,7 +47,7 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |
 | [Geometry figures](geometry-figures.md) | Textbook geometry from a declarative spec |
-| [Explainer icons](icons.md) | `Checkmark`, `Exmark`, `SpeechBubble`, `ThoughtBubble` |
+| [Explainer icons](icons.md) | Marks, speech and thought bubbles, `Lightbulb`, `VideoIcon`, `DieFace`, `Clock` with `ClockPassesTime`, `Speedometer`, `Laptop`, `Dartboard`, `Piano`, and the globe `VectorizedEarth` |
 | [Loading images and SVG files](images-and-svg.md) | `loadImage`, `imageMobject`, `imageFromArray`, `loadSVG`, in Node and in the browser |
 | [Particles](particles.md) | `ParticleSystem` and its presets |
 | [Physics](physics.md) | Analytic fields, waves, rigid bodies |
