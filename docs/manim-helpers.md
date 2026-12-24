@@ -308,8 +308,10 @@ Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimatio
   itself (raster text such as `DecimalMatrix` numbers) it is added to the back of the table
   or matrix instead, so that it is not drawn over the entry.
 - `table.scale(factor, { scaleStroke: true })` also scales the grid lines' stroke widths.
-  `Table.getCell()` after a `scale()` still pads the cell with the unscaled `h_buff` /
-  `v_buff`; CE rescales them.
+  `scale()` also scales `h_buff` and `v_buff`, as in CE, so `Table.getCell()` and the
+  highlights fit the scaled grid; that includes `table.animate.scale(factor)` and other
+  animations between two states of a table. Scaling a group that contains the table, or
+  `stretch()`, does not change them, so `getCell()` is then still padded with the old values.
 - `Table` and `Matrix` take camelCase config keys as well as the snake_case ones:
   `vBuff`, `hBuff`, `rowLabels`, `colLabels`, `topLeftEntry`, `includeOuterLines`,
   `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
