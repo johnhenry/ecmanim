@@ -374,6 +374,10 @@ export interface SphereConfig extends SurfaceConfig {
   center?: number[];
 }
 
+/**
+ * A sphere. As in Manim CE, u is the angle around the z axis (0 to 2 pi) and v
+ * the angle from the bottom (0) to the top (pi).
+ */
 export class Sphere extends Surface {
   radius: number;
   private _middle: number[] | null;
@@ -381,14 +385,14 @@ export class Sphere extends Surface {
   constructor(config: SphereConfig = {}) {
     const r = config.radius ?? 1;
     const func: SurfaceFunc = (u, v) => [
-      r * Math.sin(u) * Math.cos(v),
+      r * Math.cos(u) * Math.sin(v),
       r * Math.sin(u) * Math.sin(v),
-      r * Math.cos(u),
+      -r * Math.cos(v),
     ];
     super(func, {
-      uRange: [0, Math.PI],
-      vRange: [0, 2 * Math.PI],
-      resolution: config.resolution ?? [18, 36],
+      uRange: [0, 2 * Math.PI],
+      vRange: [0, Math.PI],
+      resolution: config.resolution ?? [36, 18],
       fillColor: config.fillColor ?? config.color ?? "#58C4DD",
       ...config,
     });
@@ -438,6 +442,10 @@ export interface CylinderConfig extends SurfaceConfig {
   direction?: number[];
 }
 
+/**
+ * A cylinder. As in Manim CE, u is the height along the axis (-height / 2 to
+ * height / 2) and v the angle around it (0 to 2 pi).
+ */
 export class Cylinder extends Surface {
   radius: number;
   cylHeight: number;
@@ -447,11 +455,11 @@ export class Cylinder extends Surface {
   constructor(config: CylinderConfig = {}) {
     const r = config.radius ?? 1;
     const h = config.height ?? 2;
-    const func: SurfaceFunc = (u, v) => [r * Math.cos(u), r * Math.sin(u), v];
+    const func: SurfaceFunc = (u, v) => [r * Math.cos(v), r * Math.sin(v), u];
     super(func, {
-      uRange: [0, 2 * Math.PI],
-      vRange: [-h / 2, h / 2],
-      resolution: config.resolution ?? [36, 8],
+      uRange: [-h / 2, h / 2],
+      vRange: [0, 2 * Math.PI],
+      resolution: config.resolution ?? [8, 36],
       fillColor: config.fillColor ?? config.color ?? "#83C167",
       ...config,
     });
@@ -475,7 +483,7 @@ export class Cylinder extends Surface {
   // Two disc caps at the top (+h/2) and bottom (-h/2) of the lateral surface.
   addBases(): this {
     const capColor = this.baseFill;
-    const segments = this.resolution[0];
+    const segments = this.resolution[1];
     const faceCfg: VMobjectConfig = { ...this._faceConfig };
     const top = discFace(this.radius, this.cylHeight / 2, capColor, segments, faceCfg);
     const bottom = discFace(this.radius, -this.cylHeight / 2, capColor, segments, faceCfg);

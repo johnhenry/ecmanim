@@ -478,7 +478,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Layout / style | `arrange`, `next_to(aligned_edge=…)`, `set_fill(family=True)` | ✅ same (0.14.0) | `arrange` recenters; `nextTo` takes `alignedEdge`/`coorMask`; style setters recurse into the family; `add(self)` throws (#115); `setFill(c)`/`setStroke(c)` keep the current opacity, so `new Circle().setFill(RED)` stays unfilled — pass `setFill(RED, 1)` (#123) |
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
-| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | CE's filled glyph with `glyph: "filled"` |
+| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | CE's filled glyph; `glyph: "stroke"` for a plain curly line |
 | Graphs | Graph, DiGraph | ✅ same | vertices/edges + layouts |
 | Text (raster) | Text | ✅ `Text` / `RasterText` | fast Canvas text, typewriter reveal for Write/Create, `.chars`, `t2c` |
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
@@ -542,8 +542,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
   RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
   builds the lines CE's way (same start points and anchors); the lines are still coloured by the
   average field strength along each line, not by CE's background image.
-- **`Brace` is a stroked line by default.** CE's filled outline is `glyph: "filled"`; `ArcBrace` and
-  `LineBrace` use it from the start. See [docs/manim-helpers.md](docs/manim-helpers.md#braces).
+- **3D surfaces have fewer faces by default.** `Sphere` is 36 x 18 (CE: 24 x 12 with Cairo, 101 x 51
+  with OpenGL) and `Cylinder` 8 x 36 (CE: 24 x 24). u and v mean the same as in CE; pass `resolution`
+  for CE's faces.
 - **Boolean operations return polygons by default.** `{ curves: true }` keeps curves as curves, as
   CE does. See [docs/manim-helpers.md](docs/manim-helpers.md#boolean-operations-curves).
 - **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no

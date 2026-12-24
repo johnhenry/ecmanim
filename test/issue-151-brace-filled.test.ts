@@ -1,4 +1,4 @@
-// #151: CE's filled brace glyph (opt-in on Brace), ArcBrace, LineBrace and the
+// #151: CE's filled brace glyph (the default), ArcBrace, LineBrace and the
 // BraceLabel methods. Numbers come from Manim CE itself, see
 // test/fixtures/ce-3e19ee0/generate.py.
 import { test } from "node:test";
@@ -61,18 +61,23 @@ test("the filled glyph is filled, without a stroke, unless told otherwise", () =
   assert.throws(() => new Brace(new Square(), { glyph: "solid" as any }), /glyph must be/);
 });
 
-test("the default brace is the stroked one, point for point", () => {
-  const b = new Brace(new Square());
-  assert.equal(b.glyph, "stroke");
+test("the default brace is CE's filled outline", () => {
+  assert.equal(new Brace(new Square()).glyph, "filled");
+  same(new Brace(new Square()), ce.braces.square, "default");
+  same(new BraceBetweenPoints([0, 0, 0], [1, 2, 0]), ce.braces.between, "default between");
+});
+
+test('glyph: "stroke" is the brace of 0.20, point for point', () => {
+  const b = new Brace(new Square(), { glyph: "stroke" });
   assert.equal(b.fillOpacity, 0);
   assert.equal(b.strokeWidth, 4);
   assert.deepEqual(b.points, new Brace(new Square(), { glyph: "stroke", sharpness: 9 }).points);
   assert.equal(b.points.length, 20);
-  // Digests of the points as they were before the option existed (0.20.0).
+  // Digests of the points as they were in 0.20.0, where there was no other.
   const digest = (m: any) => createHash("sha256").update(JSON.stringify(m.points.map((q: number[]) =>
     q.map((v) => v.toFixed(9).replace(/^-0\.0+$/, "0.000000000"))))).digest("hex").slice(0, 16);
   assert.equal(digest(b), "986105cb014c65d0");
-  assert.equal(digest(new BraceBetweenPoints([0, 0, 0], [1, 2, 0])), "214d62c15a47d1cd");
+  assert.equal(digest(new BraceBetweenPoints([0, 0, 0], [1, 2, 0], { glyph: "stroke" })), "214d62c15a47d1cd");
   near(b.getTip(), [0, -1.52, 0], 1e-12);
   near(b.getBraceDirection(), DOWN, 1e-12);
 });
@@ -161,5 +166,5 @@ test("BraceLabel.creationAnim grows the brace and fades the label in", async () 
   assert.ok((anim as any).animations[1] instanceof FadeIn);
   const scene = new Scene({ fps: 10 });
   await scene.play(anim);
-  near(l.brace.getTip(), [0, -1.52, 0], 1e-9);
+  near(l.brace.getTip(), ce.braces.square.tip, 1e-6);
 });

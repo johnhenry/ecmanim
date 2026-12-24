@@ -2,6 +2,7 @@
 // the new Surface options.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   Surface, Sphere, Cylinder, Cone, Torus, SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify,
   Square, Circle, Difference, VGroup, VMobject, ThreeDCamera, CanvasRenderer,
@@ -146,6 +147,32 @@ test("Sphere's center is the middle of the whole sphere, also for a part of it",
   for (const f of [...all.submobjects, ...part.submobjects] as any[]) for (const p of f.getAnchors()) {
     assert.ok(Math.abs(V.distance(p, [1, 0, 0]) - 2) < 1e-9);
   }
+});
+
+// Faces as CE builds them (test/fixtures/ce-3e19ee0/generate.py).
+const ce = JSON.parse(readFileSync(new URL("./fixtures/ce-3e19ee0/brace-surface.json", import.meta.url), "utf8"));
+const sameFaces = (mine: any, theirs: number[][][], msg: string) => {
+  assert.equal(mine.submobjects.length, theirs.length, msg);
+  mine.submobjects.forEach((f: any, i: number) => {
+    for (let k = 0; k < 4; k++) near(f.points[3 * k], theirs[i][k], 1e-6, `${msg} face ${i} corner ${k}`);
+  });
+};
+
+test("Sphere: u is the azimuth and v the angle from the bottom, as in CE", () => {
+  sameFaces(new Sphere({ radius: 2, resolution: [4, 3] }), ce.sphere.full, "sphere");
+  sameFaces(new Sphere({ resolution: [2, 2], uRange: [(3 * PI) / 2, 2 * PI], vRange: [PI / 2, PI] }), ce.sphere.patch, "patch");
+  // Not CE's (24, 12): the default has the 36 x 18 faces it always had.
+  assert.deepEqual(new Sphere().resolution, [36, 18]);
+});
+
+test("Cylinder: u is the height and v the azimuth, as in CE", () => {
+  const open = { showEnds: false };
+  sameFaces(new Cylinder({ radius: 2, height: 3, resolution: [2, 4], ...open }), ce.cylinder.full, "cylinder");
+  sameFaces(new Cylinder({ resolution: [1, 3], vRange: [0, PI], ...open }), ce.cylinder.half, "half");
+  assert.deepEqual(new Cylinder().resolution, [8, 36]);
+  // The end caps have as many sides as the wall.
+  const caps = new Cylinder({ resolution: [2, 7] }).submobjects.slice(14) as any[];
+  assert.deepEqual(caps.map((f) => f.getAnchors().length), [8, 8]);
 });
 
 test("setURange and setVRange rebuild the surface where it was built", () => {

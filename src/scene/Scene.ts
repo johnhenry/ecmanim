@@ -81,19 +81,20 @@ export interface WaitOptions {
 /**
  * How play()/wait() turn a length in seconds into a number of frames.
  *
+ * - `"grid"` (the default): every segment ends on frame `round(t * fps)` for
+ *   the scene time `t` it ends at, so the video never is more than half a
+ *   frame away from `scene.time`, where sounds and voiceovers are placed. A
+ *   segment too short to reach the next frame draws none.
  * - `"segment"`: every segment rounds its own length (at least one frame), so
  *   the rounding errors of a scene add up and the video drifts from
- *   `scene.time`, where sounds and voiceovers are placed.
- * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
- *   `t` it ends at, so the video never is more than half a frame away from
- *   `scene.time`. A segment too short to reach the next frame draws none.
+ *   `scene.time`.
  */
 export type FrameRounding = "segment" | "grid";
 
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
   fps?: number;
-  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"grid"`. */
   frameRounding?: FrameRounding;
   camera?: Camera | null;
   frameHandler?: FrameHandler;
@@ -353,7 +354,7 @@ export class Scene {
     this.frameHandler = config.frameHandler ?? (async () => {});
     this.time = 0;
     this.frameCount = 0;
-    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "segment";
+    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "grid";
     if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
       throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
     }
