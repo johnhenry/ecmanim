@@ -4,7 +4,7 @@
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
-import { Arrow, Line } from "./geometry.ts";
+import { Arrow, Line, placeTip } from "./geometry.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import * as V from "../core/math/vector.ts";
@@ -99,22 +99,34 @@ export class DoubleArrow extends Line {
     return this;
   }
 
-  /** Move the arrow so its two tips point at `start` and `end`; they are sized for the new length. */
-  putStartAndEndOn(start: number[], end: number[]): this {
-    super.putStartAndEndOn(start, end);
-    this.tipLength = Math.min(this._fullTipLength, this._tipRatio * V.distance(start, end));
-    this.tipStart.points = this._buildTipAt(start, end).points;
-    this.tipEnd.points = this._buildTipAt(end, start).points;
-    this._retractShaft();
-    return this;
-  }
-
   /** Cut the shaft back from the points of the attached tips to their bases (CE `add_tip`). */
   private _retractShaft(): void {
     const base = (tip: VMobject) => (this.submobjects.includes(tip) ? V.midpoint(tip.points[3], tip.points[6]) : undefined);
     const from = super.getStart(), to = super.getEnd();
     if (V.distance(from, to) < 1e-9) return;
     this._setShaftEnds(base(this.tipStart) ?? from, base(this.tipEnd) ?? to);
+  }
+
+  /**
+   * CE `put_start_and_end_on`: the arrow runs exactly from `start` to `end`, and
+   * both tips move with it at their own size, their points on the two ends.
+   * `buff` is not applied again.
+   */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    super.putStartAndEndOn(start, end);
+    this._moveTip(this.tipStart, start, end);
+    this._moveTip(this.tipEnd, end, start);
+    this._retractShaft();
+    return this;
+  }
+
+  // Put the tip's point on `at`, pointing away from `from`. The outline is [point, back corner, back corner, point].
+  private _moveTip(tip: VMobject, at: number[], from: number[]): void {
+    const p = tip.points;
+    if (p.length >= 7 && placeTip(tip, p[0], V.midpoint(p[3], p[6]), at, V.sub(at, from))) return;
+    // An arrow built without a length has tips without one: size them now.
+    this.tipLength = Math.min(this._fullTipLength, this._tipRatio * V.distance(at, from));
+    tip.points = this._buildTipAt(at, from).points;
   }
 
   // Build a filled triangular tip located AT `at`, pointing away from `from`.

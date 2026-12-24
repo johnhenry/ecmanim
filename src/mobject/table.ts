@@ -396,11 +396,17 @@ export class Table extends VGroup {
   }
 
   /**
-   * As `VGroup.scale`, and with `scaleStroke: true` the grid lines' stroke
-   * widths are scaled by the same factor (CE `Table.scale(scale_stroke=True)`).
+   * As `VGroup.scale`. `h_buff` and `v_buff` are scaled too, as in CE, so
+   * {@link getCell} and the highlights still match the grid. With
+   * `scaleStroke: true` the grid lines' stroke widths are scaled by the same
+   * factor (CE `Table.scale(scale_stroke=True)`).
    */
   scale(factor: number, opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {}): this {
     super.scale(factor, opts);
+    // The base class also takes one factor per axis (`replace(other, { stretch: true })` passes one).
+    const [kx = 1, ky = 1] = Array.isArray(factor) ? (factor as number[]) : [factor, factor];
+    this.h_buff *= Math.abs(kx);
+    this.v_buff *= Math.abs(ky);
     if (opts.scaleStroke) {
       const k = Math.abs(factor);
       for (const group of [this.horizontal_lines, this.vertical_lines]) {
@@ -410,6 +416,16 @@ export class Table extends VGroup {
           if (typeof line.backgroundStrokeWidth === "number") line.backgroundStrokeWidth *= k;
         }
       }
+    }
+    return this;
+  }
+
+  /** As `VGroup.interpolate`, and the cell padding goes with the grid, so {@link getCell} also fits after an animated scale. */
+  interpolate(start: any, target: any, alpha: number): this {
+    super.interpolate(start, target, alpha);
+    if (start instanceof Table && target instanceof Table) {
+      this.h_buff = start.h_buff + (target.h_buff - start.h_buff) * alpha;
+      this.v_buff = start.v_buff + (target.v_buff - start.v_buff) * alpha;
     }
     return this;
   }

@@ -4,7 +4,8 @@
 import { Animation, Create, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { Succession } from "./composition.ts";
-import { Wiggle } from "./extra.ts";
+import { Wiggle, functionFingerprint } from "./extra.ts";
+import { strokeFingerprint } from "../scene/stroke_fingerprint.ts";
 import { Circle } from "../mobject/geometry.ts";
 import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";
 import { YELLOW } from "../core/color.ts";
@@ -33,6 +34,13 @@ export class ShowPassingFlash extends Animation {
     super(vmobject, { ...config, remover: true });
     this.timeWidth = config.timeWidth ?? 0.1;
     this.startStroke = [];
+  }
+
+  /** Partial-movie cache-key salt: the window's length, the outline it runs along (also inside a group), and the easing. */
+  _hashExtra(): string {
+    return JSON.stringify([
+      this.timeWidth, this.mobject.getFamily().map((m: any) => strokeFingerprint(m)), functionFingerprint(this.rateFunc),
+    ]);
   }
 
   setup(): void {
@@ -176,6 +184,14 @@ export class ApplyWave extends Animation {
     this.axisSpan = 1;
   }
 
+  /** Partial-movie cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([
+      this.direction, this.amplitude, this.wavelength, this.timeWidth, this.ripples,
+      this.waveFunc && functionFingerprint(this.waveFunc), functionFingerprint(this.rateFunc),
+    ]);
+  }
+
   setup(): void {
     this.startPoints = this.mobject.getFamily().map((m: any) => m.points.map((p: number[]) => [...p]));
     // Wave travels along the axis perpendicular to `direction`. Measure the
@@ -278,6 +294,11 @@ export class Blink extends Animation {
     this.blinks = blinks;
     this.hideAtEnd = config.hideAtEnd ?? false;
     this.startOpacities = [];
+  }
+
+  /** Partial-movie cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([this.timeOn, this.timeOff, this.blinks, this.hideAtEnd, functionFingerprint(this.rateFunc)]);
   }
 
   setup(): void {

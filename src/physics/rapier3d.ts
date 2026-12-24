@@ -20,6 +20,8 @@ export interface Rapier3DEngineOptions {
   floor?: number;       // y of a floor; a wide fixed slab is built with its top at this y
   restitution?: number; // default collider bounciness 0.3
   friction?: number;    // default collider friction 0.5
+  /** Seconds per simulation step once attached to a scene (e.g. 1 / 120), so the motion is the same at every fps. Default: one step per frame. */
+  fixedStep?: number;
   /** Inject an already-imported RAPIER module (tests / custom builds). */
   rapier?: any;
 }
@@ -44,12 +46,14 @@ export class Rapier3DEngine implements PhysicsEngineLike {
   bodies: Rapier3DBody[] = [];
   restitution: number;
   friction: number;
+  fixedStep?: number;
 
   private constructor(RAPIER: any, world: any, opts: Rapier3DEngineOptions) {
     this.RAPIER = RAPIER;
     this.world = world;
     this.restitution = opts.restitution ?? 0.3;
     this.friction = opts.friction ?? 0.5;
+    this.fixedStep = opts.fixedStep;
     if (opts.floor != null) {
       // A wide, thin fixed slab whose top surface sits at y = floor.
       const slabHalf = 0.5;

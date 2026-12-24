@@ -57,6 +57,9 @@ export async function runConstruct(sceneOrConstruct: any, scene: Scene, props?: 
     } else {
       await scene.render();
     }
+    // Every segment was shorter than a frame ("grid" rounding): the output is
+    // one frame of the final state, not nothing.
+    if (scene.frameCount === 0 && scene.playRecords.length > 0) await scene.emitFrame();
   });
 }
 

@@ -273,6 +273,34 @@ function samePoint(a: number[], b: number[]): boolean {
   return a[0] === b[0] && a[1] === b[1] && (a[2] ?? 0) === (b[2] ?? 0);
 }
 
+/**
+ * Turn `tip` (whose sharp point is `tipPoint` and whose back is centred on
+ * `base`) to point along `direction` and put its point on `at`, keeping its
+ * size. With a zero `direction` it is only moved. Returns false, and does
+ * nothing, for a tip without a length: it has no direction to turn and would
+ * stay invisible, so the caller builds a new one.
+ */
+export function placeTip(tip: VMobject, tipPoint: number[], base: number[], at: number[], direction: number[]): boolean {
+  const from = V.sub(tipPoint, base);
+  if (V.length(from) < 1e-9) return false;
+  if (V.length(direction) > 1e-9) {
+    const a = V.normalize(from), b = V.normalize(direction);
+    const cross = V.cross(a, b);
+    const sin = V.length(cross), cos = V.dot(a, b);
+    if (sin > 1e-12) {
+      tip.rotate(Math.atan2(sin, cos), { axis: V.scale(cross, 1 / sin), aboutPoint: tipPoint });
+    } else if (cos < 0) {
+      // Reversed: turn in the plane of the screen, or about any perpendicular
+      // axis for an arrow along z.
+      const axis = Math.abs(a[2]) < 1 - 1e-9 ? V.OUT : V.UP;
+      const across = V.sub(axis, V.scale(a, V.dot(axis, a)));
+      tip.rotate(Math.PI, { axis: V.normalize(across), aboutPoint: tipPoint });
+    }
+  }
+  tip.shift(V.sub(at, tipPoint));
+  return true;
+}
+
 export interface ArrowConfig extends LineConfig {
   tipLength?: number;
   buff?: number;
@@ -334,12 +362,18 @@ export class Arrow extends Line {
     return this;
   }
 
-  /** Move the arrow so it runs from `start` to the tip's point at `end`. The tip follows and is sized for the new length. */
+  /**
+   * CE `put_start_and_end_on` on an arrow: it runs exactly from `start` to
+   * `end`, the point of its tip, and the shaft stops at the tip's base. The tip
+   * keeps its size and `buff` is not applied again (it only shapes a new arrow).
+   */
   putStartAndEndOn(start: number[], end: number[]): this {
     const tip = this._attachedTip();
     super.putStartAndEndOn(start, end);
-    // Keep the tip mobject and its style; only its outline is laid again.
-    if (tip) tip.points = this._layTip().points;
+    // A tip the caller removed stays removed.
+    if (!tip) return this;
+    if (!placeTip(this.tip, tip.getTipPoint(), tip.getBase(), end, V.sub(end, start))) return this.buildTip();
+    if (V.distance(start, end) > 1e-9) this._setShaftEnds(start, tip.getBase());
     return this;
   }
 
@@ -365,14 +399,18 @@ export class Arrow extends Line {
     if (this.strokeWidth > maxStroke) this.strokeWidth = maxStroke;
   }
 
-  /** Build the tip at the end of the arrow and stop the shaft at its base (CE `add_tip`). */
+  /**
+   * Build the tip at the end of the arrow and stop the shaft at its base (CE
+   * `add_tip`). Replaces the tip the arrow has, if any.
+   */
   buildTip(): this {
-    // Building again after the old tip was taken off: the shaft still stops at
-    // that tip's base, so go back to the point it had first.
+    // The shaft still stops at the base of the tip it had, also when that was
+    // taken off: go back to the full length first.
     const old = this.tip as unknown as ArrowTip | undefined;
     if (old && old.points.length && V.equals(old.getBase(), super.getEnd(), 1e-6)) {
       this._setShaftEnds(super.getStart(), old.getTipPoint());
     }
+    if (this.tip) this.remove(this.tip);
     this.tip = this._layTip() as unknown as VMobject;
     this.add(this.tip);
     return this;

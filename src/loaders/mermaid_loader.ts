@@ -2,7 +2,7 @@
 // headlessly (mermaid@11 + jsdom + a DOM/SVG measurement shim — no browser, no
 // GPU), post-processes it on the live DOM (inlines the <style> CSS into
 // presentation attributes so mermaid's palette survives SVGMobject's
-// attribute-only styling; normalizes implicit stroke-widths; crops geometry
+// simple selector matching; normalizes implicit stroke-widths; crops geometry
 // outside the declared viewBox), then feeds the SVG through SVGMobject's
 // id-preserving loader so every node/edge is addressable and animatable.
 // <text>/<tspan> runs — which SVGMobject skips — are rebuilt as Text label
@@ -294,7 +294,7 @@ function bboxOf(el: any): Box | null {
 // ---------------------------------------------------------------------------
 // SVG post-processing (on the live jsdom DOM, before serialization):
 //   1. inlineSvgStyles — mermaid styles everything through a <style> block;
-//      SVGMobject reads only presentation attributes, so without inlining
+//      SVGMobject matches only tag, id and class selectors, so without inlining
 //      every class-styled shape renders with the SVG default (black fill).
 //   2. cropSvgToViewBox — drop elements lying entirely outside the declared
 //      viewBox (gantt's "today" line lands ~96000px right of a ~1200px chart
@@ -665,7 +665,7 @@ async function renderMermaidInternal(
         Math.random = realRandom;
       }
       // Post-process on the live DOM: inline the <style> CSS into
-      // presentation attributes (SVGMobject reads attributes only) and crop
+      // presentation attributes (SVGMobject skips selectors with combinators) and crop
       // geometry that lies entirely outside the declared viewBox.
       _warnIfNewMermaid(svg);
       let processed = svg;

@@ -10,8 +10,7 @@ import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import type { VMobject } from "../mobject/VMobject.ts";
-import { Line } from "../mobject/geometry.ts";
-import { NumberLine, makeTickRange } from "../mobject/coordinate_systems.ts";
+import { NumberLine, makeTickRange, makeAxesLabel } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
 import { Text } from "../mobject/text/Text.ts";
 import { Surface } from "../mobject/surface.ts";
@@ -302,7 +301,10 @@ export class ThreeDScene extends Scene {
       for (const m of a.getMobjectsToIntroduce?.() ?? []) this.add(m);
     }
 
-    const nFrames = Math.max(1, Math.round(runTime * this.fps));
+    // 0 frames ("grid" rounding, a move shorter than the time to the next
+    // frame): one pass that lands the camera and draws nothing.
+    const frames = this._segmentFrames(runTime);
+    const nFrames = Math.max(1, frames);
     const dt = runTime / nFrames;
     for (let f = 1; f <= nFrames; f++) {
       const a = rateFunc(f / nFrames);
@@ -322,7 +324,7 @@ export class ThreeDScene extends Scene {
       }
       this.updateMobjects(dt);
       this.time += dt;
-      await this.emitFrame();
+      if (frames > 0) await this.emitFrame();
     }
 
     for (const anim of anims) {
@@ -650,24 +652,45 @@ export class ThreeDAxes extends VGroup {
     return surface;
   }
 
+  /**
+   * Labels for the three axes. A string becomes `MathTex` (white by default),
+   * as on the 2D `Axes`, just past the positive end of its axis; the string is
+   * also on the label's `label` property. A mobject is used as it is, centred
+   * on the axis end. The labels lie in the xy-plane: use
+   * `addFixedOrientationMobjects` to keep them facing the camera.
+   */
   getAxisLabels(xLabel: any = "x", yLabel: any = "y", zLabel: any = "z"): VGroup {
-    const g = new VGroup();
-    const mk = (text: any, at: number[]): VMobject => {
-      // Accept either a ready mobject or a string label rendered as a small Line
-      // marker (kept dependency-light; callers may pass real Text/MathTex).
-      if (text && typeof text === "object" && (text as any).points) {
-        (text as any).moveTo?.(at);
-        return text as VMobject;
-      }
-      const marker = new Line(at, [at[0] + 0.001, at[1], at[2]], { color: "#FFFFFF" });
-      (marker as any).label = String(text);
-      return marker;
-    };
-    g.add(
-      mk(xLabel, this.coordsToPoint(this.xRange[1], 0, 0)),
-      mk(yLabel, this.coordsToPoint(0, this.yRange[1], 0)),
-      mk(zLabel, this.coordsToPoint(0, 0, this.zRange[1])),
-    );
-    return g;
+    return new VGroup(this._endLabel(xLabel, 0), this._endLabel(yLabel, 1), this.getZAxisLabel(zLabel));
+  }
+
+  /** CE `get_z_axis_label`: the z label of {@link ThreeDAxes.getAxisLabels} alone. */
+  getZAxisLabel(label: any = "z"): VMobject {
+    return this._endLabel(label, 2);
+  }
+
+  /** Build the labels with {@link ThreeDAxes.getAxisLabels}, add them to the axes and return them. */
+  addAxisLabels(xLabel: any = "x", yLabel: any = "y", zLabel: any = "z"): VGroup {
+    const labels = this.getAxisLabels(xLabel, yLabel, zLabel);
+    this.add(labels);
+    return labels;
+  }
+
+  private _endLabel(label: any, index: 0 | 1 | 2): VMobject {
+    const data = [0, 0, 0];
+    data[index] = [this.xRange, this.yRange, this.zRange][index][1];
+    const at = this.coordsToPoint(data[0], data[1], data[2]);
+    if (label && typeof label === "object" && label.points) {
+      label.moveTo?.(at);
+      return label as VMobject;
+    }
+    const mob = makeAxesLabel(label, "#FFFFFF");
+    (mob as any).label = String(label);
+    // Clear of the axis line: half the label's extent along the axis, plus a gap.
+    // (The label is flat, so along z that extent is its height once it faces the camera.)
+    const extent = index === 0 ? mob.getWidth() : mob.getHeight();
+    const dir = [0, 0, 0];
+    dir[index] = 1;
+    mob.moveTo(V.add(at, V.scale(dir, extent / 2 + 0.2)));
+    return mob;
   }
 }

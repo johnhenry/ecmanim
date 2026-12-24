@@ -385,6 +385,7 @@ export class SVGRenderer {
     const opacity = mob.opacity ?? 1;
     const lineJoin = mob.lineJoin ?? "round";
     const lineCap = mob.lineCap ?? "round";
+    const fillRule = mob.fillRule === "evenodd" ? "evenodd" : "nonzero";
 
     // Fill is only meaningful when the whole path is present (mirrors Canvas:
     // fill draws with proportion 1 only when strokeEnd >= 1).
@@ -413,7 +414,7 @@ export class SVGRenderer {
         const fillPaint = this.gradientFillRef(mob) ?? colorToCss(mob.fillColor, 1);
         attrs.push(`fill="${fillPaint}"`);
         attrs.push(`fill-opacity="${this.n(fillOpacity * opacity)}"`);
-        attrs.push(`fill-rule="nonzero"`);
+        attrs.push(`fill-rule="${fillRule}"`);
       } else {
         attrs.push(`fill="none"`);
       }
@@ -435,7 +436,7 @@ export class SVGRenderer {
         const fillPaint = this.gradientFillRef(mob) ?? colorToCss(mob.fillColor, 1);
         parts.push(
           `<path fill="${fillPaint}" ` +
-          `fill-opacity="${this.n(fillOpacity * opacity)}" fill-rule="nonzero" ` +
+          `fill-opacity="${this.n(fillOpacity * opacity)}" fill-rule="${fillRule}" ` +
           `stroke="none" d="${dFill}"/>`,
         );
       }

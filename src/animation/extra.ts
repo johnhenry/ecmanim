@@ -14,6 +14,7 @@ import { VGroup } from "../mobject/VMobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Vec3, RateFunc, ColorLike } from "../core/types.ts";
 import { X_AXIS, Z_AXIS } from "../core/constants.ts";
+import { Color } from "../core/color.ts";
 
 // --- camera-facing billboarding (issue #29) ---------------------------------
 //
@@ -123,6 +124,35 @@ interface ExtraConfig extends AnimationConfig {
    *  correctly without it. Recomputed every frame, so an orbiting camera
    *  (beginAmbientCameraRotation/moveCamera) is tracked correctly. */
   camera?: any;
+}
+
+// --- partial-movie cache keys -----------------------------------------------
+//
+// Scene.hashAnimations() sees a target's point count, two of its points and its
+// fill colour. The options below change the frames without changing those, so
+// each class adds them through `_hashExtra()`.
+
+/** A function of [0, 1] as cache-key text: its values, as two closures of one
+ *  factory (`(k) => (t) => t ** k`) have the same source. */
+export function functionFingerprint(fn: (t: number) => number): string {
+  const values: string[] = [];
+  for (let i = 0; i <= 32; i++) values.push(Number(fn(i / 32)).toFixed(6));
+  return values.join(",");
+}
+
+/** What a highlight built by the animation itself looks like. */
+function highlightFingerprint(mobject: any, opacities?: Array<{ fill: number; stroke: number; op: number }>): string {
+  return JSON.stringify([
+    mobject.getFamily().map((m: any) => [
+      m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation,
+    ]),
+    opacities ?? null, // the full ones, when begin() has already hidden the mobject
+  ]);
+}
+
+/** The camera a highlight is turned to, "" when it is not. */
+function billboardFingerprint(anim: { _billboard: boolean; _billboardCamera: any }): string {
+  return anim._billboard ? JSON.stringify(cameraBillboardBasis(anim._billboardCamera)) : "";
 }
 
 // Snapshot every family member's points (deep copy) for later reconstruction.
@@ -398,6 +428,11 @@ export class Indicate extends Animation {
     this.flashColor = config.color ?? "#FFFF00";
   }
 
+  /** Cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([this.scaleFactor, Color.parse(this.flashColor), functionFingerprint(this.rateFunc)]);
+  }
+
   setup(): void {
     this.startPoints = familyPoints(this.mobject);
     this.center = this.mobject.getCenter();
@@ -518,6 +553,14 @@ export class Flash extends Animation {
     this._billboardNumLines = numLines;
   }
 
+  /** Cache-key salt: the rays (number, size, place, colour, stroke), the fade or flash, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.lines, this.startOpacities), this.timeWidth, billboardFingerprint(this),
+      this._billboardFlashRadius, this._billboardLineLength, functionFingerprint(this.rateFunc),
+    ].join("|");
+  }
+
   setup(): void {
     this.startOpacities = familyOpacities(this.mobject);
   }
@@ -575,6 +618,14 @@ export class Wiggle extends Animation {
     this.axis = config.axis ?? V.OUT;
     this.scaleAboutPoint = config.scaleAboutPoint ?? null;
     this.rotateAboutPoint = config.rotateAboutPoint ?? null;
+  }
+
+  /** Cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([
+      this.scaleValue, this.rotationAngle, this.nWiggles, this.axis, this.scaleAboutPoint, this.rotateAboutPoint,
+      functionFingerprint(this.rateFunc),
+    ]);
   }
 
   setup(): void {
@@ -685,6 +736,14 @@ export class Circumscribe extends Animation {
       : null;
   }
 
+  /** Cache-key salt: the shape (kind, size, place, colour, stroke), how it comes and goes, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.rect, this.startOpacities), this.fadeIn, this.fadeOut, this.timeWidth,
+      billboardFingerprint(this), JSON.stringify(this._billboardLocalPoints), functionFingerprint(this.rateFunc),
+    ].join("|");
+  }
+
   setup(): void {
     this.startOpacities = familyOpacities(this.mobject);
   }
@@ -786,6 +845,14 @@ export class FocusOn extends Animation {
     this._billboardLocalPoints = this._billboard
       ? new Circle({ radius: startRadius }).points.map((p: number[]) => [...p])
       : null;
+  }
+
+  /** Cache-key salt: the circle (size, place, colour, fill, stroke), the camera it is turned to, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.circle, this.startOpacities ?? familyOpacities(this.circle)), this.startRadius,
+      billboardFingerprint(this), functionFingerprint(this.rateFunc),
+    ].join("|");
   }
 
   static _geometry(): { Circle: typeof _Circle } {

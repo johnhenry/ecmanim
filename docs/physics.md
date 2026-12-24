@@ -47,6 +47,24 @@ The default `SimpleEngine` (semi-implicit Euler + gravity + floor collision) is
 dependency-free and stepped per frame. `Pendulum` integrates
 `θ'' = −(g/L)·sinθ` directly (no engine needed).
 
+### The same motion at every frame rate (`fixedStep`)
+
+By default a simulation takes one step per frame, so a body lands somewhere
+slightly different at 30 fps than at 60, and a low-quality preview does not
+match the final render. `fixedStep` (seconds) steps it by the same amount
+whatever the frame rate, carrying the remainder to the next frame:
+
+```js
+import { physics, Pendulum } from "@johnhenry/ecmanim";
+const engine = physics(scene, { floor: -3, fixedStep: 1 / 240 });
+scene.add(new Pendulum({ length: 2, fixedStep: 1 / 240 }));
+```
+
+`physics()`, `rapier2d()`, `rapier3d()` and `Pendulum` take it. The motion can
+lag the clock by up to one step, so use a step well below a frame. Frame rates
+that divide `1 / fixedStep` agree exactly; calling `engine.step(dt)` yourself is
+not affected.
+
 **SimpleEngine limitations — know what you're getting:**
 - Rotation is **kinematic only**: `addBody(mob, { angularVelocity: 2 })` spins a
   body at a constant rate about its center, but collisions never impart or

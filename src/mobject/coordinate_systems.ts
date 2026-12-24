@@ -493,6 +493,13 @@ export class NumberLine extends VGroup {
   getUnitSize(): number { return this.unit; }
 }
 
+/** The label the axes classes build: a mobject as it is, a string as `MathTex`, anything else as `Text`. */
+export function makeAxesLabel(label: any, color?: ColorLike): VMobject {
+  if (label instanceof VMobject) return label;
+  if (typeof label === "string") return new MathTex(label, { color: color as any }) as unknown as VMobject;
+  return new Text(String(label), { color: color as any }) as unknown as VMobject;
+}
+
 export class Axes extends VGroup {
   xRange: number[];
   yRange: number[];
@@ -878,11 +885,7 @@ export class Axes extends VGroup {
 
   // --- Labels --------------------------------------------------------------
   private _mkLabel(label: any, color?: ColorLike): VMobject {
-    if (label instanceof VMobject) return label;
-    if (typeof label === "string") {
-      return new MathTex(label, { color: color ?? (this.color as any) }) as unknown as VMobject;
-    }
-    return new Text(String(label), { color: color ?? (this.color as any) }) as unknown as VMobject;
+    return makeAxesLabel(label, color ?? (this.color as any));
   }
 
   getGraphLabel(

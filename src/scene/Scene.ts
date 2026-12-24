@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { strokeFingerprint } from "./stroke_fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -15,6 +16,7 @@ import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
 import { SceneState } from "./scene_state.ts";
+import { config as manimConfig } from "../_config.ts";
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
 export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
@@ -77,9 +79,23 @@ export interface WaitOptions {
   frozenFrame?: boolean;
 }
 
+/**
+ * How play()/wait() turn a length in seconds into a number of frames.
+ *
+ * - `"segment"`: every segment rounds its own length (at least one frame), so
+ *   the rounding errors of a scene add up and the video drifts from
+ *   `scene.time`, where sounds and voiceovers are placed.
+ * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
+ *   `t` it ends at, so the video never is more than half a frame away from
+ *   `scene.time`. A segment too short to reach the next frame draws none.
+ */
+export type FrameRounding = "segment" | "grid";
+
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
   fps?: number;
+  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+  frameRounding?: FrameRounding;
   camera?: Camera | null;
   frameHandler?: FrameHandler;
   /** Schema-validated scene params (Remotion-style) — see scene_params.ts. */
@@ -277,6 +293,8 @@ export class Scene {
   frameHandler: FrameHandler;
   time: number;
   frameCount: number;
+  /** How play()/wait() lengths become frame counts; see {@link FrameRounding}. Set it before the first play(). */
+  frameRounding: FrameRounding;
   sounds: SceneSound[];
   /** waitUntil() duration overrides by event name (see SceneConfig.timeEvents). */
   timeEvents: Record<string, number>;
@@ -336,6 +354,10 @@ export class Scene {
     this.frameHandler = config.frameHandler ?? (async () => {});
     this.time = 0;
     this.frameCount = 0;
+    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "segment";
+    if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
+      throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
+    }
     this.sounds = [];
     this.timeEvents = config.timeEvents ?? {};
     this.timeEventRecords = [];
@@ -390,6 +412,29 @@ export class Scene {
   // let output frames drift from the clock (and the music) anchor by anchor.
   private _anchorFrames: number | null = null;
   private _frameDt = 0;
+
+  /**
+   * Frames for the segment about to start, `duration` seconds long: the anchor
+   * count if one is set, else by {@link Scene.frameRounding}. 0 is possible in
+   * `"grid"` mode only: the segment then moves the clock without a frame.
+   * @internal
+   */
+  protected _segmentFrames(duration: number, atLeast = 0): number {
+    const anchored = this._anchorFrames;
+    this._anchorFrames = null;
+    if (anchored != null) return anchored;
+    if (this.frameRounding !== "grid") return Math.max(1, Math.round(duration * this.fps));
+    return Math.max(atLeast, Math.round((this.time + duration) * this.fps) - this.frameCount);
+  }
+
+  // A segment whose frame count is not its own rounded length holds other
+  // frames than the same animation elsewhere, so it needs its own cache key.
+  // One without frames gets a key nothing else has: a frame drawn by hand right
+  // after it is stored under that key.
+  private _frameSalt(hash: string, duration: number, nFrames: number, index: number): string {
+    if (nFrames === Math.max(1, Math.round(duration * this.fps))) return hash;
+    return fnv1a(`${hash}|frames:${nFrames || `0#${index}`}`);
+  }
 
   // Hold until clock time `target` (> now), ending on the frame grid.
   private async _holdTo(target: number): Promise<void> {
@@ -735,9 +780,15 @@ export class Scene {
       const paint = fam.length
         ? `${fam[0]?.fillColor?.toHex?.() ?? ""}${fam[fam.length - 1]?.fillColor?.toHex?.() ?? ""}`
         : "";
+      // Only a family with an explicit fillRule adds it: every other key is as it was.
+      const rules = fam.some((m) => m?.fillRule) ? `:rules${fam.map((m) => m?.fillRule ?? "").join(",")}` : "";
       // Only an animation with a timeSpan adds its window: every other key is as it was.
       const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
-      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}`);
+      // Outlines, member by member; plain ones in the first member's fill colour add nothing.
+      const fill = fam[0]?.fillColor?.toHex?.();
+      const outlines = fam.map((m) => strokeFingerprint(m, fill));
+      const strokes = outlines.some(Boolean) ? `:strokes${fnv1a(outlines.join(";"))}` : "";
+      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}${strokes}`);
     }
     // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
     // families — their hash would be scene-blind, so two different scenes
@@ -815,6 +866,10 @@ export class Scene {
         `${f?.fillColor?.toHex?.() ?? ""},${Math.round((f?.opacity ?? 1) * 1000)},` +
         `${Math.round((f?.strokeEnd ?? 1) * 1000)}`,
       );
+      if (f?.fillRule) bits.push(`rule:${f.fillRule}`);
+      // Only an outline that differs from the plain one in the fill's colour adds itself.
+      const stroke = f?.points?.length ? strokeFingerprint(f, f.fillColor?.toHex?.()) : "";
+      if (stroke) bits.push(`stroke:${stroke}`);
       for (const u of f?.updaters ?? []) {
         if (typeof u?.hashExtra === "function") updaterBits.push(u.hashExtra());
       }
@@ -1109,15 +1164,15 @@ export class Scene {
 
     // Notify a backend that a play() segment is starting (for caching / ranges).
     const startFrame = this.frameCount;
+    const totalTime = Math.max(...anims.map((a) => a.runTime));
+    const nFrames = this._segmentFrames(totalTime);
     let hash = this.hashAnimations(anims, "play");
-    const clock = this._clockFingerprint(Math.max(...anims.map((a) => a.runTime)));
+    const clock = this._clockFingerprint(totalTime);
     if (clock) hash = fnv1a(`${hash}|${clock}`);
+    hash = this._frameSalt(hash, totalTime, nFrames, playIndex);
     const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame });
     const skip = !!directive?.skip;
 
-    const totalTime = Math.max(...anims.map((a) => a.runTime));
-    const nFrames = this._anchorFrames ?? Math.max(1, Math.round(totalTime * this.fps));
-    this._anchorFrames = null;
     const dt = totalTime / nFrames;
 
     this.log("play", `play: ${anims.length} animation(s)`, {
@@ -1139,6 +1194,13 @@ export class Scene {
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this.emitFrame();
+    }
+    if (nFrames === 0) {
+      // Too short to reach the next frame: finish() below lands the
+      // animations; the clock and the updaters still get the whole time.
+      this.updateMobjects(totalTime);
+      this._tickTasks(totalTime);
+      this.time += totalTime;
     }
 
     const playRecord: PlayRecord = { index: playIndex, kind: "play", hash, startFrame, endFrame: this.frameCount };
@@ -1223,8 +1285,7 @@ export class Scene {
     }
     const stopCondition = typeof options.stopCondition === "function" ? options.stopCondition : null;
     const frozen = !stopCondition && options.frozenFrame === true;
-    const nFrames = this._anchorFrames ?? Math.max(1, Math.round(duration * this.fps));
-    this._anchorFrames = null;
+    const nFrames = this._segmentFrames(duration, stopCondition ? 1 : 0);
     const dt = duration / nFrames;
 
     const playIndex = this.playCount++;
@@ -1242,7 +1303,9 @@ export class Scene {
     // not share a partial. A frozen hold differs from a live one over the
     // same picture. A plain wait keeps the key it always had.
     const variant = stopCondition ? `:until#${playIndex}` : frozen ? ":frozen" : "";
-    const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}${variant}`);
+    const hash = this._frameSalt(
+      this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}${variant}`),
+      duration, nFrames, playIndex);
     const segment: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean } = { index: playIndex, kind: "wait", hash, startFrame };
     if (stopCondition) segment.uncached = true;
     const directive = this.onSegment?.(segment);
@@ -1264,6 +1327,13 @@ export class Scene {
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this.emitFrame(repeat && f > 0);
       if (stopCondition && stopCondition()) break;
+    }
+    if (nFrames === 0) {
+      if (!frozen) {
+        this.updateMobjects(duration);
+        this._tickTasks(duration);
+      }
+      this.time += duration;
     }
     const waitRecord: PlayRecord = { index: playIndex, kind: "wait", hash, startFrame, endFrame: this.frameCount };
     if (stopCondition) waitRecord.uncached = true;

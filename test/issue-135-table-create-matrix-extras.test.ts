@@ -9,7 +9,8 @@ import { Matrix, DecimalMatrix, TexMatrix, matrixToTexString } from "../src/mobj
 import { Table, MathTable, TableCreation } from "../src/mobject/table.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
 import { BackgroundRectangle } from "../src/mobject/shape_matchers.ts";
-import { Create, Write, FadeIn, Animation } from "../src/animation/Animation.ts";
+import { Create, Write, FadeIn, Animation, Transform } from "../src/animation/Animation.ts";
+import { Restore } from "../src/animation/transform_extra.ts";
 import { AnimationGroup } from "../src/animation/composition.ts";
 import { Scene } from "../src/scene/Scene.ts";
 import { Color } from "../src/core/color.ts";
@@ -184,6 +185,48 @@ test("Table.scale: stroke widths follow only with scaleStroke", () => {
   const c = mkTable().scale(2, { aboutPoint: [1, 1, 0], scaleStroke: true });
   close((c.getVerticalLines().submobjects[0] as any).strokeWidth, width * 2);
   close(c.getCenter()[0], -1);
+});
+
+test("Table.getCell and highlights fit the grid after scale() (#245)", async () => {
+  const mk = () => new Table([["a", "b"], ["c", "d"]], { include_outer_lines: true, h_buff: 1.3, v_buff: 0.8 });
+  const size = (t: Table) => { const c = t.getCell([1, 1]); return [c.getWidth(), c.getHeight()]; };
+  const fits = (t: Table, kx: number, ky = kx, label = "") => {
+    const [w, h] = size(t), [w0, h0] = size(mk());
+    assert.ok(Math.abs(w - w0 * kx) < 1e-6 && Math.abs(h - h0 * ky) < 1e-6, `${label}: ${w} x ${h}, want ${w0 * kx} x ${h0 * ky}`);
+  };
+  const play = async (t: Table, make: () => any) => { const s = new Scene(); s.add(t); await s.play(make()); };
+
+  fits(mk(), 1, 1, "unscaled");
+  const t = mk().scale(2);
+  fits(t, 2, 2, "scale(2)");
+  assert.deepEqual([t.h_buff, t.v_buff], [2.6, 1.6]);
+  const hl = t.addHighlightedCell([1, 1]);
+  close(hl.getWidth(), size(mk())[0] * 2);
+  fits(t.copy(), 2, 2, "copy");
+  fits(mk().scale(2).scale(0.5), 1, 1, "there and back");
+  fits(mk().scale(-2), 2, 2, "negative factor");
+  const fit = mk();
+  fits(fit.scaleToFitWidth(fit.getWidth() * 3), 3, 3, "scaleToFitWidth");
+  fits((mk() as any).scale([2, 3, 1]), 2, 3, "one factor per axis");
+
+  // Animated scaling, and the ways back.
+  const a = mk();
+  await play(a, () => (a as any).animate.scale(2));
+  fits(a, 2, 2, "animate.scale");
+  await play(a, () => (a as any).animate.scale(0.5));
+  fits(a, 1, 1, "animate back");
+  const r = mk();
+  r.saveState();
+  r.scale(2);
+  r.restore();
+  fits(r, 1, 1, "restore()");
+  r.saveState();
+  r.scale(2);
+  await play(r, () => new Restore(r));
+  fits(r, 1, 1, "Restore");
+  const x = mk();
+  await play(x, () => new Transform(x, mk().scale(2)));
+  fits(x, 2, 2, "Transform");
 });
 
 test("Table takes camelCase config keys; snake_case still works and wins", () => {

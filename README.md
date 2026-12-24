@@ -388,7 +388,7 @@ src/
     polygram.ts        Polygram, RegularPolygram, Star, RoundedRectangle
     boolean_ops.ts     Union/Difference/Intersection/Exclusion (polygon-clipping)
     matrix.ts table.ts Matrix, IntegerMatrix, DecimalMatrix; Table, MathTable, MobjectTable
-    brace.ts           Brace, BraceLabel, BraceBetweenPoints, BraceText
+    brace.ts           Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace, LineBrace
     graph.ts           Graph, DiGraph (network graphs + layouts)
     vectors.ts         Vector, Arrow-based vector helpers
     labeled.ts         LabeledLine, LabeledArrow
@@ -399,6 +399,7 @@ src/
     graphing_scale.ts  LogBase and axis scaling helpers
     probability.ts     BarChart, SampleSpace
     vector_field.ts    VectorField, ArrowVectorField, StreamLines
+    solids.ts          SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify
     surface.ts         Surface/ParametricSurface, Sphere, Torus, Cylinder, Cone, Box, Cube,
                        Prism, Dot3D, Line3D, Arrow3D, ThreeDVMobject (+ caps)
     polyhedra.ts       Polyhedron, Tetrahedron, Octahedron, Icosahedron, Dodecahedron, ConvexHull3D
@@ -473,11 +474,11 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`, arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
 | Tips / arcs | ArrowTip, ArcBetweenPoints, CurvedArrow, Sector, Angle | ✅ same | tips.ts, arcs.ts — Sector/AnnularSector/Angle/RightAngle |
 | Polygrams | Polygram, RegularPolygram, Star, RoundedRectangle | ✅ same | polygram.ts |
-| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping` |
+| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines with `{ curves: true }` |
 | Layout / style | `arrange`, `next_to(aligned_edge=…)`, `set_fill(family=True)` | ✅ same (0.14.0) | `arrange` recenters; `nextTo` takes `alignedEdge`/`coorMask`; style setters recurse into the family; `add(self)` throws (#115); `setFill(c)`/`setStroke(c)` keep the current opacity, so `new Circle().setFill(RED)` stays unfilled — pass `setFill(RED, 1)` (#123) |
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
-| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText | ✅ same | |
+| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | CE's filled glyph with `glyph: "filled"` |
 | Graphs | Graph, DiGraph | ✅ same | vertices/edges + layouts |
 | Text (raster) | Text | ✅ `Text` / `RasterText` | fast Canvas text, typewriter reveal for Write/Create, `.chars`, `t2c` |
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
@@ -492,7 +493,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Charts | BarChart, SampleSpace | ✅ same | probability.ts |
 | Vector fields | VectorField, ArrowVectorField, StreamLines | ✅ same | vector_field.ts; `StreamLines.create()` / `startAnimation()` / `endAnimation()` (seeded, seek-safe) |
 | 3D | ThreeDScene, ThreeDAxes, move_camera | ✅ same | projection camera (φ/θ + perspective), `moveCamera`, ambient rotation, gamma/light, fixed-in-frame |
-| 3D solids | Sphere, Torus, Cylinder, Cone, Cube, Box, Prism | ✅ same | + caps, Dot3D, Line3D, Arrow3D, ThreeDVMobject |
+| 3D solids | Sphere, Torus, Cylinder, Cone, Cube, Box, Prism | ✅ same | + caps, Dot3D, Line3D, Arrow3D, ThreeDVMobject, SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify |
 | Polyhedra | Tetrahedron, Octahedron, Icosahedron, Dodecahedron | ✅ same | + Polyhedron, ConvexHull3D |
 | Surfaces | Surface, checkerboard, shading | ✅ `Surface`/`ParametricSurface` | quad-mesh faces, **smooth (Gouraud) or flat shading**, checkerboard/`colorFunc`, **per-pixel z-buffer** |
 | Creation | Create, Write, Uncreate, DrawBorderThenFill | ✅ same | CE defaults: `Create` `lagRatio 1`; `Write` length-based `runTime`/`lagRatio`, border-then-fill look, `reverse`. + Unwrite, SpiralIn, letter/word/typewriter reveals |
@@ -541,6 +542,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
   RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
   builds the lines CE's way (same start points and anchors); the lines are still coloured by the
   average field strength along each line, not by CE's background image.
+- **`Brace` is a stroked line by default.** CE's filled outline is `glyph: "filled"`; `ArcBrace` and
+  `LineBrace` use it from the start. See [docs/manim-helpers.md](docs/manim-helpers.md#braces).
+- **Boolean operations return polygons by default.** `{ curves: true }` keeps curves as curves, as
+  CE does. See [docs/manim-helpers.md](docs/manim-helpers.md#boolean-operations-curves).
 - **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no
   planar embedding is computed, so edges can cross) and `"shell"` without
   `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring

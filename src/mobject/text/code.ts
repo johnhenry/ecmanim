@@ -16,6 +16,11 @@ import { TransformMatchingAuto } from "../../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
 
 export interface CodeConfig extends TextConfig {
+  /**
+   * `js`, `ts`, `python`, `json`, `bash` (`sh`, `shell`, `zsh`), `rust` (`rs`),
+   * `c`, `cpp` (`c++`), `go` (`golang`), `java` or `sql`. Any other name is
+   * colored as `js`. Default `js`.
+   */
   language?: string;
   tabWidth?: number;
   lineNumbers?: boolean;
@@ -72,6 +77,248 @@ function normalizeLang(lang?: string): string {
   if (l === "typescript") return "ts";
   if (l === "python") return "python";
   return l;
+}
+
+/** How a language beyond js/ts/python is split into tokens. */
+interface LanguageSpec {
+  keywords: Set<string>;
+  /** Keywords match in any case (SQL). */
+  ignoreCase?: boolean;
+  /** Matched at the position being read, first match wins; `^` is the current position. */
+  comments?: RegExp[];
+  strings: RegExp[];
+  /** Comments and strings that may go on over following lines. */
+  blocks?: Array<{ open: string; close: string; kind: "comment" | "string"; nested?: boolean }>;
+  /** Like a block, but the closing mark depends on the opening one (Rust raw strings). */
+  rawString?: { open: RegExp; close: (open: RegExpExecArray) => string };
+  /** Text that is one plain token, whatever it looks like (a Rust lifetime, a shell variable). */
+  plain?: RegExp[];
+  /** Preprocessor lines and the like: colored as a keyword at the start of a line. */
+  directive?: RegExp;
+  word: RegExp;
+  number: RegExp;
+}
+
+const wordSet = (list: string): Set<string> => new Set(list.split(/\s+/).filter(Boolean));
+
+const WORD = /^[A-Za-z_][A-Za-z0-9_]*/;
+const DOUBLE_QUOTED = /^"(?:\\.|[^"\\])*(?:"|\\?$)/;
+const CHAR_LITERAL = /^'(?:\\.[^']*|[^'\\])'/;
+// 42, 1_000, 0xff, 0b1010, 1.5, 6.02e23, each with a type suffix (1u8, 2.0f, 10UL).
+const NUMBER = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)[A-Za-z0-9_]*/;
+const C_NUMBER = /^(?:0[xX][0-9a-fA-F']+|0[bB][01']+|\d(?:'?\d)*(?:\.\d+)?(?:[eE][+-]?\d+)?)[A-Za-z0-9_]*/;
+const SLASH_COMMENT = /^\/\/.*/;
+const C_BLOCK = { open: "/*", close: "*/", kind: "comment" as const };
+
+const C_KEYWORDS = `
+  auto break case char const continue default do double else enum extern float for goto if inline int long
+  register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while
+  _Bool _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local bool true false NULL`;
+
+const LANGUAGES: Record<string, LanguageSpec> = {
+  json: {
+    keywords: wordSet("true false null"),
+    strings: [DOUBLE_QUOTED],
+    word: WORD,
+    number: /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/,
+  },
+  bash: {
+    keywords: wordSet(`
+      if then elif else fi for while until do done case esac in select function time return exit break continue
+      local export readonly declare typeset unset shift source alias eval exec set trap true false echo printf read cd test`),
+    // Only at the start of a word: `$#`, `${#a}` and `a#b` are not comments.
+    comments: [/^#.*/],
+    strings: [DOUBLE_QUOTED, /^'[^']*(?:'|$)/],
+    plain: [/^\$(?:\w+|[#?$!@*-])/, /^\$\{[^}]*\}?/],
+    // Paths, flags and file names are one word, so `./do` and `--if` hold no keyword.
+    word: /^[A-Za-z_.\/~-][\w.\/~:-]*/,
+    number: /^\d+(?:\.\d+)?/,
+  },
+  rust: {
+    keywords: wordSet(`
+      as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod
+      move mut pub ref return self Self static struct super trait true type union unsafe use where while
+      bool char str i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64`),
+    comments: [SLASH_COMMENT],
+    strings: [/^b?"(?:\\.|[^"\\])*(?:"|\\?$)/, /^b?'(?:\\.[^']*|[^'\\])'/u],
+    blocks: [{ ...C_BLOCK, nested: true }],
+    rawString: { open: /^b?r(#*)"/, close: (m) => `"${m[1]}` },
+    plain: [/^'[A-Za-z_]\w*/, /^r#[A-Za-z_]\w*/],
+    word: WORD,
+    number: NUMBER,
+  },
+  c: {
+    keywords: wordSet(C_KEYWORDS),
+    comments: [SLASH_COMMENT],
+    strings: [DOUBLE_QUOTED, CHAR_LITERAL],
+    blocks: [C_BLOCK],
+    directive: /^#\s*[a-z]+/,
+    word: WORD,
+    number: C_NUMBER,
+  },
+  cpp: {
+    keywords: wordSet(`${C_KEYWORDS}
+      alignas alignof and and_eq asm bitand bitor catch char8_t char16_t char32_t class co_await co_return co_yield
+      compl concept consteval constexpr constinit const_cast decltype delete dynamic_cast explicit export final
+      friend mutable namespace new noexcept not not_eq nullptr operator or or_eq override private protected public
+      reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename
+      using virtual wchar_t xor xor_eq`),
+    comments: [SLASH_COMMENT],
+    strings: [DOUBLE_QUOTED, CHAR_LITERAL],
+    blocks: [C_BLOCK],
+    rawString: { open: /^R"([^()\\\s]{0,16})\(/, close: (m) => `)${m[1]}"` },
+    directive: /^#\s*[a-z]+/,
+    word: WORD,
+    number: C_NUMBER,
+  },
+  go: {
+    keywords: wordSet(`
+      break case chan const continue default defer else fallthrough for func go goto if import interface map
+      package range return select struct switch type var true false nil iota
+      any bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string
+      uint uint8 uint16 uint32 uint64 uintptr`),
+    comments: [SLASH_COMMENT],
+    strings: [DOUBLE_QUOTED, CHAR_LITERAL],
+    blocks: [C_BLOCK, { open: "`", close: "`", kind: "string" }],
+    word: WORD,
+    number: NUMBER,
+  },
+  java: {
+    keywords: wordSet(`
+      abstract assert boolean break byte case catch char class const continue default do double else enum extends
+      final finally float for goto if implements import instanceof int interface long native new package private
+      protected public record return sealed short static strictfp super switch synchronized this throw throws
+      transient try var void volatile while yield true false null permits`),
+    comments: [SLASH_COMMENT],
+    strings: [DOUBLE_QUOTED, CHAR_LITERAL],
+    blocks: [C_BLOCK, { open: '"""', close: '"""', kind: "string" }],
+    word: WORD,
+    number: NUMBER,
+  },
+  sql: {
+    ignoreCase: true,
+    keywords: wordSet(`
+      add all alter and as asc begin between by case cast check column commit constraint create cross current_date
+      current_timestamp database default delete desc distinct drop else end except exists false foreign from full
+      function grant group having if in index inner insert intersect into is join key left like limit materialized
+      not null offset on or order outer over partition primary references returning revoke right rollback select set
+      table then true truncate union unique update using values view when where window with
+      bigint blob boolean char date decimal double float int integer interval json jsonb numeric real serial smallint
+      text time timestamp uuid varchar`),
+    comments: [/^--.*/],
+    // A quote is escaped by doubling it, which reads as two strings side by side.
+    strings: [/^'[^']*(?:'|$)/, /^"[^"]*(?:"|$)/],
+    blocks: [C_BLOCK],
+    word: WORD,
+    number: /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/,
+  },
+};
+
+// Other names for the languages above.
+const LANGUAGE_ALIASES: Record<string, string> = {
+  sh: "bash", shell: "bash", zsh: "bash", rs: "rust", "c++": "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", h: "c", golang: "go",
+};
+
+function languageSpec(lang: string): LanguageSpec | null {
+  const name = Object.hasOwn(LANGUAGE_ALIASES, lang) ? LANGUAGE_ALIASES[lang] : lang;
+  return Object.hasOwn(LANGUAGES, name) ? LANGUAGES[name] : null;
+}
+
+/** A block comment or string a line ended inside of. */
+interface OpenBlock { open: string; close: string; kind: "comment" | "string"; depth: number; nested?: boolean }
+
+// Tokenize one line of a LANGUAGES language. `inside` is the block the previous
+// line ended in; the block this line ends in is returned with the tokens.
+function tokenizeSpecLine(
+  line: string, spec: LanguageSpec, style: Record<string, string>, inside: OpenBlock | null,
+): { toks: Tok[]; inside: OpenBlock | null } {
+  const toks: Tok[] = [];
+  let i = 0;
+
+  // Read on inside `block` from `from`; returns the index after its end, or the line's end.
+  const readBlock = (block: OpenBlock, from: number): number => {
+    let j = from;
+    while (j < line.length) {
+      if (line.startsWith(block.close, j)) {
+        j += block.close.length;
+        if (--block.depth === 0) { inside = null; return j; }
+      } else if (block.nested && line.startsWith(block.open, j)) {
+        block.depth++;
+        j += block.open.length;
+      } else j++;
+    }
+    inside = block;
+    return j;
+  };
+  const push = (end: number, color: string) => {
+    if (end > i) toks.push({ text: line.slice(i, end), color });
+    i = end;
+  };
+  const matchAny = (list: RegExp[] | undefined, rest: string): number => {
+    for (const re of list ?? []) {
+      const m = re.exec(rest);
+      if (m && m[0]) return m[0].length;
+    }
+    return 0;
+  };
+
+  // Indentation is one token per space: a token that starts with spaces is
+  // placed by its first glyph, which would lose them.
+  while (line[i] === " ") push(i + 1, style.default);
+  if (inside) {
+    const { kind } = inside;
+    push(readBlock(inside, i), style[kind]);
+  } else {
+    const directive = spec.directive?.exec(line.slice(i));
+    if (directive) push(i + directive[0].length, style.keyword);
+  }
+
+  while (i < line.length) {
+    const rest = line.slice(i);
+    // A `#` comment has to start a word.
+    const comment = i > 0 && rest[0] === "#" && !/[\s;&|(]/.test(line[i - 1]) ? 0 : matchAny(spec.comments, rest);
+    if (comment) { push(i + comment, style.comment); continue; }
+
+    const raw = spec.rawString?.open.exec(rest);
+    const block = spec.blocks?.find((b) => rest.startsWith(b.open));
+    if (raw || block) {
+      const opened: OpenBlock = raw
+        ? { open: raw[0], close: spec.rawString!.close(raw), kind: "string", depth: 1 }
+        : { ...block!, depth: 1 };
+      push(readBlock(opened, i + opened.open.length), style[opened.kind]);
+      continue;
+    }
+
+    let n = matchAny(spec.strings, rest);
+    if (n) { push(i + n, style.string); continue; }
+    n = matchAny(spec.plain, rest);
+    if (n) { push(i + n, style.default); continue; }
+    n = matchAny([spec.number], rest);
+    if (n) { push(i + n, style.number); continue; }
+    n = matchAny([spec.word], rest);
+    if (n) {
+      const text = rest.slice(0, n);
+      push(i + n, spec.keywords.has(spec.ignoreCase ? text.toLowerCase() : text) ? style.keyword : style.default);
+      continue;
+    }
+    push(i + 1, style.default);
+  }
+
+  if (toks.length === 0) toks.push({ text: "", color: style.default });
+  return { toks, inside };
+}
+
+// Tokenize source lines: the languages in LANGUAGES by their own syntax, any
+// other (js, ts, python, and names nothing is known about) line by line.
+function tokenizeLines(sourceLines: string[], lang: string, style: Record<string, string>): Tok[][] {
+  const spec = languageSpec(lang);
+  if (!spec) return sourceLines.map((line) => tokenizeLine(line, lang, style));
+  let inside: OpenBlock | null = null;
+  return sourceLines.map((line) => {
+    const result = tokenizeSpecLine(line, spec, style, inside);
+    inside = result.inside;
+    return result.toks;
+  });
 }
 
 // Tokenize a single line into colored spans. A single-pass regex scan handles
@@ -259,8 +506,7 @@ export class Code extends VGroup {
     this.codeTokens = new VGroup();
 
     const lineMobs: VGroup[] = [];
-    rawLines.forEach((rawLine, idx) => {
-      const toks = tokenizeLine(rawLine, this.language, this.style);
+    tokenizeLines(rawLines, this.language, this.style).forEach((toks, idx) => {
       const lineGroup = new VGroup();
       let prev: Text | null = null;
       let col = 0;

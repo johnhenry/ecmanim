@@ -72,10 +72,28 @@ test("putStartAndEndOn moves the tips along", () => {
   a.putStartAndEndOn([0, 0, 0], [0, 1, 0]);
   assert.equal(a.tip, tip);
   nearPt(a.getEnd(), [0, 1]);
-  nearPt(shaftEnd(a), [0, 0.75]); // a quarter of the length
+  nearPt(shaftEnd(a), [0, 0.65]); // the tip keeps its size (#133)
   const d = new DoubleArrow([0, 0, 0], [4, 0, 0]).putStartAndEndOn([0, 0, 0], [0, 4, 0]);
   nearPt(d.getStart(), [0, 0]); nearPt(d.getEnd(), [0, 4]);
   nearPt(d.points[0], [0, 0.35]); nearPt(shaftEnd(d), [0, 3.65]);
+  // Built without a length, so the tips get their size here.
+  const late = new DoubleArrow([0, 0, 0], [0, 0, 0]).putStartAndEndOn([0, 0, 0], [4, 0, 0]);
+  nearPt(late.points[0], [0.35, 0]); nearPt(shaftEnd(late), [3.65, 0]);
+  // Out of the plane the tip turns with the shaft, so the shaft can stop at its base.
+  const up = new Arrow([0, 0, 0], [4, 0, 0]).putStartAndEndOn([0, 0, 0], [0, 0, 2]);
+  near(V.distance(shaftEnd(up), [0, 0, 1.65]), 0);
+});
+
+test("a square tip is centred on the end and the shaft stops at its back edge", () => {
+  const a = new Arrow([0, 0, 0], [3, 3, 0], { buff: 0, tipShape: ArrowSquareTip });
+  nearPt(a.getEnd(), [3, 3]);
+  const k = 3 - 0.35 / Math.SQRT2;
+  nearPt(shaftEnd(a), [k, k]);
+  a.putStartAndEndOn([0, 0, 0], [0, 2, 0]);
+  nearPt(a.getEnd(), [0, 2]); nearPt(shaftEnd(a), [0, 1.65]);
+  a.buildTip();
+  assert.equal(a.submobjects.length, 1);
+  nearPt(shaftEnd(a), [0, 1.65]);
 });
 
 test("become keeps the tips attached", () => {

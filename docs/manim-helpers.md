@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -104,7 +104,9 @@ Differences from manim: the grid is centred on the origin, not on where the grou
 `getGrid`'s `width` sets the width (ManimGL sets the height there),
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
 generic `putStartAndEndOn` is not ported; it is `Line`-only
-([#130](https://github.com/johnhenry/ecmanim/issues/130)).
+([#130](https://github.com/johnhenry/ecmanim/issues/130)). On an `Arrow`, `Vector` or
+`DoubleArrow` it puts the start and the tip point exactly on the two points: the tip moves
+along at its own size, and `buff` is not applied again.
 
 ## Rounded corners
 
@@ -381,8 +383,10 @@ Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimatio
   itself (raster text such as `DecimalMatrix` numbers) it is added to the back of the table
   or matrix instead, so that it is not drawn over the entry.
 - `table.scale(factor, { scaleStroke: true })` also scales the grid lines' stroke widths.
-  `Table.getCell()` after a `scale()` still pads the cell with the unscaled `h_buff` /
-  `v_buff`; CE rescales them.
+  `scale()` also scales `h_buff` and `v_buff`, as in CE, so `Table.getCell()` and the
+  highlights fit the scaled grid; that includes `table.animate.scale(factor)` and other
+  animations between two states of a table. Scaling a group that contains the table, or
+  `stretch()`, does not change them, so `getCell()` is then still padded with the old values.
 - `Table` and `Matrix` take camelCase config keys as well as the snake_case ones:
   `vBuff`, `hBuff`, `rowLabels`, `colLabels`, `topLeftEntry`, `includeOuterLines`,
   `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
@@ -547,6 +551,13 @@ Scatter plots, live graphs and surfaces:
   `ValueTracker` keeps its graph up to date. The points are joined by a smooth curve, or by
   straight segments with `jagged: true`. ManimGL's `get_discontinuities` is not
   supported: the graph is one path.
+- `ThreeDAxes.getAxisLabels(x, y, z)`: a string becomes `MathTex` just past the positive end
+  of its axis (a mobject is centred on the end), as on 2D `Axes`. `getZAxisLabel(label)`
+  builds one, `addAxisLabels(x, y, z)` also adds them to the axes. String labels need
+  MathJax: outside `render()`, and in the browser, call `await initMathTex()` first or they
+  throw. The labels are flat in the
+  xy-plane; `scene.addFixedOrientationMobjects(...labels.submobjects)` turns them to the
+  camera.
 - `ThreeDAxes.plotSurface(func, { uRange, vRange, colorscale, colorscaleAxis, ... })` (CE)
   returns the `Surface` z = `func(x, y)` in the axes' coordinates. The ranges default to
   the axes' x and y ranges, `colorscale` colours the faces by height (or by x or y with
@@ -705,6 +716,104 @@ A mobject's `name` is shown in quotes when it differs from its class. manim
 prints each mobject's `repr` and `id`; here the index in the parent is shown
 instead, since that is what you index with.
 
+## Braces
+
+`Brace` draws a curly line of constant width by default. `glyph: "filled"` draws
+Manim CE's brace instead: a filled outline with thick shoulders and thin ends.
+
+```js
+import { Brace, BraceLabel, ArcBrace, LineBrace, Square, Arc, Line, UP } from "@johnhenry/ecmanim";
+
+const box = new Square();
+const brace = new Brace(box, { glyph: "filled" });            // CE's outline
+const round = new Brace(box, { glyph: "filled", sharpness: 1 }); // rounder curls (default 2)
+brace.getTip();             // where the point is
+brace.getBraceDirection();  // CE's get_direction(): the way it points
+
+const arc = new Arc({ radius: 2, startAngle: 0, angle: 2 });
+const outside = new ArcBrace(arc);                  // along the arc, on the outside
+const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of the line
+```
+
+- `sharpness` has no effect on the default `"stroke"` glyph. `strokeWidth` and
+  `fillOpacity` work on both; a filled brace has them at 0 and 1.
+- `ArcBrace(arc, { direction })` is on the outside with `RIGHT` (the default) and
+  on the inside with `LEFT`, as in CE. `LineBrace(line, { direction })` is
+  ManimGL's: `UP` (the default) is the left side going from start to end. Both use
+  the filled glyph unless given `glyph: "stroke"`.
+- `getDirection()` on a brace is `VMobject`'s winding (`"CW"` or `"CCW"`), so CE's
+  `get_direction()` is `getBraceDirection()` here. For a slanted filled brace it is
+  square to the brace; CE's is a few degrees off.
+
+`BraceLabel` has CE's methods for changing it later:
+
+```js
+const label = new BraceLabel(box, "x", { braceConfig: { glyph: "filled" } });
+label.shiftBrace(new Square().shift([2, 0, 0]));  // brace something else; or several: [a, b]
+label.changeLabel("y");                             // new text at the tip
+label.changeBraceLabel(box, "z");                   // both
+await scene.play(label.creationAnim());             // GrowFromCenter + FadeIn
+```
+
+## Boolean operations: `curves`
+
+`Union`, `Intersection`, `Difference` and `Exclusion` return a polygon with 6
+straight sides per input curve. With `{ curves: true }` as the last argument, the
+outline is made of pieces of the inputs' own curves, as in Manim CE, so it is
+smooth at any size:
+
+```js
+import { Union, Circle, Square } from "@johnhenry/ecmanim";
+
+const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curves: true, fillOpacity: 1 });
+```
+
+- Straight sides stay straight, corners stay sharp, and a curve that is only cut
+  keeps its exact shape. Corners between two curves are found to within floating-point
+  precision; where curves only touch, or run almost on top of each other, to about
+  1/20000 of the shapes' size.
+- An input with several subpaths fills even-odd, as it is drawn: letters keep
+  their holes, and separate parts all count. Without `curves`, separate parts in one
+  input can be dropped.
+- The number and order of points differ from the polygon's, so a `Transform` between
+  the two kinds of result still works but moves differently.
+
+## Surfaces and solids
+
+ManimGL's 3D helpers, and CE's surface options:
+
+```js
+import {
+  Sphere, SurfaceMesh, Disk3D, Square3D, VCube, VPrism, VGroup3D, Prismify, Circle, OUT,
+} from "@johnhenry/ecmanim";
+
+const ball = new Sphere({ center: [1, 0, 0], surfacePieceConfig: { strokeWidth: 0.5 } });
+const wires = new SurfaceMesh(ball, { resolution: [21, 11], strokeWidth: 1 });
+const disk = new Disk3D({ radius: 2 });
+const tile = new Square3D({ sideLength: 2 });
+const cube = new VCube({ sideLength: 2 });
+const slab = new VPrism({ width: 3, height: 2, depth: 1 });
+const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, direction: OUT });
+```
+
+- `SurfaceMesh(surface, options)` draws smooth lines of constant u, then of constant
+  v, lifted `normalNudge` (0.01) off the surface. It is built from the surface as it
+  is at that moment and does not follow it later; group them to move both.
+- `Prismify(shape, options)` extrudes a flat shape, a shape with holes, or a group.
+  Curves are cut into `curveSegments` (8) flat walls each.
+- `VGroup3D(...faces, { shade, lightDirection })` shades each flat face by its
+  direction; `applyShading()` does it again after a change. `VCube`, `VPrism` and
+  `Prismify` are ones.
+- Every surface takes `surfacePieceConfig` (the style of each face) and has
+  `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
+  a move or turn made since it was created is undone, while a `point` option is
+  kept, as the middle of the part shown. The ends of a `Cylinder` and the base of a
+  `Cone` follow `setVRange` and the `vRange` option, and a part of a turned one sits
+  where it is on the whole. `Sphere` takes `center`, the
+  middle of the whole sphere even when only a patch is shown.
+- `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
+  surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.
+
 ## 3D camera accessors
 
 `ThreeDCamera` keeps `phi`, `theta`, `gamma`, `zoom` and `focalDistance` as
@@ -844,6 +953,30 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 - `config` is one shared object, so two overlapping async `withConfig()` calls
   see each other's values. Run them one after the other, or pass per-call
   options to `render()` instead.
+
+## `Code` languages
+
+`language` picks the keywords and the comment, string and number syntax:
+
+| `language` | also |
+|---|---|
+| `js` (default), `ts`, `python` | `javascript`, `typescript`, `py` |
+| `json` | |
+| `bash` | `sh`, `shell`, `zsh` |
+| `rust` | `rs` |
+| `c` | `h` |
+| `cpp` | `c++`, `cc`, `cxx`, `hpp` |
+| `go` | `golang` |
+| `java` | |
+| `sql` | |
+
+Any other name is coloured as `js`. Block comments and strings that span lines (Rust and
+C++ raw strings, Go backquotes, Java text blocks) are followed from line to line, except
+in `js`, `ts` and `python`, which are read one line at a time and have no block comments.
+
+```js
+new Code("fn main() {\n    let mut n = 1_000u32; // count\n}", { language: "rust" });
+```
 
 ## `Code` line numbers from an offset
 
