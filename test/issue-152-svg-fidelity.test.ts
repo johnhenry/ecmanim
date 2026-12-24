@@ -281,7 +281,8 @@ test("an explicit fillRule is part of the cache key, of a wait() and of a play()
   const [unset, even, non] = [await hashes(), await hashes("evenodd"), await hashes("nonzero")];
   for (const i of [0, 1]) assert.equal(new Set([unset[i], even[i], non[i]]).size, 3, ["wait", "play"][i]);
   assert.deepEqual(await hashes("evenodd"), even);
-  assert.deepEqual(unset, ["3c659cf3", "f2bbc5a8"], "the keys from before fillRule existed");
+  // Recorded without fillRule; again for #268, which put the stroke (here: none) in the key.
+  assert.deepEqual(unset, ["7d81c4e2", "a8cf6103"], "fillRule is only in the keys that have one");
 });
 
 // --- fidelity: "svg" -------------------------------------------------------------------
