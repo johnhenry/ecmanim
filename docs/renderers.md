@@ -322,9 +322,9 @@ const res = await renderGL({
 | `webm` | re-encoded to VP9 | stream copied into WebM, no re-encode |
 
 A re-encode keeps every frame and its timestamp. Which codec the browser
-encodes depends on the build: Google Chrome has an H.264 encoder, while many
-Chromium builds (Playwright's among them) do not and fall back to VP9; `codec`
-and `transcoded` in the result say what happened.
+encodes depends on the build: Google Chrome has an H.264 encoder, while some
+Chromium builds do not and fall back to VP9; `codec` and `transcoded` in the
+result say what happened.
 
 What it needs, and what it does not do:
 
