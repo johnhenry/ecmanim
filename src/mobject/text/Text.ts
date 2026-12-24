@@ -230,7 +230,8 @@ export class RasterText extends Mobject {
 export class Text extends VGroup {
   // Common (both modes)
   text: string;
-  fontSize: number;
+  /** Backing value of {@link Text.fontSize}. */
+  private _fontSizeValue!: number;
   fontFamily: string;
   weight: string;
   slant: string;
@@ -274,6 +275,35 @@ export class Text extends VGroup {
   numLines?: number;
   private _rasterFontSize?: number;
   private _rasterFont?: string;
+
+  /**
+   * Size of one line, in scene units (the `fontSize` option; default 0.7,
+   * which is `fontSizePt(48)`). Assigning a new size scales the built text
+   * about its centre by `new / old`, so `text.fontSize = fontSizePt(96)`
+   * doubles a default-size text. The value is the size last given (by the
+   * constructor or an assignment): `scale()` does not change it. A size that
+   * is not a positive finite number throws a `RangeError`.
+   */
+  get fontSize(): number {
+    return this._fontSizeValue;
+  }
+  set fontSize(size: number) {
+    const old = this._fontSizeValue;
+    // The constructor's own first assignment: nothing is built yet.
+    if (old === undefined) { this._fontSizeValue = size; return; }
+    if (!(typeof size === "number" && Number.isFinite(size) && size > 0)) {
+      throw new RangeError(`Text.fontSize must be a positive finite number, got ${size}`);
+    }
+    if (size === old) return;
+    if (Number.isFinite(old) && old > 0) this.scale(size / old);
+    this._fontSizeValue = size;
+    if (this._isText) this._rasterFontSize = size;
+  }
+
+  /** The string this text was built from (manim's `text` / `get_text()`). */
+  getText(): string {
+    return this.text;
+  }
 
   constructor(text = "", config: TextConfig = {}) {
     super();
@@ -611,6 +641,21 @@ export class Text extends VGroup {
       }
     }
     return this;
+  }
+
+  /**
+   * Colour every occurrence of `substr` after construction (ManimGL's
+   * `set_color_by_text`): the post-construction form of the `t2c` option.
+   * A substring that does not occur changes nothing. Vector text only: a
+   * `Text` built without a font has no glyphs to colour.
+   */
+  setColorByText(substr: string, color: ColorLike): this {
+    return this.setColorByT2c({ [substr]: color });
+  }
+
+  /** `setColorByText` for each entry of a `{ substring: colour }` map, in order (ManimGL's `set_color_by_text_to_color_map`). */
+  setColorByTextToColorMap(map: Record<string, ColorLike>): this {
+    return this.setColorByT2c(map);
   }
 
   // Per-substring gradient: {substr: [c0, c1, ...]} laid across that substring.

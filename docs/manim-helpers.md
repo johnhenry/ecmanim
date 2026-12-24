@@ -181,11 +181,44 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   `Add(...mobjects)` adds mobjects without animating them (run time 0), for a "now show
   this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A group adds
   its children's mobjects to the scene when the group starts, so `Add` keeps its mobjects
-  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on `Wait` are not
-  taken.
+  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
+  animation are not taken; `scene.wait()` has both (see below).
 - Rate functions: ManimGL's `overshoot(t, pullFactor = 1.5)` (also by name,
   `rateFunc: "overshoot"`), and `rushInto(t, inflection = 10)` / `rushFrom(t, inflection = 10)`
   take CE's `inflection`. They are in the `rate_functions` namespace.
+
+- `timeSpan: [start, end]` on any animation (ManimGL's `time_span`): the animation does all
+  of its motion inside that window of its run time, in seconds. Before `start` it stays at
+  its beginning and after `end` at its end; its rate function is spread over the window.
+  The run time is never shorter than the window: it is `max(runTime, end)`, also when
+  `play(..., { runTime })` overrides it, which then extends the segment instead of cutting
+  the window short (ManimGL's rule). `play(..., { until })` that ends before the window
+  throws. The window applies however the animation is driven (`play`, a spawned task, a
+  group, by hand) and is part of the cache key.
+
+  ```js
+  await this.play(
+    new FadeIn(title, { runTime: 3 }),
+    square.animate({ timeSpan: [1, 2] }).shift(RIGHT),   // waits 1 s, moves for 1 s, rests 1 s
+  );
+  ```
+
+  `timeSpannedAlpha(alpha, runTime, timeSpan)` is the remapping as a function. Classes that
+  lay out their own cycles from the run time (`Repeat`, tween chains) are not adjusted for a
+  window of their own; put the window on the animations inside them.
+- `FlashAround(mobject)` and `FlashUnder(mobject)` (ManimGL) run a flash once around a
+  rectangle about the mobject, or along a line under it. Options: `buff` (0.1), `color`
+  (yellow), `strokeWidth` (4), `timeWidth` (1), and the animation options. The path is
+  temporary: added when the animation starts, removed when it ends. ManimGL's `taper_width`
+  is not ported. `ShowCreationThenFadeOut(mobject)` draws the mobject, fades it out and
+  removes it; `ShowCreationThenDestruction(mobject)` draws it and then erases it from its
+  start. `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and
+  `ShowCreationThenFadeAround` do the same with a rectangle about the mobject, and
+  `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
+  again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
+  the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
+  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
+  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
 
 Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
 ([#142](https://github.com/johnhenry/ecmanim/issues/142)).
@@ -257,6 +290,51 @@ A part is one of the strings the `MathTex` was built from, so a selector picks w
 parts. Selecting a span inside one string is not supported.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
+
+`MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
+same string as the `tex` field. `Text.getText()` returns the `text` field.
+
+## Text: colour by substring, `fontSize` as a property
+
+`text.setColorByText(substring, colour)` colours every occurrence of a substring after
+construction, as the `t2c` option does at construction;
+`setColorByTextToColorMap({ substring: colour })` takes several. Both need vector text (a
+loaded font) and leave a substring that does not occur alone.
+
+`fontSize` on `Text` and `MathTex` can be assigned. It is in scene units, the same unit as
+the `fontSize` option (default 0.7, which is `fontSizePt(48)`), so a port of Manim's
+`text.font_size = 96` is:
+
+```ts
+const title = new Text("Title");          // fontSize 0.7
+title.fontSize = fontSizePt(96);          // twice the size, about its centre
+const eq = new MathTex("e^{i\\pi} + 1 = 0");
+eq.fontSize = 1.4;                        // the formula's height: 0.7 -> 1.4
+```
+
+Assigning scales the built mobject about its centre by `new / old`; a size that is not a
+positive finite number throws a `RangeError`. For `MathTex` the size is the height the
+whole formula is scaled to, not a per-glyph size, as for its option. Unlike Manim CE, the
+value read back is the size last given: `scale()` does not change it. `RasterText` (and so
+`DecimalNumber`) keeps `fontSize` as a plain field. `measureText()` reports `fontSize: 0`
+for a formula, as before.
+
+## Typed `.animate` and closed option types
+
+`mob.animate` is typed `any`. `animateOf(mob)` is the same builder typed as `Animate<M>`:
+the mobject's own methods with their parameter types, so a misspelled method is an error.
+
+`NumberLineConfig`, `AxesConfig` and `NumberPlaneConfig` accept any key, so a misspelled
+option is ignored. `StrictNumberLineConfig`, `StrictAxesConfig` and `StrictNumberPlaneConfig`
+list only the options that are read; opt in with `satisfies`:
+
+```ts
+animateOf(circle, { runTime: 2 }).shift([1, 0, 0]).scale(2);
+new NumberLine({ xRange: [0, 5], includeNumbers: true } satisfies StrictNumberLineConfig);
+```
+
+`ClosedOptions<T>` removes the index signature from any options type. All of these are
+types only, except `animateOf`.
 
 ## NumberLine
 
@@ -448,6 +526,33 @@ throws if the old mobject is not found. It does not move or restyle the new
 mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
 `bringToBack`, act on top-level scene mobjects only: unlike Manim Community
 they do not pull a mobject out of a group that holds it.
+
+## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
+
+```js
+// Hold until the tracker passes 3, and for 10 seconds at the most.
+await this.wait(10, { stopCondition: () => tracker.getValue() >= 3 });
+await this.wait({ duration: 10, stopCondition: () => tracker.getValue() >= 3 }); // the same
+await this.waitUntil(() => tracker.getValue() >= 3, 10);                         // the same (ManimGL; default limit 60 s)
+
+await this.wait(2, { frozenFrame: true });  // hold the picture: updaters and spawned tasks do not run
+```
+
+The condition is called after each frame, so the hold is at least one frame long and ends
+on the frame where it turns true. `waitUntil("name")` with a string is still the named time
+event.
+
+A hold with a stop condition is **never taken from the partial-movie cache**: its length is
+only known by running it, so it is rendered on every render (other segments are still
+reused). The condition also runs on passes that draw nothing (a frame range, a parallel
+worker's other segments, a seek, `discoverSegments`), so the hold has the same length
+everywhere; it must depend only on scene state, not on the clock of the machine. A backend
+that implements `scene.onSegment` sees `uncached: true` on such a segment and must not
+answer it from a cache of its own.
+
+`frozenFrame: true` does not run updaters or spawned tasks during the hold; the scene clock
+still advances. It is ignored together with a `stopCondition`, as in Manim CE, and a frozen
+hold is cached like any other.
 
 ## `withConfig(overrides, fn)`
 

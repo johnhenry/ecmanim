@@ -5,7 +5,9 @@ description: "TTS-synced narration via voiceover(): system, OpenAI, ElevenLabs, 
 
 # Voiceover / TTS-synced narration
 
-Phase-3 adoption (manim-voiceover style). Exported from `ecmanim/node`.
+Phase-3 adoption (manim-voiceover style). Exported from `ecmanim/node`. The
+browser entries have a live, spoken form: see
+[Voiceover in the browser](#voiceover-in-the-browser-live-speech).
 
 ```js
 import { render, voiceover } from "@johnhenry/ecmanim/node";
@@ -116,3 +118,64 @@ matched to the provider's words by letters and digits, so free-standing
 punctuation, a number the provider splits (`3.14` as `3` and `14`) or spells out
 (`3` as `three`), and text without spaces (Chinese, Japanese) all land on the
 word that follows the bookmark.
+
+## Voiceover in the browser (live speech)
+
+`@johnhenry/ecmanim/browser` and `@johnhenry/ecmanim/browser-three` export
+`voiceover()` too. There it speaks the narration through the device with the
+Web Speech API (`speechSynthesis`), while `play()` runs the scene:
+
+```js
+import { play, voiceover, Scene, Circle, Square, Create, FadeIn } from "@johnhenry/ecmanim/browser";
+
+class Narrated extends Scene {
+  async construct() {
+    await voiceover(this, "First a circle <bookmark mark='sq'/> then a square.", async (vt) => {
+      await this.play(new Create(new Circle()), { _playConfig: true, runTime: vt.timeUntilBookmark("sq") });
+      await vt.waitUntilBookmark("sq");
+      await this.play(new FadeIn(new Square()));
+    }, { voice: "Samantha", rate: 1.1 });
+  }
+}
+button.onclick = () => play(Narrated, { canvas });   // browsers only speak after a user gesture
+```
+
+The call, the bookmarks and the tracker are the same as on `./node`. The
+provider is `"web-speech"` (`webSpeechProvider`), registered by both browser
+entries; its options are `voice` (a voice's `name` or `voiceURI` from
+`speechSynthesis.getVoices()`), `language`, `rate`, `pitch`, `volume`, and
+`speed` (words per second at rate 1 for the duration estimate, default 2.6).
+`options.provider` may name another provider you registered with
+`registerTTSProvider`. The browser `voiceover()` does not fall back to another
+provider, since the built-in ones need Node: it throws when the chosen one
+cannot run. Aborting `play()` through its `signal` stops the speech;
+`cancelWebSpeech()` does the same by hand.
+
+What it does not do:
+
+- **The speech is not in any recording.** `record()`, `recordMp4()`,
+  `recordGif()` and the other exporters capture the canvas, and a browser gives
+  no way to route `speechSynthesis` into Web Audio or `MediaRecorder`. Nothing
+  is added to `scene.sounds`, and the result's `file` is `""`. For narration
+  that is part of the file, render in Node, or register a provider whose `file`
+  is a URL the browser can play (`play()` plays `scene.sounds` with `Audio`).
+- **The duration is an estimate the first time.** Speech starts when
+  `voiceover()` is called and its real length is only known when it ends, so
+  `tracker.duration` and the bookmark times come from the word count
+  (`timingSource` is `"proportional"`). When an utterance has finished, its
+  measured length and, where the browser sent `boundary` events, its word
+  timings are kept for the page: the next `voiceover()` of the same text and
+  settings (a looped `play()`, a replay) starts with them, and bookmarks are
+  then word-exact. `clearWebSpeechMeasurements()` forgets them.
+- **Boundary events are not universal.** Some voices (most network voices) send
+  none; bookmarks then stay proportional.
+
+`webSpeechProvider.synthesize(text, options)` can be used on its own. It
+resolves, as soon as the utterance is queued, to a `WebSpeechResult`: a
+`TTSResult` (`file: ""`, `durationSeconds`, `wordBoundaries` when measured
+before) plus `live: true`, `durationSource` (`"estimated"` or `"measured"`),
+`cancel()`, and `finished`, a promise of `{ durationSeconds, wordBoundaries,
+boundarySource, completed }` that settles when the utterance ends, is cancelled
+or fails. With no boundary events, `wordBoundaries` there is
+`proportionalWordBoundaries(text, durationSeconds)`: the words spread by
+character position.
