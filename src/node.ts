@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.ts";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -16,12 +16,14 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
+import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
-import type { ContactSheet, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
-import { storyboardFrames } from "./measure/motion.ts";
-import type { MotionReport, StoryboardFrame } from "./measure/motion.ts";
+import type { ContactSheet, ContactSheetBox, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
+import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
+import { visibleFrame } from "./measure/spaces.ts";
+import type { MotionReport, NumberedProblem, StoryboardFrame } from "./measure/motion.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
@@ -39,8 +41,14 @@ export * from "./index.ts";
 // Text/VText already auto-load a default font lazily on first use (above),
 // so this is no longer required just to avoid the raster/estimate fallback.
 export { loadVectorFont, loadVectorFontSync, resolveFontPath };
+// registerFont / registerFontSync (#137): these Node versions replace the
+// vector-only ones from the root barrel. They also accept a file path and
+// register the family with the canvas, so raster text uses the same font.
+export { registerFont, registerFontSync } from "./renderer/fonts-node.ts";
 export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.ts";
 export { config, resolveConfig, loadConfigFile, withConfig, QUALITY_PRESETS } from "./_config.ts";
+export { prunePartialCache } from "./renderer/partial_cache.ts";
+export type { PrunePartialCacheResult } from "./renderer/partial_cache.ts";
 // Parallel segment rendering (worker_threads over the partial-movie cache).
 export { renderParallel, renderSegmentRange } from "./node-parallel.ts";
 export { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
@@ -52,7 +60,7 @@ export type { RenderGLOptions } from "./node-gl.ts";
 export { probeCDP, connectCDP } from "./renderer/cdp.ts";
 // Inspection storyboards (#173): contact sheets of frames, drawn with @napi-rs/canvas.
 export { contactSheets, contactSheetLayout, storyboardCaption } from "./measure/contact_sheet.ts";
-export type { ContactSheet, ContactSheetFrame, ContactSheetOptions, ContactSheetPage, ContactSheetTile } from "./measure/contact_sheet.ts";
+export type { ContactSheet, ContactSheetBox, ContactSheetFrame, ContactSheetOptions, ContactSheetPage, ContactSheetTile } from "./measure/contact_sheet.ts";
 // VideoMobject (Node): ffmpeg-backed frame extraction + decode cache.
 export { loadVideo } from "./video-node.ts";
 export type { LoadVideoOptions } from "./video-node.ts";
@@ -71,6 +79,8 @@ export {
   audioDurationSeconds, silentProvider, systemProvider, openaiProvider, elevenLabsProvider,
 } from "./voiceover/providers.ts";
 export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
+export { readTimingSidecar, writeTimingSidecar, timingSidecarPath, wordsFromCharacterTimings } from "./voiceover/providers.ts";
+export type { VoiceTimingSidecar } from "./voiceover/providers.ts";
 
 // Options accepted by render(). All fields are optional; sensible defaults are
 // applied inside the function.
@@ -93,6 +103,11 @@ export interface RenderOptions {
   fromAnimationNumber?: number | null; // render only play() indices >= this
   uptoAnimationNumber?: number | null; // render only play() indices <= this
   disableCaching?: boolean;           // bypass the partial-movie-file cache
+  /** Cap on the files kept in `<output dir>/partial` (config key
+   *  `max_files_cached`). When set, this render deletes the least recently
+   *  used partials beyond it after writing the output; its own segments are
+   *  never deleted. Unset, `null` or `-1` (the default): no limit. */
+  maxFilesCached?: number | null;
   saveSections?: boolean;             // write per-section videos + JSON index
   // Remotion-style additions:
   params?: Record<string, any>;       // scene params validated by a static `schema`
@@ -272,6 +287,10 @@ export interface StoryboardOptions extends RenderOptions {
    * true for segment-end frames, false when the report sampled explicit times.
    */
   dropIdentical?: boolean;
+  /** Only draw the frames whose time is inside this window, ends included (`inspect --from/--to`). Default: all of them. */
+  window?: { from?: number; to?: number };
+  /** Box each problem the report saw at a frame, with its number (default true). false: the pictures alone. */
+  marks?: boolean;
 }
 
 /** One frame of a rendered storyboard. */
@@ -281,7 +300,9 @@ export interface StoryboardEntry extends StoryboardFrame {
   /** Which sheet it is on (0-based) and where, or null when it was dropped. */
   sheet: number | null;
   tile: ContactSheetTile | null;
-  /** Why it is not on a sheet: its pixels equal the previous frame's, or the scene has no such frame. */
+  /** The report's problems at this frame, by number (their place in `report.problems`, from 1). Boxed on the tile unless `marks` is false. */
+  problems: NumberedProblem[];
+  /** Why it is not on a sheet: its pixels equal the previous frame's and it shows no further problem, or the scene has no such frame. */
   dropped?: "identical" | "no-such-frame";
 }
 
@@ -301,24 +322,27 @@ export interface Storyboard {
  * sheet, each captioned `#idx t=1.50 file:line`. `report` comes from
  * `inspectMotion()` of the same scene (`@johnhenry/ecmanim/measure`); the
  * scene is run once more, at the report's fps, and only the wanted frames are
- * drawn. Returns PNG bytes; writes nothing.
+ * drawn. A problem the report saw at a frame is boxed in red with its number,
+ * its place in `report.problems` from 1; take the report with
+ * `allOccurrences: true` to have it boxed on every frame that shows it.
+ * Returns PNG bytes; writes nothing.
  *
  * ```ts
- * const report = await inspectMotion(MyScene, { sampling: { mode: "segments" } });
+ * const report = await inspectMotion(MyScene, { sampling: { mode: "segments" }, allOccurrences: true });
  * const { sheets } = await renderStoryboard(MyScene, report);
  * sheets.forEach((s, i) => writeFileSync(`storyboard-${i + 1}.png`, s.png));
  * ```
  */
 export async function renderStoryboard(
   sceneOrConstruct: any,
-  report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration" | "fps">,
+  report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration" | "fps"> & Partial<Pick<MotionReport, "problems">>,
   options: StoryboardOptions = {},
 ): Promise<Storyboard> {
-  const { sheet = {}, dropIdentical, ...renderOptions } = options;
+  const { sheet = {}, dropIdentical, window, marks = true, ...renderOptions } = options;
   // Fail on a bad layout or a missing canvas before the scene is run.
   contactSheetLayout(0, sheet);
   const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
-  const { explicit, frames } = storyboardFrames(report);
+  const { explicit, frames } = storyboardFrames(report, window);
   const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
   const seeker = await createFrameSeeker(sceneOrConstruct, {
     ...renderOptions,
@@ -331,19 +355,36 @@ export async function renderStoryboard(
   const shown: ContactSheetFrame[] = [];
   const shownEntries: StoryboardEntry[] = [];
   let previous: Uint8ClampedArray | null = null;
+  let previousProblems = new Set<number>();
   for (const f of frames) {
-    const entry: StoryboardEntry = { ...f, caption: storyboardCaption(f), sheet: null, tile: null };
+    const problems = problemsAtFrame({ problems: report.problems ?? [] }, f.frame);
+    const entry: StoryboardEntry = { ...f, caption: storyboardCaption(f), sheet: null, tile: null, problems };
     entries.push(entry);
     if (f.frame >= seeker.frameCount) { entry.dropped = "no-such-frame"; continue; }
     const data = await seeker.renderFrameRGBA(f.frame);
-    if (drop && previous && sameBytes(previous, data)) { entry.dropped = "identical"; continue; }
+    // An equal picture that shows a problem the last one did not is kept: dropping it would hide the problem.
+    const nothingNew = !marks || problems.every((p) => previousProblems.has(p.number));
+    if (drop && previous && nothingNew && sameBytes(previous, data)) { entry.dropped = "identical"; continue; }
     previous = data;
-    shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption });
+    previousProblems = new Set(problems.map((p) => p.number));
+    const boxes = marks ? problemBoxes(problems, seeker.recording.snapshot(f.frame)?.camera, seeker.pixelWidth, seeker.pixelHeight) : [];
+    shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption, ...(boxes.length ? { boxes } : {}) });
     shownEntries.push(entry);
   }
   const sheets = await contactSheets(shown, { ...sheet, canvasModule });
   sheets.forEach((s, i) => { for (const tile of s.tiles) { shownEntries[tile.frame].sheet = i; shownEntries[tile.frame].tile = tile; } });
   return { sheets, frames: entries, fps: seeker.fps, pixelWidth: seeker.pixelWidth, pixelHeight: seeker.pixelHeight };
+}
+
+// Camera space is centred on the visible frame, y up, in the scene units the camera shows: map it onto the picture.
+function problemBoxes(problems: NumberedProblem[], camera: any, pixelWidth: number, pixelHeight: number): ContactSheetBox[] {
+  if (!camera) return [];
+  const view = visibleFrame(camera);
+  const sx = pixelWidth / view.width, sy = pixelHeight / view.height;
+  return problems.flatMap((p) => p.bounds.map((r) => ({
+    x: pixelWidth / 2 + r.x * sx, y: pixelHeight / 2 - (r.y + r.height) * sy,
+    width: r.width * sx, height: r.height * sy, label: String(p.number),
+  })));
 }
 
 function sameBytes(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
@@ -469,7 +510,9 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
     // Empty for the default preset / CRF, so existing caches still hit; a
     // draft partial never lands in a full-quality render.
-    encoderCacheSalt(format, encoderSettings);
+    encoderCacheSalt(format, encoderSettings) +
+    // Empty unless registerFont() was used (#137).
+    registeredFontsCacheSalt();
 
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
@@ -592,12 +635,30 @@ function packageVersion(): string | undefined {
   return _pkgVersion || undefined;
 }
 
-async function renderInner(
+type OnPrepared = (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void;
+
+async function renderInner(sceneOrConstruct: any, options: RenderOptions = {}, onPrepared?: OnPrepared) {
+  // max_files_cached (#146): validated up front so a bad value fails before rendering.
+  const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
+  const prep = await prepareRender(sceneOrConstruct, options);
+  // render() always writes this scene's frames to a file, so a clock rewind
+  // (scene.restoreState(), #159) is refused for its whole run.
+  prep.scene.writingFrames = true;
+  try {
+    return await renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared);
+  } finally {
+    prep.scene.writingFrames = false;
+  }
+}
+
+async function renderPrepared(
   sceneOrConstruct: any,
-  options: RenderOptions = {},
-  onPrepared?: (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void,
+  options: RenderOptions,
+  prep: Awaited<ReturnType<typeof prepareRender>>,
+  maxFilesCached: number | null,
+  onPrepared?: OnPrepared,
 ) {
-  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = await prepareRender(sceneOrConstruct, options);
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = prep;
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -746,11 +807,13 @@ async function renderInner(
     // different config, even when the animation content hash is identical.
     const keyed = (h: string) => `${h}-${cacheConfigHash}`;
 
-    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => {
+    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => {
       activeSeg = rec.index;
       segHashes.set(rec.index, rec.hash);
       options.onProgress?.({ segmentsDone: rec.index, segmentsTotal: -1 });
       const partialPath = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
+      // A hold with a stop condition is rendered every time: drop a partial an earlier render left under its key.
+      if (rec.uncached) rmSync(partialPath, { force: true });
       const reuse = existsSync(partialPath);
       if (reuse) reusedPartials++;
       return reuse ? { skip: true } : undefined;
@@ -791,6 +854,11 @@ async function renderInner(
       await remuxCopy(concatList[0], outPath, verbose);
     } else if (concatList.length > 1) {
       await concatPartials(concatList, outPath, verbose);
+    }
+    // max_files_cached (#146): off unless set. Never removes this render's own partials.
+    if (maxFilesCached !== null) {
+      const pruned = prunePartialCache(cacheDir, maxFilesCached, concatList);
+      if (verbose && pruned.removed.length) console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
 
     if (scene.sounds && scene.sounds.length) {

@@ -489,6 +489,7 @@ export class CanvasRenderer {
       // so rasterizing it here would draw a wrong box shape. There is
       // deliberately no CPU fallback for this tier (see the mesh-import
       // plan's Phase 2 perf gate) -- render via ThreeRenderer instead.
+      if (m._isLight) this._warnLight(m);
       if (m._isMesh3D) {
         // skip
       } else if (m._isShader) {
@@ -496,7 +497,7 @@ export class CanvasRenderer {
         this._warnShader(m);
       } else if (m.points && m.points.length) {
         if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, fixedOrient: fo });
-        else if (m._isText || m._isImage || m._isParticles) overlay.push(m);
+        else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
         else this._rasterMobject(m);
       }
       for (const s of m.submobjects) draw(s, fif, fo);
@@ -513,6 +514,7 @@ export class CanvasRenderer {
         if (m.effects?.length) this._drawWithEffects(m);
         else if (m._isImage) this.drawImage(m);
         else if (m._isParticles) this.drawParticles(m);
+        else if (m._isDotCloud) this.drawDotCloud(m);
         else this.drawText(m);
       }
       for (const { mob, fixedInFrame } of fixed) this._drawFixed(mob, fixedInFrame);
@@ -587,6 +589,7 @@ export class CanvasRenderer {
       if (mob._isText) this.drawText(mob);
       else if (mob._isImage) this.drawImage(mob);
       else if (mob._isParticles) this.drawParticles(mob);
+      else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
     } finally {
       (camera as any).toPixel = savedToPixel;
@@ -665,6 +668,20 @@ export class CanvasRenderer {
     }
   }
 
+  // Light mobjects (src/mobject/lights.ts) only light the Three.js backend.
+  // This renderer shades 3D surfaces from the camera's `lightSource`, so a
+  // light in the scene would be ignored without a word: warn once per light.
+  private _warnedLights = new WeakSet<object>();
+  _warnLight(light: any): void {
+    if (this._warnedLights.has(light)) return;
+    this._warnedLights.add(light);
+    console.warn(
+      `[ecmanim] CanvasRenderer: ${light.constructor?.name ?? "light"} has no effect on this renderer ` +
+      "(light mobjects are used by the Three.js backend with `lit: true`; see docs/renderers.md). " +
+      "3D shading here follows the camera's lightSource.",
+    );
+  }
+
   renderMobjects(mobjects: any[]): void {
     // Draw in z-index order, stable for equal z. With a 3D camera, break ties by
     // painter's depth (far faces first) so surfaces self-occlude correctly.
@@ -683,6 +700,7 @@ export class CanvasRenderer {
         if (m.submobjects.length) flat.push({ mob: m, z, depth: 0, seq: seq++, effects });
         return;
       }
+      if (m._isLight) this._warnLight(m);
       // Mesh3D is GPU-only (see renderScene3D()'s equivalent skip above) --
       // its `points` is just a bounding-box proxy, not real geometry.
       // ShaderMobject is GPU-only as well, but warns (once per type).
@@ -711,6 +729,7 @@ export class CanvasRenderer {
         else if (mob._isText) this.drawText(mob);
         else if (mob._isImage) this.drawImage(mob);
         else if (mob._isParticles) this.drawParticles(mob);
+        else if (mob._isDotCloud) this.drawDotCloud(mob);
         else if (mob._cacheStatic) this._drawCachedVMobject(mob);
         else this.drawVMobject(mob);
       } finally {
@@ -898,6 +917,7 @@ export class CanvasRenderer {
       if (mob._isText) this.drawText(mob);
       else if (mob._isImage) this.drawImage(mob);
       else if (mob._isParticles) this.drawParticles(mob);
+      else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
     } finally {
       this.ctx = savedCtx;
@@ -974,7 +994,9 @@ export class CanvasRenderer {
     const plan = splitEffects(effects);
     const filterStr = this._buildEffectFilter(mob, plan, scale);
     const strokePad = Math.ceil(((mob.strokeWidth ?? 0) + (mob.backgroundStrokeWidth ?? 0)) * scale) + 2;
-    const pad = effectPad(effects, scale) + strokePad;
+    // A dot cloud's points are centres: leave room for the dots around them.
+    const dotPad = mob._isDotCloud ? Math.ceil(mob._projectDots(this.camera).reduce((max: number, d: any) => Math.max(max, d.r), 0)) : 0;
+    const pad = effectPad(effects, scale) + strokePad + dotPad;
 
     const off = this._renderToOffscreen(mob, pad);
     const { ctx } = this;
@@ -989,6 +1011,7 @@ export class CanvasRenderer {
         if (mob._isText) this.drawText(mob);
         else if (mob._isImage) this.drawImage(mob);
         else if (mob._isParticles) this.drawParticles(mob);
+        else if (mob._isDotCloud) this.drawDotCloud(mob);
         else this.drawVMobject(mob);
       } finally {
         ctx.restore();
@@ -1063,6 +1086,28 @@ export class CanvasRenderer {
     try {
       ctx.drawImage(mob.image, minx, miny, maxx - minx, maxy - miny);
     } catch { /* unsupported drawable */ }
+    ctx.restore();
+  }
+
+  // Draw a DotCloud (src/mobject/dot_cloud.ts): every dot of the cloud in one
+  // pass over its points, one small fill per dot. The fill style is set only
+  // when it changes. The dots are NOT gathered into a single path: Skia fills
+  // one path of N overlapping circles in time that grows with N squared
+  // (test/dot-cloud.bench.ts), and separate fills are also what makes
+  // overlapping translucent dots darken each other as separate Dots do.
+  drawDotCloud(mob: any): void {
+    const { ctx } = this;
+    const dots = mob._projectDots(this.camera);
+    if (!dots.length) return;
+    ctx.save();
+    let style: string | null = null;
+    for (const d of dots) {
+      const next = d.color.toRGBAString(d.alpha);
+      if (next !== style) ctx.fillStyle = style = next;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

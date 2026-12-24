@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/p5-parity/05-l-system.ts",
+    "sha256": "09ad4338960085fc0864ab081dc01aae6a264c7533b490695209802dc429d17d"
+  },
+  "golden": {
+    "sha256": "95e1682686317f7fc959335f676616960cb3c249ea3a5d2390ddeb63b0996a0a",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00000fe00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00000"
+  }
+}

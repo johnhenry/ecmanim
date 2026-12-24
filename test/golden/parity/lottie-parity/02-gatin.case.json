@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/lottie-parity/02-gatin.ts",
+    "sha256": "4190b0f86427468f02657a27b859396d872722fffbbcfacd223826ba38904cd6"
+  },
+  "golden": {
+    "sha256": "34ccbcef5ca038c454d2e05e99e77e6bd82e12dc4bc51afa6dd79cbbf3e0c444",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "fffff00ff00ff00ff00ff00ff10ff10ff00ff00ff00ff00ff00ff00ff00fffff"
+  }
+}

@@ -10,7 +10,7 @@
 //     await this.play(new Create(b));
 //   });
 
-import { resolveTTSProvider } from "./providers.ts";
+import { resolveTTSProvider, readTimingSidecar, writeTimingSidecar, defaultVoiceCacheDir } from "./providers.ts";
 import type { TTSSynthesizeOptions, WordBoundary } from "./providers.ts";
 
 export interface Bookmark { name: string; charIndex: number; }
@@ -108,6 +108,15 @@ function charIndexToTime(
   return (charIndex / cleanText.length) * durationSeconds;
 }
 
+/** Is `file` directly inside the clip cache directory in use (`cacheDir`, or the default temp one)? */
+async function inCacheDir(file: string, cacheDir?: string): Promise<boolean> {
+  try {
+    const path = await import("node:path");
+    const dir = path.resolve(cacheDir ?? await defaultVoiceCacheDir());
+    return path.resolve(path.dirname(file)) === dir;
+  } catch { return false; }
+}
+
 export class VoiceoverTracker {
   readonly duration: number;
   /**
@@ -174,17 +183,31 @@ export async function voiceover(
   const { clean, bookmarks } = parseBookmarks(text);
   const provider = await resolveTTSProvider(options.provider);
   const result = await provider.synthesize(clean, options);
-  const duration = result.durationSeconds || 0;
+  let duration = result.durationSeconds || 0;
+  let wordBoundaries = result.wordBoundaries;
+  if (result.file) {
+    if (wordBoundaries?.length) {
+      // Keep the provider's word timings beside the clip (only inside the clip
+      // cache directory), so a later cache hit that returns none still has them.
+      if (await inCacheDir(result.file, options.cacheDir)) await writeTimingSidecar(result.file, { durationSeconds: duration, wordBoundaries });
+    } else {
+      // No timings from the provider: a timing JSON beside the clip wins over
+      // the proportional estimate (a cached clip, or a hand recording).
+      const side = await readTimingSidecar(result.file);
+      if (side?.wordBoundaries?.length) wordBoundaries = side.wordBoundaries;
+      if (!duration && side?.durationSeconds) duration = side.durationSeconds;
+    }
+  }
 
   const bookmarkTimes = new Map<string, number>();
   for (const b of bookmarks) {
-    bookmarkTimes.set(b.name, charIndexToTime(b.charIndex, clean, duration, result.wordBoundaries));
+    bookmarkTimes.set(b.name, charIndexToTime(b.charIndex, clean, duration, wordBoundaries));
   }
 
   const startTime = scene.time;
   if (result.file) scene.addSound(result.file, { timeOffset: startTime, gain: options.gain ?? 1 });
 
-  const timingSource = result.wordBoundaries?.length ? "word-boundaries" as const : "proportional" as const;
+  const timingSource = wordBoundaries?.length ? "word-boundaries" as const : "proportional" as const;
   const tracker = new VoiceoverTracker(scene, duration, startTime, bookmarkTimes, timingSource);
   await callback(tracker);
 

@@ -111,6 +111,11 @@ export class Skeleton extends VGroup {
     this.refresh();
   }
 
+  /** @internal The drawing options this rig was built with (a copy); read by `rigToJSON`. */
+  _styleConfig(): SkeletonConfig {
+    return { ...this._cfg, heads: this._cfg.heads?.map((h) => ({ ...h })), fills: this._cfg.fills?.map((f) => ({ ...f, joints: [...f.joints] })) };
+  }
+
   // --- model access -------------------------------------------------------
   getPose(): Pose { return this.model.getPose(); }
 

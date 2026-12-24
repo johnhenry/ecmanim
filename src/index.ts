@@ -39,8 +39,13 @@ export type { CopyOptions } from "./mobject/Mobject.ts";
 export { VMobject, VGroup } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
-  Polygon, RegularPolygon, Triangle, Rectangle, Square,
+  Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
 } from "./mobject/geometry.ts";
+export type { VectorizedPointConfig } from "./mobject/geometry.ts";
+export { DotCloud } from "./mobject/dot_cloud.ts";
+export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
+export { VDict } from "./mobject/vdict.ts";
+export type { VDictConfig, VDictKey, VDictMapping } from "./mobject/vdict.ts";
 export * from "./mobject/tips.ts";
 export * from "./mobject/arcs.ts";
 export * from "./mobject/polygram.ts";
@@ -61,6 +66,7 @@ export * from "./mobject/text/code.ts";
 export * from "./mobject/text/variable.ts";
 export { ChangingDecimal, ChangeDecimalToValue, CountInFrom } from "./animation/numbers.ts";
 export { VText, setDefaultFont, setDefaultFontSync, getDefaultFont } from "./mobject/vectorized_text.ts";
+export { registerFont, registerFontSync, getRegisteredFont, unregisterFont } from "./mobject/vectorized_text.ts";
 export {
   setTextShapingBackend, getTextShapingBackend, isTextShapingBackendActive,
   buildGlyphRun, measureGlyphRunWidth,
@@ -68,6 +74,8 @@ export {
 export type { TextShapingBackend, GlyphRunEntry, GlyphRunResult, BuildGlyphRunOptions } from "./mobject/text_shaping.ts";
 export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
 export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
+export { TexTemplate } from "./mobject/tex_template.ts";
+export type { TexTemplateConfig } from "./mobject/tex_template.ts";
 export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";
@@ -128,6 +136,10 @@ export type { MeshOBJImportOptions } from "./loaders/mesh_obj.ts";
 export { loadMeshSTL } from "./loaders/mesh_stl.ts";
 export type { MeshSTLImportOptions } from "./loaders/mesh_stl.ts";
 export { Mesh3D } from "./mobject/mesh3d.ts";
+export { LightMobject, AmbientLight, SunLight, PointLight, SpotLight } from "./mobject/lights.ts";
+export type {
+  LightType, LightConfig, AmbientLightConfig, SunLightConfig, PointLightConfig, SpotLightConfig,
+} from "./mobject/lights.ts";
 export { ShaderMobject } from "./mobject/shader_mobject.ts";
 export type { ShaderMobjectConfig, ShaderUniformValue } from "./mobject/shader_mobject.ts";
 export { loadMesh3D } from "./loaders/mesh3d_loader.ts";
@@ -140,6 +152,7 @@ export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
 export type { AxisLineOptions, AxisLabelOptions } from "./mobject/coordinate_systems.ts";
+export type { NumberLineConfig, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
 export * from "./mobject/functions.ts";
@@ -180,6 +193,7 @@ export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.ts";
 export type { SVGRenderOptions } from "./renderer/SVGRenderer.ts";
 export { Scene } from "./scene/Scene.ts";
 export type { SceneEvent, SceneEventType, SceneEventHandler } from "./scene/Scene.ts";
+export { SceneState } from "./scene/scene_state.ts";
 export type { TaskHandle, SceneObserver, SceneSegmentStart, SceneFrameInfo } from "./scene/Scene.ts";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.ts";
 export { CameraFrameTween } from "./scene/moving_camera_scene.ts";
@@ -206,6 +220,7 @@ export {
   Create, Write, Uncreate, FadeIn, FadeOut,
   ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor,
 } from "./animation/Animation.ts";
+export { timeSpannedAlpha } from "./animation/Animation.ts";
 export type { AnimationConfig, FadeConfig } from "./animation/Animation.ts";
 export { FadeInFromPoint, FadeOutToPoint, VFadeIn, VFadeOut, VFadeInThenOut } from "./animation/fading_extra.ts";
 // Path functions for Transform's `pathFunc` (manim utils/paths.py).
@@ -214,9 +229,12 @@ export {
 } from "./core/math/paths.ts";
 export type { PathFunc } from "./core/math/paths.ts";
 export {
-  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder,
+  AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, animateOf,
 } from "./animation/composition.ts";
-export type { AnimateOptions, AnimateFn } from "./animation/composition.ts";
+export type { AnimateOptions, AnimateFn, Animate } from "./animation/composition.ts";
+export type {
+  ClosedOptions, StrictNumberLineConfig, StrictAxesConfig, StrictNumberPlaneConfig,
+} from "./mobject/strict_options.ts";
 export {
   GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
@@ -246,6 +264,11 @@ export { Player, bindScroll, bindPlayerToScroll, computeScrollProgress } from ".
 export type { ScrollBindingOptions, ScrollBinding, ScrollProgressInput } from "./player.ts";
 export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from "./animation/movement.ts";
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
+export {
+  FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+} from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";

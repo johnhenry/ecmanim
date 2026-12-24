@@ -1,8 +1,13 @@
 // Additional indication animations mirroring ManimCommunity
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 
-import { Animation } from "./Animation.ts";
+import { Animation, Create, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import { Succession } from "./composition.ts";
+import { Wiggle } from "./extra.ts";
+import { Circle } from "../mobject/geometry.ts";
+import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";
+import { YELLOW } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -271,3 +276,143 @@ export class Blink extends Animation {
     return this;
   }
 }
+
+/** A path drawn about a fixed-in-frame (or fixed-orientation) mobject is fixed the same way. */
+function matchFixedFlags(path: any, mobject: any): any {
+  if (mobject._fixedInFrame) path._fixedInFrame = true;
+  if (mobject._fixedOrientation) path._fixedOrientation = true;
+  return path;
+}
+
+/** Config of {@link FlashAround} and {@link FlashUnder}. */
+export interface FlashAroundConfig extends PassingFlashConfig {
+  /** Gap between the mobject and the path (default 0.1). */
+  buff?: number;
+  /** Path colour (default YELLOW). */
+  color?: any;
+  /** Path stroke width (default 4). */
+  strokeWidth?: number;
+}
+
+/**
+ * FlashAround (ManimGL): a flash runs once around a rectangle drawn about
+ * `mobject`. The rectangle is a temporary path (`.path`), added when the
+ * animation starts and removed when it ends; the mobject itself is not
+ * changed. `timeWidth` defaults to 1, as in ManimGL, so the whole outline is
+ * lit mid-way. ManimGL's `taper_width` is not ported: the flash has one
+ * stroke width along its length.
+ */
+export class FlashAround extends ShowPassingFlash {
+  /** The temporary path the flash runs along. */
+  path: any;
+
+  constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
+    const { buff = 0.1, color = YELLOW, strokeWidth = 4, ...rest } = config;
+    const path = matchFixedFlags(new.target.buildPath(mobject, buff, color, strokeWidth), mobject);
+    super(path, { timeWidth: 1, ...rest, introducer: true });
+    this.path = path;
+  }
+
+  /** The path for `mobject`: a surrounding rectangle here, an underline in {@link FlashUnder}. */
+  static buildPath(mobject: Mobject, buff: number, color: any, strokeWidth: number): any {
+    return new SurroundingRectangle(mobject, { buff, color, strokeWidth });
+  }
+}
+
+/** FlashUnder (ManimGL): {@link FlashAround} along a line under the mobject. */
+export class FlashUnder extends FlashAround {
+  static buildPath(mobject: Mobject, buff: number, color: any, strokeWidth: number): any {
+    return new Underline(mobject, { buff, color, strokeWidth });
+  }
+}
+
+/**
+ * ShowCreationThenFadeOut (ManimGL): draw the mobject, then fade it out, and
+ * remove it from the scene at the end. A `Succession` of `Create` and
+ * `FadeOut`, each with its own default run time (so 2 s in all unless
+ * `runTime` is given, which the two share in proportion).
+ */
+export class ShowCreationThenFadeOut extends Succession {
+  constructor(mobject: Mobject, config: AnimationConfig = {}) {
+    super([new Create(mobject), new FadeOut(mobject)], config);
+  }
+}
+
+/**
+ * ShowCreationThenDestruction (ManimGL): {@link ShowPassingFlash} with a
+ * window twice as long as the path (`timeWidth: 2`), so the mobject is drawn
+ * from its start, is whole mid-way, and is erased from its start. It is
+ * removed from the scene at the end.
+ */
+export class ShowCreationThenDestruction extends ShowPassingFlash {
+  constructor(vmobject: Mobject, config: PassingFlashConfig = {}) {
+    super(vmobject, { timeWidth: 2, ...config });
+  }
+}
+
+/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). */
+export class ShowPassingFlashAround extends FlashAround {
+  constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
+    super(mobject, { timeWidth: 0.1, strokeWidth: 2, ...config });
+  }
+}
+
+/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2). */
+export class ShowCreationThenDestructionAround extends FlashAround {
+  constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
+    super(mobject, { timeWidth: 2, strokeWidth: 2, ...config });
+  }
+}
+
+/** Config of {@link ShowCreationThenFadeAround} and {@link CircleIndicate}: the path's look, and the animation options. */
+export interface AroundConfig extends AnimationConfig {
+  /** Gap between the mobject and the path (default 0.1; {@link CircleIndicate} 0.25). */
+  buff?: number;
+  /** Path colour (default YELLOW). */
+  color?: any;
+  /** Path stroke width (default 2; {@link CircleIndicate} 3). */
+  strokeWidth?: number;
+}
+
+/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which itself is not changed. */
+export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
+  /** The temporary rectangle. */
+  path: any;
+
+  constructor(mobject: Mobject, config: AroundConfig = {}) {
+    const { buff = 0.1, color = YELLOW, strokeWidth = 2, ...rest } = config;
+    const path = matchFixedFlags(new SurroundingRectangle(mobject, { buff, color, strokeWidth }), mobject);
+    super(path, rest);
+    this.path = path;
+  }
+}
+
+/** Config of {@link CircleIndicate}. */
+export interface CircleIndicateConfig extends AroundConfig {
+  /** The circle grows by this factor to its full size and back (default 1.2). */
+  scaleFactor?: number;
+}
+
+/**
+ * CircleIndicate (ManimGL): a circle about the mobject grows and appears, then
+ * shrinks and disappears again. As in ManimGL the circle is as wide as the
+ * mobject plus `buff` on each side, whatever the mobject's height.
+ */
+export class CircleIndicate extends Transform {
+  /** The temporary circle that is animated. */
+  path: any;
+
+  constructor(mobject: Mobject, config: CircleIndicateConfig = {}) {
+    const { buff = 0.25, color = YELLOW, strokeWidth = 3, scaleFactor = 1.2, ...rest } = config;
+    const circle: any = matchFixedFlags(new Circle({ radius: mobject.getWidth() / 2 + buff, color, strokeWidth }), mobject);
+    circle.moveTo(mobject.getCenter());
+    const start: any = matchFixedFlags(circle.copy(), mobject);
+    start.strokeWidth = 0;
+    start.scale(1 / scaleFactor);
+    super(start, circle, { rateFunc: rf.thereAndBack, ...rest, introducer: true, remover: true });
+    this.path = start;
+  }
+}
+
+/** WiggleOutThenIn: ManimGL's name for {@link Wiggle}. The same class. */
+export const WiggleOutThenIn = Wiggle;

@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/motion-canvas-parity/01-quickstart.ts",
+    "sha256": "3bf72bce2433b4bc74f10ffbdc0527906b929def460982719716a8bff0883503"
+  },
+  "golden": {
+    "sha256": "0bec3e144bf479a2926bd85d1f20377621bd5dfe8b2f66f05bfbefab63bd5e32",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000000000000000000007000700020000000000000000000000000"
+  }
+}

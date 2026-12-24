@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, Tex parts, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -84,6 +84,51 @@ and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects
 generic `putStartAndEndOn` is not ported; it is `Line`-only
 ([#130](https://github.com/johnhenry/ecmanim/issues/130)).
 
+## VectorizedPoint
+
+`new VectorizedPoint([x, y, z])` is a `VMobject` that is one location and draws nothing: an
+anchor to place or track things by. `getLocation()` and `setLocation(point)` read and move
+it. As in CE, `getWidth()` and `getHeight()` report `artificialWidth` and
+`artificialHeight` (0.01), not the size of the box, which is zero.
+
+## VDict
+
+`VDict` is a `VMobject` whose children also have keys (CE's `VDict`):
+
+```ts
+const d = new VDict({ sq: new Square(), ci: new Circle() });
+d.get("sq").setColor(RED);        // CE: d["sq"]
+d.set("ci", new Triangle());      // CE: d["ci"] = ...; replaces the circle
+d.addKeyValuePair("dot", new Dot());
+d.has("sq");                      // CE: "sq" in d
+d.remove("sq");                   // by key; or d.remove(mobject)
+```
+
+It takes a plain object, a `Map` or `[key, mobject]` pairs, and so does `add`. `get` returns
+`undefined` for an unknown key and `remove` throws. A string given to `remove` is always a
+key. `showKeys: true` puts a `Tex` of each key to the left of its mobject.
+
+## DotCloud
+
+`DotCloud` (ManimGL) is many dots as one mobject, for when separate `Dot`s are too many:
+
+```ts
+const cloud = new DotCloud(points, { radius: 0.04, color: BLUE });
+cloud.setColors([BLUE, RED]);     // one per dot; a shorter list is blended along the dots
+cloud.setRadii([0.02, 0.1]);      // likewise
+new DotCloud().toGrid(20, 30);    // 600 dots
+```
+
+The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
+far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
+number of `Dot`s.
+
+- Canvas and SVG draw it. In a 3D scene the cloud is drawn over the surfaces, as text and
+  particles are: a surface in front does not hide it.
+- The Three.js renderer does not draw it yet and warns once.
+- A `Transform` between clouds with different numbers of dots does not match the dots up.
+- `GlowDot`, `TrueDot` and CE's `PMobject` family are not built.
+
 ## Updaters
 
 ```ts
@@ -163,9 +208,14 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   Functions are shared, so a callback that closes over the original mobject still points
   at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
 - `FadeIn` and `FadeOut` take `targetPosition`, a point or a mobject (its centre): `FadeIn`
-  starts there and moves into place, `FadeOut` ends there. It replaces `shift`. Manim's
-  `FadeIn(a, b, c)` is not taken: a second positional mobject throws a `TypeError`, so wrap
-  them, `new FadeIn(new Group(a, b, c))`.
+  starts there and moves into place, `FadeOut` ends there. It replaces `shift`. Both
+  take several mobjects before the optional config, as manim's `FadeIn(*mobjects)` does:
+  `new FadeIn(a, b, c, { shift: UP })` fades them as one `Group`, so `shift`, `scale` and
+  `targetPosition` apply to the group as a whole. Each mobject is added to the scene (or
+  removed from it) as its own top-level entry, not as a group; `anim.fadeMobjects` lists
+  them. One mobject is used as is. Only these two take several mobjects: any other
+  animation still throws a `TypeError` on a second positional mobject, so wrap those in a
+  `Group`.
 - `FadeInFromPoint(mobject, point)` and `FadeOutToPoint(mobject, point)` (ManimGL) fade
   while growing out of, or shrinking into, a point.
 - `VFadeIn(mobject)`, `VFadeOut(mobject)` and `VFadeInThenOut(mobject)` (ManimGL) change
@@ -181,11 +231,44 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   `Add(...mobjects)` adds mobjects without animating them (run time 0), for a "now show
   this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A group adds
   its children's mobjects to the scene when the group starts, so `Add` keeps its mobjects
-  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on `Wait` are not
-  taken.
+  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
+  animation are not taken; `scene.wait()` has both (see below).
 - Rate functions: ManimGL's `overshoot(t, pullFactor = 1.5)` (also by name,
   `rateFunc: "overshoot"`), and `rushInto(t, inflection = 10)` / `rushFrom(t, inflection = 10)`
   take CE's `inflection`. They are in the `rate_functions` namespace.
+
+- `timeSpan: [start, end]` on any animation (ManimGL's `time_span`): the animation does all
+  of its motion inside that window of its run time, in seconds. Before `start` it stays at
+  its beginning and after `end` at its end; its rate function is spread over the window.
+  The run time is never shorter than the window: it is `max(runTime, end)`, also when
+  `play(..., { runTime })` overrides it, which then extends the segment instead of cutting
+  the window short (ManimGL's rule). `play(..., { until })` that ends before the window
+  throws. The window applies however the animation is driven (`play`, a spawned task, a
+  group, by hand) and is part of the cache key.
+
+  ```js
+  await this.play(
+    new FadeIn(title, { runTime: 3 }),
+    square.animate({ timeSpan: [1, 2] }).shift(RIGHT),   // waits 1 s, moves for 1 s, rests 1 s
+  );
+  ```
+
+  `timeSpannedAlpha(alpha, runTime, timeSpan)` is the remapping as a function. Classes that
+  lay out their own cycles from the run time (`Repeat`, tween chains) are not adjusted for a
+  window of their own; put the window on the animations inside them.
+- `FlashAround(mobject)` and `FlashUnder(mobject)` (ManimGL) run a flash once around a
+  rectangle about the mobject, or along a line under it. Options: `buff` (0.1), `color`
+  (yellow), `strokeWidth` (4), `timeWidth` (1), and the animation options. The path is
+  temporary: added when the animation starts, removed when it ends. ManimGL's `taper_width`
+  is not ported. `ShowCreationThenFadeOut(mobject)` draws the mobject, fades it out and
+  removes it; `ShowCreationThenDestruction(mobject)` draws it and then erases it from its
+  start. `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and
+  `ShowCreationThenFadeAround` do the same with a rectangle about the mobject, and
+  `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
+  again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
+  the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
+  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
+  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
 
 Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
 ([#142](https://github.com/johnhenry/ecmanim/issues/142)).
@@ -257,6 +340,75 @@ A part is one of the strings the `MathTex` was built from, so a selector picks w
 parts. Selecting a span inside one string is not supported.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
+
+## TexTemplate
+
+`TexTemplate` is CE's LaTeX document with a placeholder: `preamble`, `documentclass`,
+`postDocCommands`, `addToPreamble(txt, prepend?)`, `addToDocument(txt)`,
+`getTexcodeForExpression(expression)`, `getTexcodeForExpressionInEnv(expression, env)` and
+`copy()`. Pass one as `texTemplate` to `MathTex` or `Tex`:
+
+```ts
+const template = new TexTemplate().addToPreamble("\\newcommand{\\R}{\\mathbb{R}}");
+new MathTex("f : \\R \\to \\R", { texTemplate: template });
+```
+
+`MathTex` typesets with MathJax, which has no preamble, so it takes only the macro
+definitions from the template: `\newcommand`, `\renewcommand`, `\providecommand`, `\def`,
+`\let`, `\DeclareMathOperator`, `\DeclarePairedDelimiter`, `\newenvironment` and
+`\renewenvironment`. They hold for that mobject only. A definition written in an expression
+itself still stays defined for every later `MathTex`, as before. The document class, fonts
+and `addToDocument` text have no effect there, and a package MathJax has no counterpart for
+warns once. `mathTexDvisvgm(tex, { texTemplate })`, which runs a real LaTeX, uses the whole
+document.
+
+Not built: `TexTemplateLibrary`, `TexFontTemplates`, `fromFile`, and a `renderer` option on
+`MathTex`.
+
+`MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
+same string as the `tex` field. `Text.getText()` returns the `text` field.
+
+## Text: colour by substring, `fontSize` as a property
+
+`text.setColorByText(substring, colour)` colours every occurrence of a substring after
+construction, as the `t2c` option does at construction;
+`setColorByTextToColorMap({ substring: colour })` takes several. Both need vector text (a
+loaded font) and leave a substring that does not occur alone.
+
+`fontSize` on `Text` and `MathTex` can be assigned. It is in scene units, the same unit as
+the `fontSize` option (default 0.7, which is `fontSizePt(48)`), so a port of Manim's
+`text.font_size = 96` is:
+
+```ts
+const title = new Text("Title");          // fontSize 0.7
+title.fontSize = fontSizePt(96);          // twice the size, about its centre
+const eq = new MathTex("e^{i\\pi} + 1 = 0");
+eq.fontSize = 1.4;                        // the formula's height: 0.7 -> 1.4
+```
+
+Assigning scales the built mobject about its centre by `new / old`; a size that is not a
+positive finite number throws a `RangeError`. For `MathTex` the size is the height the
+whole formula is scaled to, not a per-glyph size, as for its option. Unlike Manim CE, the
+value read back is the size last given: `scale()` does not change it. `RasterText` (and so
+`DecimalNumber`) keeps `fontSize` as a plain field. `measureText()` reports `fontSize: 0`
+for a formula, as before.
+
+## Typed `.animate` and closed option types
+
+`mob.animate` is typed `any`. `animateOf(mob)` is the same builder typed as `Animate<M>`:
+the mobject's own methods with their parameter types, so a misspelled method is an error.
+
+`NumberLineConfig`, `AxesConfig` and `NumberPlaneConfig` accept any key, so a misspelled
+option is ignored. `StrictNumberLineConfig`, `StrictAxesConfig` and `StrictNumberPlaneConfig`
+list only the options that are read; opt in with `satisfies`:
+
+```ts
+animateOf(circle, { runTime: 2 }).shift([1, 0, 0]).scale(2);
+new NumberLine({ xRange: [0, 5], includeNumbers: true } satisfies StrictNumberLineConfig);
+```
+
+`ClosedOptions<T>` removes the index signature from any options type. All of these are
+types only, except `animateOf`.
 
 ## NumberLine
 
@@ -549,6 +701,33 @@ mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
 `bringToBack`, act on top-level scene mobjects only: unlike Manim Community
 they do not pull a mobject out of a group that holds it.
 
+## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
+
+```js
+// Hold until the tracker passes 3, and for 10 seconds at the most.
+await this.wait(10, { stopCondition: () => tracker.getValue() >= 3 });
+await this.wait({ duration: 10, stopCondition: () => tracker.getValue() >= 3 }); // the same
+await this.waitUntil(() => tracker.getValue() >= 3, 10);                         // the same (ManimGL; default limit 60 s)
+
+await this.wait(2, { frozenFrame: true });  // hold the picture: updaters and spawned tasks do not run
+```
+
+The condition is called after each frame, so the hold is at least one frame long and ends
+on the frame where it turns true. `waitUntil("name")` with a string is still the named time
+event.
+
+A hold with a stop condition is **never taken from the partial-movie cache**: its length is
+only known by running it, so it is rendered on every render (other segments are still
+reused). The condition also runs on passes that draw nothing (a frame range, a parallel
+worker's other segments, a seek, `discoverSegments`), so the hold has the same length
+everywhere; it must depend only on scene state, not on the clock of the machine. A backend
+that implements `scene.onSegment` sees `uncached: true` on such a segment and must not
+answer it from a cache of its own.
+
+`frozenFrame: true` does not run updaters or spawned tasks during the hold; the scene clock
+still advances. It is ignored together with a `stopCondition`, as in Manim CE, and a frozen
+hold is cached like any other.
+
 ## `withConfig(overrides, fn)`
 
 Manim's `tempconfig`: run a function with some config values changed, then put
@@ -684,3 +863,148 @@ camera: canvas pixels to scene coordinates on the z = 0 plane, with zoom, roll
 and camera effects taken into account. A `ThreeDCamera` returns `null`, because
 a pixel is a whole line of 3D points there; `camera.rayFromPixel([px, py])`
 returns that line as `{ origin, direction }`. A `MappingCamera` returns `null`.
+
+## `registerFont(source, family)`
+
+Manim CE's `register_font`: give a font a family name, then use the name as a
+`Text` font.
+
+```js
+import { registerFont, Text } from "@johnhenry/ecmanim/node";
+
+await registerFont("./fonts/Inter-Regular.ttf", "Inter");
+const title = new Text("Hello", { font: "Inter" });   // Inter's outlines
+```
+
+There are two versions with the same name.
+
+- **`@johnhenry/ecmanim/node`**: `source` is a font file path, font bytes
+  (`ArrayBuffer` or a typed array), an `http(s):` URL, or a parsed opentype.js
+  font. The family is registered for vector text and also with the canvas
+  (`@napi-rs/canvas` `GlobalFonts`), so text the canvas draws (`RasterText`,
+  `DecimalNumber`, `Text`'s raster fallback) uses the same font for the same
+  name. The canvas is loaded lazily, so the canvas registration is queued and
+  applied when a render, a frame seeker, a parallel worker or the CLI sets up
+  its fonts (at once if that has already happened). `registerFontSync(source, family)` does the same without a
+  promise (it cannot take a URL).
+- **`@johnhenry/ecmanim`** (browser-safe): `source` is a URL to fetch, font
+  bytes, or a parsed font. Vector text only; it knows nothing about a canvas.
+  `registerFontSync(font, family)` takes a parsed opentype.js font.
+
+Also exported: `getRegisteredFont(family)` (the parsed font or `undefined`) and
+`unregisterFont(family)`.
+
+What it does and does not do:
+
+- Family names are matched case-insensitively. Registering a name again
+  replaces the font; mobjects built earlier keep the font they were built with.
+- A string `font` that is **not** registered behaves as before: vector `Text`
+  uses the default font, and the string reaches only the raster path.
+- `Text`, `VText` and `VectorDecimalNumber` resolve a string `font` through the
+  registry. One family name maps to one font file: `weight` and `slant` do not
+  pick another file (register the bold file under its own name).
+- A parsed font that does not carry its bytes cannot be handed to the canvas;
+  it is registered for vector text only.
+- `renderParallel` passes the main thread's registrations to its workers.
+- Register before calling `render()` (or at the top of the scene module). The
+  registered fonts are then part of the partial-cache key, so changing the file
+  behind a name re-renders; a font first registered inside `construct()` is
+  drawn, but is not part of that render's key.
+- `unregisterFont` removes the vector registration; a family already given to
+  the canvas stays there for the life of the process.
+- Not done yet (tracked in #137): `Text.fontList()`, a missing-font warning,
+  `t2f`, and the extra `MarkupText` tags.
+
+## `scene.saveState()` and `scene.restoreState()`
+
+ManimGL's scene checkpoint (`SceneState`): take a snapshot of the whole scene
+and rewind to it later.
+
+```js
+scene.add(title, group);
+await scene.wait(1);
+const state = scene.saveState();
+
+await scene.play(group.animate.shift([2, 0, 0]));
+scene.add(extra);
+
+scene.restoreState(state);   // or scene.restoreState(): the latest saveState()
+```
+
+A state holds a copy of every scene mobject, the draw order, the foreground
+list, the camera and the scene clock. `restoreState()` puts all of it back:
+
+- **Mobjects.** The original mobjects are kept and get their saved data back,
+  member by member. References your code holds stay valid, including
+  references to the children of a group, and updaters stay attached. Mobjects
+  added since the save leave the scene; removed ones come back. (This is not
+  `mobject.become()`, which replaces a mobject's children with copies.)
+- **Camera.** The camera's plain fields (`frameCenter`, `frameWidth`,
+  `frameHeight`, `zoom`, `rotation`, a `ThreeDCamera`'s `phi` / `theta` /
+  `gamma` / `focalDistance`, and so on) and a `MovingCameraScene`'s frame
+  mobject. The camera object itself is not replaced.
+- **Clock.** `scene.time`, `scene.frameCount` and `scene.playCount`, and the
+  play, time-event and sound records made since the save are dropped. Running
+  the same steps again after a restore lands on the same times and frames.
+
+Limits:
+
+- **It throws while a render is writing frames** (`render()`,
+  `renderParallel()`, the browser recorders): frames already written cannot be
+  rewound. `scene.writingFrames` says whether that is the case. It is meant
+  for previews and checkpoint-style live coding. To put single mobjects back
+  during a render, use `mobject.saveState()` and `mobject.restore()` or the
+  `Restore` animation; they do not touch the clock.
+- Not restored: sections, background tasks started with `spawn()`, observers,
+  function tracks, markers and camera effects.
+- `saveState()` copies every mobject, so call it at checkpoints, not every
+  frame. The copies do not use up mobject ids.
+- Not done yet (tracked in #159): `undo()` / `redo()`, named
+  `checkpoint(name)` and the Studio cell mode.
+
+## `TimeVaryingVectorField`
+
+ManimGL's `TimeVaryingVectorField`: an arrow field whose function also takes a
+time, `func(point, time)`. It extends `ArrowVectorField` and takes the same
+options (`xRange`, `yRange`, `step`, colours, `lengthFunc`, ...).
+
+```js
+import { TimeVaryingVectorField, ValueTracker } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y], t) => [Math.cos(t) - y, Math.sin(t) + x, 0];
+
+// 1. As in ManimGL: it animates by itself.
+const field = new TimeVaryingVectorField(swirl);
+scene.add(field);
+await scene.wait(3);            // field.time goes 0 -> 3
+
+// 2. Driven by a clock you pass in.
+const clock = new ValueTracker(0);
+const pure = new TimeVaryingVectorField(swirl, { time: clock });
+scene.add(clock, pure);
+await scene.play(clock.animate.setValue(3), { runTime: 3 });
+```
+
+There are two modes, chosen by the `time` option:
+
+| | Default (no `time`) | `time: ValueTracker` or `() => number` |
+|---|---|---|
+| Where time comes from | The field's own `time`, starting at 0; an updater adds each frame's `dt` (`incrementTime(dt)`) | The clock, read at construction and on every frame |
+| Seek-safe | **No.** The state depends on every earlier frame, so seeking to a time means replaying from the start | **Yes**, if the clock is: the arrows are a function of the clock's value alone |
+| Use it for | Code ported from ManimGL | Studio scrubbing, `renderParallel`, anything that seeks |
+
+In both modes the updater carries `hashExtra`, so a cached hold is not reused
+for a different time.
+
+- `field.time` reads the time the arrows are drawn at; `setTime(t)` (or
+  assigning `field.time`) redraws at `t`, and `incrementTime(dt)` adds to it.
+  In clock mode the next frame reads the clock again, so the clock wins.
+- `updateVectors()` redraws every arrow from the function at the current
+  time. Each arrow keeps its place in `field.submobjects`; its tip is rebuilt.
+- `field.usesClock` is `true` in clock mode.
+- `copy()` gives the copy its own time and its own time updater.
+- ManimGL's constructor takes a coordinate system as its second argument; here
+  the second argument is the `ArrowVectorField` options.
+- Not done yet (tracked in #164): `moveAlongVectorField` and its relatives,
+  and `AnimatedStreamLines`.
+

@@ -54,9 +54,11 @@ report, the frame's scene time, and the play()/wait() call). By default that is
 the frame at the end of every play and wait, and a frame whose pixels equal the
 one before it is left out; with `-t` it is exactly the frames asked for. The
 report on stdout and the exit status are the same with or without it; the line
-saying what was written goes to stderr. It cannot be combined with
-`--every-frame`, `--from` or `--to`, and it needs `@napi-rs/canvas`. Problems are
-not marked on the pictures yet. See
+saying what was written goes to stderr. With `--from`/`--to` only the frames
+whose time is inside that window are drawn. It cannot be combined with
+`--every-frame`, and it needs `@napi-rs/canvas`. Problems are boxed in red with
+their number, 1 for the first problem of the report; stderr lists each number
+with the problem's `key`. See
 [measurement.md](measurement.md#storyboards).
 
 ---
@@ -95,6 +97,7 @@ default export → the first exported `Scene` subclass found. With `-a` /
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
+|  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
 |  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
 | `-c` | `--config` | file | — | Load a `manim.config.{js,json}` before rendering |
@@ -295,6 +298,7 @@ explicitly.
   "output_dir": "media",       // alias: outputDir
   "fps": 60,                    // alias: frame_rate
   "disable_caching": false,     // alias: disableCaching
+  "max_files_cached": null,     // alias: maxFilesCached; null or -1 = no limit
   "transparent": false,
   "save_last_frame": false,     // alias: saveLastFrame
   "from_animation_number": null,// alias: fromAnimationNumber
@@ -372,6 +376,50 @@ From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what
 `--flush_cache` does: given an output file it deletes the `partial/` directory
 beside it, and given a directory it deletes the `partial/` directory inside it.
 It does nothing when there is none.
+
+### Limiting the cache size (`max_files_cached`)
+
+The `partial/` directory keeps every segment it has ever rendered, so it grows
+as a scene is edited. `max_files_cached` caps it:
+
+```bash
+ecmanim render scene.ts --max_files_cached 200
+```
+
+```jsonc
+// manim.config.json
+{ "max_files_cached": 200 }
+```
+
+From code: `render(scene, { maxFilesCached: 200 })`, the same option on
+`renderParallel`, or `withConfig({ max_files_cached: 200 }, () => render(scene))`.
+
+- **The default is no limit**, which is how the cache has always behaved.
+  Manim CE defaults to 100 files; set that value yourself if you want CE's
+  behaviour. Unset, `null`, `-1` and `Infinity` all mean no limit; any other
+  value must be a non-negative integer.
+- When a limit is set, a render deletes the least recently used partials after
+  it has written its output, until at most `n` files remain. "Used" is the
+  file's modification time: a render with a limit set refreshes the time of
+  every partial it uses, including the ones it reused.
+- A render never deletes the partials of the video it has just written, so a
+  scene with more segments than the limit still renders and still reuses all
+  of its segments next time; the directory then holds more than `n` files.
+- The cache is one directory per output directory, shared by every scene
+  written there. The limit counts all of them. Do not set a limit on renders
+  that run at the same time into one output directory: one may delete a
+  partial the other is about to use.
+- Renders that had no limit set do not refresh modification times, so their
+  partials look older than they are to a later render that has a limit.
+- With `--workers`, pruning runs once in the main process after the final
+  concat; worker threads never delete cache files.
+- It does not apply with `--disable_caching` or `-n`, which do not use the
+  cache.
+
+To empty the cache, use `--flush_cache` or `flushCache()`. From code,
+`prunePartialCache(cacheDir, maxFiles, keep?)` in `@johnhenry/ecmanim/node`
+runs the same pruning on a directory. An `ecmanim cache clear` command is
+planned (#146).
 
 The render summary reports how many partials were reused.
 

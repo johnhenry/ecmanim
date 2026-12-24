@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/reveal-slidev-parity/01-markdown-deck.ts",
+    "sha256": "9236b5c92098792663f5a8f8ad4218d5e0c75d28c0b81ee155704a372554a56e"
+  },
+  "golden": {
+    "sha256": "0c2dc539738bb476e77d92765d287b84f007c49875c100d356b8236a62cd43b6",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00000ff00ff07ffe7ffc3ffc3800000000000000000000000000000000000000"
+  }
+}

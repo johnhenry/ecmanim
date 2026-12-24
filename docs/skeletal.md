@@ -293,6 +293,49 @@ IK <-> constraints; that order stays pose -> IK -> constraints.
 `Skeleton.copy()` copies the set rebound to the copy's model. IK/`PoseTween`
 cache fingerprints include constraint values when any exist.
 
+## Saving a rig to JSON (`rigToJSON` / `rigFromJSON`)
+
+`rigToJSON(skeleton)` returns a plain object that survives `JSON.stringify`,
+and `rigFromJSON(json)` (an object or its JSON text) builds the `Skeleton`
+back. Both are exported from `@johnhenry/ecmanim/skeletal`.
+
+```ts
+import { rigToJSON, rigFromJSON } from "@johnhenry/ecmanim/skeletal";
+
+const text = JSON.stringify(rigToJSON(fig));
+const again = rigFromJSON(text);   // same joints, same constraints
+```
+
+The format is versioned (`RIG_JSON_VERSION`, currently 1):
+
+```json
+{ "version": 1,
+  "bones": [{ "id": "spine", "parent": null, "length": 2, "angle": 1.57, "bend": 0 }],
+  "placement": { "root": [0, 0], "rotation": 0, "scale": 1 },
+  "style": { "color": "#FFFFFF", "strokeWidth": 4, "joints": false, "heads": [], "fills": [] },
+  "constraints": [{ "type": "connector", "id": "c", "enabled": true, "bone": "mid", "a": "armL", "b": "armR", "slide": 0.25 }],
+  "constraintOptions": { "iterations": 1, "tolerance": 1e-9 } }
+```
+
+- **What is saved:** the bones' build-time (rest) specs, including `limits`,
+  `width` and `zIndex`; the placement; the drawing options the rig was built
+  with; every constraint with its id and `enabled` flag; the constraint
+  set's `iterations` and `tolerance`. A loaded rig has the same joint
+  positions and the same `ConstraintSet.fingerprint()` as a rig built from the
+  same specs.
+- **What is not saved:** the current pose (a loaded rig starts in its rest
+  pose; save poses with `fig.poses.toJSON()` or `fig.getPose()`), the pose
+  library, a bound pose track, and IK chains (they are separate objects, not
+  part of a `Skeleton`). Style changes made on the part mobjects after
+  construction are not saved either.
+- **Functions:** JSON cannot hold a function, and a connector's `slide` may be
+  one. By default `rigToJSON` throws and names the constraint. Pass
+  `rigToJSON(fig, { functions: "snapshot" })` to store the value the function
+  returns at that moment; the loaded rig then has a fixed number there and no
+  longer follows the original callback.
+- A stretch constraint's explicit `max: Infinity` is stored as `max: null`.
+- `rigFromJSON` throws on a `version` it does not know.
+
 ## Pose operators (`animation/pose_ops.ts`)
 
 Pure `Pose -> Pose` in-between tools after Blender's In-Betweens manual
@@ -501,3 +544,6 @@ anchors.length <= MAX_WEIGHTED_ANCHORS;      // check before addConstraint
   target (or pin) in a 2D viewport. There is no visual constraint-graph editor,
   no creating/removing constraints or editing structural fields (bones,
   anchors) from the UI, and no joint-limit arc gizmo yet.
+- Rig JSON (`rigToJSON` / `rigFromJSON`) saves the rest rig, not the current
+  pose, pose library or IK chains, and cannot save a function (see "Saving a
+  rig to JSON").

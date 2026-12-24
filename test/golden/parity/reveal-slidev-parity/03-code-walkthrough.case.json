@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/reveal-slidev-parity/03-code-walkthrough.ts",
+    "sha256": "bab8a3dbe7f0d6ac5ff9f1d62f61ab58762649fac930d54aa9d9fd945820f233"
+  },
+  "golden": {
+    "sha256": "99ed2e24c98d808054742ab18c4e93d80a477d1a989e96e6ecb230ae6e2e2009",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00001ff80db000007ffeffffffffffffffffffff0000000000003ffc00000000"
+  }
+}

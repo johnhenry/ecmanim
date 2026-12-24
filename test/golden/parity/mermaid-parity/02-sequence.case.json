@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/mermaid-parity/02-sequence.ts",
+    "sha256": "b7fe919336446c578bcc31cdd342a786832cad8a92c4f48ca23bf3ba0a2dbba0"
+  },
+  "golden": {
+    "sha256": "0810945b4f268c09d7d5623d0dcaf9d6a1546905629f74bfce0ff880e1a686cc",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "ffffc3c3c3c3c3c3e007fddff00ffe7ff00ffc3ff00ff7ffc3e7c3efe3ffffff"
+  }
+}

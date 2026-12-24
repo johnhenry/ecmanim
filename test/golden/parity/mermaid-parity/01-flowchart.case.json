@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/mermaid-parity/01-flowchart.ts",
+    "sha256": "9814b63fbc889d952d47d40b7782a7f022859a13129f118fcfe67f54010f89f0"
+  },
+  "golden": {
+    "sha256": "110e2d9f8c71c25ba1e433ef2c5ae8e7d387c2fa6a2ec13f19ad845accb24bb2",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "fffffe7ffe7fff7ffe7ffe7ffe7ffe7ffc3ffc3ffe3ffc3ffc7fff3fff3fffff"
+  }
+}

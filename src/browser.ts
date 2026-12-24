@@ -7,6 +7,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
+import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
 // them here does NOT run any browser-only code — the module graph loads fine in
@@ -44,6 +45,15 @@ export {
 export type {
   PlaybackPosition, SavePositionOptions, PageTransitionOptions, PageTransitionHandle,
 } from "./page_transition.ts";
+
+// Voiceover in the browser: live speech through the Web Speech API. Spoken, not
+// recorded: the audio is never part of record()/recordMp4()/... output.
+export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
+export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
+export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
+export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
 
 // Options accepted by the browser backend's play() / record(). All optional.
 export interface BrowserOptions {
@@ -87,7 +97,7 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const renderer = new CanvasRenderer(ctx, camera);
 
   const audio: HTMLAudioElement[] = [];
-  signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); }, { once: true });
+  signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); }, { once: true });
 
   do {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
@@ -182,6 +192,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   // pacing in `ecmanim/browser-three`'s `record()`.
   const start = performance.now();
   let frame = 0;
+  scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     // Push exactly one frame into the capture stream.
@@ -190,7 +201,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
     const target = start + (frame * 1000) / fps;
     while (performance.now() < target) await nextFrame();
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });
@@ -242,12 +253,13 @@ async function driveFrames(
   let frame = 0;
   const scene = makeScene(sceneOrConstruct, { fps, camera });
   scene.acceptsEvents = options.liveInput === true;
+  scene.writingFrames = true; // every frame is handed to onFrame: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     await onFrame(ctx, canvas, frame);
     frame++;
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame };
 }

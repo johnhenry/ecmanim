@@ -19,6 +19,8 @@ const NODE_ONLY_ALLOWLIST = new Set([
   "renderer/ffmpeg.ts",
   "renderer/raw_frames.ts",
   "renderer/fonts-node.ts",
+  // Prunes the partial-movie cache on disk; imported only by node.ts and node-parallel.ts.
+  "renderer/partial_cache.ts",
   "video-node.ts",
   "media-node.ts",
   // The render service is a Node-only subsystem (protocol.ts stays node-free).

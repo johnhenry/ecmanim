@@ -50,3 +50,9 @@ export type {
   CorrectionOptions, CorrectionSession, Fail as CorrectionFailure, DiagnosticView, DiagnosticDetail, ProposalView, CorrectionState, HistoryEntry, OverlayOptions,
   ActionResult as CorrectionActionResult, PanelOptions as CorrectionPanelOptions, CorrectionPanel, CorrectionPlayerLike, MountOptions as CorrectionMountOptions, MountedCorrections,
 } from "./studio/corrections.ts";
+
+// Selection (click, shift-click, rectangle), its highlight boxes, and copy-as-code for a moved mobject.
+export { createSelection, screenRectOf, renderSelectionOverlay } from "./studio/selection.ts";
+export type {
+  SelectionOptions, SelectionSession, SelectionHighlight, ScreenRect, CopyAsCodeOptions, SelectionOverlayStyle,
+} from "./studio/selection.ts";

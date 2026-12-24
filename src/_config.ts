@@ -40,6 +40,12 @@ export interface ManimConfig {
   upto_animation_number: number | null;
   save_sections: boolean;
   renderer: string; // canvas | webgl
+  /**
+   * Cap on the files kept in `<output dir>/partial`; a render that has it set
+   * deletes the least recently used partials beyond it. Absent, `null` or `-1`
+   * (the default) means no limit. Manim CE defaults to 100.
+   */
+  max_files_cached?: number | null;
   [key: string]: any;
 }
 
@@ -127,6 +133,7 @@ const ALIASES: Record<string, string> = {
   uptoAnimationNumber: "upto_animation_number",
   outputDir: "output_dir",
   saveSections: "save_sections",
+  maxFilesCached: "max_files_cached",
   bg: "background",
 };
 

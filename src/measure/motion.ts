@@ -97,6 +97,12 @@ export interface MotionOptions extends InspectOptions {
    * `locations` is given.
    */
   sources?: boolean;
+  /**
+   * Also list every sample a problem was seen at, as the problem's `all`
+   * (default false: only `first`, `last` and `worst`). A storyboard uses it to
+   * box a problem on every frame that shows it.
+   */
+  allOccurrences?: boolean;
 }
 
 /** One place and time a problem was seen. */
@@ -126,6 +132,8 @@ export interface MotionProblem {
   transient: boolean;
   threshold: number;
   evidence: Record<string, number | string | boolean | null>;
+  /** Every sample the problem was seen at, in time order (only with `allOccurrences: true`). */
+  all?: MotionOccurrence[];
 }
 
 export interface MotionReport {
@@ -182,17 +190,19 @@ interface Sample { frame: number; time: number; final: boolean; snap: FrameSnaps
 class Aggregator {
   private map = new Map<string, MotionProblem & { _lastIdx: number }>();
   private lastIndex: number;
-  constructor(lastIndex: number) { this.lastIndex = lastIndex; }
+  private keepAll: boolean;
+  constructor(lastIndex: number, keepAll = false) { this.lastIndex = lastIndex; this.keepAll = keepAll; }
   add(p: {
     key: string; check: MotionCheck; severity: InspectSeverity; message: string;
     objects: MotionProblem["objects"]; threshold: number; evidence: MotionProblem["evidence"];
   }, idx: number, occ: MotionOccurrence): void {
     const cur = this.map.get(p.key);
     if (!cur) {
-      this.map.set(p.key, { ...p, first: occ, last: occ, worst: occ, samples: 1, occurrences: 1, transient: false, _lastIdx: idx });
+      this.map.set(p.key, { ...p, first: occ, last: occ, worst: occ, samples: 1, occurrences: 1, transient: false, ...(this.keepAll ? { all: [occ] } : {}), _lastIdx: idx });
       return;
     }
     cur.last = occ;
+    cur.all?.push(occ);
     cur.samples++;
     if (idx !== cur._lastIdx + 1 && idx !== cur._lastIdx) cur.occurrences++;
     cur._lastIdx = idx;
@@ -245,7 +255,7 @@ export function analyzeMotion(
   const n = samples.length;
   const framesInRange = opts.framesInRange ?? n;
   const notes: string[] = [];
-  const agg = new Aggregator(n - 1);
+  const agg = new Aggregator(n - 1, opts.allOccurrences === true);
   const suppressedMap = new Map<string, { key: string; check: MotionCheck; reason: string; samples: number; objects: string[] }>();
   const suppress = (key: string, check: MotionCheck, reason: string, objects: string[]) => {
     const k = `${key}|${reason}`;
@@ -592,9 +602,19 @@ export interface StoryboardFrame {
  * last frame of every play() and wait() segment, which needs the report's
  * `segments` (`sources` on, the default). A state that has no frame of its own
  * (something add()ed after the last play/wait, reported as a `final` sample)
- * cannot be drawn and is left out.
+ * cannot be drawn and is left out. `window` keeps only the frames whose time
+ * is inside `[from, to]` (either end may be left out).
  */
-export function storyboardFrames(report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration">): { explicit: boolean; frames: StoryboardFrame[] } {
+export function storyboardFrames(
+  report: Pick<MotionReport, "samples" | "sampling" | "segments" | "sceneDuration">,
+  window?: { from?: number; to?: number } | null,
+): { explicit: boolean; frames: StoryboardFrame[] } {
+  if (window && (window.from != null || window.to != null)) {
+    // A time window (`inspect --from/--to`): only the frames whose time is inside it, ends included.
+    const all = storyboardFrames(report);
+    const from = window.from ?? -Infinity, to = window.to ?? Infinity;
+    return { explicit: all.explicit, frames: all.frames.filter((f) => f.time >= from - 1e-9 && f.time <= to + 1e-9) };
+  }
   const segments = report.segments ?? [];
   const drawn = report.samples.filter((s) => !s.final);
   const containing = (frame: number): CapturedSegment | undefined => {
@@ -621,6 +641,33 @@ export function storyboardFrames(report: Pick<MotionReport, "samples" | "samplin
     frames.push({ index: end.index, frame: end.frame, time: sample ? sample.time : end.time, source: end.source });
   }
   return { explicit: false, frames };
+}
+
+/** A problem as a storyboard marks it. */
+export interface NumberedProblem {
+  /** The problem's place in the report, from 1: `report.problems[number - 1]`, and the order of the text report. */
+  number: number;
+  /** The problem's `key`, its id in the JSON report. */
+  key: string;
+  check: MotionCheck;
+  severity: InspectSeverity;
+  /** Camera-space rects of the problem at this frame. */
+  bounds: Rect[];
+}
+
+/**
+ * The problems a report saw at one frame, each with its number (its place in
+ * `report.problems`, from 1). Take the report with `allOccurrences: true` to
+ * know every frame a problem was seen at; without it only its `first`, `last`
+ * and `worst` frames are known.
+ */
+export function problemsAtFrame(report: Pick<MotionReport, "problems">, frame: number): NumberedProblem[] {
+  const out: NumberedProblem[] = [];
+  report.problems.forEach((p, i) => {
+    const seen = (p.all ?? [p.worst, p.first, p.last]).find((o) => o.frame === frame);
+    if (seen) out.push({ number: i + 1, key: p.key, check: p.check, severity: p.severity, bounds: seen.bounds.map((b) => ({ ...b })) });
+  });
+  return out;
 }
 
 /**

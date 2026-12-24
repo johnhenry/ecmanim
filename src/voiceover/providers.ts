@@ -16,6 +16,8 @@ export interface TTSResult {
   durationSeconds: number;
   /** Per-word timings, if the provider supplies them (enables precise bookmarks). */
   wordBoundaries?: WordBoundary[];
+  /** True when `file` is a hand-recorded clip found in the cache directory, not synthesized audio. */
+  recorded?: boolean;
 }
 
 export interface TTSSynthesizeOptions {
@@ -23,6 +25,19 @@ export interface TTSSynthesizeOptions {
   speed?: number;          // words-per-second hint for estimators (default ~2.6)
   language?: string;
   cacheDir?: string;
+  /**
+   * Name new clips `<slug>-<hash>.<ext>` (the slug is the start of the text)
+   * instead of `<hash>.<ext>`, so clips kept in a project can be told apart.
+   * A clip already cached under the plain hash name is still used. Default
+   * false: the plain hash name, as before.
+   */
+  readableNames?: boolean;
+  /**
+   * ElevenLabs only: ask for character timings (the `/with-timestamps`
+   * endpoint) and return them as `wordBoundaries`, which makes bookmarks
+   * word-exact. Default false: the plain audio endpoint, as before.
+   */
+  timestamps?: boolean;
   [key: string]: any;
 }
 
@@ -104,6 +119,146 @@ async function cacheFile(
   return path.join(dir, `${hash}.${ext}`);
 }
 
+/** The start of `text` as a file-name slug: lower-case words joined by "-", at most 40 characters. */
+function slugOf(text: string): string {
+  const words = text.normalize("NFKD").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  let slug = "";
+  for (const w of words) {
+    const next = slug ? `${slug}-${w}` : w;
+    if (next.length > 40) break;
+    slug = next;
+  }
+  return slug || (words[0] ?? "").slice(0, 40);
+}
+
+// Extensions a hand recording may have. ".aiff" is left out: the system
+// provider leaves its intermediate "<name>.aiff" beside the clip on macOS.
+const RECORDING_EXTS = ["wav", "flac", "mp3", "m4a", "aac", "ogg", "opus"];
+
+/**
+ * Where one clip lives. `file` is the synthesized clip's cache path (see
+ * cacheFile; with `readableNames` a new clip is `<slug>-<hash>.<ext>`, but one
+ * already cached under the plain hash name keeps it). `recording` is a hand
+ * recording with the clip's name and another audio extension, if there is one
+ * in the cache directory: it wins over synthesis.
+ */
+async function resolveClip(
+  text: string,
+  provider: string,
+  ext: string,
+  opts: TTSSynthesizeOptions,
+  settings: Record<string, unknown> = {},
+): Promise<{ file: string; recording: string | null }> {
+  const { fs, path } = await nodeMods();
+  const plain = await cacheFile(text, provider, ext, opts.cacheDir, settings);
+  const dir = path.dirname(plain);
+  const hash = path.basename(plain, `.${ext}`);
+  const slug = slugOf(text);
+  const readable = slug ? path.join(dir, `${slug}-${hash}.${ext}`) : plain;
+  const file = opts.readableNames && !fs.existsSync(plain) ? readable : plain;
+  // A recording may carry either name.
+  const stems = [...new Set([path.basename(file, `.${ext}`), hash, path.basename(readable, `.${ext}`)])];
+  for (const stem of stems) {
+    for (const e of RECORDING_EXTS) {
+      if (e === ext) continue;
+      const candidate = path.join(dir, `${stem}.${e}`);
+      if (fs.existsSync(candidate)) return { file, recording: candidate };
+    }
+  }
+  return { file, recording: null };
+}
+
+/** A hand recording as a result: duration from ffprobe, word timings from its sidecar JSON if it has one. */
+async function recordingResult(file: string): Promise<TTSResult> {
+  const side = await readTimingSidecar(file);
+  const out: TTSResult = { file, durationSeconds: (await audioDurationSeconds(file)) || side?.durationSeconds || 0, recorded: true };
+  if (side?.wordBoundaries?.length) out.wordBoundaries = side.wordBoundaries;
+  return out;
+}
+
+// --- word-timing sidecar ---------------------------------------------------
+
+/** The JSON kept beside a clip: `<clip name>.json`. */
+export interface VoiceTimingSidecar {
+  version: 1;
+  /** File name of the audio the timings belong to. When present it must match the clip, so timings of a synthesized clip are not applied to a recording that replaced it. */
+  file?: string;
+  durationSeconds?: number;
+  wordBoundaries?: WordBoundary[];
+}
+
+/** Path of the timing JSON for an audio file: same name, `.json` extension. */
+export function timingSidecarPath(audioFile: string): string {
+  return audioFile.replace(/\.[^./\\]+$/, "") + ".json";
+}
+
+/**
+ * Read the timing JSON beside `audioFile`. Returns null when there is none,
+ * it is not valid, or it names another audio file.
+ */
+export async function readTimingSidecar(audioFile: string): Promise<VoiceTimingSidecar | null> {
+  const { fs, path } = await nodeMods();
+  let raw: any;
+  try { raw = JSON.parse(fs.readFileSync(timingSidecarPath(audioFile), "utf8")); } catch { return null; }
+  if (!raw || typeof raw !== "object" || raw.version !== 1) return null;
+  if (raw.file !== undefined && raw.file !== path.basename(audioFile)) return null;
+  const out: VoiceTimingSidecar = { version: 1 };
+  if (typeof raw.file === "string") out.file = raw.file;
+  if (typeof raw.durationSeconds === "number" && Number.isFinite(raw.durationSeconds) && raw.durationSeconds > 0) out.durationSeconds = raw.durationSeconds;
+  if (Array.isArray(raw.wordBoundaries)) {
+    const ok = raw.wordBoundaries.every((w: any) => w && typeof w.word === "string" && Number.isFinite(w.startMs) && Number.isFinite(w.endMs));
+    if (!ok) return null;
+    out.wordBoundaries = raw.wordBoundaries.map((w: any) => ({ word: w.word, startMs: w.startMs, endMs: w.endMs }));
+  }
+  return out;
+}
+
+/** Write the timing JSON beside `audioFile`. Returns its path, or null when it could not be written. */
+export async function writeTimingSidecar(
+  audioFile: string,
+  timing: { durationSeconds?: number; wordBoundaries?: WordBoundary[] },
+): Promise<string | null> {
+  const { fs, path } = await nodeMods();
+  const doc: VoiceTimingSidecar = { version: 1, file: path.basename(audioFile) };
+  if (timing.durationSeconds && Number.isFinite(timing.durationSeconds)) doc.durationSeconds = timing.durationSeconds;
+  if (timing.wordBoundaries?.length) doc.wordBoundaries = timing.wordBoundaries.map((w) => ({ word: w.word, startMs: w.startMs, endMs: w.endMs }));
+  const target = timingSidecarPath(audioFile);
+  try { fs.writeFileSync(target, JSON.stringify(doc, null, 2) + "\n"); return target; } catch { return null; }
+}
+
+/** The default clip cache directory: `<os temp dir>/ecmanim-voiceover`. */
+export async function defaultVoiceCacheDir(): Promise<string> {
+  const { os, path } = await nodeMods();
+  return path.join(os.tmpdir(), "ecmanim-voiceover");
+}
+
+/**
+ * Group ElevenLabs character timings into words (split at whitespace;
+ * punctuation stays with its word).
+ */
+export function wordsFromCharacterTimings(alignment: {
+  characters?: string[];
+  character_start_times_seconds?: number[];
+  character_end_times_seconds?: number[];
+} | null | undefined): WordBoundary[] {
+  const chars = alignment?.characters ?? [];
+  const starts = alignment?.character_start_times_seconds ?? [];
+  const ends = alignment?.character_end_times_seconds ?? [];
+  const out: WordBoundary[] = [];
+  let word = "", start = 0, end = 0;
+  const flush = () => { if (word) out.push({ word, startMs: Math.round(start * 1000), endMs: Math.round(end * 1000) }); word = ""; };
+  for (let i = 0; i < chars.length; i++) {
+    const ch = String(chars[i] ?? "");
+    if (ch === "" || /^\s+$/.test(ch)) { flush(); continue; }
+    const s0 = Number(starts[i]), e0 = Number(ends[i]);
+    if (!word) start = Number.isFinite(s0) ? s0 : end;
+    word += ch;
+    end = Number.isFinite(e0) ? e0 : (Number.isFinite(s0) ? s0 : end);
+  }
+  flush();
+  return out;
+}
+
 // --- built-in providers ----------------------------------------------------
 
 /** No-key fallback: a silent clip of the estimated duration (timing/offline). */
@@ -113,7 +268,9 @@ export const silentProvider: TTSProvider = {
   async synthesize(text, opts = {}) {
     const { cp, fs } = await nodeMods();
     const duration = estimateDuration(text, opts.speed ?? 2.6);
-    const file = await cacheFile(text, "silent", "wav", opts.cacheDir, { speed: opts.speed });
+    const clip = await resolveClip(text, "silent", "wav", opts, { speed: opts.speed });
+    if (clip.recording) return recordingResult(clip.recording);
+    const file = clip.file;
     if (!fs.existsSync(file)) {
       try {
         cp.execSync(
@@ -135,7 +292,9 @@ export const systemProvider: TTSProvider = {
   },
   async synthesize(text, opts = {}) {
     const { cp, fs } = await nodeMods();
-    const file = await cacheFile(text, "system", "wav", opts.cacheDir, { voice: opts.voice });
+    const clip = await resolveClip(text, "system", "wav", opts, { voice: opts.voice });
+    if (clip.recording) return recordingResult(clip.recording);
+    const file = clip.file;
     if (!fs.existsSync(file)) {
       // escape ", $, `, \ -- execSync runs this through a shell, and `text` is
       // caller-supplied narration prose, not a fixed string.
@@ -168,7 +327,9 @@ export const openaiProvider: TTSProvider = {
   available() { return !!process.env.OPENAI_API_KEY; },
   async synthesize(text, opts = {}) {
     const { fs } = await nodeMods();
-    const file = await cacheFile(text, "openai", "mp3", opts.cacheDir, { voice: opts.voice, model: opts.model });
+    const clip = await resolveClip(text, "openai", "mp3", opts, { voice: opts.voice, model: opts.model });
+    if (clip.recording) return recordingResult(clip.recording);
+    const file = clip.file;
     if (!fs.existsSync(file)) {
       const resp = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
@@ -182,13 +343,46 @@ export const openaiProvider: TTSProvider = {
   },
 };
 
-/** ElevenLabs TTS (uses ELEVENLABS_API_KEY). No word timings in this minimal adapter. */
+/**
+ * ElevenLabs TTS (uses ELEVENLABS_API_KEY). No word timings by default; with
+ * `timestamps: true` it calls `/with-timestamps` and returns `wordBoundaries`
+ * (kept in the clip's timing JSON, so a cache hit has them too).
+ */
 export const elevenLabsProvider: TTSProvider = {
   name: "elevenlabs",
   available() { return !!process.env.ELEVENLABS_API_KEY; },
   async synthesize(text, opts = {}) {
     const { fs } = await nodeMods();
-    const file = await cacheFile(text, "elevenlabs", "mp3", opts.cacheDir, { voice: opts.voice, model: opts.model });
+    const clip = await resolveClip(text, "elevenlabs", "mp3", opts, { voice: opts.voice, model: opts.model });
+    if (clip.recording) return recordingResult(clip.recording);
+    const file = clip.file;
+    if (opts.timestamps) {
+      // The audio is the same as the plain endpoint's, so the clip shares its
+      // cache file; the timings live in the JSON beside it.
+      const cached = fs.existsSync(file) ? await readTimingSidecar(file) : null;
+      if (cached?.wordBoundaries?.length) {
+        return { file, durationSeconds: (await audioDurationSeconds(file)) || cached.durationSeconds || 0, wordBoundaries: cached.wordBoundaries };
+      }
+      const voice = opts.voice ?? "21m00Tcm4TlvDq8ikWAM";
+      const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps`, {
+        method: "POST",
+        headers: { "xi-api-key": String(process.env.ELEVENLABS_API_KEY), "Content-Type": "application/json" },
+        body: JSON.stringify({ text, model_id: opts.model ?? "eleven_multilingual_v2" }),
+      });
+      if (!resp.ok) throw new Error("ElevenLabs TTS failed: " + resp.status);
+      const data: any = await resp.json();
+      if (typeof data?.audio_base64 !== "string") throw new Error("ElevenLabs TTS failed: the response has no audio_base64");
+      fs.writeFileSync(file, Buffer.from(data.audio_base64, "base64"));
+      const wordBoundaries = wordsFromCharacterTimings(data.alignment ?? data.normalized_alignment);
+      const spoken = wordBoundaries.length ? wordBoundaries[wordBoundaries.length - 1].endMs / 1000 : 0;
+      const durationSeconds = (await audioDurationSeconds(file)) || spoken;
+      const out: TTSResult = { file, durationSeconds };
+      if (wordBoundaries.length) {
+        out.wordBoundaries = wordBoundaries;
+        await writeTimingSidecar(file, { durationSeconds, wordBoundaries });
+      }
+      return out;
+    }
     if (!fs.existsSync(file)) {
       const voice = opts.voice ?? "21m00Tcm4TlvDq8ikWAM";
       const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}`, {

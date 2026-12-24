@@ -19,6 +19,15 @@ import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
 export * from "./index.ts";
 export { ThreeRenderer };
 
+// Voiceover in the browser: live speech through the Web Speech API. Spoken, not
+// recorded: the audio is never part of record()/recordMp4()/... output.
+export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
+export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
+export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
+export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
+
 // Options accepted by the WebGL browser backend's play() / record(). All optional.
 export interface ThreeOptions {
   canvas?: any;
@@ -31,6 +40,9 @@ export interface ThreeOptions {
   camera?: any;
   mode?: string;
   antialias?: boolean;
+  /** Shade fills with real GPU lights (default false: unlit, colours as on the
+   *  CPU renderer). Needed for light mobjects to have an effect. */
+  lit?: boolean;
   bitrate?: number;
   three?: any;
   /** recordMp4() only: the `mp4-muxer` module, when the page cannot import it by name. */
@@ -80,7 +92,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   canvas.height = pixelHeight;
 
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   try {
@@ -121,7 +133,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   const stream = canvas.captureStream(0);
@@ -142,6 +154,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   // clip into a fraction of its intended runTime.
   const start = performance.now();
   let frame = 0;
+  scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.render(mobjects);
     if (track.requestFrame) track.requestFrame();
@@ -156,7 +169,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
     // guaranteed yield lets presentation (and the queued capture) happen.
     do { await nextFrame(); } while (performance.now() < target);
   };
-  await runConstruct(sceneOrConstruct, scene);
+  try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });

@@ -23,13 +23,16 @@ import { mkdirSync, writeFileSync, existsSync, mkdtempSync, rmSync } from "node:
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { decodePNG, diffRGBA, type DiffResult } from "./_snapshot_util.ts";
+import { decodePNG, diffRGBA, type DiffResult, type DiffTolerance } from "./_snapshot_util.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PARITY_GOLDEN_DIR = join(HERE, "golden", "parity");
 
 const PER_CHANNEL = 20;      // looser than _snapshot_util.ts's 8 -- see file header
 const MAX_DIFF_RATIO = 0.03; // looser than _snapshot_util.ts's 0.5% -- see file header
+
+/** The tolerance above, for the corpus script (parity-corpus.ts), which rewrites a golden only beyond it. */
+export const PARITY_TOLERANCE: DiffTolerance = { perChannel: PER_CHANNEL, maxDiffRatio: MAX_DIFF_RATIO };
 
 function probeDurationSeconds(mp4Path: string): number {
   const out = execFileSync("ffprobe", [

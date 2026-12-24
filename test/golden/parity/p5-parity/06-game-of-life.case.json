@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/p5-parity/06-game-of-life.ts",
+    "sha256": "e3138bd0ea54ae9b04f62311a6ac5f14b235036922c1768847022fd1756b878e"
+  },
+  "golden": {
+    "sha256": "c5c643a4a92eba4a58e9252541effe12f18c1f87c0476d9ac7727544b4810a8d",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "00003e0c360c025c0654034a01da0be01be877c86dd8050006001ecc3e0c0000"
+  }
+}

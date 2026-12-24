@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/manim-parity/25-ThreeDSurfacePlot.ts",
+    "sha256": "5e8f52d5267f3da3cd34b3f4a1835a21fa228e10d1abc296dc09368a46ec4d2d"
+  },
+  "golden": {
+    "sha256": "71059e2a3a93741feda4357d0efe2f3dcc60e47da262cb0dea09e73c80289a5a",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000000018001800fe03ff81ffe1ffc0fe007800000000000000000"
+  }
+}

@@ -18,6 +18,7 @@ import { VGroup } from "./VMobject.ts";
 import { SVGMobject } from "./svg_mobject.ts";
 import { MathTex } from "./mathtex.ts";
 import type { MathTexConfig } from "./mathtex.ts";
+import type { TexTemplate } from "./tex_template.ts";
 
 // Lazy Node builtins (kept out of module top-level so a browser bundle that
 // merely imports the types doesn't choke on node: specifiers).
@@ -77,11 +78,15 @@ export async function detectDvisvgmToolchain(): Promise<DvisvgmToolchain> {
   };
 }
 
-// A minimal standalone LaTeX document for one equation.
-function buildLatexDoc(tex: string, texEnvironment?: string): string {
+/**
+ * @internal The LaTeX document for one equation: a minimal standalone one, or
+ * the given template's (its preamble, document class and document commands).
+ */
+export function _buildLatexDoc(tex: string, texEnvironment?: string, template?: TexTemplate): string {
   const body = texEnvironment
     ? `\\begin{${texEnvironment}}${tex}\\end{${texEnvironment}}`
     : `\\[${tex}\\]`;
+  if (template) return template.getTexcodeForExpression(body) + "\n";
   return [
     "\\documentclass[preview]{standalone}",
     "\\usepackage{amsmath}",
@@ -154,7 +159,7 @@ export async function texToSVGViaDvisvgm(
     );
   }
 
-  const doc = buildLatexDoc(String(tex), config.texEnvironment);
+  const doc = _buildLatexDoc(String(tex), config.texEnvironment, config.texTemplate);
   const key = await hashTex(doc);
   const dir = await cacheDir();
   const cachedSvg = path.join(dir, key + ".svg");

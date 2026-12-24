@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/manim-parity/16-GraphAreaPlot.ts",
+    "sha256": "97f5e6683b967ab5ec9706d4f80adc3852049ca3a78fbfec58a7c6a4fd3b0a0e"
+  },
+  "golden": {
+    "sha256": "acf9c5b9aeca8f06d62c800951f6033529262e513a800bc663a87d77a3234c36",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "4000400040004000400047104b8063e053c073e06f80620160017ffe02400000"
+  }
+}

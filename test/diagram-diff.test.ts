@@ -22,7 +22,7 @@ try {
 } catch {
   available = false;
 }
-const SKIP = !available && "mermaid/jsdom not installed (npm i -D mermaid jsdom)";
+const SKIP = !available && "mermaid/jsdom not installed (npm i -D mermaid@11 jsdom)";
 
 const silentScene = () => new Scene({ fps: 20, frameHandler: async () => {} });
 

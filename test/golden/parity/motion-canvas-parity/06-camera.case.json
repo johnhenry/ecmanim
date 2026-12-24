@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/motion-canvas-parity/06-camera.ts",
+    "sha256": "13f28a9d226b6bc187dfa31051460aee3b4ac6afe74332bb80e5bd1c421e86d7"
+  },
+  "golden": {
+    "sha256": "183b5fea172a5d998e82f71f0b2217ac22e0fa04b1667fdd1c2fee169036496b",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000000000000000180018001800d800c000c000000000000000000"
+  }
+}

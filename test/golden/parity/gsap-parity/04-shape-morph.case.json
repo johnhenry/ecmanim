@@ -1,0 +1,13 @@
+{
+  "source": {
+    "file": "examples/gsap-parity/04-shape-morph.ts",
+    "sha256": "e6e746f59c77cb44c2f9b02864376d389a4375b663ad772ae5b002cdbdeeb31c"
+  },
+  "golden": {
+    "sha256": "5d5305713c90d5425b0e621f9eacd18f28c9d218c5d9cd19a431a15f45f6e71f",
+    "width": 854,
+    "height": 480,
+    "seekRatio": 0.5,
+    "perceptualHash": "0000000000000000018003c003c003c003c003c003c001800000000000000000"
+  }
+}
