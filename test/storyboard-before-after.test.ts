@@ -172,6 +172,22 @@ test("renderStoryboardComparison: times, camera views, missing moments and equal
   assert.deepEqual([none.sheets.length, none.pairs.length], [0, 0]);
 });
 
+test("a scene without play() or wait() has one frame, alone and in a comparison", async () => {
+  const still = async (s: any) => { s.add(new Rectangle({ width: 2, height: 2, fillColor: "#0000ff", fillOpacity: 1 })); };
+  const moving = async (s: any) => { await s.wait(0.2); await s.wait(0.2); };
+  const [a, b] = [await inspectMotion(still, SEGMENTS), await inspectMotion(moving, SEGMENTS)];
+  const opts = { verbose: false, sheet: { raw: true, tileWidth: 160, tileHeight: 90 } };
+  const board = await renderStoryboard(still, a, opts);
+  assert.equal(board.frames.length, 1);
+  const tile = board.frames[0].tile!;
+  assert.deepEqual(pixel(board.sheets[0], tile.x + 80, tile.y + 45), [0, 0, 255, 255]);
+  for (const [x, y] of [[{ scene: still, report: a }, { scene: moving, report: b }], [{ scene: moving, report: b }, { scene: still, report: a }]]) {
+    const made = await renderStoryboardComparison(x, y, opts);
+    assert.ok(made.pairs.some((p) => (x.scene === still ? p.before : p.after)?.tile));
+    assert.ok(made.pairs.some((p) => (x.scene === still ? p.after : p.before)?.tile));
+  }
+});
+
 test("contactSheets: a long `before #3 t=` caption loses the start of its path, not the time", async () => {
   const texts: string[] = [];
   const canvasModule = await import("@napi-rs/canvas");
