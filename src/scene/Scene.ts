@@ -1033,6 +1033,12 @@ export class Scene {
    * run then, because frames already written cannot be taken back.
    */
   writingFrames = false;
+  /**
+   * Set by the real-time browser backends: called with the milliseconds the
+   * scene waited for something other than scene time (a voiceover clip being
+   * synthesized), so that playback does not hurry to make up for them.
+   */
+  onExternalWait: ((ms: number) => void) | null = null;
   private _savedState: SceneState | null = null;
 
   /**

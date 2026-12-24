@@ -190,10 +190,13 @@ export async function voiceover(
 ): Promise<VoiceoverTracker> {
   const { clean, bookmarks } = parseBookmarks(text);
   const provider = await resolveTTSProvider(options.provider);
+  const asked = performance.now();
   const result = await provider.synthesize(clean, options);
+  if (result.file) scene.onExternalWait?.(performance.now() - asked);
   let duration = result.durationSeconds || 0;
   let wordBoundaries = result.wordBoundaries;
-  if (result.file) {
+  // A URL (a clip made in a page) has no cache directory and no timing JSON beside it.
+  if (result.file && !/^(blob|data|https?):/i.test(result.file)) {
     if (wordBoundaries?.length) {
       // Keep the provider's word timings beside the clip (only inside the clip
       // cache directory), so a later cache hit that returns none still has them.

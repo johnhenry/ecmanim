@@ -6,8 +6,10 @@ description: "TTS-synced narration via voiceover(): system, OpenAI, ElevenLabs, 
 # Voiceover / TTS-synced narration
 
 Phase-3 adoption (manim-voiceover style). Exported from `ecmanim/node`. The
-browser entries have a live, spoken form: see
-[Voiceover in the browser](#voiceover-in-the-browser-live-speech).
+browser entries have a live, spoken form
+([Voiceover in the browser](#voiceover-in-the-browser-live-speech)) and OpenAI
+and ElevenLabs clips that can be part of a recording
+([Recorded narration in the browser](#recorded-narration-in-the-browser)).
 
 ```js
 import { render, voiceover } from "@johnhenry/ecmanim/node";
@@ -248,8 +250,8 @@ What it does not do:
   `recordGif()` and the other exporters capture the canvas, and a browser gives
   no way to route `speechSynthesis` into Web Audio or `MediaRecorder`. Nothing
   is added to `scene.sounds`, and the result's `file` is `""`. For narration
-  that is part of the file, render in Node, or register a provider whose `file`
-  is a URL the browser can play (`play()` plays `scene.sounds` with `Audio`).
+  that is part of the file, use a provider that returns a clip (next section)
+  or render in Node.
 - **The duration is an estimate the first time.** Speech starts when
   `voiceover()` is called and its real length is only known when it ends, so
   `tracker.duration` and the bookmark times come from the word count
@@ -270,3 +272,92 @@ boundarySource, completed }` that settles when the utterance ends, is cancelled
 or fails. With no boundary events, `wordBoundaries` there is
 `proportionalWordBoundaries(text, durationSeconds)`: the words spread by
 character position.
+
+## Recorded narration in the browser
+
+`openaiBlobProvider()` and `elevenLabsBlobProvider()`, exported by both browser
+entries, call the same HTTP APIs as the Node providers. The clip comes back as a
+Blob URL in the result's `file`, with its real duration, so `play()` can play it
+and a recorder can put it into the file:
+
+```js
+import { registerTTSProvider, openaiBlobProvider, voiceover, play, recordMp4 } from "@johnhenry/ecmanim/browser";
+
+registerTTSProvider(openaiBlobProvider({ baseUrl: "/api/openai" }));   // your server adds the key
+
+class Narrated extends Scene {
+  async construct() {
+    await voiceover(this, "First a circle.", async (vt) => {
+      await this.play(new Create(new Circle()), { _playConfig: true, runTime: vt.duration });
+    }, { provider: "openai", voice: "alloy" });
+  }
+}
+await play(Narrated, { canvas });
+const blob = await recordMp4(Narrated, { audio: true });
+```
+
+A provider is created and registered by the page; nothing is registered for you.
+It takes the place of the Node provider of that name in the page, so the same
+scene runs in both. Its options:
+
+| Option | Meaning |
+|---|---|
+| `baseUrl` | where requests go, without a trailing path. Default `https://api.openai.com/v1` or `https://api.elevenlabs.io/v1` |
+| `apiKey` | the key, or a function returning it (or a promise of it). See below before using it |
+| `headers` | extra request headers, for example a session token for your own route |
+| `voice`, `model` | defaults; `voice` and `model` on the `voiceover()` call win |
+| `name` | the name to register under (default `"openai"` / `"elevenlabs"`) |
+
+- ElevenLabs returns word timings with `timestamps: true` on the call, as in
+  Node. OpenAI returns none, so bookmarks are proportional.
+- The same text with the same settings is requested once per page. There is no
+  cache beyond that. `provider.clear()` forgets the finished clips and revokes
+  their Blob URLs; scenes that already hold one can then no longer play it. A
+  request still under way is kept.
+- `synthesize(text, options)` can be called on its own. The result also has
+  `blob`, the audio itself.
+
+### The API key
+
+**Anyone who can open a page can read a key that is in it**, in the source or in
+the network panel, and spend your credit with it. That also holds for keys that
+a bundler puts in from an environment variable. So in a published page:
+
+- Keep the key on your server and set `baseUrl` to a route of yours. The
+  provider sends `POST <baseUrl>/audio/speech` (OpenAI) or
+  `POST <baseUrl>/text-to-speech/<voice>`, with `/with-timestamps` after it when
+  asked for timings (ElevenLabs). Forward the JSON body to the same path of the
+  real API, add the `Authorization: Bearer` or `xi-api-key` header there, and
+  return the response. Check who is calling and limit how much they may
+  synthesize: the route spends your credit too.
+- Use `apiKey` only where the person at the page owns the key: a local tool, or
+  a field a visitor types their own key into. Pass a function
+  (`apiKey: () => input.value`) and do not store the key.
+
+The provider sends the key only as that header to `baseUrl`. It is not in the
+clip cache, and errors say what failed or the HTTP status, never the key or the
+response body.
+
+### Sound in a recording
+
+`audio: true` puts `scene.sounds` into the file: voiceover clips and anything
+added with `scene.addSound(url, { gain })`. It is off by default, and without it
+recordings are as before.
+
+- **`recordMp4()`** mixes the sounds offline and encodes them as AAC, or Opus
+  where the browser cannot encode AAC. Sounds are cut at the end of the picture.
+  Some players outside browsers do not play Opus in an MP4. It throws at the
+  start when the browser's WebCodecs has no `AudioEncoder` for either.
+- **`record()`** (WebM) captures in real time. Browsers allow sound only after
+  the user has clicked or pressed a key on the page, so call it from such an
+  event; it throws otherwise. Time spent waiting for a clip is left out, but a
+  clip that had to be waited for starts after a pause of about 0.1 s. Heavy
+  work in `construct()` that blocks the page is not left out: it is a still
+  picture in the file, and the next sound starts after it.
+  Sound and picture are within about a tenth of a second of each other; use
+  `recordMp4()` where they must match exactly.
+- **GIF, APNG and ZIP** have no sound; `audio` does nothing there.
+- A sound that cannot be loaded or decoded fails the recording with its URL. A
+  sound from another origin needs CORS headers.
+- `play()` of `ecmanim/browser` always plays the sounds. On
+  `ecmanim/browser-three` it does so with `audio: true`.

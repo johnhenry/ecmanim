@@ -131,6 +131,7 @@ compatibility rules" section of `AGENTS.md`.
   `ROOT_JOINT`, `wrapAngle` and `MAX_WEIGHTED_ANCHORS`. Those entry points are
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
+- Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
 
 ### Changed
 
@@ -200,6 +201,8 @@ compatibility rules" section of `AGENTS.md`.
 - `Axes`: `plotDerivativeGraph`, `plotAntiderivativeGraph`, `getTangentLine`. `plotDerivativeGraph` differentiates in data space (CE uses the on-screen tangent angle). Refs #139.
 - `ComplexPlane.getCoordinateLabels` and `getDefaultCoordinateValues`. Refs #140.
 - `docs/manim-helpers.md` documents the helpers above.
+- `voiceover()` in a page works with a provider of your own that returns an audio URL (#251): it failed on loading `node:child_process` unless the provider returned word timings. The browser's `play()` no longer hurries the picture ahead of the clip after waiting for a slow provider.
+- The ElevenLabs provider sends `voice` as one path segment and refuses `.`, `..` and an empty one. The OpenAI and ElevenLabs providers no longer pass on errors that can quote the API key: a key with a line break in it, or a response that is not JSON (#251).
 
 ### Fixed
 
