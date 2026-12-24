@@ -115,6 +115,25 @@ export interface ApplyWaveConfig extends AnimationConfig {
   amplitude?: number;
   wavelength?: number;
   timeWidth?: number;
+  /** The shape of one flank of a wave, a function from [0, 1] to [0, 1] (CE
+   *  `wave_func`). Giving this or `ripples` selects CE's wave. Default `smooth`. */
+  waveFunc?: (t: number) => number;
+  /** How many ripples the wave has, alternately along and against `direction`
+   *  (CE `ripples`). Giving this or `waveFunc` selects CE's wave. Default 1. */
+  ripples?: number;
+}
+
+/** CE `ApplyWave`'s wave: `ripples` ripples built from `waveFunc`, over t in [0, 1], 0 outside it. */
+function rippleWave(t: number, ripples: number, waveFunc: (t: number) => number): number {
+  t = 1 - t;
+  if (t >= 1 || t <= 0) return 0;
+  const phases = ripples * 2;
+  const phase = Math.floor(t * phases);
+  if (phase === 0) return waveFunc(t * phases); // first flank, rising
+  if (phase === phases - 1) return (1 - waveFunc((t - phase / phases) * phases)) * (2 * (ripples % 2) - 1); // last flank, back to 0
+  // Between two ripples: one longer flank from one crest to the opposite one.
+  const n = Math.floor((phase - 1) / 2);
+  return (1 - 2 * waveFunc((t - (2 * n + 1) / phases) * ripples)) * (1 - 2 * (n % 2));
 }
 
 /**
@@ -122,12 +141,18 @@ export interface ApplyWaveConfig extends AnimationConfig {
  * displaced along `direction` by a sine whose phase depends on the point's
  * position along the perpendicular axis and the (there-and-back) alpha, so the
  * mobject returns to its original shape at alpha=1.
+ *
+ * With `waveFunc` or `ripples` it is CE's wave instead: `ripples` ripples of
+ * that shape, `timeWidth` mobject widths long, run through the mobject from
+ * left to right. `wavelength` is not used then.
  */
 export class ApplyWave extends Animation {
   direction: number[];
   amplitude: number;
   wavelength: number;
   timeWidth: number;
+  waveFunc: ((t: number) => number) | null;
+  ripples: number | null;
   startPoints: number[][][];
   axisMin: number;
   axisSpan: number;
@@ -141,6 +166,9 @@ export class ApplyWave extends Animation {
     this.amplitude = config.amplitude ?? 0.2;
     this.wavelength = config.wavelength ?? 1;
     this.timeWidth = config.timeWidth ?? 1;
+    const ceWave = config.waveFunc != null || config.ripples != null;
+    this.waveFunc = ceWave ? config.waveFunc ?? rf.smooth : null;
+    this.ripples = ceWave ? Math.max(1, Math.round(config.ripples ?? 1)) : null;
     this.startPoints = [];
     this.axisMin = 0;
     this.axisSpan = 1;
@@ -164,6 +192,7 @@ export class ApplyWave extends Animation {
   }
 
   private _propagationAxis(): number[] {
+    if (this.waveFunc) return [1, 0, 0]; // CE measures along x whatever the direction
     // Perpendicular (in-plane) to the displacement direction.
     const d = V.normalize(this.direction);
     const perp: number[] = [-d[1], d[0], 0];
@@ -174,6 +203,19 @@ export class ApplyWave extends Animation {
   interpolateMobject(alpha: number): void {
     const dir = V.normalize(this.direction);
     const propAxis = this._propagationAxis();
+    const waveFunc = this.waveFunc;
+    if (waveFunc) {
+      const lower = alpha * (1 + this.timeWidth) - this.timeWidth;
+      this.mobject.getFamily().forEach((m: any, i: number) => {
+        const start = this.startPoints[i];
+        for (let j = 0; j < m.points.length; j++) {
+          const relative = (V.dot(start[j], propAxis) - this.axisMin) / this.axisSpan;
+          const nudge = this.amplitude * rippleWave((relative - lower) / this.timeWidth, this.ripples!, waveFunc);
+          m.points[j] = V.add(start[j], V.scale(dir, nudge));
+        }
+      });
+      return;
+    }
     // Envelope so the wave grows in and settles back to zero (restoring shape).
     const env = rf.thereAndBack(alpha);
     // The wave crest position sweeps across the mobject as alpha advances.
