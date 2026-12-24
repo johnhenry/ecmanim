@@ -299,7 +299,7 @@ explicitly.
   "fps": 60,                    // alias: frame_rate
   "disable_caching": false,     // alias: disableCaching
   "max_files_cached": null,     // alias: maxFilesCached; null or -1 = no limit
-  "frame_rounding": "segment",  // alias: frameRounding; "grid" keeps the video on scene.time (docs/timeline.md)
+  "frame_rounding": "grid",     // alias: frameRounding; "segment" is the rounding of 0.20 and earlier (docs/timeline.md)
   "transparent": false,
   "save_last_frame": false,     // alias: saveLastFrame
   "from_animation_number": null,// alias: fromAnimationNumber

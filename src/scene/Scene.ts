@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { strokeFingerprint } from "./stroke_fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -81,19 +82,20 @@ export interface WaitOptions {
 /**
  * How play()/wait() turn a length in seconds into a number of frames.
  *
+ * - `"grid"` (the default): every segment ends on frame `round(t * fps)` for
+ *   the scene time `t` it ends at, so the video never is more than half a
+ *   frame away from `scene.time`, where sounds and voiceovers are placed. A
+ *   segment too short to reach the next frame draws none.
  * - `"segment"`: every segment rounds its own length (at least one frame), so
  *   the rounding errors of a scene add up and the video drifts from
- *   `scene.time`, where sounds and voiceovers are placed.
- * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
- *   `t` it ends at, so the video never is more than half a frame away from
- *   `scene.time`. A segment too short to reach the next frame draws none.
+ *   `scene.time`.
  */
 export type FrameRounding = "segment" | "grid";
 
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
   fps?: number;
-  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"grid"`. */
   frameRounding?: FrameRounding;
   camera?: Camera | null;
   frameHandler?: FrameHandler;
@@ -353,7 +355,7 @@ export class Scene {
     this.frameHandler = config.frameHandler ?? (async () => {});
     this.time = 0;
     this.frameCount = 0;
-    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "segment";
+    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "grid";
     if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
       throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
     }
@@ -783,7 +785,11 @@ export class Scene {
       const rules = fam.some((m) => m?.fillRule) ? `:rules${fam.map((m) => m?.fillRule ?? "").join(",")}` : "";
       // Only an animation with a timeSpan adds its window: every other key is as it was.
       const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
-      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}`);
+      // Outlines, member by member; plain ones in the first member's fill colour add nothing.
+      const fill = fam[0]?.fillColor?.toHex?.();
+      const outlines = fam.map((m) => strokeFingerprint(m, fill));
+      const strokes = outlines.some(Boolean) ? `:strokes${fnv1a(outlines.join(";"))}` : "";
+      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}${strokes}`);
     }
     // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
     // families — their hash would be scene-blind, so two different scenes
@@ -862,6 +868,9 @@ export class Scene {
         `${Math.round((f?.strokeEnd ?? 1) * 1000)}`,
       );
       if (f?.fillRule) bits.push(`rule:${f.fillRule}`);
+      // Only an outline that differs from the plain one in the fill's colour adds itself.
+      const stroke = f?.points?.length ? strokeFingerprint(f, f.fillColor?.toHex?.()) : "";
+      if (stroke) bits.push(`stroke:${stroke}`);
       for (const u of f?.updaters ?? []) {
         if (typeof u?.hashExtra === "function") updaterBits.push(u.hashExtra());
       }

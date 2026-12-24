@@ -705,15 +705,16 @@ instead, since that is what you index with.
 
 ## Braces
 
-`Brace` draws a curly line of constant width by default. `glyph: "filled"` draws
-Manim CE's brace instead: a filled outline with thick shoulders and thin ends.
+`Brace` draws Manim CE's brace: a filled outline with thick shoulders and thin
+ends. `glyph: "stroke"` draws the curly line of constant width it was up to 0.20.
 
 ```js
 import { Brace, BraceLabel, ArcBrace, LineBrace, Square, Arc, Line, UP } from "@johnhenry/ecmanim";
 
 const box = new Square();
-const brace = new Brace(box, { glyph: "filled" });            // CE's outline
-const round = new Brace(box, { glyph: "filled", sharpness: 1 }); // rounder curls (default 2)
+const brace = new Brace(box);                      // CE's outline
+const round = new Brace(box, { sharpness: 1 });    // rounder curls (default 2)
+const line = new Brace(box, { glyph: "stroke" });  // a curly line, strokeWidth 4
 brace.getTip();             // where the point is
 brace.getBraceDirection();  // CE's get_direction(): the way it points
 
@@ -722,12 +723,11 @@ const outside = new ArcBrace(arc);                  // along the arc, on the out
 const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of the line
 ```
 
-- `sharpness` has no effect on the default `"stroke"` glyph. `strokeWidth` and
+- `sharpness` has no effect on the `"stroke"` glyph. `strokeWidth` and
   `fillOpacity` work on both; a filled brace has them at 0 and 1.
 - `ArcBrace(arc, { direction })` is on the outside with `RIGHT` (the default) and
   on the inside with `LEFT`, as in CE. `LineBrace(line, { direction })` is
-  ManimGL's: `UP` (the default) is the left side going from start to end. Both use
-  the filled glyph unless given `glyph: "stroke"`.
+  ManimGL's: `UP` (the default) is the left side going from start to end.
 - `getDirection()` on a brace is `VMobject`'s winding (`"CW"` or `"CCW"`), so CE's
   `get_direction()` is `getBraceDirection()` here. For a slanted filled brace it is
   square to the brace; CE's is a few degrees off.
@@ -735,7 +735,7 @@ const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of 
 `BraceLabel` has CE's methods for changing it later:
 
 ```js
-const label = new BraceLabel(box, "x", { braceConfig: { glyph: "filled" } });
+const label = new BraceLabel(box, "x", { braceConfig: { sharpness: 1 } });
 label.shiftBrace(new Square().shift([2, 0, 0]));  // brace something else; or several: [a, b]
 label.changeLabel("y");                             // new text at the tip
 label.changeBraceLabel(box, "z");                   // both
@@ -791,11 +791,16 @@ const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, directio
 - `VGroup3D(...faces, { shade, lightDirection })` shades each flat face by its
   direction; `applyShading()` does it again after a change. `VCube`, `VPrism` and
   `Prismify` are ones.
+- The parameters of `Sphere` and `Cylinder` are CE's: on a sphere u is the angle
+  around the z axis and v the angle from the bottom (0) to the top (pi); on a
+  cylinder u is the height and v the angle. So
+  `new Sphere({ vRange: [Math.PI / 2, Math.PI] })` is the upper half.
 - Every surface takes `surfacePieceConfig` (the style of each face) and has
   `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
   a move or turn made since it was created is undone, while a `point` option is
-  kept, as the middle of the part shown. The ends of a `Cylinder` and the base of a
-  `Cone` follow `setVRange`. `Sphere` takes `center`, the
+  kept, as the middle of the part shown. The ends of a `Cylinder` follow its range of
+  u and the base of a `Cone` its range of v, given as an option or set later, and a
+  part of a turned one sits where it is on the whole. `Sphere` takes `center`, the
   middle of the whole sphere even when only a patch is shown.
 - `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
   surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.

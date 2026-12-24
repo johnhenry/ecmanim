@@ -14,7 +14,7 @@ class Cross extends ThreeDScene {
       uRange: [-2.6, 2.6], vRange: [-2.6, 2.6], resolution: [26, 26],
       fillColor: BLUE_D, checkerboardColors: ["#2C7DA0", "#1C5A78"], strokeWidth: 0,
     });
-    const ball = new Sphere({ radius: 1.6, fillColor: RED, resolution: [24, 48], strokeWidth: 0 });
+    const ball = new Sphere({ radius: 1.6, fillColor: RED, resolution: [48, 24], strokeWidth: 0 });
     this.add(plane, ball);
     await this.wait(0.1);
     await this.moveCamera({ theta: 30 * DEGREES }, { runTime: 3 });

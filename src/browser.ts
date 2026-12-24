@@ -7,6 +7,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
+import { drainRecorder } from "./recorder_drain.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
@@ -203,6 +204,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
+  await drainRecorder(recorder, frame);
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return new Blob(chunks, { type: "video/webm" });
 }

@@ -50,7 +50,7 @@ export interface ManimConfig {
    * How play()/wait() lengths become frame counts, for scenes that do not set
    * `frameRounding` themselves: `"segment"` (each rounds its own length) or
    * `"grid"` (each ends on the scene clock's frame grid, so the video and the
-   * audio placed at `scene.time` stay together). Absent: `"segment"`.
+   * audio placed at `scene.time` stay together). Absent: `"grid"`.
    */
   frame_rounding?: "segment" | "grid";
   [key: string]: any;

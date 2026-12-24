@@ -14,6 +14,7 @@ import { VGroup } from "../mobject/VMobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Vec3, RateFunc, ColorLike } from "../core/types.ts";
 import { X_AXIS, Z_AXIS } from "../core/constants.ts";
+import { Color } from "../core/color.ts";
 
 // --- camera-facing billboarding (issue #29) ---------------------------------
 //
@@ -427,6 +428,11 @@ export class Indicate extends Animation {
     this.flashColor = config.color ?? "#FFFF00";
   }
 
+  /** Cache-key salt: every option. */
+  _hashExtra(): string {
+    return JSON.stringify([this.scaleFactor, Color.parse(this.flashColor), functionFingerprint(this.rateFunc)]);
+  }
+
   setup(): void {
     this.startPoints = familyPoints(this.mobject);
     this.center = this.mobject.getCenter();
@@ -836,6 +842,14 @@ export class FocusOn extends Animation {
     this._billboardLocalPoints = this._billboard
       ? new Circle({ radius: startRadius }).points.map((p: number[]) => [...p])
       : null;
+  }
+
+  /** Cache-key salt: the circle (size, place, colour, fill, stroke), the camera it is turned to, and its easing. */
+  _hashExtra(): string {
+    return [
+      highlightFingerprint(this.circle, this.startOpacities ?? familyOpacities(this.circle)), this.startRadius,
+      billboardFingerprint(this), functionFingerprint(this.rateFunc),
+    ].join("|");
   }
 
   static _geometry(): { Circle: typeof _Circle } {

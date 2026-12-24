@@ -5,7 +5,7 @@
   "summary": "A caption sits in the lower third while a moving callout rides along the bottom and a pointer label crosses an unmovable chart panel. At t = 2 the caption is replaced by a longer sentence.",
   "source": {
     "file": "examples/measure-compare/scenarios.ts",
-    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
+    "sha256": "2858e72e11fc3af00bc3147becd2ecbfc0fa0483ff32d172fd24bfedec1dc0a3"
   },
   "environment": {
     "font": {

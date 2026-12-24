@@ -247,7 +247,7 @@ type StyleReader = (node: XmlNode) => Record<string, string>;
 
 const STYLE_KEYS = [
   "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
-  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color",
+  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color", "color",
 ];
 
 interface CssRule {
@@ -352,13 +352,14 @@ function makeStyleReader(rules: CssRule[]): StyleReader {
       (r.tag === null || r.tag === node.tag)
       && (r.id === null || r.id === attrs.id)
       && r.classes.every((c) => classes.includes(c)));
-    for (const r of matching) {
-      layer(r.decls);
-      // `inherit` in a rule: back to the parent's value.
-      for (const k of STYLE_KEYS) if (r.decls[k]?.toLowerCase() === "inherit") delete props[k];
-    }
+    for (const r of matching) layer(r.decls);
     if (attrs.style) layer(parseStyleString(attrs.style));
     for (const r of matching) layer(r.important);
+    // Back to the parent's value: `inherit`, and `color: currentColor`, which means the same.
+    for (const k of Object.keys(props)) {
+      const v = props[k].trim().toLowerCase();
+      if (v === "inherit" || (k === "color" && v === "currentcolor")) delete props[k];
+    }
     return props;
   };
 }
@@ -369,17 +370,16 @@ function keyword<T extends string>(value: string | undefined, allowed: readonly 
   return allowed.includes(v) ? v : undefined;
 }
 
-// Parse a color token: none / #rgb / #rrggbb / rgb()/rgba()/hsl()/hsla() /
-// named-ish hex. Returns { color, isNone }.
-function parseColorToken(tok: string | null | undefined): { color: Color | null; isNone: boolean } {
+// Parse a color token: none / #rgb / #rrggbb (with or without the '#') /
+// rgb()/rgba()/hsl()/hsla() / a CSS color name / currentColor, which is the
+// value of the `color` property and black without one. Returns { color, isNone }.
+function parseColorToken(tok: string | null | undefined, currentColor?: string): { color: Color | null; isNone: boolean } {
   if (tok == null) return { color: null, isNone: false };
   const t = String(tok).trim().toLowerCase();
   if (t === "none" || t === "transparent") return { color: null, isNone: true };
-  // Functional notation (incl. hsl, which used to come out black) and CSS
-  // named colors — Color.parse handles both.
-  if (/^(?:rgb|hsl)a?\(/.test(t)) return { color: Color.parse(t), isNone: false };
-  // Hex (with or without '#'); Color.parse handles #rgb and #rrggbb.
-  return { color: Color.parse(t.startsWith("#") ? t : "#" + t.replace(/^#/, "")), isNone: false };
+  if (t === "currentcolor") return parseColorToken(currentColor ?? "#000000");
+  // Functional notation, CSS names and hex: Color.parse handles all of them.
+  return { color: Color.parse(t), isNone: false };
 }
 
 // Turn an inherited+merged style object into VMobject fill/stroke values.
@@ -396,7 +396,7 @@ function resolveStyle(
   // Fill: default is black & opaque. `none` -> transparent.
   let fillColor = Color.parse("#000000");
   let fillOpacity = 1;
-  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok);
+  const f = parseColorToken(fillTok === undefined ? "#000000" : fillTok, style.color);
   if (f.isNone) { fillOpacity = 0; }
   else if (f.color) { fillColor = f.color; fillOpacity = 1; }
   if (style["fill-opacity"] !== undefined) fillOpacity = Number(style["fill-opacity"]);
@@ -406,7 +406,7 @@ function resolveStyle(
   let strokeOpacity = 0;
   let strokeWidth = 0;
   if (strokeTok !== undefined) {
-    const s = parseColorToken(strokeTok);
+    const s = parseColorToken(strokeTok, style.color);
     if (s.isNone) { strokeOpacity = 0; strokeWidth = 0; }
     else if (s.color) { strokeColor = s.color; strokeOpacity = 1; strokeWidth = defaultStrokeWidth; }
   }
@@ -549,8 +549,8 @@ function applyAffineLinear(m: Affine, dx: number, dy: number): number[] {
 
 // A <stop>'s color, from its attribute, a <style> rule or inline style.
 function parseStopColor(stop: XmlNode, styleOf: StyleReader): Color {
-  const tok = styleOf(stop)["stop-color"] ?? "#000000";
-  const { color } = parseColorToken(tok);
+  const style = styleOf(stop);
+  const { color } = parseColorToken(style["stop-color"] ?? "#000000", style.color);
   return color ?? Color.parse("#000000");
 }
 

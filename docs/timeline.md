@@ -75,8 +75,7 @@ class Video extends Scene {
   for the marker's time `t`, and so does a play() with `until`, so frames don't
   drift from the music however many anchors a scene has. A hold shorter than
   half a frame moves the clock without drawing a frame.
-- A play() without `at`/`offset`/`until` rounds its own length to frames,
-  unless the scene uses `frameRounding: "grid"` (below).
+- A play() without `at`/`offset`/`until` ends on the same grid (below).
 
 ### Keeping the video on the clock (`frameRounding`)
 
@@ -84,16 +83,17 @@ Sounds, voiceovers and markers are placed at `scene.time`, in seconds. A video
 has whole frames, so every play() and wait() has to be rounded to some. There
 are two ways, set by the Scene option `frameRounding`:
 
-- `"segment"` (the default): each play() or wait() rounds its own length, to at
-  least one frame. A 0.37 s animation at 15 fps is 6 frames, which is 0.4 s of
-  video; after a hundred of them the picture is 3 s behind the sound.
-- `"grid"`: each one ends at frame `round(t * fps)` for the scene time `t` it
-  ends at, as anchored plays do. The video is never more than half a frame away
-  from `scene.time`.
+- `"grid"` (the default): each one ends at frame `round(t * fps)` for the scene
+  time `t` it ends at, as anchored plays do. The video is never more than half a
+  frame away from `scene.time`.
+- `"segment"`: each play() or wait() rounds its own length, to at least one
+  frame, as every version up to 0.20 did. A 0.37 s animation at 15 fps is 6
+  frames, which is 0.4 s of video; after a hundred of them the picture is 3 s
+  behind the sound.
 
 ```ts
-class Narrated extends Scene {
-  constructor(config = {}) { super({ frameRounding: "grid", ...config }); }
+class AsBefore extends Scene {
+  constructor(config = {}) { super({ frameRounding: "segment", ...config }); }
 }
 ```
 
@@ -102,8 +102,8 @@ For a whole project, set the config key `frame_rounding` in
 
 With `"grid"`:
 
-- Lengths that are whole frames give exactly the same video, and reuse the same
-  cached partial movies.
+- Lengths that are whole frames give exactly the same video as with
+  `"segment"`, and reuse the same cached partial movies.
 - Other segments can get one frame more or less than the same segment elsewhere
   in the scene. Each frame count has its own cache entry.
 - A segment too short to reach the next frame draws none. Its animation still

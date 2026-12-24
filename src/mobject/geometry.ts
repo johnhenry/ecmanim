@@ -6,7 +6,7 @@ import type { VMobjectConfig } from "./VMobject.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
-import { ArrowSquareTip, ArrowTriangleFilledTip } from "./tips.ts";
+import { ArrowTriangleFilledTip } from "./tips.ts";
 import type { ArrowTip } from "./tips.ts";
 
 export interface ArcConfig extends VMobjectConfig {
@@ -357,14 +357,7 @@ export class Arrow extends Line {
     const tip = this.tip as unknown as ArrowTip | undefined;
     // A tip the caller removed stays removed.
     if (!tip || !this.submobjects.includes(this.tip)) return this;
-    let point = tip.getTipPoint(), base = tip.getBase();
-    if (tip instanceof ArrowSquareTip) {
-      // Its own two methods are right only before it is turned or moved, so
-      // read the middle of the front and back edges from the outline.
-      point = V.midpoint(tip.points[0], tip.points[3]);
-      base = V.midpoint(tip.points[6], tip.points[9]);
-    }
-    if (!placeTip(this.tip, point, base, end, V.sub(end, start))) this.buildTip();
+    if (!placeTip(this.tip, tip.getTipPoint(), tip.getBase(), end, V.sub(end, start))) this.buildTip();
     return this;
   }
 
