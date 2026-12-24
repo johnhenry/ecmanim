@@ -12,11 +12,11 @@ import { Camera } from "./renderer/CanvasRenderer.ts";
 import { ThreeDCamera } from "./scene/three_d.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
+import type { PlacedSound } from "./scene_audio.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
-import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
-import type { PlacedSound } from "./scene_audio.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };

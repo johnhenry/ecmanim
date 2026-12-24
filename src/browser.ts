@@ -7,9 +7,9 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
+import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
-import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
 // them here does NOT run any browser-only code — the module graph loads fine in
