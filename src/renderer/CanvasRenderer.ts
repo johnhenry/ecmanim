@@ -1341,7 +1341,7 @@ export class CanvasRenderer {
       const alpha = fillOpacity * opacity;
       const grad = this._buildGradient(mob, alpha);
       ctx.fillStyle = grad ?? mob.fillColor.toRGBAString(alpha);
-      ctx.fill("evenodd");
+      ctx.fill(mob.fillRule ?? "evenodd");
     }
 
     // Background stroke: a wider stroke drawn under the main stroke.
