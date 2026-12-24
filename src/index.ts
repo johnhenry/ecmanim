@@ -120,6 +120,12 @@ export {
   Prism, Dot3D, Line3D, Arrow3D, ThreeDVMobject,
 } from "./mobject/surface.ts";
 export {
+  SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify,
+} from "./mobject/solids.ts";
+export type {
+  SurfaceMeshConfig, VGroup3DConfig, VCubeConfig, VPrismConfig, PrismifyConfig,
+} from "./mobject/solids.ts";
+export {
   Polyhedron, Tetrahedron, Octahedron, Icosahedron, Dodecahedron, ConvexHull3D,
 } from "./mobject/polyhedra.ts";
 export { GeometryFigure, GeometryReveal, HighlightPart } from "./mobject/geometry_figure.ts";

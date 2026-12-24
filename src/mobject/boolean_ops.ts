@@ -3,10 +3,15 @@
 // input VMobjects' outlines to 2D polygon rings, runs a polygon-clipping
 // operation (union / intersection / difference / xor), then rebuilds this
 // VMobject's points/subpaths from the resulting MultiPolygon.
+//
+// A trailing `{ curves: true }` keeps curves as curves instead (see
+// boolean_curves.ts); without it the result is made of straight segments.
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { flattenMobject } from "../renderer/geometry_util.ts";
+import { booleanCurves } from "./boolean_curves.ts";
+import type { BooleanOp } from "./boolean_curves.ts";
 
 // polygon-clipping is loaded via a caught top-level dynamic import so this module
 // (and thus the whole library) still LOADS in an unbundled browser where the bare
@@ -131,6 +136,22 @@ export class _BooleanOps extends VMobject {
   protected _applyResult(multipolygon: MultiPolygon2D): void {
     outlineFromMultipolygon(this, multipolygon ?? []);
   }
+
+  // Build the outline of `op` over `mobs`, as straight segments or, with
+  // `curves`, from pieces of the inputs' own curves.
+  protected _build(op: BooleanOp, mobs: VMobject[], curves: boolean): void {
+    const pc = requirePC();
+    if (!curves) {
+      const [first, ...rest] = mobs.map((m) => this._convertVmobjectToPolygon(m));
+      this._applyResult(pc[op](first, ...rest) as MultiPolygon2D);
+      return;
+    }
+    const { subpaths, straight } = booleanCurves(op, mobs, pc);
+    this.points = [];
+    this.subpathStarts = [];
+    for (const sp of subpaths) this.appendBezierPoints(sp);
+    this._straightPath = straight;
+  }
 }
 
 
@@ -154,6 +175,25 @@ function applyStyleConfig(target: VMobject, style: Record<string, any> | null): 
   if (style.strokeOpacity != null) target.strokeOpacity = style.strokeOpacity;
 }
 
+/**
+ * Trailing options of `Union`, `Intersection`, `Difference` and `Exclusion`:
+ * style for the result, and `curves`.
+ */
+export interface BooleanOpConfig {
+  /**
+   * Keep curves as curves: the outline is made of exact pieces of the inputs'
+   * own curves, as in Manim CE, instead of a polygon with 6 sides per curve.
+   * Default false.
+   */
+  curves?: boolean;
+  color?: any;
+  fillColor?: any;
+  fillOpacity?: number;
+  strokeColor?: any;
+  strokeWidth?: number;
+  strokeOpacity?: number;
+}
+
 // Union of all input VMobjects (their combined filled area).
 export class Union extends _BooleanOps {
   constructor(...args: any[]) {
@@ -162,10 +202,7 @@ export class Union extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for a Union.");
     }
-    const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-    const [first, ...rest] = polys;
-    const result = requirePC().union(first, ...rest) as MultiPolygon2D;
-    this._applyResult(result);
+    this._build("union", vmobjects, style?.curves === true);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }
@@ -179,10 +216,7 @@ export class Intersection extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for an Intersection.");
     }
-    const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-    const [first, ...rest] = polys;
-    const result = requirePC().intersection(first, ...rest) as MultiPolygon2D;
-    this._applyResult(result);
+    this._build("intersection", vmobjects, style?.curves === true);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }
@@ -196,10 +230,7 @@ export class Difference extends _BooleanOps {
     if (clips.length < 1) {
       throw new Error("At least 2 mobjects are needed for a Difference.");
     }
-    const subjectPoly = this._convertVmobjectToPolygon(subject);
-    const clipPolys = clips.map((v: VMobject) => this._convertVmobjectToPolygon(v));
-    const result = requirePC().difference(subjectPoly, ...clipPolys) as MultiPolygon2D;
-    this._applyResult(result);
+    this._build("difference", [subject, ...clips], style?.curves === true);
     copyStyle(this, subject);
     applyStyleConfig(this, style);
   }
@@ -213,10 +244,7 @@ export class Exclusion extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for an Exclusion.");
     }
-    const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-    const [first, ...rest] = polys;
-    const result = requirePC().xor(first, ...rest) as MultiPolygon2D;
-    this._applyResult(result);
+    this._build("xor", vmobjects, style?.curves === true);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }

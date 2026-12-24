@@ -431,6 +431,8 @@ export async function renderParallel(
           // Families registered with registerFont() in this thread (#137).
           registeredFonts,
           fontSalt,
+          // A worker has its own `config`; every thread must count frames alike.
+          frameRounding: manimConfig.frame_rounding,
         },
       });
       w.once("message", (m: any) => {
@@ -512,6 +514,7 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   const wd = workerData as any;
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
+  if (wd.frameRounding !== undefined) manimConfig.frame_rounding = wd.frameRounding;
   renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));

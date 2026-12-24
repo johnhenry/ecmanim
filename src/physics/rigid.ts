@@ -26,6 +26,8 @@ export interface PhysicsEngineOptions {
   gravity?: number[];   // default [0, -9.8, 0]
   floor?: number;       // y of a floor plane (bodies bounce off it), or undefined
   restitution?: number; // default bounciness 0.6
+  /** Seconds per simulation step once attached to a scene (e.g. 1 / 240), so the motion is the same at every fps. Default: one step per frame. */
+  fixedStep?: number;
 }
 
 export interface PhysicsEngineLike { step(dt: number): void; }
@@ -34,17 +36,40 @@ export interface PhysicsEngineLike { step(dt: number): void; }
 // body doesn't spam a warning every single frame thereafter.
 const warnedNonFinite = new WeakSet<object>();
 
+/**
+ * Turn per-frame `dt`s into steps of exactly `fixedStep` seconds, keeping the
+ * remainder for the next call. A simulation stepped this way gives the same
+ * states at every frame rate; it lags the clock by less than one step.
+ * Without `fixedStep` the function is called once with `dt`, as is.
+ */
+export function fixedStepper(step: (dt: number) => void, fixedStep?: number): (dt: number) => void {
+  if (fixedStep == null) return step;
+  if (!(fixedStep > 0 && Number.isFinite(fixedStep))) {
+    throw new RangeError(`fixedStep must be a positive number of seconds (got ${fixedStep})`);
+  }
+  let pending = 0;
+  return (dt) => {
+    pending += dt;
+    // The slack absorbs float noise: 2 frames of 1/60 s are 1 step of 1/30 s.
+    const n = Math.floor(pending / fixedStep + 1e-6);
+    for (let i = 0; i < n; i++) step(fixedStep);
+    pending -= n * fixedStep;
+  };
+}
+
 /** Dependency-free semi-implicit Euler engine. */
 export class SimpleEngine implements PhysicsEngineLike {
   bodies: PhysicsBody[] = [];
   gravity: number[];
   floor?: number;
   restitution: number;
+  fixedStep?: number;
 
   constructor(opts: PhysicsEngineOptions = {}) {
     this.gravity = opts.gravity ?? [0, -9.8, 0];
     this.floor = opts.floor;
     this.restitution = opts.restitution ?? 0.6;
+    this.fixedStep = opts.fixedStep;
   }
 
   addBody(mob: any, opts: Partial<PhysicsBody> = {}): PhysicsBody {
@@ -108,7 +133,8 @@ export class SimpleEngine implements PhysicsEngineLike {
   /** Attach this engine to a scene: adds an invisible carrier that steps it each frame. */
   attach(scene: any): this {
     const carrier = new Mobject();
-    carrier.addUpdater((_m: any, dt: number) => this.step(dt));
+    const advance = fixedStepper((dt) => this.step(dt), this.fixedStep);
+    carrier.addUpdater((_m: any, dt: number) => advance(dt));
     scene.add(carrier);
     return this;
   }
@@ -126,6 +152,8 @@ export interface PendulumConfig {
   pivot?: number[];
   color?: string;
   bobRadius?: number;
+  /** Seconds per integration step (e.g. 1 / 240), so the motion is the same at every fps. Default: sub-steps of at most 0.01 s per frame. */
+  fixedStep?: number;
 }
 
 /** A simple pendulum whose angle is integrated (θ'' = −(g/L)·sinθ) each frame. */
@@ -148,7 +176,8 @@ export class Pendulum extends VGroup {
     this.bob = new Dot({ point: this._bobPos(), radius: config.bobRadius ?? 0.2, color: config.color ?? "#FC6255" });
     this.add(this.rod);
     this.add(this.bob);
-    this.addUpdater((_m: any, dt: number) => this._step(dt));
+    const advance = fixedStepper((dt) => this._step(dt), config.fixedStep);
+    this.addUpdater((_m: any, dt: number) => advance(dt));
   }
 
   private _bobPos(): number[] {

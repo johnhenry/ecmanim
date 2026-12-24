@@ -4,6 +4,7 @@
 // carrier-updater that steps an engine each frame — live here to avoid drift.
 
 import { Mobject } from "../mobject/Mobject.ts";
+import { fixedStepper } from "./rigid.ts";
 
 /** Options for `addBody(mob, opts)` on either Rapier engine. */
 export interface RapierBodyOptions {
@@ -75,9 +76,10 @@ export function inferShape(mob: any, opts: RapierBodyOptions, dims: 2 | 3): Infe
 
 /** Add an invisible carrier mobject that steps `engine` once per frame. Mirrors
  *  `SimpleEngine.attach` in rigid.ts. */
-export function attachStepper(engine: { step(dt: number): void }, scene: any): void {
+export function attachStepper(engine: { step(dt: number): void; fixedStep?: number }, scene: any): void {
   const carrier = new Mobject();
-  carrier.addUpdater((_m: any, dt: number) => engine.step(dt));
+  const advance = fixedStepper((dt) => engine.step(dt), engine.fixedStep);
+  carrier.addUpdater((_m: any, dt: number) => advance(dt));
   scene.add(carrier);
 }
 

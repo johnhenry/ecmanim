@@ -52,6 +52,13 @@ export interface SurfaceConfig extends VMobjectConfig {
   lightDirection?: number[];
   shade?: boolean;
   smooth?: boolean;
+  /**
+   * Style of each face (Manim CE's `surface_piece_config`), on top of the
+   * surface's own: `strokeColor`, `strokeWidth`, `strokeOpacity`,
+   * `fillOpacity`, `lineJoin`, ... The fill color is the surface's
+   * (`fillColor`, `checkerboardColors` or `colorFunc`).
+   */
+  surfacePieceConfig?: VMobjectConfig;
   point?: number[];
   radius?: number;
   majorRadius?: number;
@@ -102,6 +109,7 @@ export class Surface extends VGroup {
       strokeColor: config.strokeColor ?? "#00000055",
       strokeWidth: config.strokeWidth ?? 0.5,
       strokeOpacity: config.strokeOpacity,
+      ...config.surfacePieceConfig,
     };
 
     this._build();
@@ -147,6 +155,24 @@ export class Surface extends VGroup {
       if (this.smooth) this.applySmoothShading(this.lightDirection);
     }
     return this;
+  }
+
+  /**
+   * Show another range of u: rebuilds the faces from the surface's function,
+   * like {@link setFunc}, so a move, turn or scale made since is undone.
+   */
+  setURange(uRange: [number, number]): this {
+    return this._setRanges({ uRange });
+  }
+
+  /** Show another range of v; see {@link setURange}. */
+  setVRange(vRange: [number, number]): this {
+    return this._setRanges({ vRange });
+  }
+
+  // Subclasses put back what their constructor adds to the bare function.
+  protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {
+    return this.setFunc(this.func, ranges);
   }
 
   _build(): void {
@@ -339,10 +365,20 @@ export class Surface extends VGroup {
 
 export const ParametricSurface = Surface;
 
+export interface SphereConfig extends SurfaceConfig {
+  /**
+   * Where the middle of the full sphere goes (Manim CE's `center`). `point`
+   * moves the middle of the part that is shown there instead; the two differ
+   * for a sphere with a `uRange` or `vRange`.
+   */
+  center?: number[];
+}
+
 export class Sphere extends Surface {
   radius: number;
+  private _middle: number[] | null;
 
-  constructor(config: SurfaceConfig = {}) {
+  constructor(config: SphereConfig = {}) {
     const r = config.radius ?? 1;
     const func: SurfaceFunc = (u, v) => [
       r * Math.sin(u) * Math.cos(v),
@@ -357,6 +393,13 @@ export class Sphere extends Surface {
       ...config,
     });
     this.radius = r;
+    this._middle = config.center ?? null;
+    if (this._middle) this.shift(this._middle);
+  }
+
+  protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {
+    super._setRanges(ranges);
+    return this._middle ? this.shift(this._middle) : this;
   }
 }
 
@@ -421,6 +464,12 @@ export class Cylinder extends Surface {
     const dir = config.direction ?? V.OUT;
     if (!V.equals(V.normalize(dir), V.OUT)) this.setDirection(dir);
     else if (config.point) this.moveTo(config.point);
+  }
+
+  protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {
+    super._setRanges(ranges);
+    if (this.showEnds) this.addBases();
+    return V.equals(this.axisDirection, V.OUT) ? this : this.setDirection(this.axisDirection);
   }
 
   // Two disc caps at the top (+h/2) and bottom (-h/2) of the lateral surface.
@@ -493,6 +542,12 @@ export class Cone extends Surface {
     const dir = config.direction ?? V.IN;
     if (!V.equals(V.normalize(dir), V.OUT)) this.setDirection(dir);
     else if (config.point) this.moveTo(config.point);
+  }
+
+  protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {
+    super._setRanges(ranges);
+    if (this.showBase) this.addBase();
+    return V.equals(this.axisDirection, V.OUT) ? this : this.setDirection(this.axisDirection);
   }
 
   // A disc cap at the base (z=0, before orientation).

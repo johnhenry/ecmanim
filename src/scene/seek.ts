@@ -228,9 +228,10 @@ export async function recordScene(sceneOrConstruct: any, options: RecordSceneOpt
 export async function snapshotSceneAt(sceneOrConstruct: any, t: number, options: RecordSceneOptions = {}): Promise<SceneSnapshot> {
   if (typeof t !== "number" || Number.isNaN(t)) throw new TypeError(`snapshotSceneAt: t must be a number of seconds (got ${t})`);
   const fps = options.fps ?? 30;
-  // A frame step is always < 1.5/fps (nFrames = round(d*fps) per segment), so
-  // the last frame at or before t is within 2/fps of t: copy only those.
-  const first = await snapshotPass(sceneOrConstruct, t, fps, options, 2);
+  // A frame step is always < 1.5/fps when a segment rounds its own length and
+  // at most 2/fps on the frame grid, so the last frame at or before t is
+  // within 3/fps of t: copy only those.
+  const first = await snapshotPass(sceneOrConstruct, t, fps, options, 3);
   if (first) return first;
   // t is past the end and the final frame fell outside the window: one more
   // pass that keeps every candidate (rare; only for out-of-range t).
