@@ -119,6 +119,7 @@ test("empty scenes and repeated hashes keep their frames on cold and warm caches
       const output = join(dir, String(empty), "out.mp4");
       const scene = async (s: any) => {
         if (empty) return;
+        s.frameRounding = "segment"; // the frame drawn by hand is one more, not part of the first wait
         await s.emitFrame(); // init bucket followed by identical segment hashes
         for (let i = 0; i < 3; i++) await s.wait(0.25);
       };
