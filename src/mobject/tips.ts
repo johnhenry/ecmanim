@@ -141,15 +141,11 @@ export class ArrowSquareTip extends ArrowTip {
   // midpoint is its base. (pointFromProportion(0.5) lands on a side, not the
   // back edge, so we compute these from the outline explicitly.)
   getTipPoint(): number[] {
-    const front = this.points[0] ?? [0, 0, 0];
-    return [front[0], 0, 0];
+    return this.points.length < 13 ? super.getTipPoint() : V.midpoint(this.points[0], this.points[3]);
   }
 
   getBase(): number[] {
-    // Back edge center: the min-x among the corner anchors, y = 0.
-    let minX = Infinity;
-    for (const p of this.getAnchors()) minX = Math.min(minX, p[0]);
-    return [minX, 0, 0];
+    return this.points.length < 13 ? super.getBase() : V.midpoint(this.points[6], this.points[9]);
   }
 }
 

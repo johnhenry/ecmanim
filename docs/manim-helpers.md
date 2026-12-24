@@ -94,7 +94,14 @@ and vector `Text`.
 labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that meet in the middle
 ```
 
-Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
+Each column is as wide as its widest member and each row as tall as its tallest, as in CE.
+`colWidths` and `rowHeights` override that and set the number of columns or rows when it is
+not given. Too few cells for the members throws a `RangeError`. `uniformCells: true` gives
+every cell the width of the widest member and the height of the tallest one, which is how
+grids were laid out before.
+
+Differences from manim: the grid is centred on the origin, not on where the group was.
+`getGrid`'s `width` sets the width (ManimGL sets the height there),
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
 generic `putStartAndEndOn` is not ported; it is `Line`-only
 ([#130](https://github.com/johnhenry/ecmanim/issues/130)).
@@ -114,11 +121,14 @@ CE's: upper left, lower left, lower right, upper right.
 new RoundedRectangle({ width: 4, height: 2, cornerRadius: [0.5, 0, 0, 0.5] }); // round on top only
 ```
 
-With a single number, `Polygram.roundCorners` (so also `RoundedRectangle` and
-`SurroundingRectangle`) still draws the older two-segment bevel. Pass `[radius]` for arcs.
+The two-segment bevel these drew before is gone. For a chamfer, build a `Polygram` from the
+cut points.
 
 ## Shape matchers and labelled lines
 
+- `BackgroundRectangle` is filled with `config.background` unless you pass `color` (CE does
+  the same). That is the process-wide setting, from a config file, the CLI or `withConfig`;
+  a background given only to one `render()` call is not seen.
 - `SurroundingRectangle` and `BackgroundRectangle` take an array of mobjects and enclose
   them all (CE takes them as separate arguments). `buff` can be `[x, y]`.
 - `Cross` takes `strokeColor`, CE's name; `color` still works.
@@ -315,21 +325,23 @@ is run for, so it keeps working on a copy made with `keepUpdaters` (below). Mani
   meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
   ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
 
-CE's options on the indication animations. Without them nothing changes:
+CE's options on the indication animations, with CE's defaults:
 
 | Animation | Option | Does |
 |---|---|---|
-| `Flash` | `lineStrokeWidth` | Stroke width of the rays. |
-| `Flash` | `timeWidth` | Runs a flash of that length (a fraction of the ray) along each ray instead of fading them. |
+| `Flash` | `lineStrokeWidth` | Stroke width of the rays (default 3). |
+| `Flash` | `timeWidth` | Length of the flash that runs along each ray, as a fraction of it (default 1). `null` fades the rays instead. |
 | `Wiggle` | `scaleAboutPoint`, `rotateAboutPoint` | The points it scales and turns about (default the centre). |
-| `ApplyWave` | `waveFunc`, `ripples` | CE's wave: `ripples` ripples, alternately up and down, with flanks of the shape `waveFunc` (default `smooth`). Giving either selects it; `wavelength` is then not used. |
+| `ApplyWave` | `waveFunc`, `ripples` | CE's wave: `ripples` ripples, alternately up and down, with flanks of the shape `waveFunc` (defaults 1 and `smooth`). `wavelength` without either draws the older sine wave instead. |
 | `Circumscribe` | `shape` | `Rectangle` or `Circle` (the class). |
 | `Circumscribe` | `strokeWidth` | Stroke width of the shape. |
-| `Circumscribe` | `timeWidth` | Runs a flash of that length around the shape instead of drawing it. |
+| `Circumscribe` | `timeWidth` | Length of the flash that runs around the shape (default 0.3). `null` draws the shape and holds it. |
+| `Circumscribe` | `fadeOut` | Draws the shape, then fades it out. |
 | `Circumscribe` | `fadeIn` | Fades the shape in, then undraws it from its start; with `fadeOut: true`, fades it out. |
 
-`Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
-`timeWidth` is ignored when the shape fades, both as in CE.
+`Circumscribe` ignores `timeWidth` when the shape fades. `Wiggle`, `ApplyWave` and `FocusOn`
+run for 2 seconds. Still different from CE: `Wiggle` is linear in time (CE: `smooth`), and
+`FocusOn` starts from a circle of radius 2 (CE: from outside the frame).
 
 Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
 ([#142](https://github.com/johnhenry/ecmanim/issues/142)).
@@ -646,7 +658,8 @@ the same seed, because CE uses Python's `random` and a longer default list.
 | `toOriginalColor()` | Gives the whole family this mobject's own colour. |
 
 These count every family member that draws something, raster `Text` included.
-`setColorByGradient` is different: it is a smooth gradient across one shape.
+`setColorByGradient` on a group does the same as `setSubmobjectColorsByGradient`; on a shape
+it is one smooth gradient across the shape.
 
 ## Debugging: `indexLabels`, `familyTree`, `printFamily`
 

@@ -113,13 +113,14 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
 export interface ApplyWaveConfig extends AnimationConfig {
   direction?: Vec3 | number[];
   amplitude?: number;
+  /** Selects the sine wave, of this wavelength, unless `waveFunc` or `ripples` is given too. */
   wavelength?: number;
   timeWidth?: number;
   /** The shape of one flank of a wave, a function from [0, 1] to [0, 1] (CE
-   *  `wave_func`). Giving this or `ripples` selects CE's wave. Default `smooth`. */
+   *  `wave_func`). Default `smooth`. */
   waveFunc?: (t: number) => number;
   /** How many ripples the wave has, alternately along and against `direction`
-   *  (CE `ripples`). Giving this or `waveFunc` selects CE's wave. Default 1. */
+   *  (CE `ripples`). Default 1. */
   ripples?: number;
 }
 
@@ -137,14 +138,15 @@ function rippleWave(t: number, ripples: number, waveFunc: (t: number) => number)
 }
 
 /**
- * ApplyWave: a transverse wave passes through the mobject. Each point is
- * displaced along `direction` by a sine whose phase depends on the point's
- * position along the perpendicular axis and the (there-and-back) alpha, so the
- * mobject returns to its original shape at alpha=1.
+ * ApplyWave: a transverse wave passes through the mobject, which returns to its
+ * original shape at alpha=1. As in CE, `ripples` ripples whose flanks have the
+ * shape `waveFunc` (default `smooth`), `timeWidth` mobject widths long
+ * altogether, run through it from left to right and displace it along
+ * `direction`.
  *
- * With `waveFunc` or `ripples` it is CE's wave instead: `ripples` ripples of
- * that shape, `timeWidth` mobject widths long, run through the mobject from
- * left to right. `wavelength` is not used then.
+ * With `wavelength`, and neither `waveFunc` nor `ripples`, each point is instead
+ * displaced by a sine whose phase depends on its position along the axis
+ * perpendicular to `direction` and on the there-and-back alpha.
  */
 export class ApplyWave extends Animation {
   direction: number[];
@@ -159,14 +161,14 @@ export class ApplyWave extends Animation {
 
   constructor(mobject: Mobject, config: ApplyWaveConfig = {}) {
     super(mobject, {
-      runTime: config.runTime ?? 1,
       ...config,
+      runTime: config.runTime ?? 2,
     });
     this.direction = config.direction ?? V.UP;
     this.amplitude = config.amplitude ?? 0.2;
     this.wavelength = config.wavelength ?? 1;
     this.timeWidth = config.timeWidth ?? 1;
-    const ceWave = config.waveFunc != null || config.ripples != null;
+    const ceWave = config.waveFunc != null || config.ripples != null || config.wavelength == null;
     this.waveFunc = ceWave ? config.waveFunc ?? rf.smooth : null;
     this.ripples = ceWave ? Math.max(1, Math.round(config.ripples ?? 1)) : null;
     this.startPoints = [];

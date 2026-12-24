@@ -87,10 +87,10 @@ interface ExtraConfig extends AnimationConfig {
   startRadius?: number;
   fillOpacity?: number;
   strokeWidth?: number;
-  /** Flash: stroke width of the rays (CE `line_stroke_width`). Default: `Line`'s, 4. */
+  /** Flash: stroke width of the rays (CE `line_stroke_width`). Default 3. */
   lineStrokeWidth?: number;
   /** Flash and Circumscribe: run a flash of this length along each line, as a
-   *  fraction of it, instead of fading (CE `time_width`). Null or absent: no flash. */
+   *  fraction of it (CE `time_width`). Defaults 1 and 0.3; null: no flash. */
   timeWidth?: number | null;
   /** Wiggle: the point the scaling is about (CE `scale_about_point`). Default the centre. */
   scaleAboutPoint?: Vec3 | number[] | null;
@@ -456,7 +456,8 @@ function setPassingFlashWindow(mobject: any, alpha: number, timeWidth: number): 
   });
 }
 
-// Emit short lines radiating from a point, fading out over the animation.
+// Emit short lines radiating from a point: a flash runs outwards along each
+// (CE), or with `timeWidth: null` they fade out over the animation.
 // Builds a temporary VGroup of Lines; introducer + remover.
 export class Flash extends Animation {
   point: any;
@@ -472,10 +473,10 @@ export class Flash extends Animation {
   timeWidth: number | null;
 
   constructor(point: any, config: ExtraConfig = {}) {
-    const color = config.color ?? "#FFFFFF";
+    const color = config.color ?? "#FFFF00";
     const numLines = config.numLines ?? 12;
     const lineLength = config.lineLength ?? 0.2;
-    const flashRadius = config.flashRadius ?? 0.3;
+    const flashRadius = config.flashRadius ?? 0.1;
     // A caller with a Mobject in hand (not just its raw center) can pass it
     // directly -- lets us inherit its fixed-in-frame/orientation flags below,
     // same detection FocusOn already does for its own `point` parameter.
@@ -488,7 +489,7 @@ export class Flash extends Animation {
       const dir: number[] = [Math.cos(angle), Math.sin(angle), 0];
       const start = V.add(center, V.scale(dir, flashRadius));
       const end = V.add(center, V.scale(dir, flashRadius + lineLength));
-      const line = new Line(start, end, config.lineStrokeWidth != null ? { strokeWidth: config.lineStrokeWidth } : {});
+      const line = new Line(start, end, { strokeWidth: config.lineStrokeWidth ?? 3 });
       line.setColor(color);
       lines.add(line);
     }
@@ -506,7 +507,7 @@ export class Flash extends Animation {
     super(lines, { ...config, introducer: true, remover: true });
     this.point = center;
     this.lines = lines;
-    this.timeWidth = config.timeWidth ?? null;
+    this.timeWidth = config.timeWidth === undefined ? 1 : config.timeWidth;
     // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as a
     // lopsided starburst -- see "camera-facing billboarding" above.
     this._billboard = usesCameraBillboard(config, fixedInFrame, fixedOrientation);
@@ -567,7 +568,7 @@ export class Wiggle extends Animation {
   center: any;
 
   constructor(mobject: any, config: ExtraConfig = {}) {
-    super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config });
+    super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config, runTime: config.runTime ?? 2 });
     this.scaleValue = config.scaleValue ?? 1.1;
     this.rotationAngle = config.rotationAngle ?? 0.01 * V.TAU;
     this.nWiggles = config.nWiggles ?? 6;
@@ -609,14 +610,14 @@ export class Wiggle extends Animation {
   }
 }
 
-// Briefly draw a rectangle (or, with `shape: Circle`, a circle) around the
-// mobject's bounds, then fade. introducer + remover.
+// Run a flash of length `timeWidth` (default 0.3) around the mobject's bounds,
+// along a rectangle or, with `shape: Circle`, a circle. introducer + remover.
 //
-// CE's other looks: `timeWidth` runs a passing flash around the shape instead;
-// `fadeIn: true` fades the shape in and then undraws it from its start, or with
-// `fadeOut: true` as well fades it out again. `fadeOut` defaults to false (CE)
-// when `timeWidth` or `fadeIn` is given, and `timeWidth` is ignored with either
-// fade, as in CE.
+// CE's other looks: `fadeOut: true` draws the shape and then fades it out;
+// `fadeIn: true` fades it in and then undraws it from its start, or with
+// `fadeOut: true` as well fades it out again. `timeWidth` is ignored with
+// either fade, as in CE. `timeWidth: null` without a fade draws the shape and
+// holds it.
 export class Circumscribe extends Animation {
   /** The shape drawn: a Rectangle, or a Circle with `shape: Circle`. */
   rect: any;
@@ -668,8 +669,9 @@ export class Circumscribe extends Animation {
     });
     this.rect = rect;
     this.fadeIn = config.fadeIn ?? false;
-    this.fadeOut = config.fadeOut ?? (!this.fadeIn && config.timeWidth == null);
-    this.timeWidth = this.fadeIn || this.fadeOut ? null : config.timeWidth ?? null;
+    this.fadeOut = config.fadeOut ?? false;
+    const timeWidth = config.timeWidth === undefined ? 0.3 : config.timeWidth;
+    this.timeWidth = this.fadeIn || this.fadeOut ? null : timeWidth;
     // Bug (issue #29): a genuinely-3D (non-fixed) target still rendered as a
     // skewed parallelogram -- see "camera-facing billboarding" above. The
     // rectangle's own LOCAL (origin-centered) points are captured once --
@@ -766,6 +768,7 @@ export class FocusOn extends Animation {
     super(circle, {
       rateFunc: config.rateFunc ?? rf.smooth,
       ...config,
+      runTime: config.runTime ?? 2,
       introducer: true,
       remover: true,
     });

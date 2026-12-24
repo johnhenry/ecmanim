@@ -1171,6 +1171,7 @@ export class Mobject {
       cellAlignment = V.ORIGIN,
       rowAlignments,
       colAlignments,
+      uniformCells = false,
     }: {
       rows?: number;
       cols?: number;
@@ -1191,6 +1192,10 @@ export class Mobject {
        *  `col_alignments`). Wins over `cellAlignment`; also sets the number of
        *  columns when `cols` is not given. */
       colAlignments?: string;
+      /** Give every cell the width of the widest and the height of the tallest
+       *  member. Default false: each column is as wide as its own widest member
+       *  and each row as tall as its own tallest one, as in CE. */
+      uniformCells?: boolean;
     } = {},
   ): this {
     const mobs = this.submobjects;
@@ -1198,8 +1203,8 @@ export class Mobject {
     if (n === 0) return this;
 
     // Resolve rows/cols.
-    let r = rows ?? rowAlignments?.length;
-    let c = cols ?? colAlignments?.length;
+    let r = rows ?? rowAlignments?.length ?? (uniformCells ? undefined : rowHeights?.length);
+    let c = cols ?? colAlignments?.length ?? (uniformCells ? undefined : colWidths?.length);
     if (r === undefined && c === undefined) {
       c = Math.ceil(Math.sqrt(n));
       r = Math.ceil(n / c);
@@ -1212,6 +1217,45 @@ export class Mobject {
     const [bx, by] = Array.isArray(buff) ? buff : [buff, buff];
     const alignX = gridAlignments(colAlignments, c as number, { l: -1, c: 0, r: 1 }, "colAlignments", cellAlignment[0]);
     const alignY = gridAlignments(rowAlignments, r as number, { u: 1, c: 0, d: -1 }, "rowAlignments", cellAlignment[1]);
+
+    // The grid position of the k-th member.
+    const cellOf = (k: number): [number, number] => {
+      // "d" / "u" first: down (or up) the columns; otherwise along the rows.
+      const byColumn = flowOrder[0] === "d" || flowOrder[0] === "u";
+      let row = byColumn ? k % (r as number) : Math.floor(k / (c as number));
+      let col = byColumn ? Math.floor(k / (r as number)) : k % (c as number);
+      if (flowOrder.includes("l")) col = (c as number) - 1 - col;
+      if (flowOrder.includes("u")) row = (r as number) - 1 - row;
+      return [row, col];
+    };
+
+    if (!uniformCells) {
+      if ((r as number) * (c as number) < n) throw new RangeError(`arrangeInGrid: ${r} rows and ${c} columns are too few for ${n} submobjects.`);
+      // CE: each column is as wide as its widest member, each row as tall as its tallest.
+      const sizes = (given: (number | null)[] | undefined, count: number, axis: 0 | 1, name: string): number[] => {
+        if (given && given.length !== count) throw new RangeError(`arrangeInGrid: ${name} has ${given.length} entries for ${count} cells.`);
+        const out = new Array(count).fill(0);
+        mobs.forEach((m, k) => {
+          const i = cellOf(k)[axis === 0 ? 1 : 0];
+          out[i] = Math.max(out[i], axis === 0 ? m.getWidth() : m.getHeight());
+        });
+        return out.map((v, i) => given?.[i] ?? v);
+      };
+      const widths = sizes(colWidths, c as number, 0, "colWidths");
+      const heights = sizes(rowHeights, r as number, 1, "rowHeights");
+      const centres = (list: number[], gap: number): number[] => {
+        let at = 0;
+        return list.map((size) => { const mid = at + size / 2; at += size + gap; return mid; });
+      };
+      const xs = centres(widths, bx), ys = centres(heights, by);
+      mobs.forEach((m, k) => {
+        const [row, col] = cellOf(k);
+        const ax = alignX[col], ay = alignY[row];
+        m.moveTo([xs[col] + (ax * widths[col]) / 2, -ys[row] + (ay * heights[row]) / 2, 0], ax || ay ? [ax, ay, 0] : undefined);
+      });
+      this.center();
+      return this;
+    }
 
     // Cell sizes: use max width/height of submobjects (or provided arrays).
     let cellW = 0;
@@ -1238,19 +1282,7 @@ export class Mobject {
     }
 
     for (let k = 0; k < n; k++) {
-      let row: number;
-      let col: number;
-      if (flowOrder[0] === "d" || flowOrder[0] === "u") {
-        // column-major
-        col = Math.floor(k / (r as number));
-        row = k % (r as number);
-      } else {
-        // row-major (default "rd")
-        row = Math.floor(k / (c as number));
-        col = k % (c as number);
-      }
-      if (flowOrder.includes("l")) col = (c as number) - 1 - col;
-      if (flowOrder.includes("u")) row = (r as number) - 1 - row;
+      const [row, col] = cellOf(k);
       const ax = alignX[col] ?? 0;
       const ay = alignY[row] ?? 0;
       if (ax === 0 && ay === 0) {
@@ -1662,6 +1694,7 @@ export class Mobject {
       cellAlignment?: number[];
       rowAlignments?: string;
       colAlignments?: string;
+      uniformCells?: boolean;
     } = {},
   ): Mobject {
     const { height, width, groupByRows = false, groupByCols = false, ...gridOpts } = opts;

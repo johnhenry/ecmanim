@@ -201,7 +201,7 @@ export class NumberLine extends VGroup {
 
   constructor(config: NumberLineConfig = {}) {
     super();
-    const range = config.xRange ?? config.range ?? [-5, 5, 1];
+    const range = config.xRange ?? config.range ?? [-7, 7, 1]; // CE: the frame half-width, rounded
     this.xMin = range[0];
     this.xMax = range[1];
     this.xStep = range[2] ?? 1;
@@ -1313,6 +1313,7 @@ export class NumberPlane extends Axes {
     super({
       tips: false,
       ...config,
+      axisConfig: { includeTicks: false, ...(config.axisConfig ?? {}) },
       xRange,
       yRange,
       xLength: config.xLength ?? xRange[1] - xRange[0],
@@ -1321,7 +1322,7 @@ export class NumberPlane extends Axes {
     const bg = config.backgroundLineStyle ?? {};
     // manim's key is stroke_color; accept both spellings.
     this.bgColor = bg.strokeColor ?? bg.color ?? "#29ABCA";
-    this.bgStrokeWidth = bg.strokeWidth ?? 1;
+    this.bgStrokeWidth = bg.strokeWidth ?? 2;
     this.bgStrokeOpacity = bg.strokeOpacity ?? 0.3;
 
     this._buildGrid();

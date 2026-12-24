@@ -37,30 +37,73 @@ export class Vector extends Arrow {
 }
 
 export interface DoubleArrowConfig extends ArrowConfig {
+  /** Gap left at each end (default 0.25, as CE); 0 makes the tips touch `start` and `end`. */
+  buff?: number;
   tipLength?: number;
 }
 
-/** A line with an arrowhead at BOTH ends. */
+/** A line with an arrowhead at BOTH ends. The shaft runs between the bases of the two tips. */
 export class DoubleArrow extends Line {
   tipLength: number;
   tipStart: VMobject;
   tipEnd: VMobject;
+  private _fullTipLength: number;
+  private _tipRatio: number;
 
   constructor(
     start: number[] = V.LEFT,
     end: number[] = V.RIGHT,
     config: DoubleArrowConfig = {},
   ) {
-    super(start, end, config);
+    const asOptions = start && !Array.isArray(start) ? (start as DoubleArrowConfig) : undefined; // Line's ({ start, end, ... }) form
+    if (asOptions) config = asOptions;
+    super(
+      asOptions ? { ...config, buff: config.buff ?? 0.25 } as any : start,
+      end,
+      { ...config, buff: config.buff ?? 0.25 }, // CE: DoubleArrow inherits Arrow's MED_SMALL_BUFF
+    );
     // manim DEFAULT_ARROW_TIP_LENGTH, clamped by max_tip_length_to_length_ratio (0.25).
     const ratio = config.maxTipLengthToLengthRatio ?? 0.25;
-    this.tipLength = Math.min(
-      config.tipLength ?? 0.35,
-      ratio * V.distance(this.getStart(), this.getEnd()),
-    );
-    this.tipStart = this._buildTipAt(this.getStart(), this.getEnd());
-    this.tipEnd = this._buildTipAt(this.getEnd(), this.getStart());
+    this._fullTipLength = config.tipLength ?? 0.35;
+    this._tipRatio = ratio;
+    const from = super.getStart(), to = super.getEnd();
+    this.tipLength = Math.min(this._fullTipLength, ratio * V.distance(from, to));
+    this.tipStart = this._buildTipAt(from, to);
+    this.tipEnd = this._buildTipAt(to, from);
     this.add(this.tipStart, this.tipEnd);
+    this._retractShaft();
+  }
+
+  /** The point of the start tip (CE `get_start`). */
+  getStart(): number[] {
+    return this._tipPoint(this.tipStart) ?? super.getStart();
+  }
+
+  /** The point of the end tip (CE `get_end`). */
+  getEnd(): number[] {
+    return this._tipPoint(this.tipEnd) ?? super.getEnd();
+  }
+
+  private _tipPoint(tip: VMobject | undefined): number[] | undefined {
+    return tip && tip.points.length && this.submobjects.includes(tip) ? tip.points[0] : undefined;
+  }
+
+  /** Move the arrow so its two tips point at `start` and `end`; they are sized for the new length. */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    super.putStartAndEndOn(start, end);
+    this.tipLength = Math.min(this._fullTipLength, this._tipRatio * V.distance(start, end));
+    this.tipStart.points = this._buildTipAt(start, end).points;
+    this.tipEnd.points = this._buildTipAt(end, start).points;
+    this._retractShaft();
+    return this;
+  }
+
+  /** Cut the shaft back from the points of the attached tips to their bases (CE `add_tip`). */
+  private _retractShaft(): void {
+    const base = (tip: VMobject) => (this.submobjects.includes(tip) ? V.midpoint(tip.points[3], tip.points[6]) : undefined);
+    const from = super.getStart(), to = super.getEnd();
+    if (V.distance(from, to) < 1e-9) return;
+    this._setShaftEnds(base(this.tipStart) ?? from, base(this.tipEnd) ?? to);
   }
 
   // Build a filled triangular tip located AT `at`, pointing away from `from`.

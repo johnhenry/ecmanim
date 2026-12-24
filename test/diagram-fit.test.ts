@@ -43,9 +43,9 @@ test("short labels keep exactly the historical geometry", () => {
     assert.ok(Math.abs(box(board, id).getWidth() - 1.8) < 1e-12);
     assert.ok(Math.abs(box(board, id).getHeight() - 0.9) < 1e-12);
   }
-  const p = edge(board, "A->B").points;
-  assert.deepEqual([p[0][0], p[0][1]].map((v: number) => +v.toFixed(6)), [-1.850864, -0.429239]);
-  assert.deepEqual([p[3][0], p[3][1]].map((v: number) => +v.toFixed(6)), [-1.149136, -0.370761]);
+  const e = edge(board, "A->B"), from = e.getStart(), to = e.getEnd(); // the shaft itself stops at the tip's base (#127)
+  assert.deepEqual([from[0], from[1]].map((v: number) => +v.toFixed(6)), [-1.850864, -0.429239]);
+  assert.deepEqual([to[0], to[1]].map((v: number) => +v.toFixed(6)), [-1.149136, -0.370761]);
 });
 
 test("layoutDiagram without nodeSizes is unchanged even for long labels", () => {
@@ -62,7 +62,8 @@ test("3-node chain with one long label: no node overlap, layers keep clearance",
 
 test("edges still end near their box borders (same offset as for fitting boxes)", () => {
   const board: any = buildBoard(parseDiagram("A[Start] --> B[A really quite long node label]\nB --> C[End]"));
-  const ab = edge(board, "A->B").points, bc = edge(board, "B->C").points;
+  const ends = (e: any) => [e.getStart(), e.getEnd()]; // start to the tip's point
+  const ab = ends(edge(board, "A->B")), bc = ends(edge(board, "B->C"));
   const a = bounds(box(board, "A")), b = bounds(box(board, "B")), c = bounds(box(board, "C"));
   const first = ab[0], last = ab[ab.length - 1];
   assert.ok(Math.abs(first[0] - a.r) < 0.4 && first[0] >= a.r - 1e-6, `start ${first[0]} vs ${a.r}`);

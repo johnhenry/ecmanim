@@ -162,6 +162,23 @@ export class Line extends VMobject {
     this.setPointsAsCorners([start, end]);
     return this;
   }
+
+  /**
+   * Move the ends of the drawn shaft, leaving everything else (tips) alone. A
+   * straight shaft is laid again between the two points; a curved one keeps its
+   * shape and is turned and scaled to fit (CE `put_start_and_end_on`).
+   */
+  protected _setShaftEnds(start: number[], end: number[]): void {
+    const from = this.points[0], to = this.points[this.points.length - 1];
+    const chord = V.sub(to, from), target = V.sub(end, start);
+    if (this._straightPath || V.length(chord) < 1e-9 || V.length(target) < 1e-9) {
+      this.setPointsAsCorners([start, end]);
+      return;
+    }
+    const k = V.length(target) / V.length(chord);
+    const turn = V.angleOf(target) - V.angleOf(chord);
+    this.points = this.points.map((p) => V.add(start, V.rotateVector(V.scale(V.sub(p, from), k), turn, V.OUT)));
+  }
 }
 
 export interface DashedLineConfig extends LineConfig {
@@ -297,6 +314,26 @@ export class Arrow extends Line {
     this.buildTip();
   }
 
+  /** The attached tip, or undefined when it has been removed. */
+  private _attachedTip(): ArrowTip | undefined {
+    return this.tip && this.submobjects.includes(this.tip) ? (this.tip as unknown as ArrowTip) : undefined;
+  }
+
+  /** The end of the arrow: the point of its tip (CE `get_end`). The shaft itself stops at the tip's base. */
+  getEnd(): number[] {
+    const tip = this._attachedTip();
+    return tip && tip.points.length ? tip.getTipPoint() : super.getEnd();
+  }
+
+  /** Move the arrow so it runs from `start` to the tip's point at `end`. The tip follows and is sized for the new length. */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    const tip = this._attachedTip();
+    super.putStartAndEndOn(start, end);
+    // Keep the tip mobject and its style; only its outline is laid again.
+    if (tip) tip.points = this._layTip().points;
+    return this;
+  }
+
   // Trim the shaft by `buff` at each end so the tip does not overshoot.
   private _applyBuff(): void {
     if (this.buff <= 0) return;
@@ -319,22 +356,36 @@ export class Arrow extends Line {
     if (this.strokeWidth > maxStroke) this.strokeWidth = maxStroke;
   }
 
+  /** Build the tip at the end of the arrow and stop the shaft at its base (CE `add_tip`). */
   buildTip(): this {
+    // Building again after the old tip was taken off: the shaft still stops at
+    // that tip's base, so go back to the point it had first.
+    const old = this.tip as unknown as ArrowTip | undefined;
+    if (old && old.points.length && V.equals(old.getBase(), super.getEnd(), 1e-6)) {
+      this._setShaftEnds(super.getStart(), old.getTipPoint());
+    }
+    this.tip = this._layTip() as unknown as VMobject;
+    this.add(this.tip);
+    return this;
+  }
+
+  /** A new tip whose point is at the end of the full-length shaft; the shaft is then cut back to its base. */
+  private _layTip(): ArrowTip {
     const TipClass = this.tipShape ?? ArrowTriangleFilledTip;
     // manim get_default_tip_length: min(tip_length, max_ratio * length).
-    const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this.getEnd()));
+    const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(super.getStart(), super.getEnd()));
     const tip: ArrowTip = new TipClass({ tipLength }) as ArrowTip;
     tip.setColor(this.strokeColor);
     tip.fillOpacity = 1;
-    const s = this.getStart();
-    const e = this.getEnd();
+    const s = super.getStart();
+    const e = super.getEnd();
     const dir = V.normalize(V.sub(e, s));
     const angle = V.angleOf(dir);
     tip.rotate(angle - tip.getTipAngle(), { aboutPoint: tip.getTipPoint() });
     tip.shift(V.sub(e, tip.getTipPoint()));
-    this.tip = tip as unknown as VMobject;
-    this.add(this.tip);
-    return this;
+    // The tip is flat in the XY plane, so its base is only on the shaft when the shaft is too.
+    if (V.distance(s, e) > 1e-9 && Math.abs(dir[2]) < 1e-9) this._setShaftEnds(s, tip.getBase());
+    return tip;
   }
 }
 

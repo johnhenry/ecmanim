@@ -32,8 +32,8 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `arrangeInGrid` / `getGrid` options `colAlignments`, `rowAlignments` and `cellAlignment`, and all eight `flowOrder` values (#134). New on every mobject: `setSubmobjectColorsByGradient`, `setColorsByRadialGradient`, `setSubmobjectColorsByRadialGradient`, `fadeTo` and `toOriginalColor`. A `flowOrder` with `l` or `u` used to be laid out as `"rd"` or `"dr"`; it now runs left or up.
-- CE options on indication animations (#143): `Flash` `lineStrokeWidth` and `timeWidth`; `Wiggle` `scaleAboutPoint` and `rotateAboutPoint`; `ApplyWave` `waveFunc` and `ripples`; `Circumscribe` `shape`, `strokeWidth`, `timeWidth` and `fadeIn`. Defaults are unchanged.
-- `VMobject.roundCorners(radius | radii)` with true arcs, and one radius per corner for `Polygram.roundCorners`, `RoundedRectangle` and `SurroundingRectangle` (#149). A single number still draws the bevel there.
+- CE options on indication animations (#143): `Flash` `lineStrokeWidth` and `timeWidth`; `Wiggle` `scaleAboutPoint` and `rotateAboutPoint`; `ApplyWave` `waveFunc` and `ripples`; `Circumscribe` `shape`, `strokeWidth`, `timeWidth` and `fadeIn`.
+- `VMobject.roundCorners(radius | radii)` with true arcs, and one radius per corner for `Polygram.roundCorners`, `RoundedRectangle` and `SurroundingRectangle` (#149).
 - `SurroundingRectangle` / `BackgroundRectangle` over an array of mobjects and `buff: [x, y]`; `Cross` `strokeColor`; `LabeledLine` / `LabeledArrow` mobject labels, `labelConfig`, `boxConfig` and `frameConfig` (#157).
 - `NumberPlane` options `fadedLineRatio` (default 1, no faded lines) and `fadedLineStyle` (#128).
 - `StreamLines` option `integrator: "euler"` (#129): builds the lines as Manim CE does (start points on the grid with CE's seeded noise, forward Euler steps of `dt`, stop on leaving the ranges grown by `padding`, every k-th point kept, smooth curve), with CE's defaults for the ranges, and the options `noiseFactor`, `padding`, `zRange` and `threeDimensions`. The default stays `"rk4"` and builds the same lines as before. See `docs/manim-helpers.md`.
@@ -131,6 +131,16 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Changed (breaking)
 
+- **Defaults now match Manim CE.** Each entry says how to get the old output back.
+  - `Arrow` and `DoubleArrow` shafts stop at the base of the tip, and `DoubleArrow` has a default `buff` of 0.25 (#127). `getStart()` / `getEnd()` still give the ends of the arrow including its tips, but the last of an arrow's `points` is now the tip's base. This includes axis tips. `putStartAndEndOn` moves the tips too. Pass `buff: 0` for the old `DoubleArrow` length; the shaft under the tip has no option.
+  - `NumberLine` runs over `[-7, 7, 1]` by default; `NumberPlane` grid lines are 2 wide and its axes have no ticks (#128). Before: `xRange: [-5, 5, 1]`; `backgroundLineStyle: { strokeWidth: 1 }, axisConfig: { includeTicks: true }`.
+  - `arrangeInGrid` sizes each column and row by its own members, and throws when there are too few cells (#134). Before: `uniformCells: true`. `Table` and `Matrix` are laid out as before.
+  - `setColorByGradient` on a group colours its members in sequence (#134); it used to draw nothing. A single shape keeps its smooth gradient.
+  - `Flash` is yellow and closer in, with thinner rays and a flash running along them (#143). Before: `{ color: "#FFFFFF", flashRadius: 0.3, lineStrokeWidth: 4, timeWidth: null }`.
+  - `Circumscribe` runs a flash around the shape (#143). Before: `fadeOut: true`.
+  - `Wiggle`, `ApplyWave` and `FocusOn` take 2 seconds, and `ApplyWave` draws CE's single ripple (#143). Before: `runTime: 1`, and `wavelength: 1` for the sine wave.
+  - `roundCorners`, `RoundedRectangle` and `SurroundingRectangle` round corners with true arcs instead of a bevel (#149), diagram boxes included. There is no option for the bevel; build a `Polygram` from the cut points.
+  - `BackgroundRectangle` is filled with `config.background` (#157), so nothing changes on black. Before: `color: BLACK`.
 - `new FadeIn(a, b, c, config?)` and `new FadeOut(a, b, c, config?)` fade several mobjects as one group, as manim does (#142). (Listed under breaking only because the call replaces a thrown error.) Every other animation still throws a `TypeError` on a stray positional mobject.
 
 ### Fixed

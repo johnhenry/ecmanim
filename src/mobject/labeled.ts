@@ -108,7 +108,8 @@ export class LabeledArrow extends Arrow {
   ) {
     super(start, end, config);
     this.labelPosition = config.labelPosition ?? 0.5;
-    const parts = attachLabel(this, this.pointFromProportion(this.labelPosition), config);
+    // CE measures from the start to the tip's point, not along the shaft, which stops at the tip's base.
+    const parts = attachLabel(this, V.lerp(this.getStart(), this.getEnd(), this.labelPosition), config);
     this.label = parts.label;
     this.frame = parts.frame;
     if (parts.labelFrame) this.labelFrame = parts.labelFrame;

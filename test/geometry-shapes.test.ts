@@ -110,10 +110,10 @@ test("DoubleArrow has tips near both ends", () => {
   const end = [2, 0, 0];
   const da = new DoubleArrow(start, end);
   assert.equal(da.submobjects.length, 2);
-  // Each tip's bounding-box center should lie near one of the endpoints.
+  // Each tip's bounding-box center should lie near one of the endpoints (0.25 of buff, 0.175 of half a tip).
   const centers = da.submobjects.map((m) => m.getCenter());
-  const nearStart = centers.some((c) => V.distance(c, start) < 0.4);
-  const nearEnd = centers.some((c) => V.distance(c, end) < 0.4);
+  const nearStart = centers.some((c) => V.distance(c, start) < 0.45);
+  const nearEnd = centers.some((c) => V.distance(c, end) < 0.45);
   assert.ok(nearStart, "a tip should sit near the start");
   assert.ok(nearEnd, "a tip should sit near the end");
 });
