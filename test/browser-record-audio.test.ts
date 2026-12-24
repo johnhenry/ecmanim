@@ -1,0 +1,102 @@
+// record() / recordMp4() with `audio: true` in a real Chromium: a beep that a
+// stub speech service returns must be in the file, at its scene time.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { launchBrowser, startSourceServer } from "./_browser_util.ts";
+
+const RATE = 48000;
+/** A 16-bit mono WAV: a 1 kHz tone of `seconds`. */
+function beep(seconds: number): Buffer {
+  const n = Math.round(RATE * seconds);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28);
+  b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(20000 * Math.sin((2 * Math.PI * 1000 * i) / RATE)), 44 + i * 2);
+  return b;
+}
+
+const page_html = (entry: string) => `<!doctype html><script type="importmap">{"imports":{
+  "mp4-muxer":"/node_modules/mp4-muxer/build/mp4-muxer.mjs","three":"/node_modules/three/build/three.module.js"}}</script>
+<button>go</button><script type="module">
+import * as E from "/src/${entry}.ts";
+const provider = E.openaiBlobProvider({ baseUrl: "/tts" });
+E.registerTTSProvider(provider);
+class S extends E.Scene {
+  async construct() {
+    await this.wait(0.5);
+    await E.voiceover(this, "beep", async () => {
+      this.add(new E.Square({ sideLength: 4, fillOpacity: 1, color: "#FFFFFF" }));
+      await this.wait(0.5);
+    }, { provider: "openai" });
+    await this.wait(0.5);
+  }
+}
+window.run = async (how, options) => {
+  provider.clear(); // ask the slow service again
+  const blob = await E[how](S, { pixelWidth: 160, pixelHeight: 90, fps: 20, ...options });
+  const bytes = await blob.arrayBuffer();
+  let onset = null, length = null, sound = null;
+  try {
+    const a = await new OfflineAudioContext(1, 1, ${RATE}).decodeAudioData(bytes.slice(0));
+    const d = a.getChannelData(0);
+    let first = -1, last = -1;
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.1) { if (first < 0) first = i; last = i; }
+    sound = a.duration; onset = first / ${RATE}; length = (last - first) / ${RATE};
+  } catch {}
+  const v = document.createElement("video");
+  v.muted = true; v.src = URL.createObjectURL(blob);
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
+  if (v.duration === Infinity) { await new Promise((r) => { v.ondurationchange = r; v.currentTime = 1e9; }); }
+  return { type: blob.type, size: blob.size, video: v.duration, sound, onset, length };
+};
+window.ready = true;
+</script>`;
+
+const near = (a: number, b: number, eps: number, what: string) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a}, expected ${b} within ${eps}`);
+
+test("recordings with audio: true carry the narration at its scene time; without it they are silent", async (t) => {
+  const b = await launchBrowser();
+  if (!b.ok) {
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
+    t.skip(b.reason);
+    return;
+  }
+  const server = await startSourceServer({
+    "/2d.html": { body: page_html("browser"), type: "text/html" },
+    "/gl.html": { body: page_html("browser-three"), type: "text/html" },
+  });
+  try {
+    for (const entry of ["2d", "gl"]) {
+      const page = await b.browser.newPage();
+      await page.route("**/tts/audio/speech", async (route: any) => {
+        await new Promise((r) => setTimeout(r, 400)); // a slow service must not shift anything
+        await route.fulfill({ contentType: "audio/wav", body: beep(0.5) });
+      });
+      await page.goto(`${server.url}/${entry}.html`);
+      await page.waitForFunction("window.ready === true");
+      await page.click("button");
+      const run = (how: string, options: object) => page.evaluate(([h, o]: any) => (window as any).run(h, o), [how, options]);
+
+      const mp4 = await run("recordMp4", { audio: true });
+      assert.match(mp4.type, /^video\/mp4; codecs="[^"]+, (mp4a\.40\.2|opus)"$/);
+      near(mp4.onset, 0.5, 0.06, `${entry} mp4 onset`);
+      near(mp4.length, 0.5, 0.06, `${entry} mp4 beep length`);
+      near(mp4.video, 1.5, 0.1, `${entry} mp4 duration`);
+
+      const webm = await run("record", { audio: true });
+      assert.equal(webm.type, "video/webm");
+      // Real time: the slow service is left out, a short lead before the sound is not.
+      near(webm.onset, 0.65, 0.2, `${entry} webm onset`);
+      near(webm.length, 0.5, 0.15, `${entry} webm beep length`);
+      near(webm.sound, 1.65, 0.3, `${entry} webm duration`);
+
+      const silent = await run("recordMp4", {});
+      assert.equal(silent.sound, null, `${entry}: no audio track by default`);
+      await page.close();
+    }
+  } finally {
+    await server.close();
+    await b.close();
+  }
+});

@@ -15,14 +15,19 @@ import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
+import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
+import type { PlacedSound } from "./scene_audio.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
 
-// Voiceover in the browser: live speech through the Web Speech API. Spoken, not
-// recorded: the audio is never part of record()/recordMp4()/... output.
+// Voiceover in the browser: live speech through the Web Speech API (spoken, not
+// recorded: never part of record()/recordMp4()/... output), and OpenAI or
+// ElevenLabs clips as Blob URLs, which `audio: true` puts into a recording.
 export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
 export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
+export { openaiBlobProvider, elevenLabsBlobProvider } from "./voiceover/blob-tts.ts";
+export type { BlobTTSProvider, BlobTTSProviderOptions, BlobTTSResult } from "./voiceover/blob-tts.ts";
 export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
 export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
 export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
@@ -47,6 +52,10 @@ export interface ThreeOptions {
   three?: any;
   /** recordMp4() only: the `mp4-muxer` module, when the page cannot import it by name. */
   mp4Muxer?: any;
+  /** Put `scene.sounds` (addSound(), voiceover()) into the recording, and play
+   *  them in play(). Off by default. record() needs a user gesture on the page
+   *  first, as any audio does; recordMp4() does not. */
+  audio?: boolean;
   /** play() only: aborting stops playback (including `loop: true`) and
    *  rejects play() with `signal.reason`. */
   signal?: AbortSignal;
@@ -95,14 +104,28 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
+  const playing: HTMLAudioElement[] = [];
+  signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); }, { once: true });
+
   try {
     do {
       const scene = makeScene(sceneOrConstruct, { fps, camera });
-      const start = performance.now();
+      let start = performance.now();
+      // Waiting for a voiceover clip is not scene time (see browser.ts).
+      scene.onExternalWait = (ms) => { start += ms; };
       let frame = 0;
+      const played = new Set<PlacedSound>();
       scene.frameHandler = async (mobjects: any) => {
         signal?.throwIfAborted();
         renderer.render(mobjects);
+        if (options.audio) {
+          for (const s of scene.sounds) {
+            if (played.has(s) || (s.time ?? 0) > scene.time) continue;
+            played.add(s);
+            const a = playSound(s);
+            if (a) playing.push(a);
+          }
+        }
         frame++;
         const target = start + (frame * 1000) / fps;
         while (performance.now() < target) await abortableFrame(signal);
@@ -135,6 +158,14 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
   const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
+
+  if (options.audio) {
+    const scene = makeScene(sceneOrConstruct, { fps, camera });
+    scene.acceptsEvents = options.liveInput === true;
+    return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
+      canvas, fps, bitrate: options.bitrate, render: (mobjects) => renderer.render(mobjects),
+    });
+  }
 
   const stream = canvas.captureStream(0);
   const track = stream.getVideoTracks()[0];
@@ -197,6 +228,7 @@ export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {
   canvas.height = pixelHeight;
   const encoder = await createMp4FrameEncoder({
     width: pixelWidth, height: pixelHeight, fps, bitrate: options.bitrate, muxer: options.mp4Muxer,
+    ...(options.audio ? { audio: await requireAudioCodec() } : {}),
   });
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
   const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
@@ -212,7 +244,7 @@ export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {
     };
     await runConstruct(sceneOrConstruct, scene);
     if (encoder.frames === 0) throw new Error("recordMp4() produced no frames");
-    return await encoder.finish();
+    return await encoder.finish(options.audio ? await mixSounds(scene.sounds, encoder.frames / fps) : null);
   } catch (e) {
     encoder.abort();
     throw e;

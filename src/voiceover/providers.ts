@@ -202,7 +202,9 @@ export function timingSidecarPath(audioFile: string): string {
  * it is not valid, or it names another audio file.
  */
 export async function readTimingSidecar(audioFile: string): Promise<VoiceTimingSidecar | null> {
-  const { fs, path } = await nodeMods();
+  let mods: Awaited<ReturnType<typeof nodeMods>>;
+  try { mods = await nodeMods(); } catch { return null; } // no file system (a browser)
+  const { fs, path } = mods;
   let raw: any;
   try { raw = JSON.parse(fs.readFileSync(timingSidecarPath(audioFile), "utf8")); } catch { return null; }
   if (!raw || typeof raw !== "object" || raw.version !== 1) return null;

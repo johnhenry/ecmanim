@@ -7,6 +7,8 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
+import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
+import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
@@ -46,10 +48,13 @@ export type {
   PlaybackPosition, SavePositionOptions, PageTransitionOptions, PageTransitionHandle,
 } from "./page_transition.ts";
 
-// Voiceover in the browser: live speech through the Web Speech API. Spoken, not
-// recorded: the audio is never part of record()/recordMp4()/... output.
+// Voiceover in the browser: live speech through the Web Speech API (spoken, not
+// recorded: never part of record()/recordMp4()/... output), and OpenAI or
+// ElevenLabs clips as Blob URLs, which `audio: true` puts into a recording.
 export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
 export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
+export { openaiBlobProvider, elevenLabsBlobProvider } from "./voiceover/blob-tts.ts";
+export type { BlobTTSProvider, BlobTTSProviderOptions, BlobTTSResult } from "./voiceover/blob-tts.ts";
 export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
 export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
 export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
@@ -67,6 +72,10 @@ export interface BrowserOptions {
   camera?: any;
   mimeType?: string;
   bitrate?: number;
+  /** Recorders: put `scene.sounds` (addSound(), voiceover()) into the file. Off
+   *  by default. record() needs a user gesture on the page first, as any audio
+   *  does; recordMp4() does not. GIF, APNG and ZIP have no sound. */
+  audio?: boolean;
   /** play() only: aborting stops playback (including `loop: true`) and
    *  rejects play() with `signal.reason`. */
   signal?: AbortSignal;
@@ -101,7 +110,10 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
 
   do {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
-    const start = performance.now();
+    let start = performance.now();
+    // Waiting for a voiceover clip is not scene time: go on from here instead
+    // of racing the picture ahead of the clip to catch up.
+    scene.onExternalWait = (ms) => { start += ms; };
     let frame = 0;
     const played = new Set<any>();
     scene.frameHandler = async (mobjects: any) => {
@@ -126,15 +138,6 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   } while (loop);
 
   return { canvas };
-}
-
-function playSound(s: any) {
-  try {
-    const audio = new Audio(s.file);
-    audio.volume = Math.max(0, Math.min(1, s.gain ?? 1));
-    audio.play().catch(() => {});
-    return audio;
-  } catch { /* no audio available */ }
 }
 
 // Load an SVG file into an SVGMobject (browser: fetch the URL).
@@ -170,6 +173,14 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   const ctx = canvas.getContext("2d");
   const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
   const renderer = new CanvasRenderer(ctx, camera);
+
+  if (options.audio) {
+    const scene = makeScene(sceneOrConstruct, { fps, camera });
+    scene.acceptsEvents = options.liveInput === true;
+    return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
+      canvas, fps, mimeType: options.mimeType, bitrate: options.bitrate, render: (mobjects) => renderer.renderScene(mobjects),
+    });
+  }
 
   const stream = canvas.captureStream(0);
   const track = stream.getVideoTracks()[0];
@@ -261,7 +272,7 @@ async function driveFrames(
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame };
+  return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame, sounds: scene.sounds };
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +341,20 @@ export async function recordMp4(sceneOrConstruct: any, options: BrowserOptions =
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
   const bitrate = options.bitrate ?? 8_000_000;
+
+  if (options.audio) {
+    const encoder = await createMp4FrameEncoder({
+      width: pixelWidth, height: pixelHeight, fps, bitrate, audio: await requireAudioCodec(), muxer: await loadMp4Muxer(),
+    });
+    try {
+      const { frames, sounds } = await driveFrames(sceneOrConstruct, { ...options, pixelWidth, pixelHeight, fps }, (_ctx, canvas) => encoder.addFrame(canvas));
+      if (frames === 0) throw new Error("recordMp4() produced no frames");
+      return await encoder.finish(await mixSounds(sounds, frames / fps));
+    } catch (e) {
+      encoder.abort();
+      throw e;
+    }
+  }
 
   // Pick a supported codec: prefer H.264, fall back to VP9.
   const avc = "avc1.42001f";

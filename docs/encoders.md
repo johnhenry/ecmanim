@@ -79,6 +79,9 @@ then saves the file through a temporary link:
 `VideoEncoder` / `VideoFrame` are missing, and when the browser supports neither
 codec. `recordGif` takes `maxColors` (2 to 256, default 256).
 
+`record` and `recordMp4` leave sound out unless called with `audio: true`; see
+[Sound in a recording](voiceover.md#sound-in-a-recording).
+
 ```js
 import { recordMp4, downloadMp4 } from "@johnhenry/ecmanim/browser";
 
