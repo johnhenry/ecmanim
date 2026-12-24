@@ -3,6 +3,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
+import type { Mobject } from "./Mobject.ts";
 import { Arrow, Line } from "./geometry.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
@@ -86,6 +87,16 @@ export class DoubleArrow extends Line {
 
   private _tipPoint(tip: VMobject | undefined): number[] | undefined {
     return tip && tip.points.length && this.submobjects.includes(tip) ? tip.points[0] : undefined;
+  }
+
+  /** As `Mobject.become`; `tipStart` and `tipEnd` are then the copied tips, so the ends stay right. */
+  become(mobject: Mobject, options: Parameters<VMobject["become"]>[1] = {}): this {
+    const other = mobject as DoubleArrow;
+    const from = mobject.submobjects.indexOf(other.tipStart), to = mobject.submobjects.indexOf(other.tipEnd);
+    super.become(mobject, options);
+    if (from >= 0) this.tipStart = this.submobjects[from] as VMobject;
+    if (to >= 0) this.tipEnd = this.submobjects[to] as VMobject;
+    return this;
   }
 
   /** Move the arrow so its two tips point at `start` and `end`; they are sized for the new length. */

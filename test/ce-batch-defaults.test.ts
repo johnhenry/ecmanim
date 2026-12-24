@@ -78,6 +78,15 @@ test("putStartAndEndOn moves the tips along", () => {
   nearPt(d.points[0], [0, 0.35]); nearPt(shaftEnd(d), [0, 3.65]);
 });
 
+test("become keeps the tips attached", () => {
+  const a = new Arrow([0, 0, 0], [4, 0, 0]).become(new Arrow([0, 0, 0], [0, 4, 0]));
+  nearPt(a.getEnd(), [0, 3.75]);
+  assert.equal(a.tip, a.submobjects[0]);
+  const d = new DoubleArrow([0, 0, 0], [4, 0, 0]).become(new DoubleArrow([0, 0, 0], [0, 4, 0]));
+  nearPt(d.getStart(), [0, 0.25]); nearPt(d.getEnd(), [0, 3.75]);
+  nearPt(d.putStartAndEndOn([0, 0, 0], [1, 0, 0]).getEnd(), [1, 0]);
+});
+
 test("DoubleArrow: CE's default buff and a shaft between the tip bases; buff 0 for the old length", () => {
   const d = new DoubleArrow([-2, 0, 0], [2, 0, 0]);
   nearPt(d.getStart(), [-1.75, 0]); nearPt(d.getEnd(), [1.75, 0]);

@@ -3,6 +3,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
+import type { Mobject } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
@@ -323,6 +324,14 @@ export class Arrow extends Line {
   getEnd(): number[] {
     const tip = this._attachedTip();
     return tip && tip.points.length ? tip.getTipPoint() : super.getEnd();
+  }
+
+  /** As `Mobject.become`; `tip` is then the copied tip, so the ends stay right. */
+  become(mobject: Mobject, options: Parameters<VMobject["become"]>[1] = {}): this {
+    const at = mobject.submobjects.indexOf((mobject as Arrow).tip);
+    super.become(mobject, options);
+    if (at >= 0) this.tip = this.submobjects[at] as VMobject;
+    return this;
   }
 
   /** Move the arrow so it runs from `start` to the tip's point at `end`. The tip follows and is sized for the new length. */
