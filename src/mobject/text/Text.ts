@@ -10,7 +10,7 @@
 // legacy raster canvas behaviour (`_isText` + a bounding box the renderer's
 // drawText special-cases). This keeps the browser demos and font-less Node
 // working. The raster class is still exported as RasterText and is what
-// DecimalNumber builds on.
+// RasterDecimalNumber builds on.
 
 import { Mobject } from "../Mobject.ts";
 import type { MobjectConfig } from "../Mobject.ts";

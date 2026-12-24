@@ -25,6 +25,7 @@
 
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Text, RasterText } from "../mobject/text/Text.ts";
+import { DecimalNumber } from "../mobject/value_tracker.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { NumberPlane, PolarPlane } from "../mobject/coordinate_systems.ts";
 import { BackgroundRectangle } from "../mobject/shape_matchers.ts";
@@ -191,7 +192,7 @@ function locationOf(m: any, id: string, locs: InspectOptions["locations"]): stri
 }
 
 function isTextual(m: any): boolean {
-  if (m instanceof Text || m instanceof RasterText) return true;
+  if (m instanceof Text || m instanceof RasterText || m instanceof DecimalNumber) return true;
   // Paragraph / Code / MathTex are measured whole (see measureText)
   return !!(m && ((m.lines && typeof m.alignment === "string") || (m.codeLines && m.codeTokens) || (typeof m.tex === "string" && Array.isArray(m.texStrings))));
 }

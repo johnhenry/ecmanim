@@ -8,7 +8,7 @@
 // the zero tick keeps no label (as the ref removes it).
 
 import {
-  Scene, Rectangle, Group, Line, Text, DecimalNumber, scaleLinear, scaleBand,
+  Scene, Rectangle, Group, Line, Text, RasterDecimalNumber, scaleLinear, scaleBand,
   scaleOrdinal, schemeTableau10, group as groupBy, ascending, rangeOf, pairs,
   utcFormat, dataJoin, interpolateFrames, rankFrame, tweenTo, AnimationGroup,
   rate_functions, format,
@@ -54,7 +54,7 @@ class BarChartRace extends Scene {
       rect.moveTo([g.cx, g.cy, 0]);
       const name = new Text(d.key, { fontSize: f.len(12), weight: "bold", color: "#000" });
       name.moveTo(g.nameAt(name.getWidth()));
-      const value = new DecimalNumber(d.value, { numDecimalPlaces: 0, fontSize: f.len(12), color: "#000", fillOpacity: 0.7, edgeToFix: [1, 0, 0] });
+      const value = new RasterDecimalNumber(d.value, { numDecimalPlaces: 0, fontSize: f.len(12), color: "#000", fillOpacity: 0.7, edgeToFix: [1, 0, 0] });
       value.moveTo(g.valueEdge, [1, 0, 0]);
       const bar = new Group(rect, name, value) as any;
       bar.__parts = { rect, name, value };
@@ -114,7 +114,7 @@ class BarChartRace extends Scene {
     // White mask standing in for the SVG viewport clip below the chart.
     const mask = new Rectangle({ width: f.len(width + 40), height: f.len(80), fillColor: "#fff", fillOpacity: 1, strokeWidth: 0 });
     mask.moveTo(f.pt(width / 2, height + 40));
-    const ticker = new DecimalNumber(2000, { numDecimalPlaces: 0, groupWithCommas: false, fontSize: f.len(barSize), weight: "bold", color: "#000" });
+    const ticker = new RasterDecimalNumber(2000, { numDecimalPlaces: 0, groupWithCommas: false, fontSize: f.len(barSize), weight: "bold", color: "#000" });
     const tickerAt = f.pt(width - 6, marginTop + barSize * (n - 0.45));
     ticker.moveTo(tickerAt, [1, 0, 0]);
     this.addForegroundMobject(axisLayer, mask, ticker);

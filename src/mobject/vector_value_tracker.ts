@@ -1,7 +1,7 @@
 // VectorDecimalNumber: a live number rendered as crisp vector glyph OUTLINES
-// (one VMobject per character), so it scales cleanly and exports to SVG — unlike
-// the raster-backed DecimalNumber. Reuses the VText/opentype glyph pipeline and
-// mirrors DecimalNumber's formatting + edge-fix-on-change behavior.
+// (one VMobject per character), so it scales cleanly and exports to SVG.
+// DecimalNumber (value_tracker.ts) is built on it; RasterDecimalNumber is the
+// canvas-text one. Reuses the VText/opentype glyph pipeline.
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import { Color } from "../core/color.ts";

@@ -455,8 +455,8 @@ Assigning scales the built mobject about its centre by `new / old`; a size that 
 positive finite number throws a `RangeError`. For `MathTex` the size is the height the
 whole formula is scaled to, not a per-glyph size, as for its option. Unlike Manim CE, the
 value read back is the size last given: `scale()` does not change it. `RasterText` (and so
-`DecimalNumber`) keeps `fontSize` as a plain field; `VectorDecimalNumber.fontSize` can be
-assigned ([docs/primitives.md](primitives.md#vectordecimalnumber)). `measureText()` reports `fontSize: 0`
+`RasterDecimalNumber`) keeps `fontSize` as a plain field; the `fontSize` of `DecimalNumber`,
+`Integer` and `VectorDecimalNumber` can be assigned ([docs/primitives.md](primitives.md#vectordecimalnumber)). `measureText()` reports `fontSize: 0`
 for a formula, as before.
 
 ## Typed `.animate` and closed option types
@@ -679,7 +679,7 @@ Options: `labelHeight` (default 0.15), `backgroundStrokeWidth` (default 5) and
 readable on top of the shape it labels, and `raster`. Other options (`color`,
 `font`, ...) go to each label.
 
-Each label is a vector `Text`. `{ raster: true }` builds `Integer` labels
+Each label is a vector `Text`. `{ raster: true }` builds `RasterInteger` labels
 instead, which are canvas text: cheaper when there are hundreds of parts, but
 canvas text has no outline. `Text` is also canvas text when no vector font is
 loaded (in the browser before a font has loaded, or in Node outside `render()`
@@ -1096,7 +1096,7 @@ There are two versions with the same name.
   (`ArrayBuffer` or a typed array), an `http(s):` URL, or a parsed opentype.js
   font. The family is registered for vector text and also with the canvas
   (`@napi-rs/canvas` `GlobalFonts`), so text the canvas draws (`RasterText`,
-  `DecimalNumber`, `Text`'s raster fallback) uses the same font for the same
+  `RasterDecimalNumber`, `Text`'s raster fallback) uses the same font for the same
   name. The canvas is loaded lazily, so the canvas registration is queued and
   applied when a render, a frame seeker, a parallel worker or the CLI sets up
   its fonts (at once if that has already happened). `registerFontSync(source, family)` does the same without a
@@ -1114,7 +1114,7 @@ What it does and does not do:
   replaces the font; mobjects built earlier keep the font they were built with.
 - A string `font` that is **not** registered behaves as before: vector `Text`
   uses the default font, and the string reaches only the raster path.
-- `Text`, `VText` and `VectorDecimalNumber` resolve a string `font` through the
+- `Text`, `VText`, `DecimalNumber` and `VectorDecimalNumber` resolve a string `font` through the
   registry. One family name maps to one font file: `weight` and `slant` do not
   pick another file (register the bold file under its own name).
 - A parsed font that does not carry its bytes cannot be handed to the canvas;

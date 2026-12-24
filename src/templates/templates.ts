@@ -141,7 +141,7 @@ export function statCounter(label: string, to: number, options: StatCounterOptio
   const number = new DecimalNumber(from, {
     numDecimalPlaces: options.decimals ?? 0,
     unit: options.unit ?? "",
-    fontSize: 1.2 * th.fontScale,
+    fontSize: (1.2 / 1.4) * th.fontScale, // glyph outlines are 1.4 times the size of canvas text
     color: th.accent,
   });
   number.addUpdater(() => number.setValue(tracker.getValue()));

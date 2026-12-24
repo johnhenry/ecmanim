@@ -506,7 +506,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Emphasis | Indicate, Flash, Wiggle, Circumscribe, FocusOn, ApplyWave, Blink | ✅ same | |
 | Groups | AnimationGroup, LaggedStart, LaggedStartMap, Succession | ✅ same | `lagRatio` timing matches manim |
 | Changing | AnimatedBoundary, TracedPath | ✅ same | |
-| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; DecimalNumber is raster-backed (see below) |
+| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; numbers are glyph outlines; `RasterDecimalNumber` / `RasterInteger` are canvas text (see below) |
 | Updaters | `mob.add_updater(fn)` | `mob.addUpdater((mob, dt) => …)` | run each frame during play/wait |
 | Rate funcs | smooth, rush_into, there_and_back, … (58) | ✅ camelCase (58 exported, 45 registered) | `smooth`, `rushInto`, `thereAndBack`, …; `thereAndBackWithPause` and `runningStart` use CE's formulas |
 | Colors | WHITE, BLUE, RED, … | ✅ same names + ~2200 palette | X11/XKCD/SVG/BS381/AS2700/DVIPS namespaces + `Color.lerp`, hex parsing |
@@ -560,8 +560,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
   class in it have no effect on `MathTex`. See [docs/manim-helpers.md](docs/manim-helpers.md#textemplate).
 - **`copy()` drops updaters** (CE copies them). `copy({ keepUpdaters: true })` keeps them; the
   updater functions are shared with the original, not cloned.
-- **`DecimalNumber` is raster-backed.** It extends `RasterText` (Canvas glyphs),
-  not vector glyphs, so number labels are drawn as bitmap text rather than Béziers.
+- **`DecimalNumber.setValue()` drops `scale()` and `rotate()`.** CE and ManimGL keep them; here the
+  number is laid out at `fontSize` again. Assign `fontSize` to resize it. Its digits are glyph
+  outlines from the default or a registered font: `weight`, `slant` and system font names only work
+  on `RasterDecimalNumber`.
 - **`MathTex` / `VText` in the browser need a font/bundler.** They expect MathJax
   and an opentype font to be available (via a bundler, import-map, or
   `setDefaultFont`). The Node path auto-initializes both.
