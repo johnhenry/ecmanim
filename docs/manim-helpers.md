@@ -607,3 +607,148 @@ The state may have any length. It is a pure function, so a curve built from it
 is the same on every run and at any seek position. Integration is fixed-step
 4th-order Runge-Kutta with step `dt` (default 0.01); ManimGL uses SciPy's
 adaptive RK45, so the two agree to solver accuracy, not bit for bit.
+
+## `registerFont(source, family)`
+
+Manim CE's `register_font`: give a font a family name, then use the name as a
+`Text` font.
+
+```js
+import { registerFont, Text } from "@johnhenry/ecmanim/node";
+
+await registerFont("./fonts/Inter-Regular.ttf", "Inter");
+const title = new Text("Hello", { font: "Inter" });   // Inter's outlines
+```
+
+There are two versions with the same name.
+
+- **`@johnhenry/ecmanim/node`**: `source` is a font file path, font bytes
+  (`ArrayBuffer` or a typed array), an `http(s):` URL, or a parsed opentype.js
+  font. The family is registered for vector text and also with the canvas
+  (`@napi-rs/canvas` `GlobalFonts`), so text the canvas draws (`RasterText`,
+  `DecimalNumber`, `Text`'s raster fallback) uses the same font for the same
+  name. The canvas is loaded lazily, so the canvas registration is queued and
+  applied when a render, a frame seeker, a parallel worker or the CLI sets up
+  its fonts (at once if that has already happened). `registerFontSync(source, family)` does the same without a
+  promise (it cannot take a URL).
+- **`@johnhenry/ecmanim`** (browser-safe): `source` is a URL to fetch, font
+  bytes, or a parsed font. Vector text only; it knows nothing about a canvas.
+  `registerFontSync(font, family)` takes a parsed opentype.js font.
+
+Also exported: `getRegisteredFont(family)` (the parsed font or `undefined`) and
+`unregisterFont(family)`.
+
+What it does and does not do:
+
+- Family names are matched case-insensitively. Registering a name again
+  replaces the font; mobjects built earlier keep the font they were built with.
+- A string `font` that is **not** registered behaves as before: vector `Text`
+  uses the default font, and the string reaches only the raster path.
+- `Text`, `VText` and `VectorDecimalNumber` resolve a string `font` through the
+  registry. One family name maps to one font file: `weight` and `slant` do not
+  pick another file (register the bold file under its own name).
+- A parsed font that does not carry its bytes cannot be handed to the canvas;
+  it is registered for vector text only.
+- `renderParallel` passes the main thread's registrations to its workers.
+- Register before calling `render()` (or at the top of the scene module). The
+  registered fonts are then part of the partial-cache key, so changing the file
+  behind a name re-renders; a font first registered inside `construct()` is
+  drawn, but is not part of that render's key.
+- `unregisterFont` removes the vector registration; a family already given to
+  the canvas stays there for the life of the process.
+- Not done yet (tracked in #137): `Text.fontList()`, a missing-font warning,
+  `t2f`, and the extra `MarkupText` tags.
+
+## `scene.saveState()` and `scene.restoreState()`
+
+ManimGL's scene checkpoint (`SceneState`): take a snapshot of the whole scene
+and rewind to it later.
+
+```js
+scene.add(title, group);
+await scene.wait(1);
+const state = scene.saveState();
+
+await scene.play(group.animate.shift([2, 0, 0]));
+scene.add(extra);
+
+scene.restoreState(state);   // or scene.restoreState(): the latest saveState()
+```
+
+A state holds a copy of every scene mobject, the draw order, the foreground
+list, the camera and the scene clock. `restoreState()` puts all of it back:
+
+- **Mobjects.** The original mobjects are kept and get their saved data back,
+  member by member. References your code holds stay valid, including
+  references to the children of a group, and updaters stay attached. Mobjects
+  added since the save leave the scene; removed ones come back. (This is not
+  `mobject.become()`, which replaces a mobject's children with copies.)
+- **Camera.** The camera's plain fields (`frameCenter`, `frameWidth`,
+  `frameHeight`, `zoom`, `rotation`, a `ThreeDCamera`'s `phi` / `theta` /
+  `gamma` / `focalDistance`, and so on) and a `MovingCameraScene`'s frame
+  mobject. The camera object itself is not replaced.
+- **Clock.** `scene.time`, `scene.frameCount` and `scene.playCount`, and the
+  play, time-event and sound records made since the save are dropped. Running
+  the same steps again after a restore lands on the same times and frames.
+
+Limits:
+
+- **It throws while a render is writing frames** (`render()`,
+  `renderParallel()`, the browser recorders): frames already written cannot be
+  rewound. `scene.writingFrames` says whether that is the case. It is meant
+  for previews and checkpoint-style live coding. To put single mobjects back
+  during a render, use `mobject.saveState()` and `mobject.restore()` or the
+  `Restore` animation; they do not touch the clock.
+- Not restored: sections, background tasks started with `spawn()`, observers,
+  function tracks, markers and camera effects.
+- `saveState()` copies every mobject, so call it at checkpoints, not every
+  frame. The copies do not use up mobject ids.
+- Not done yet (tracked in #159): `undo()` / `redo()`, named
+  `checkpoint(name)` and the Studio cell mode.
+
+## `TimeVaryingVectorField`
+
+ManimGL's `TimeVaryingVectorField`: an arrow field whose function also takes a
+time, `func(point, time)`. It extends `ArrowVectorField` and takes the same
+options (`xRange`, `yRange`, `step`, colours, `lengthFunc`, ...).
+
+```js
+import { TimeVaryingVectorField, ValueTracker } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y], t) => [Math.cos(t) - y, Math.sin(t) + x, 0];
+
+// 1. As in ManimGL: it animates by itself.
+const field = new TimeVaryingVectorField(swirl);
+scene.add(field);
+await scene.wait(3);            // field.time goes 0 -> 3
+
+// 2. Driven by a clock you pass in.
+const clock = new ValueTracker(0);
+const pure = new TimeVaryingVectorField(swirl, { time: clock });
+scene.add(clock, pure);
+await scene.play(clock.animate.setValue(3), { runTime: 3 });
+```
+
+There are two modes, chosen by the `time` option:
+
+| | Default (no `time`) | `time: ValueTracker` or `() => number` |
+|---|---|---|
+| Where time comes from | The field's own `time`, starting at 0; an updater adds each frame's `dt` (`incrementTime(dt)`) | The clock, read at construction and on every frame |
+| Seek-safe | **No.** The state depends on every earlier frame, so seeking to a time means replaying from the start | **Yes**, if the clock is: the arrows are a function of the clock's value alone |
+| Use it for | Code ported from ManimGL | Studio scrubbing, `renderParallel`, anything that seeks |
+
+In both modes the updater carries `hashExtra`, so a cached hold is not reused
+for a different time.
+
+- `field.time` reads the time the arrows are drawn at; `setTime(t)` (or
+  assigning `field.time`) redraws at `t`, and `incrementTime(dt)` adds to it.
+  In clock mode the next frame reads the clock again, so the clock wins.
+- `updateVectors()` redraws every arrow from the function at the current
+  time. Each arrow keeps its place in `field.submobjects`; its tip is rebuilt.
+- `field.usesClock` is `true` in clock mode.
+- `copy()` gives the copy its own time and its own time updater.
+- ManimGL's constructor takes a coordinate system as its second argument; here
+  the second argument is the `ArrowVectorField` options.
+- Not done yet (tracked in #164): `moveAlongVectorField` and its relatives,
+  and `AnimatedStreamLines`.
+

@@ -220,7 +220,9 @@ export class ConstraintSet {
     const bone = (id: unknown, what: string) => { if (typeof id !== "string" || !m.has(id)) throw new Error(`ConstraintSet: ${what} references unknown bone "${String(id)}"`); return id; };
     const joint = (id: unknown, what: string) => { if (typeof id !== "string" || !m.hasJoint(id)) throw new Error(`ConstraintSet: ${what} references unknown joint "${String(id)}"`); return id; };
     const num = (v: unknown, what: string) => { if (typeof v !== "number" || !Number.isFinite(v)) throw new TypeError(`ConstraintSet: ${what} must be a finite number (got ${String(v)})`); return v; };
-    const id = s.id ?? `${type}:${++this._counter}`;
+    let id = s.id;
+    // Auto ids skip any id already taken (e.g. explicit ids loaded from rig JSON).
+    if (id === undefined || id === null) do { id = `${type}:${++this._counter}`; } while (this._nodes.some((n) => n.c.id === id));
     if (typeof id !== "string" || id === "") throw new TypeError("ConstraintSet: id must be a non-empty string");
     if (this._nodes.some((n) => n.c.id === id)) throw new Error(`ConstraintSet: duplicate constraint id "${id}"`);
     const what = `constraint "${id}"`;

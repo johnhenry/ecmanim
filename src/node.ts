@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.ts";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -16,6 +16,7 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
+import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
@@ -40,8 +41,14 @@ export * from "./index.ts";
 // Text/VText already auto-load a default font lazily on first use (above),
 // so this is no longer required just to avoid the raster/estimate fallback.
 export { loadVectorFont, loadVectorFontSync, resolveFontPath };
+// registerFont / registerFontSync (#137): these Node versions replace the
+// vector-only ones from the root barrel. They also accept a file path and
+// register the family with the canvas, so raster text uses the same font.
+export { registerFont, registerFontSync } from "./renderer/fonts-node.ts";
 export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.ts";
 export { config, resolveConfig, loadConfigFile, withConfig, QUALITY_PRESETS } from "./_config.ts";
+export { prunePartialCache } from "./renderer/partial_cache.ts";
+export type { PrunePartialCacheResult } from "./renderer/partial_cache.ts";
 // Parallel segment rendering (worker_threads over the partial-movie cache).
 export { renderParallel, renderSegmentRange } from "./node-parallel.ts";
 export { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
@@ -72,6 +79,8 @@ export {
   audioDurationSeconds, silentProvider, systemProvider, openaiProvider, elevenLabsProvider,
 } from "./voiceover/providers.ts";
 export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
+export { readTimingSidecar, writeTimingSidecar, timingSidecarPath, wordsFromCharacterTimings } from "./voiceover/providers.ts";
+export type { VoiceTimingSidecar } from "./voiceover/providers.ts";
 
 // Options accepted by render(). All fields are optional; sensible defaults are
 // applied inside the function.
@@ -94,6 +103,11 @@ export interface RenderOptions {
   fromAnimationNumber?: number | null; // render only play() indices >= this
   uptoAnimationNumber?: number | null; // render only play() indices <= this
   disableCaching?: boolean;           // bypass the partial-movie-file cache
+  /** Cap on the files kept in `<output dir>/partial` (config key
+   *  `max_files_cached`). When set, this render deletes the least recently
+   *  used partials beyond it after writing the output; its own segments are
+   *  never deleted. Unset, `null` or `-1` (the default): no limit. */
+  maxFilesCached?: number | null;
   saveSections?: boolean;             // write per-section videos + JSON index
   // Remotion-style additions:
   params?: Record<string, any>;       // scene params validated by a static `schema`
@@ -496,7 +510,9 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
     // Empty for the default preset / CRF, so existing caches still hit; a
     // draft partial never lands in a full-quality render.
-    encoderCacheSalt(format, encoderSettings);
+    encoderCacheSalt(format, encoderSettings) +
+    // Empty unless registerFont() was used (#137).
+    registeredFontsCacheSalt();
 
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
@@ -619,12 +635,30 @@ function packageVersion(): string | undefined {
   return _pkgVersion || undefined;
 }
 
-async function renderInner(
+type OnPrepared = (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void;
+
+async function renderInner(sceneOrConstruct: any, options: RenderOptions = {}, onPrepared?: OnPrepared) {
+  // max_files_cached (#146): validated up front so a bad value fails before rendering.
+  const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
+  const prep = await prepareRender(sceneOrConstruct, options);
+  // render() always writes this scene's frames to a file, so a clock rewind
+  // (scene.restoreState(), #159) is refused for its whole run.
+  prep.scene.writingFrames = true;
+  try {
+    return await renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared);
+  } finally {
+    prep.scene.writingFrames = false;
+  }
+}
+
+async function renderPrepared(
   sceneOrConstruct: any,
-  options: RenderOptions = {},
-  onPrepared?: (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void,
+  options: RenderOptions,
+  prep: Awaited<ReturnType<typeof prepareRender>>,
+  maxFilesCached: number | null,
+  onPrepared?: OnPrepared,
 ) {
-  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = await prepareRender(sceneOrConstruct, options);
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = prep;
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -820,6 +854,11 @@ async function renderInner(
       await remuxCopy(concatList[0], outPath, verbose);
     } else if (concatList.length > 1) {
       await concatPartials(concatList, outPath, verbose);
+    }
+    // max_files_cached (#146): off unless set. Never removes this render's own partials.
+    if (maxFilesCached !== null) {
+      const pruned = prunePartialCache(cacheDir, maxFilesCached, concatList);
+      if (verbose && pruned.removed.length) console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
 
     if (scene.sounds && scene.sounds.length) {

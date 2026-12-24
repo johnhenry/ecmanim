@@ -92,6 +92,68 @@ export function setDefaultFontSync(font: any): any {
   return font;
 }
 
+// --- font registry (#137) ---------------------------------------------------
+// A family-name -> parsed-font map. `Text` / `VText` / `VectorDecimalNumber`
+// resolve a STRING `font` through it; a name that is not registered behaves
+// exactly as before (the default font). This registry is vector-only: it knows
+// nothing about a canvas. The Node entry's `registerFont` adds the canvas
+// registration on top, so raster text uses the same family name.
+const _fontRegistry = new Map<string, { family: string; font: any }>();
+const familyKey = (family: string) => family.trim().toLowerCase();
+
+function checkFamily(family: unknown, fn: string): string {
+  if (typeof family !== "string" || family.trim() === "") throw new TypeError(`${fn}: family must be a non-empty string`);
+  return family.trim();
+}
+
+/**
+ * Register an already parsed opentype.js font under a family name
+ * (case-insensitive). Registering the same name again replaces the font.
+ * Mobjects built before the call keep the font they were built with.
+ */
+export function registerFontSync(font: any, family: string): any {
+  const name = checkFamily(family, "registerFontSync");
+  if (font == null || typeof font !== "object" || typeof font.charToGlyph !== "function") {
+    throw new TypeError("registerFontSync: expected a parsed opentype.js font (use `await registerFont(source, family)` for a URL or bytes)");
+  }
+  _fontRegistry.set(familyKey(name), { family: name, font });
+  return font;
+}
+
+/**
+ * Load a font and register it under a family name, so `new Text("hi", { font:
+ * family })` draws with it. `source` is a URL (fetched), an `ArrayBuffer` /
+ * typed array of font bytes, or an already parsed opentype.js font. Vector text
+ * only; in Node import `registerFont` from `@johnhenry/ecmanim/node` instead,
+ * which also accepts a file path and registers the family with the canvas.
+ */
+export async function registerFont(source: any, family: string): Promise<any> {
+  const name = checkFamily(family, "registerFont");
+  let font: any;
+  if (typeof source === "string" || source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
+    const opentype = await loadOpentype();
+    let bytes: ArrayBuffer;
+    if (typeof source === "string") bytes = await fetch(source).then((r) => r.arrayBuffer());
+    else if (source instanceof ArrayBuffer) bytes = source;
+    else bytes = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer;
+    font = opentype.parse(bytes);
+    (font as any)._rawFontBytes = bytes;
+  } else {
+    font = source;
+  }
+  return registerFontSync(font, name);
+}
+
+/** The font registered under `family` (case-insensitive), or undefined. */
+export function getRegisteredFont(family: string): any {
+  return typeof family === "string" ? _fontRegistry.get(familyKey(family))?.font : undefined;
+}
+
+/** Remove a registered family. Returns whether it was registered. */
+export function unregisterFont(family: string): boolean {
+  return typeof family === "string" ? _fontRegistry.delete(familyKey(family)) : false;
+}
+
 export class VText extends VGroup {
   text: string;
   fontSize: number;
@@ -100,7 +162,8 @@ export class VText extends VGroup {
     super();
     this.text = String(text);
     this.fontSize = config.fontSize ?? 0.7; // world cap-height-ish
-    const font = config.font ?? _defaultFont;
+    // A string names a registered family (#137); anything else is used as is.
+    const font = (typeof config.font === "string" ? getRegisteredFont(config.font) ?? config.font : config.font) ?? _defaultFont;
     if (!font) {
       throw new Error(
         "VText needs a font. In the browser call `await setDefaultFont(url)` first; " +
