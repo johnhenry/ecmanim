@@ -103,6 +103,18 @@ export interface NumberPlaneConfig extends AxesConfig {
     strokeOpacity?: number;
     [key: string]: any;
   };
+  /** Boxes per grid cell and direction (CE `faded_line_ratio`): 2 adds one
+   *  faded line between two grid lines, 3 adds two. Default 1, no faded lines. */
+  fadedLineRatio?: number;
+  /** Style of the faded lines (CE `faded_line_style`). Default: the grid
+   *  lines' colour at half their stroke width and half their opacity. */
+  fadedLineStyle?: {
+    color?: ColorLike;
+    strokeColor?: ColorLike;
+    strokeWidth?: number;
+    strokeOpacity?: number;
+    [key: string]: any;
+  };
 }
 
 // Inclusive-ish range: values from start up to (and including, within eps) stop.
@@ -479,6 +491,13 @@ export class NumberLine extends VGroup {
   p2n(p: number[]): number { return this.pointToNumber(p); }
 
   getUnitSize(): number { return this.unit; }
+}
+
+/** The label the axes classes build: a mobject as it is, a string as `MathTex`, anything else as `Text`. */
+export function makeAxesLabel(label: any, color?: ColorLike): VMobject {
+  if (label instanceof VMobject) return label;
+  if (typeof label === "string") return new MathTex(label, { color: color as any }) as unknown as VMobject;
+  return new Text(String(label), { color: color as any }) as unknown as VMobject;
 }
 
 export class Axes extends VGroup {
@@ -866,11 +885,7 @@ export class Axes extends VGroup {
 
   // --- Labels --------------------------------------------------------------
   private _mkLabel(label: any, color?: ColorLike): VMobject {
-    if (label instanceof VMobject) return label;
-    if (typeof label === "string") {
-      return new MathTex(label, { color: color ?? (this.color as any) }) as unknown as VMobject;
-    }
-    return new Text(String(label), { color: color ?? (this.color as any) }) as unknown as VMobject;
+    return makeAxesLabel(label, color ?? (this.color as any));
   }
 
   getGraphLabel(
@@ -1287,6 +1302,9 @@ export class NumberPlane extends Axes {
   bgStrokeWidth: number;
   bgStrokeOpacity: number;
   backgroundLines!: VGroup;
+  /** The faded lines between the grid lines; empty unless `fadedLineRatio` is above 1. */
+  fadedLines: VGroup;
+  fadedLineRatio: number;
 
   constructor(config: NumberPlaneConfig = {}) {
     // Manim CE NumberPlane.__init__: x_range = (-frame_x_radius, frame_x_radius, 1),
@@ -1310,6 +1328,35 @@ export class NumberPlane extends Axes {
     this.bgStrokeOpacity = bg.strokeOpacity ?? 0.3;
 
     this._buildGrid();
+
+    this.fadedLineRatio = Math.max(1, Math.floor(config.fadedLineRatio ?? 1));
+    this.fadedLines = this._buildFadedLines(config.fadedLineStyle ?? {});
+    // Behind the grid lines, as in CE. Added only when there are any, so a plain plane keeps its children.
+    if (this.fadedLines.submobjects.length) this.submobjects = [this.fadedLines, ...this.submobjects];
+  }
+
+  /** CE `_get_lines_parallel_to_axis`: `ratio - 1` lines inside every grid step. */
+  private _buildFadedLines(style: NonNullable<NumberPlaneConfig["fadedLineStyle"]>): VGroup {
+    const group = new VGroup();
+    const ratio = this.fadedLineRatio;
+    if (ratio <= 1) return group;
+    const color = style.strokeColor ?? style.color ?? this.bgColor;
+    const strokeWidth = style.strokeWidth ?? this.bgStrokeWidth / 2;
+    const strokeOpacity = style.strokeOpacity ?? this.bgStrokeOpacity / 2;
+    const [x0, x1] = this.xRange, [y0, y1] = this.yRange;
+    const between = (range: number[]): number[] => {
+      const step = range[2] / ratio;
+      const first = ceTickRange(range)[0] ?? 0;
+      return ceTickRange([range[0], range[1], step]).filter((v) => Math.round((v - first) / step) % ratio !== 0);
+    };
+    const add = (from: number[], to: number[]): void => {
+      const line = new Line(from, to, { strokeColor: color, color, strokeWidth });
+      line.strokeOpacity = strokeOpacity;
+      group.add(line);
+    };
+    for (const y of between(this.yRange)) add(this.coordsToPoint(x0, y), this.coordsToPoint(x1, y));
+    for (const x of between(this.xRange)) add(this.coordsToPoint(x, y0), this.coordsToPoint(x, y1));
+    return group;
   }
 
   _buildGrid(): void {

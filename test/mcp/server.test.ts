@@ -242,14 +242,23 @@ test("a render that does not finish is killed at the timeout and nothing is left
   const pidFile = join(p.root, "pid");
   writeFileSync(join(p.root, "scenes", "hang.ts"), tinyScene(join(REPO, "src", "node.ts"), `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000); await new Promise(() => {});`));
   const c = await connect(await createEcmanimMcpServer({ root: p.root, env: {}, allowRender: true }));
-  const t0 = Date.now();
-  const r = await call(c, "ecmanim_render_scene", { scene: "scenes/hang.ts", sceneName: "Tiny", format: "png", timeoutSeconds: 2 });
-  assert.equal(r.isError, true);
-  assert.match(r.text, /timed out after 2 s/);
-  assert.ok(Date.now() - t0 < 15_000);
+  // On a loaded machine the child can be killed before it has loaded the scene, and then there is no pid to check
+  // (#247). Such a run says nothing about the child, so try again with more time until the scene has started.
+  const started = () => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "";
+  for (const timeoutSeconds of [2, 8, 32, 120]) {
+    const t0 = Date.now();
+    const r = await call(c, "ecmanim_render_scene", { scene: "scenes/hang.ts", sceneName: "Tiny", format: "png", timeoutSeconds });
+    assert.equal(r.isError, true);
+    assert.ok(r.text.includes(`timed out after ${timeoutSeconds} s`), r.text);
+    assert.ok(Date.now() - t0 < timeoutSeconds * 1000 + 13_000, "returns at the timeout");
+    if (started()) break;
+  }
+  assert.ok(started(), "the scene started within the longest timeout");
   const pid = Number(readFileSync(pidFile, "utf8"));
-  await new Promise((r2) => setTimeout(r2, 300));
-  assert.throws(() => process.kill(pid, 0), /ESRCH/, "the child process is gone");
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (e: any) { assert.equal(e.code, "ESRCH"); return true; } };
+  for (const end = Date.now() + 10_000; !gone() && Date.now() < end;) await new Promise((r2) => setTimeout(r2, 20));
+  assert.ok(gone(), "the child process is gone");
+  assert.deepEqual(readdirSync(join(p.root, OUT)), [], "no partial output is left");
   await c.close();
 });
 

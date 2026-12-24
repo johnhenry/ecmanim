@@ -2,7 +2,7 @@
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
 import * as V from "../core/math/vector.ts";
-import { Color } from "../core/color.ts";
+import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
 import { _registerGroupFactory } from "../animation/Animation.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
@@ -331,7 +331,8 @@ export class Mobject {
   // All mobjects in this subtree that actually carry points (family members).
   getFamily(): Mobject[] {
     const out: Mobject[] = [this];
-    for (const s of this.submobjects) out.push(...s.getFamily());
+    // One by one: a large family is more than a call takes arguments.
+    for (const s of this.submobjects) for (const m of s.getFamily()) out.push(m);
     return out;
   }
 
@@ -584,6 +585,90 @@ export class Mobject {
     this._color = Color.parse(color);
     for (const m of this.submobjects) m.setColor(color);
     return this;
+  }
+
+  /** setColor() on this mobject only, leaving its submobjects' colours alone. */
+  private _setOwnColor(color: Color): void {
+    const subs = this.submobjects;
+    this.submobjects = [];
+    try { this.setColor(color); } finally { this.submobjects = subs; }
+    // A flat colour replaces a gradient, which the renderers would otherwise prefer.
+    if ((this as any).gradientColors) (this as any).gradientColors = undefined;
+  }
+
+  /** CE `VMobject.get_color()`: the fill colour when there is a fill, else the stroke colour. */
+  private _drawnColor(): Color {
+    const vm = this as any;
+    return (vm._isText || vm.fillOpacity > 0 ? vm.fillColor : vm.strokeColor) ?? this._color;
+  }
+
+  /** Family members that draw something themselves: those with points, and raster text. */
+  private _colorableFamily(): Mobject[] {
+    return this.getFamily().filter((m) => m.points.length > 0 || (m as any)._isText === true);
+  }
+
+  /**
+   * CE `set_submobject_colors_by_gradient(*colors)`: colour the family members
+   * that draw something in sequence, evenly spaced along the gradient through
+   * `colors`. Each member gets one flat colour. One colour is the same as
+   * `setColor`.
+   */
+  setSubmobjectColorsByGradient(...colors: ColorLike[]): this {
+    if (colors.length === 0) throw new Error("setSubmobjectColorsByGradient needs at least one color.");
+    if (colors.length === 1) return this.setColor(colors[0]);
+    const mobs = this._colorableFamily();
+    const steps = colorGradient(colors, mobs.length);
+    mobs.forEach((m, i) => m._setOwnColor(steps[i]));
+    return this;
+  }
+
+  /**
+   * CE `set_submobject_colors_by_radial_gradient(center, radius, inner_color,
+   * outer_color)`: colour each family member by how far its centre is from
+   * `center` (default this mobject's centre), from `innerColor` there to
+   * `outerColor` at `radius` and beyond.
+   */
+  setSubmobjectColorsByRadialGradient(
+    center: number[] | null = null,
+    radius = 1,
+    innerColor: ColorLike = "#FFFFFF",
+    outerColor: ColorLike = "#000000",
+  ): this {
+    const c = center ?? this.getCenter();
+    for (const m of this._colorableFamily()) {
+      const t = Math.min(V.distance(m.getCenter(), c) / radius, 1);
+      m._setOwnColor(Color.lerp(innerColor, outerColor, t));
+    }
+    return this;
+  }
+
+  /** CE `set_colors_by_radial_gradient`: same as {@link setSubmobjectColorsByRadialGradient}. */
+  setColorsByRadialGradient(
+    center: number[] | null = null,
+    radius = 1,
+    innerColor: ColorLike = "#FFFFFF",
+    outerColor: ColorLike = "#000000",
+  ): this {
+    return this.setSubmobjectColorsByRadialGradient(center, radius, innerColor, outerColor);
+  }
+
+  /**
+   * CE `fade_to(color, alpha, family=True)`: move each family member's own
+   * colour the fraction `alpha` of the way to `color`. As in CE a shape's
+   * colour is its fill colour when it has a fill, otherwise its stroke colour,
+   * and the result is set on both.
+   */
+  fadeTo(color: ColorLike, alpha: number, family = true): this {
+    const mobs = family ? this._colorableFamily() : this._colorableFamily().filter((m) => m === this);
+    for (const m of mobs) {
+      m._setOwnColor(Color.lerp(m._drawnColor(), color, alpha));
+    }
+    return this;
+  }
+
+  /** CE `to_original_color()`: give the whole family this mobject's own colour (its fill colour when it has a fill, else its stroke colour). */
+  toOriginalColor(): this {
+    return this.setColor(this._drawnColor());
   }
 
   setOpacity(o: number): this {
@@ -1084,13 +1169,29 @@ export class Mobject {
       rowHeights,
       colWidths,
       flowOrder = "rd",
+      cellAlignment = V.ORIGIN,
+      rowAlignments,
+      colAlignments,
     }: {
       rows?: number;
       cols?: number;
       buff?: number | [number, number];
       rowHeights?: number[];
       colWidths?: number[];
+      /** Fill order (CE `flow_order`): "rd", "dr", "ld", "dl", "ru", "ur",
+       *  "lu" or "ul". "rd" fills rightwards, then downwards. */
       flowOrder?: string;
+      /** Which side or corner of its cell each member sits at, e.g. `UL` (CE
+       *  `cell_alignment`). Default centred. */
+      cellAlignment?: number[];
+      /** One letter per row, top to bottom: "u", "c" or "d" (CE
+       *  `row_alignments`). Wins over `cellAlignment`; also sets the number of
+       *  rows when `rows` is not given. */
+      rowAlignments?: string;
+      /** One letter per column, left to right: "l", "c" or "r" (CE
+       *  `col_alignments`). Wins over `cellAlignment`; also sets the number of
+       *  columns when `cols` is not given. */
+      colAlignments?: string;
     } = {},
   ): this {
     const mobs = this.submobjects;
@@ -1098,8 +1199,8 @@ export class Mobject {
     if (n === 0) return this;
 
     // Resolve rows/cols.
-    let r = rows;
-    let c = cols;
+    let r = rows ?? rowAlignments?.length;
+    let c = cols ?? colAlignments?.length;
     if (r === undefined && c === undefined) {
       c = Math.ceil(Math.sqrt(n));
       r = Math.ceil(n / c);
@@ -1110,6 +1211,8 @@ export class Mobject {
     }
 
     const [bx, by] = Array.isArray(buff) ? buff : [buff, buff];
+    const alignX = gridAlignments(colAlignments, c as number, { l: -1, c: 0, r: 1 }, "colAlignments", cellAlignment[0]);
+    const alignY = gridAlignments(rowAlignments, r as number, { u: 1, c: 0, d: -1 }, "rowAlignments", cellAlignment[1]);
 
     // Cell sizes: use max width/height of submobjects (or provided arrays).
     let cellW = 0;
@@ -1147,7 +1250,18 @@ export class Mobject {
         row = Math.floor(k / (c as number));
         col = k % (c as number);
       }
-      mobs[k].moveTo([colX[col], -rowY[row], 0]);
+      if (flowOrder.includes("l")) col = (c as number) - 1 - col;
+      if (flowOrder.includes("u")) row = (r as number) - 1 - row;
+      const ax = alignX[col] ?? 0;
+      const ay = alignY[row] ?? 0;
+      if (ax === 0 && ay === 0) {
+        mobs[k].moveTo([colX[col], -rowY[row], 0]);
+      } else {
+        // Put the member's edge (or corner) on the same edge of its cell.
+        const w = colWidths?.[col] ?? cellW;
+        const h = rowHeights?.[row] ?? cellH;
+        mobs[k].moveTo([colX[col] + (ax * w) / 2, -rowY[row] + (ay * h) / 2, 0], [ax, ay, 0]);
+      }
     }
     this.center();
     return this;
@@ -1546,6 +1660,9 @@ export class Mobject {
       rowHeights?: number[];
       colWidths?: number[];
       flowOrder?: string;
+      cellAlignment?: number[];
+      rowAlignments?: string;
+      colAlignments?: string;
     } = {},
   ): Mobject {
     const { height, width, groupByRows = false, groupByCols = false, ...gridOpts } = opts;
@@ -1651,6 +1768,16 @@ export class Group extends Mobject {
     super();
     this.add(...mobs);
   }
+}
+
+/** arrangeInGrid's per-row / per-column alignment: one sign per cell line. */
+function gridAlignments(letters: string | undefined, count: number, signs: Record<string, number>, name: string, fallback = 0): number[] {
+  if (letters === undefined) return new Array(count).fill(Math.sign(fallback));
+  if (letters.length !== count) throw new RangeError(`arrangeInGrid: ${name} has ${letters.length} letters for ${count} cells.`);
+  return [...letters].map((ch) => {
+    if (!(ch in signs)) throw new RangeError(`arrangeInGrid: ${name} takes the letters ${Object.keys(signs).join(", ")}, got "${ch}".`);
+    return signs[ch];
+  });
 }
 
 // BackgroundRectangle lives in shape_matchers.ts, which imports VMobject (and

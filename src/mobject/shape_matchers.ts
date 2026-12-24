@@ -9,42 +9,68 @@ import { Rectangle, Line } from "./geometry.ts";
 import { RoundedRectangle } from "./polygram.ts";
 import * as V from "../core/math/vector.ts";
 import { YELLOW, BLACK, RED } from "../core/color.ts";
+import type { ColorLike } from "../core/types.ts";
 
 export interface SurroundingRectangleConfig extends VMobjectConfig {
-  buff?: number;
-  cornerRadius?: number;
+  /** Space around the target: one number, or `[x, y]` for the sides and for the top and bottom. */
+  buff?: number | [number, number];
+  /** One radius, or one per corner: upper left, lower left, lower right, upper right (repeated as needed). */
+  cornerRadius?: number | number[];
 }
 
-/** A Rectangle sized to enclose `mobject`'s bounds, expanded by `buff`. */
-export class SurroundingRectangle extends Rectangle {
-  buff: number;
+/** Size and centre of the box around one mobject or several. */
+function boundsOf(target: Mobject | Mobject[]): { width: number; height: number; center: number[] } {
+  if (!Array.isArray(target)) {
+    return { width: target.getWidth(), height: target.getHeight(), center: target.getCenter() };
+  }
+  if (target.length === 0) return { width: 0, height: 0, center: [0, 0, 0] };
+  const boxes = target.map((m) => m.getBoundingBox());
+  const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i])));
+  const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])));
+  return { width: max[0] - min[0], height: max[1] - min[1], center: V.midpoint(min, max) };
+}
 
-  constructor(mobject: Mobject, config: SurroundingRectangleConfig = {}) {
-    const buff = config.buff ?? 0.1;
+/**
+ * A Rectangle sized to enclose `mobject`'s bounds, expanded by `buff`. Pass an
+ * array to enclose several mobjects (CE `SurroundingRectangle(*mobjects)`).
+ */
+export class SurroundingRectangle extends Rectangle {
+  /** The buff; with `buff: [x, y]`, the x part (`buffY` has the other). */
+  buff: number;
+  /** The buff above and below. */
+  buffY: number;
+
+  constructor(mobject: Mobject | Mobject[], config: SurroundingRectangleConfig = {}) {
+    const given = config.buff ?? 0.1;
+    const [buff, buffY] = Array.isArray(given) ? given : [given, given];
     const cornerRadius = config.cornerRadius ?? 0;
-    const width = mobject.getWidth() + 2 * buff;
-    const height = mobject.getHeight() + 2 * buff;
+    const target = boundsOf(mobject);
+    const width = target.width + 2 * buff;
+    const height = target.height + 2 * buffY;
     super({ color: config.color ?? YELLOW, ...config, width, height, fillOpacity: config.fillOpacity ?? 0 });
     this.buff = buff;
-    if (cornerRadius > 0) {
+    this.buffY = buffY;
+    if (Array.isArray(cornerRadius) || cornerRadius > 0) {
       // Replace the sharp corners with rounded ones in place.
       const rr = new RoundedRectangle({ width, height, cornerRadius });
       this.points = rr.points.map((p) => V.clone(p));
       this.subpathStarts = [...rr.subpathStarts];
+      this._straightPath = rr._straightPath;
     }
-    this.moveTo(mobject.getCenter());
+    this.moveTo(target.center);
   }
 }
 
 export interface BackgroundRectangleConfig extends VMobjectConfig {
-  buff?: number;
+  /** Space around the target, default 0: one number, or `[x, y]`. */
+  buff?: number | [number, number];
 }
 
-/** A filled rectangle placed behind `mobject` (default translucent black). */
+/** A filled rectangle placed behind `mobject`, or behind several given as an array (default translucent black). */
 export class BackgroundRectangle extends SurroundingRectangle {
   originalFillOpacity: number;
 
-  constructor(mobject: Mobject, config: BackgroundRectangleConfig = {}) {
+  constructor(mobject: Mobject | Mobject[], config: BackgroundRectangleConfig = {}) {
     const fillOpacity = config.fillOpacity ?? 0.75;
     super(mobject, {
       buff: config.buff ?? 0,
@@ -70,6 +96,8 @@ export interface CrossConfig extends VMobjectConfig {
   stroke_width?: number;
   strokeWidth?: number;
   scaleFactor?: number;
+  /** Colour of the two lines (CE `stroke_color`). Wins over `color`; default RED. */
+  strokeColor?: ColorLike;
 }
 
 /** An "X" (two crossing lines) sized to `mobject` (or unit size if none). */
@@ -78,7 +106,7 @@ export class Cross extends VMobject {
     super({ color: config.color ?? RED, ...config });
     const scaleFactor = config.scaleFactor ?? 1;
     const strokeWidth = config.stroke_width ?? config.strokeWidth ?? 6;
-    const color = config.color ?? RED;
+    const color = config.strokeColor ?? config.color ?? RED;
     // Two diagonal lines across a unit square, then fit to the mobject.
     const l1 = new Line([-1, 1, 0], [1, -1, 0], { color, strokeWidth });
     const l2 = new Line([-1, -1, 0], [1, 1, 0], { color, strokeWidth });

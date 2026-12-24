@@ -3,7 +3,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
-import { Arrow, Line } from "./geometry.ts";
+import { Arrow, Line, placeTip } from "./geometry.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import * as V from "../core/math/vector.ts";
@@ -61,6 +61,25 @@ export class DoubleArrow extends Line {
     this.tipStart = this._buildTipAt(this.getStart(), this.getEnd());
     this.tipEnd = this._buildTipAt(this.getEnd(), this.getStart());
     this.add(this.tipStart, this.tipEnd);
+  }
+
+  /**
+   * CE `put_start_and_end_on`: the line runs exactly from `start` to `end`, and
+   * both tips move with it at their own size, their points on the two ends.
+   * `buff` is not applied again.
+   */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    super.putStartAndEndOn(start, end);
+    const dir = V.sub(end, start);
+    this._moveTip(this.tipStart, start, V.scale(dir, -1));
+    this._moveTip(this.tipEnd, end, dir);
+    return this;
+  }
+
+  // The outline is [point, back corner, back corner, point].
+  private _moveTip(tip: VMobject, at: number[], dir: number[]): void {
+    const p = tip.points;
+    if (p.length >= 7) placeTip(tip, p[0], V.midpoint(p[3], p[6]), at, dir);
   }
 
   // Build a filled triangular tip located AT `at`, pointing away from `from`.
