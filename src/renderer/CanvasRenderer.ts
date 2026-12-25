@@ -298,6 +298,13 @@ export interface CanvasRendererOptions {
   createCanvas?: (w: number, h: number) => any;
 }
 
+// Take a temporary projection off again. A camera that had none of its own must
+// not keep one: the cache key would take it for a projection of the user's.
+function restoreToPixel(camera: any, own: PropertyDescriptor | undefined): void {
+  if (own) Object.defineProperty(camera, "toPixel", own);
+  else delete camera.toPixel;
+}
+
 export class CanvasRenderer {
   ctx: Ctx2D;
   camera: Camera;
@@ -580,7 +587,7 @@ export class CanvasRenderer {
       offY = sy - fy;
     }
 
-    const savedToPixel = camera.toPixel;
+    const savedToPixel = Object.getOwnPropertyDescriptor(camera, "toPixel");
     (camera as any).toPixel = (p: number[]): [number, number] => {
       const [x, y] = flat(p);
       return [x + offX, y + offY];
@@ -592,7 +599,7 @@ export class CanvasRenderer {
       else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
     } finally {
-      (camera as any).toPixel = savedToPixel;
+      restoreToPixel(camera, savedToPixel);
     }
   }
 
@@ -907,9 +914,10 @@ export class CanvasRenderer {
     const offCtx = canvas.getContext("2d");
 
     const savedCtx = this.ctx;
-    const savedToPixel = this.camera.toPixel;
+    const savedToPixel = Object.getOwnPropertyDescriptor(this.camera, "toPixel");
+    const toPixel = this.camera.toPixel;
     (this.camera as any).toPixel = (p: number[]): [number, number] => {
-      const [x, y] = savedToPixel.call(this.camera, p);
+      const [x, y] = toPixel.call(this.camera, p);
       return [x - minX, y - minY];
     };
     this.ctx = offCtx;
@@ -921,7 +929,7 @@ export class CanvasRenderer {
       else this.drawVMobject(mob);
     } finally {
       this.ctx = savedCtx;
-      (this.camera as any).toPixel = savedToPixel;
+      restoreToPixel(this.camera, savedToPixel);
     }
     return { canvas, minX, minY };
   }

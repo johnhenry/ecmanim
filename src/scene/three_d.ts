@@ -17,6 +17,7 @@ import type { SurfaceConfig } from "../mobject/surface.ts";
 import * as V from "../core/math/vector.ts";
 import { smooth } from "../animation/rate_functions.ts";
 import type { ColorLike, RateFunc } from "../core/types.ts";
+import type { Fingerprinter } from "./fingerprint.ts";
 
 const Z_AXIS: number[] = [0, 0, 1];
 const X_AXIS: number[] = [1, 0, 0];
@@ -434,15 +435,35 @@ export class ThreeDScene extends Scene {
     return this;
   }
 
-  async emitFrame(): Promise<void> {
-    if (this._depthSort) {
-      for (const m of this.mobjects) {
-        try {
-          m.zIndex = this.camera.projectionDepth(m.getCenter());
-        } catch { /* ignore mobjects without a center */ }
-      }
+  private _sortByDepth(): void {
+    if (!this._depthSort) return;
+    for (const m of this.mobjects) {
+      try {
+        m.zIndex = this.camera.projectionDepth(m.getCenter());
+      } catch { /* ignore mobjects without a center */ }
     }
+  }
+
+  async emitFrame(): Promise<void> {
+    this._sortByDepth();
     return super.emitFrame();
+  }
+
+  /** @internal */
+  hashAnimations(anims: any[], kind: string, print?: Fingerprinter): string {
+    // The zIndex a drawn frame leaves behind is in the key, so set it here too:
+    // a skipped segment before this one did not draw.
+    this._sortByDepth();
+    return super.hashAnimations(anims, kind, print);
+  }
+
+  /** @internal */
+  protected _stateFingerprint(): string {
+    return JSON.stringify([
+      this._ambientOn && [this._ambientField, this._ambientRate],
+      this._illusionOn && [this._illusionRate, this._illusionTime, this._illusionOriginPhi, this._illusionOriginTheta],
+      this._depthSort,
+    ]);
   }
 }
 

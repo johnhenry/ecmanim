@@ -11,13 +11,14 @@ import type { Mobject } from "../mobject/Mobject.ts";
  * of the parts that came in on their own, and `source` looks as it did before,
  * so that it can be used again (Manim CE's TransformMatchingAbstractBase).
  *
- * A `source` that is part of a bigger mobject in the scene cannot be taken out
- * of it, so that one stays, looking like the target.
+ * When `source` is part of a bigger mobject in the scene, `target` takes its
+ * place in there, as with `scene.replace()`. (CE takes that mobject apart.)
  */
 export class MatchingGroup extends AnimationGroup {
-  private _source: Mobject;
-  private _target: Mobject;
-  private _isPart = false;
+  protected _source: Mobject;
+  protected _target: Mobject;
+  /** What `_source` is a direct part of, when it is not in the scene itself. */
+  private _parent: Mobject | null = null;
   private _before: { copy: Mobject; children: Map<Mobject, Mobject[]> } | null = null;
 
   constructor(source: Mobject, target: Mobject, animations: any[], config: AnimationConfig = {}) {
@@ -29,7 +30,12 @@ export class MatchingGroup extends AnimationGroup {
   /** @internal */
   _enterScene(scene: { mobjects: Mobject[] }): void {
     super._enterScene(scene);
-    this._isPart = !scene.mobjects.includes(this._source) && scene.mobjects.some((m) => m.getFamily().includes(this._source));
+    this._parent = null;
+    if (scene.mobjects.includes(this._source)) return;
+    for (const m of scene.mobjects) {
+      this._parent = m.getFamily().find((part) => part.submobjects.includes(this._source)) ?? null;
+      if (this._parent) return;
+    }
   }
 
   begin(): this {
@@ -44,19 +50,21 @@ export class MatchingGroup extends AnimationGroup {
 
   finish(): this {
     super.finish();
-    if (this._before && !this._isPart && this._source !== this._target) {
+    if (this._before && this._source !== this._target) {
       transplantFamilyState(this._source, this._before.copy, this._before.children);
+      const parts = this._parent?.submobjects;
+      if (parts?.includes(this._target)) parts.splice(parts.indexOf(this._source), 1);
+      else if (parts) parts[parts.indexOf(this._source)] = this._target;
     }
     this._before = null;
     return this;
   }
 
   getMobjectsToIntroduce(): Mobject[] {
-    return this.finished && !this._isPart ? [this._target] : super.getMobjectsToIntroduce();
+    return this.finished ? (this._parent ? [] : [this._target]) : super.getMobjectsToIntroduce();
   }
 
   getMobjectsToRemove(): Mobject[] {
-    if (this._isPart) return super.getMobjectsToRemove();
     return [this._source, ...this.animations.flatMap((a) => [...a.getMobjectsToIntroduce(), ...a.getMobjectsToRemove()])]
       .filter((m) => m !== this._target);
   }

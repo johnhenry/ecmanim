@@ -2,6 +2,7 @@
 // pure `lerpPose` live in mobject/skeleton_model.ts (so the pure model has no
 // dependency on the animation layer) and are re-exported here.
 
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { KeyframeTrack } from "./keyframe_track.ts";
@@ -88,9 +89,9 @@ export class PoseTween extends Animation {
   }
 
   /** Cache-key salt: the tween's target pose and any IK it drives. */
-  _hashExtra(): string {
+  _hashExtra(print = new Fingerprinter()): string {
     const cs = (this.mobject as any)?.constraints;
-    const rig = cs && cs.size > 0 ? `rig[${cs.fingerprint()}]` : "";
+    const rig = cs && cs.size > 0 ? `rig[${cs.fingerprint(print)}]` : "";
     return JSON.stringify(this.target) + this.ik.map((c) => c.ikFingerprint?.() ?? "ik").join("|") + rig;
   }
 

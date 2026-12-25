@@ -9,6 +9,7 @@ import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
 import { ThreeDCamera } from "../src/scene/three_d.ts";
 import { Scene } from "../src/scene/Scene.ts";
+import { Fingerprinter } from "../src/scene/fingerprint.ts";
 import { collectBuffers } from "../src/renderer/geometry_util.ts";
 import * as V from "../src/core/math/vector.ts";
 
@@ -143,20 +144,15 @@ test("DotCloud: .animate moves it, and interpolate blends radii and colours", as
   near(m.colorAt(0).r, 0.5, 0.01);
 });
 
-test("DotCloud: the scene content fingerprint sees a radius or colour change; other mobjects' fingerprints are unchanged", () => {
-  const scene: any = new Scene({ fps: 10, frameHandler: async () => {} });
+test("DotCloud: the fingerprint of a mobject sees a radius or colour change", () => {
   const cloud = new DotCloud([[0, 0, 0], [1, 0, 0]]);
-  const base = scene._mobjectFingerprint(cloud);
+  const base = new Fingerprinter().mobject(cloud);
   cloud.setRadius(0.2);
-  const afterRadius = scene._mobjectFingerprint(cloud);
+  const afterRadius = new Fingerprinter().mobject(cloud);
   assert.notEqual(afterRadius, base);
   cloud.setColors(["#FF0000", "#00FF00"]);
-  assert.notEqual(scene._mobjectFingerprint(cloud), afterRadius);
-  // A mobject without the hook hashes exactly as it did (value pinned from main).
-  const circle = new Circle({ radius: 1 });
-  assert.equal(scene._mobjectFingerprint(circle), CIRCLE_FINGERPRINT_ON_MAIN);
+  assert.notEqual(new Fingerprinter().mobject(cloud), afterRadius);
 });
-const CIRCLE_FINGERPRINT_ON_MAIN = "Circle:13:37f76e31";
 
 // --- drawing -------------------------------------------------------------------
 

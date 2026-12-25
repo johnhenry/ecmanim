@@ -16,7 +16,8 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
-import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
+import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
+import "./scene/known_classes.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
@@ -25,6 +26,8 @@ import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
 import type { ComparableReport, ComparedProblem } from "./measure/before_after.ts";
 import { isThreeDCamera, visibleFrame } from "./measure/spaces.ts";
+import { codeFromFile } from "./mobject/text/code_file.ts";
+import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import type { MotionReport, NumberedProblem, StoryboardFrame } from "./measure/motion.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
@@ -961,24 +964,26 @@ async function renderPrepared(
     mkdirSync(cacheDir, { recursive: true });
     const partialExt = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
 
-    // Stream emitted frames by segment id. `-1` is the pre-first-play bucket
-    // (initial frames). Each play()/wait bumps activeSeg to rec.index; a segment
-    // whose partial already exists on disk is skipped.
+    // Stream emitted frames by segment id. Each play()/wait bumps activeSeg to
+    // rec.index; a segment whose partial already exists on disk is skipped.
+    // Frames drawn outside a segment (moveCamera(), scene.emitFrame()) have no
+    // key: they go to a file of their own after segment activeSeg (-1: before
+    // the first one), written anew by every render.
     const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose, encoderSettings });
-    let hasInit = false;
-    const segHashes = new Map<number, string>();   // segId -> content hash
+    const segPaths = new Map<number, string>();   // segId -> partial file
+    const loose = new Set<number>();
     let activeSeg = -1;
     // Salt every partial's cache key with cacheConfigHash (see above) so a
     // render-config change can never reuse a segment produced under a
     // different config, even when the animation content hash is identical.
-    const keyed = (h: string) => `${h}-${cacheConfigHash}`;
+    const names = partialNames(cacheDir, cacheConfigHash, partialExt, outPath);
 
     scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => {
       activeSeg = rec.index;
-      segHashes.set(rec.index, rec.hash);
+      const partialPath = names.segment(rec);
+      segPaths.set(rec.index, partialPath);
       options.onProgress?.({ segmentsDone: rec.index, segmentsTotal: -1 });
-      const partialPath = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
-      // A hold with a stop condition is rendered every time: drop a partial an earlier render left under its key.
+      // A segment that is rendered every time: drop the partial an earlier render left under its key.
       if (rec.uncached) rmSync(partialPath, { force: true });
       const reuse = existsSync(partialPath);
       if (reuse) reusedPartials++;
@@ -986,9 +991,10 @@ async function renderPrepared(
     };
     scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
       emitted++;
-      if (activeSeg < 0) hasInit = true;
-      const hash = activeSeg < 0 ? "init" : (segHashes.get(activeSeg) ?? `seg${activeSeg}`);
-      await segments.write(activeSeg, join(cacheDir, `${keyed(hash)}.${partialExt}`), frame);
+      if (scene._inSegment) return segments.write(activeSeg, segPaths.get(activeSeg)!, frame);
+      const path = names.loose(activeSeg);
+      if (!loose.has(activeSeg)) { loose.add(activeSeg); rmSync(path, { force: true }); }
+      await segments.write(`after${activeSeg}`, path, frame);
     });
 
     try {
@@ -1003,18 +1009,10 @@ async function renderPrepared(
     }
     reusedPartials += segments.reused;
 
-    // Build the concat order: the init bucket first, then one partial per
-    // play()/wait record (in play order). Reused segments contribute their
-    // existing on-disk partial.
-    const concatList: string[] = [];
-    if (hasInit) {
-      const p = join(cacheDir, `${keyed("init")}.${partialExt}`);
-      if (existsSync(p)) concatList.push(p);
-    }
-    for (const rec of scene.playRecords) {
-      const p = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
-      if (existsSync(p)) concatList.push(p);
-    }
+    // Build the concat order: one partial per play()/wait record (in play
+    // order), each followed by the frames drawn after it. Reused segments
+    // contribute their existing on-disk partial.
+    const concatList = names.inOrder(scene.playRecords, (i) => loose.has(i));
 
     if (concatList.length === 1) {
       await remuxCopy(concatList[0], outPath, verbose);
@@ -1182,6 +1180,15 @@ export async function loadSVG(path: string, config: any = {}) {
   const { readFileSync } = await import("node:fs");
   const { SVGMobject } = await import("./mobject/svg_mobject.ts");
   return new SVGMobject(readFileSync(resolve(path), "utf8"), config);
+}
+
+/**
+ * Read a source file into a `Code` (manim's `Code(code_file=...)`). The
+ * language comes from the file's extension unless `config.language` names one.
+ */
+export async function loadCode(path: string, config: CodeConfig = {}): Promise<Code> {
+  const { readFileSync } = await import("node:fs");
+  return codeFromFile(readFileSync(resolve(path), "utf8"), path, config);
 }
 
 // Node-only plugin loader (the analog of manim.cfg's `[CLI] plugins`). Accepts a
