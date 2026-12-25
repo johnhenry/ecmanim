@@ -9,10 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AnimationGroup, LaggedStart, Scene, Square, Succession, Transform, TransformMatchingShapes, UpdateFromAlphaFunc, VGroup, render,
+  Animation, AnimationGroup, FadeOut, LaggedStart, RemoveTextLetterByLetter, Scene, Square, Succession, Text, Transform, TransformMatchingShapes, UpdateFromAlphaFunc, Uncreate, UntypeWithCursor, Unwrite, VGroup, render,
 } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { linear, rushInto, smooth } from "../src/animation/rate_functions.ts";
+import { Fingerprinter } from "../src/scene/fingerprint.ts";
 import * as scenes from "./fixtures/play-rate-func-scene.ts";
 
 const square = (t: number) => t * t;
@@ -80,6 +81,55 @@ test("it stays on the animation, as runTime does and as in CE", async () => {
   assert.equal(anim.rateFunc, square);
   // Another animation of the same mobject is not touched.
   assert.equal(shift(m, 1).rateFunc, smooth);
+});
+
+test("an animation that plays backwards still does", async () => {
+  // How much of the mobject is drawn after each frame; the last frame is before the mobject leaves.
+  const shown = async (make: (m: any) => any, m: any, options: object, read: (m: any) => number, set?: (a: any) => void) => {
+    const scene = new Scene({ fps: 4 }), anim = make(m), seen: number[] = [];
+    set?.(anim);
+    scene.add(m);
+    scene.frameHandler = Object.assign(async () => { seen.push(read(m)); }, {}) as any;
+    await scene.play(anim, { runTime: 1, ...options });
+    assert.equal(scene.mobjects.includes(m), false, "removed");
+    return seen;
+  };
+  const stroke = (m: any) => m.strokeEnd, back = (f: (t: number) => number) => TIMES.map((t) => f(1 - t));
+  for (const Class of [Uncreate, Unwrite] as any[]) {
+    near(await shown((m) => new Class(m), new Square(), { rateFunc: linear }, stroke), back(linear));
+    near(await shown((m) => new Class(m), new Square(), { rateFunc: square }, stroke), back(square));
+    near(await shown((m) => new Class(m, { rateFunc: square }), new Square(), {}, stroke), back(square));
+    near(await shown((m) => new Class(m, { rateFunc: linear }), new Square(), {}, stroke, (a) => a.setRateFunc(square)), back(square));
+    // Inside a group the group's time comes first, as for any other part.
+    near(await shown((m) => new AnimationGroup([new Class(m, { rateFunc: linear })]), new Square(), { rateFunc: square }, stroke), TIMES.map((t) => 1 - t * t));
+  }
+  for (const Class of [RemoveTextLetterByLetter, UntypeWithCursor] as any[]) {
+    const text = () => new Text("abcdefgh");
+    const removed = await shown((m) => new Class(m), text(), { rateFunc: linear }, (m) => m.submobjects.filter((g: any) => g.opacity * g.fillOpacity > 0).length);
+    assert.deepEqual(removed, [6, 4, 2, 0], Class.name);
+  }
+  near(await shown((m) => new FadeOut(m, { rateFunc: smooth }), new Square({ strokeOpacity: 1 }), { rateFunc: linear }, (m) => m.strokeOpacity), back(linear));
+
+  // The function given is what getRateFunc() returns, so putting it back changes nothing.
+  const anim = new Uncreate(new Square(), { rateFunc: square });
+  assert.equal(anim.getRateFunc(), square);
+  assert.equal(anim.setRateFunc(anim.getRateFunc()).rateFunc(0.25), square(0.75));
+  assert.equal(anim.copy().setRateFunc(linear).rateFunc(0.25), 0.75);
+});
+
+test("the direction is in the cache key", () => {
+  const key = (config: object) => new Fingerprinter().animation(new Animation(new Square(), config));
+  assert.notEqual(key({ rateFunc: linear }), key({ rateFunc: linear, reverseRateFunc: true }));
+  assert.equal(key({ rateFunc: linear, reverseRateFunc: true }), key({ rateFunc: linear, reverseRateFunc: true }));
+  // One that does not play backwards has no new field, so its key is the one it had.
+  assert.equal(Object.keys(new Animation(new Square())).includes("reverseRateFunc"), false);
+});
+
+test("something that is not a rate function is refused", async () => {
+  const play = (rateFunc: any) => new Scene({ fps: 4 }).play(new Uncreate(new Square()), { rateFunc });
+  await assert.rejects(play(3), /rateFunc must be a function or the name of one, got 3/);
+  await assert.rejects(play({}), /rateFunc must be a function or the name of one, got an object/);
+  assert.throws(() => new Animation(new Square(), { rateFunc: 3 as any }), /rateFunc must be/);
 });
 
 test("the cache key has it, and workers give the same picture", { timeout: 120_000 }, async () => {

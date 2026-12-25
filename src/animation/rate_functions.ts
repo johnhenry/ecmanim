@@ -291,6 +291,7 @@ export const easeInOutBounce = (t: number): number =>
 
 export function running(name: RateFunc | string): RateFunc {
   if (typeof name === "function") return name;
+  if (typeof name !== "string") throw new TypeError(`rateFunc must be a function or the name of one, got ${name === null ? "null" : typeof name === "object" ? "an object" : String(name)}`);
   // Registry first, then built-ins, else smooth. Flipping the old built-ins-
   // first precedence is safe: registerBuiltins() already copies every
   // RATE_FUNCTIONS entry into the registry, so for any built-in name both

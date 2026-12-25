@@ -1043,7 +1043,8 @@ export class Scene {
    * As in CE, `runTime` and `rateFunc` are set on every animation given here, in
    * place of its own, and stay set on it. A group (`AnimationGroup`,
    * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
-   * its parts keep their own rate functions, which run inside the group's.
+   * its parts keep their own rate functions, which run inside the group's. An
+   * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
    */
   async play(...animations: any[]): Promise<this> {
     let config: any = {};
@@ -1087,7 +1088,7 @@ export class Scene {
 
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
-      if (rateFunc) a.rateFunc = rateFunc;
+      if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
       if (a.timeSpan) {
         if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
