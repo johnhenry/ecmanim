@@ -640,8 +640,7 @@ Color.fromIntRgba([51, 102, 153, 128]);
 
 CE tells integers and floats apart by their type. JavaScript cannot (`1` and
 `1.0` are the same number), so there are two functions. `toIntRgb()` and
-`toHex()` round to the nearest integer; CE rounds down. For a gradient, use
-`colorGradient(colors, length)`; CE's `ManimColor.gradient` is not implemented.
+`toHex()` round to the nearest integer; CE rounds down.
 
 `contrasting()` compares the luminance `0.2126 r + 0.7152 g + 0.0722 b` with
 the threshold (default 0.5), as Manim Community's `ManimColor.contrasting`
