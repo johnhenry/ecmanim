@@ -42,7 +42,7 @@ import { partialExtension, isJsEncoderFormat, resolveOutputFormat } from "./core
 import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
-import { addSoundAndSections, hasAlpha } from "./renderer/finish_video.ts";
+import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
@@ -518,8 +518,7 @@ async function renderSegments(
     await concatPartials(concatList, r.outPath, verbose);
   }
 
-  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, verbose });
-  if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(r.outPath, options.watermark, { transparent: hasAlpha(scene) });
+  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, watermark: options.watermark, verbose });
 
   // max_files_cached (#146): off unless set. Runs here only, after every worker
   // has finished and the output is written, so no worker's partial is removed

@@ -11,6 +11,10 @@ import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
 import type { EncoderSettings } from "../core/encoder_settings.ts";
 
+// The encoders that keep an alpha channel.
+const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
+const PRORES_ALPHA = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
+
 // Process- and thread-unique, monotonically-increasing suffix for temp partial
 // files (see encodeFrames() below). worker_threads share one process.pid, so
 // pid alone can't distinguish concurrent workers -- threadId does (0 = main
@@ -34,21 +38,6 @@ export function tempPathFor(outPath: string): string {
   const ext = extname(outPath);
   const stem = basename(outPath, ext);
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
-}
-
-// The encoders that keep an alpha channel.
-const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
-const PRORES_ALPHA = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
-
-/**
- * ffmpeg arguments to encode a finished video again with its alpha: `input` goes
- * before its `-i` (ffmpeg's own VP9 decoder drops alpha), `output` before the
- * output file. Empty for a file type that has no alpha.
- */
-export function keepAlphaArgs(file: string): { input: string[]; output: string[] } {
-  if (/\.webm$/i.test(file)) return { input: ["-c:v", "libvpx-vp9"], output: VP9_ALPHA };
-  if (/\.mov$/i.test(file)) return { input: [], output: PRORES_ALPHA };
-  return { input: [], output: [] };
 }
 
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
@@ -93,6 +82,17 @@ export function ffmpegEncodeArgs(
   if (settings.threads !== undefined) args.push("-threads", String(settings.threads));
   args.push(outPath);
   return args;
+}
+
+/**
+ * ffmpeg arguments to encode a finished video again with its alpha: `input` goes
+ * before its `-i` (ffmpeg's own VP9 decoder drops alpha), `output` before the
+ * output file. Empty for a file type that has no alpha.
+ */
+export function keepAlphaArgs(file: string): { input: string[]; output: string[] } {
+  if (/\.webm$/i.test(file)) return { input: ["-c:v", "libvpx-vp9"], output: VP9_ALPHA };
+  if (/\.mov$/i.test(file)) return { input: [], output: PRORES_ALPHA };
+  return { input: [], output: [] };
 }
 
 // Start an ffmpeg process for ffmpegEncodeArgs(). `transparent` is accepted for

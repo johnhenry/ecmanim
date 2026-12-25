@@ -8,18 +8,22 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Scene } from "../scene/Scene.ts";
 import { backgroundAlpha } from "../core/background.ts";
+import { applyWatermark } from "../core/watermark.ts";
+import type { WatermarkConfig } from "../core/watermark.ts";
 import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
-export const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
+const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
 
-export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; verbose: boolean }): Promise<void> {
-  const { format, saveSections, verbose } = options;
+/** In this order; the watermark is not in the section files. */
+export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; verbose: boolean }): Promise<void> {
+  const { format, saveSections, watermark, verbose } = options;
   if (scene.sounds?.length) {
     if (format === "gif") console.warn("note: a gif has no sound; the sounds of the scene are left out.");
     else await muxAudio(outPath, scene.sounds, format, verbose);
   }
   if (saveSections) await writeSections(scene, outPath, format, verbose);
+  if (watermark) await applyWatermark(outPath, watermark, { transparent: hasAlpha(scene) });
 }
 
 // Write each section to media/sections/<name>.<ext> and a <Scene>.json index in
