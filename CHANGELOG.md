@@ -90,6 +90,7 @@ compatibility rules" section of `AGENTS.md`.
 - `Line`, `Arc` and `Circle` helpers (#133): `Line.getVector`, `getSlope`, `getProjection`, `setAngle`, `setLength` and `setPointsByEnds`; `Arc.getArcCenter`, `getRadius`, `getStartAngle`, `getStopAngle` and `moveArcCenterTo`; `Circle.pointAtAngle`, `Circle.fromThreePoints`, and a `Circle.surround` that goes around the mobject's corners.
 - `putStartAndEndOn(start, end)` on every mobject with points of its own (#130), not only on lines.
 - `NumberLine` (#138): `addLabels(dict, options)`, `addTicks()`, `direction` and `buff` options on `getNumberMobject`, and config keys `includeTicks`, `longerTickMultiple`, `unitSize`, `labelDirection` and `lineToNumberBuff`. With none of them set a line is built as before.
+- `NumberLine` config keys `rotation`, `labelConstructor` and `decimalNumberConfig` (#138, Manim CE). The last two also work on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` and `ComplexPlane`. Without them every line and axis is built as before.
 - `Table` and `Matrix` (#135): `Table.create(options)` (CE's build-up animation, returned as a `TableCreation`), `Table.getHighlightedCell`, `addBackgroundToEntries` on both, `Table.scale(factor, { scaleStroke: true })` scaling the grid lines' strokes, camelCase config keys (`vBuff`, `hBuff`, `rowLabels`, ...), `matrixToTexString`, the `TexMatrix` alias, and ManimGL's `Matrix.swapEntryForDots`, `swapEntriesForEllipses` and `getEllipses`.
 - **Explainer icons `Checkmark`, `Exmark`, `SpeechBubble` and `ThoughtBubble`**
   (#165), with their shared `Bubble` base class. They are vector paths built in
@@ -135,6 +136,7 @@ compatibility rules" section of `AGENTS.md`.
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
 - Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
+- `docs/colors-and-constants.md` (#222): every named colour with its value, the colour palettes and data scales, the colour conversion functions, and the direction, spacing and default constants. 136 exports that no page named are documented.
 
 ### Changed
 

@@ -7,6 +7,8 @@ import * as V from "../core/math/vector.ts";
 import { Line, DashedLine, Arrow, Dot, Circle, Polygon, Rectangle } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { MathTex } from "./mathtex.ts";
+import { RasterDecimalNumber } from "./value_tracker.ts";
+import type { Mobject } from "./Mobject.ts";
 import { LinearBase } from "./graphing_scale.ts";
 import type { _ScaleBase } from "./graphing_scale.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
@@ -49,7 +51,36 @@ export interface NumberLineConfig {
   labelDirection?: number[];
   /** CE `line_to_number_buff`: the gap between the line and a label placed with `labelDirection`. Default 0.25 once either is set. */
   lineToNumberBuff?: number;
+  /** CE `rotation`: turn the line by this angle in radians around its middle, before the numbers are added, so they stay upright. Not read by the axes classes, which turn their own lines. */
+  rotation?: number;
+  /**
+   * CE `label_constructor`: builds the label of a number (and of an
+   * `addLabels` value that is not a mobject) from its text, e.g.
+   * `(text, { color }) => new MathTex(text, { color })`. `style` is what the
+   * default label, a `Text`, gets. CE takes a class; this is a function.
+   */
+  labelConstructor?: NumberLabelConstructor;
+  /**
+   * CE `decimal_number_config`: how numbers are written. Without
+   * `numDecimalPlaces` a number keeps the decimals it has (CE: 2).
+   */
+  decimalNumberConfig?: NumberFormat;
   [key: string]: any;
+}
+
+/** See {@link NumberLineConfig.labelConstructor}. */
+export type NumberLabelConstructor = (text: string, style: { fontSize: number; color: ColorLike }) => Mobject;
+
+/** The options of `DecimalNumber` that decide its text, for {@link NumberLineConfig.decimalNumberConfig}. */
+export interface NumberFormat {
+  numDecimalPlaces?: number;
+  /** `+` before positive numbers. Default false. */
+  includeSign?: boolean;
+  /** Default true. */
+  groupWithCommas?: boolean;
+  showEllipsis?: boolean;
+  /** Text after the number, e.g. `"%"`. */
+  unit?: string;
 }
 
 /** Config for Axes. */
@@ -187,6 +218,10 @@ export class NumberLine extends VGroup {
   labelDirection: number[] | null;
   /** CE `line_to_number_buff`; null means 0.25 where a direction is used. */
   lineToNumberBuff: number | null;
+  /** CE `label_constructor`; null builds a `Text`. */
+  labelConstructor: NumberLabelConstructor | null;
+  /** CE `decimal_number_config`; null writes numbers as short as they are. */
+  decimalNumberConfig: NumberFormat | null;
   /** Custom-label group built by addLabels() or Axes.addCoordinates({value: label}). */
   labels?: VGroup;
   unit: number;
@@ -221,6 +256,8 @@ export class NumberLine extends VGroup {
     this.longerTickMultiple = config.longerTickMultiple ?? 2;
     this.labelDirection = config.labelDirection ?? null;
     this.lineToNumberBuff = config.lineToNumberBuff ?? null;
+    this.labelConstructor = config.labelConstructor ?? null;
+    this.decimalNumberConfig = config.decimalNumberConfig ?? null;
     // numbersToInclude implies numbers on (manim behavior).
     this.includeNumbers = config.includeNumbers ?? (this.numbersToInclude != null);
     this.includeTip = config.includeTip ?? false;
@@ -231,10 +268,10 @@ export class NumberLine extends VGroup {
     // The line is horizontal, centered on the origin, from -length/2 to +length/2.
     this._leftX = -this.length / 2;
 
-    this._build();
+    this._build(config.rotation ?? 0);
   }
 
-  _build() {
+  _build(rotation = 0) {
     const start = [this._leftX, 0, 0];
     const end = [this._leftX + this.length, 0, 0];
     this.axisLine = this.includeTip
@@ -259,7 +296,14 @@ export class NumberLine extends VGroup {
       this.add(this.ticks);
     }
 
+    if (rotation) this.rotate(rotation, { aboutPoint: V.ORIGIN });
     if (this.includeNumbers) this._addNumbers();
+  }
+
+  /** @internal The label for `text`: a `Text`, or what `labelConstructor` builds, centred on `point`. */
+  _label(text: string, { point, ...style }: { fontSize: number; color: any; point: number[] }): Text {
+    if (!this.labelConstructor) return new Text(text, { ...style, point });
+    return this.labelConstructor(text, style).moveTo(point) as Text;
   }
 
   /** Each tick's value and half-length: the tick range plus any off-grid elongated values. */
@@ -303,7 +347,7 @@ export class NumberLine extends VGroup {
    * `this.labels`, replacing earlier ones. `dictValues` is `{ value: label }`
    * (or a `Map`, for keys that are not plain numbers in source). A label that
    * is already a mobject is used as it is; otherwise `labelConstructor(label)`
-   * builds it, which by default makes a string a `MathTex` and a number a
+   * (or else the line's own `labelConstructor`) builds it, which by default makes a string a `MathTex` and a number a
    * `Text` in this line's number format. `direction` defaults to
    * `labelDirection` or DOWN, `buff` to `lineToNumberBuff` or 0.25.
    * `fontSize` applies to the labels built here, not to mobjects passed in.
@@ -330,6 +374,9 @@ export class NumberLine extends VGroup {
       let label: any;
       if (value != null && typeof value === "object" && typeof value.nextTo === "function") label = value;
       else if (opts.labelConstructor) label = opts.labelConstructor(value);
+      else if (this.labelConstructor) {
+        label = this.labelConstructor(typeof value === "number" ? this._formatNumber(value) : String(value), { fontSize: opts.fontSize ?? this.fontSize, color });
+      }
       else if (typeof value === "string") {
         label = new MathTex(value, opts.fontSize != null ? { color, fontSize: opts.fontSize } : { color });
       } else {
@@ -352,7 +399,7 @@ export class NumberLine extends VGroup {
     for (const x of values) {
       if (this.numbersToExclude.some((e) => Math.abs(e - x) < 1e-9)) continue;
       const p = this.numberToPoint(x);
-      const label = new Text(this._formatNumber(x), {
+      const label = this._label(this._formatNumber(x), {
         fontSize: this.fontSize,
         color: this.color,
         point: [p[0], p[1] - this.tickSize - this.fontSize, 0],
@@ -395,7 +442,7 @@ export class NumberLine extends VGroup {
   getNumberMobject(x: number, opts: { fontSize?: number; color?: ColorLike; direction?: number[]; buff?: number } = {}): Text {
     const fontSize = opts.fontSize ?? this.fontSize;
     const p = this.numberToPoint(x);
-    const label = new Text(this._formatNumber(x), {
+    const label = this._label(this._formatNumber(x), {
       fontSize,
       color: opts.color ?? this.color,
       point: [p[0], p[1] - this.tickSize - fontSize, 0],
@@ -454,7 +501,9 @@ export class NumberLine extends VGroup {
   _formatNumber(x: number): string {
     // Trim floating noise; drop trailing zeros.
     const r = Math.round(x * 1e6) / 1e6;
-    return Number.isInteger(r) ? String(r) : String(parseFloat(r.toFixed(3)));
+    const text = Number.isInteger(r) ? String(r) : String(parseFloat(r.toFixed(3)));
+    if (!this.decimalNumberConfig) return text;
+    return new RasterDecimalNumber(r, { numDecimalPlaces: text.split(".")[1]?.length ?? 0, ...this.decimalNumberConfig }).getTex();
   }
 
   getTickRange(): number[] {
@@ -543,6 +592,7 @@ export class Axes extends VGroup {
       includeTip: tip,
       ...xCfg,
       excludeOriginTick: isLinear(xCfg),
+      rotation: 0, // the axes turn their own lines
     });
     this.yAxis = new NumberLine({
       xRange: this.yRange,
@@ -551,6 +601,7 @@ export class Axes extends VGroup {
       includeTip: tip,
       ...yCfg,
       excludeOriginTick: isLinear(yCfg),
+      rotation: 0,
     });
     // Rotate the y-axis to be vertical (about the origin, its own zero-crossing).
     this.yAxis.rotate(Math.PI / 2, { axis: V.OUT, aboutPoint: V.ORIGIN });
@@ -602,7 +653,7 @@ export class Axes extends VGroup {
     for (const y of values) {
       if (this.yAxis.numbersToExclude.some((e) => Math.abs(e - y) < 1e-9)) continue;
       const p = this.coordsToPoint(0, y);
-      const t = new Text(this.xAxis._formatNumber(y), {
+      const t = this.yAxis._label(this.yAxis._formatNumber(y), {
         fontSize: this.yAxis.fontSize,
         color: this.yAxis.color,
         point: [p[0] - 0.3, p[1], 0],
@@ -1595,14 +1646,14 @@ export class ComplexPlane extends NumberPlane {
     for (const [axis, v] of order) {
       if (axis === "x") {
         const p = this.xAxis.numberToPoint(v);
-        const t = new Text(this.xAxis._formatNumber(v), {
+        const t = this.xAxis._label(this.xAxis._formatNumber(v), {
           fontSize: this.xAxis.fontSize, color: this.xAxis.color,
           point: [p[0], p[1] - this.xAxis.tickSize - this.xAxis.fontSize, 0],
         });
         xs.add(t); group.add(t);
       } else {
         const p = this.coordsToPoint(0, v);
-        const t = new Text(`${this.xAxis._formatNumber(v)}i`, {
+        const t = this.yAxis._label(`${this.yAxis._formatNumber(v)}i`, {
           fontSize: this.yAxis.fontSize, color: this.yAxis.color, point: [p[0] - 0.3, p[1], 0],
         });
         ys.add(t); group.add(t);

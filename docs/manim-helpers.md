@@ -533,8 +533,29 @@ does not follow a rotated line. With either set they are placed with `nextTo` on
 (`labelDirection` defaults to DOWN, `lineToNumberBuff` to 0.25), and `addLabels` uses them
 as its defaults. `Axes` builds its y-axis labels itself and does not read them.
 
-Not ported: `rotation`, `labelConstructor` and `decimalNumberConfig` as config keys, and
-CE's minus-sign alignment ([#138](https://github.com/johnhenry/ecmanim/issues/138)).
+How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` and
+`ComplexPlane` (in `axisConfig`, `xAxisConfig` and so on):
+
+- `decimalNumberConfig`: `numDecimalPlaces`, `includeSign`, `groupWithCommas` (default
+  true), `showEllipsis` and `unit`, as on `DecimalNumber`. Without `numDecimalPlaces` every
+  number keeps the decimals it has, where CE writes two. Without the key, numbers are
+  written as before: at most three decimals and no commas.
+- `labelConstructor(text, { fontSize, color })`: builds the label from the written number.
+  The default is a `Text`. CE takes a class here; this is a function. `addLabels` uses it
+  too, unless the call has its own.
+
+```ts
+new NumberLine({ xRange: [0, 1, 0.25], includeNumbers: true, decimalNumberConfig: { numDecimalPlaces: 2 } });
+new Axes({ yAxisConfig: { includeNumbers: true, decimalNumberConfig: { unit: "%" } } });
+new NumberLine({ includeNumbers: true, labelConstructor: (text, { color }) => new MathTex(text, { color }) });
+```
+
+`rotation` turns a `NumberLine` around its middle, in radians, before the numbers are added,
+so they stay upright; set `labelDirection` to choose their side. The axes classes turn their
+own lines and ignore it.
+
+Not ported: CE's minus-sign alignment
+([#138](https://github.com/johnhenry/ecmanim/issues/138)).
 
 ## Axes
 
