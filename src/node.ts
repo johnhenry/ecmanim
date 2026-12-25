@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -681,8 +681,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     // draft partial never lands in a full-quality render.
     encoderCacheSalt(format, encoderSettings) +
     // Empty unless registerFont() was used (#137).
-    registeredFontsCacheSalt();
-
+    registeredFontsCacheSalt() + fontOptionCacheSalt(options.fonts);
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
 

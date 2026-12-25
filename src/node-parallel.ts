@@ -41,7 +41,7 @@ import type { SegmentRecord } from "./scene/render_frame.ts";
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
-import { registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
+import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
@@ -256,7 +256,7 @@ export async function renderSegmentRange(
   const params = await resolveParams(target, options.params);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt());
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
   const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
 
   mkdirSync(r.cacheDir, { recursive: true });
@@ -339,7 +339,7 @@ export async function renderParallel(
   const fontSalt = registeredFontsCacheSalt();
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt;
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt + fontOptionCacheSalt(options.fonts);
   const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
 
   const manifest: SegmentRecord[] = await discoverSegments(
