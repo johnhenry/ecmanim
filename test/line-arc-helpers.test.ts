@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DoubleArrow, FunctionGraph, Line, Rectangle, Square, VGroup, VMobject, PI, OUT, RIGHT, UP,
+  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DotCloud, DoubleArrow, FunctionGraph, Line, Rectangle, Square, Triangle, VGroup, VMobject, PI, OUT, RIGHT, UP,
 } from "../src/index.ts";
 
 const near = (got: number[], want: number[], what = "", tol = 1e-9) =>
@@ -78,6 +78,34 @@ test("Line.setPointsByEnds takes points or mobjects, buff and pathArc", () => {
   const dashed = new DashedLine([0, 0, 0], [1, 0, 0], { numDashes: 5 }).setPointsByEnds([0, 0, 0], [0, 2, 0], { buff: 0.5 });
   assert.equal(dashed.points.length, 20);
   near(dashed.getEnd(), [0, 1.5, 0]);
+});
+
+test("Line.setPointsByEnds starts on the outline of a round mobject", () => {
+  const ends = (a: any, b: any, options = {}) => { const l = new Line().setPointsByEnds(a, b, options); return [l.getStart(), l.getEnd()]; };
+  // Level, nearly level and diagonal. CE gives the same for the anchors of its circle, every 45 degrees.
+  for (const to of [[3, 0, 0], [3, -0.01, 0], [3, 3, 0], [-1, 4, 0], [0, -5, 0]]) {
+    const unit = to.map((x) => x / Math.hypot(...to));
+    const [start, end] = ends(new Circle(), new Circle({ radius: 0.5 }).moveTo(to));
+    assert.ok(Math.hypot(start[0] - unit[0], start[1] - unit[1]) < 5e-3, `${to}: starts at ${start}`);
+    assert.ok(Math.hypot(end[0] - to[0] + unit[0] / 2, end[1] - to[1] + unit[1] / 2) < 5e-3, `${to}: ends at ${end}`);
+  }
+  const buffed = ends(new Circle(), [3, 3, 0], { buff: 0.5 });
+  assert.ok(Math.abs(Math.hypot(...buffed[0]) - 1.5) < 5e-3);
+  // Among several, the furthest one.
+  near(ends(new VGroup(new Circle(), new Circle().shift([0, 1, 0])), [0, 9, 0])[0], [0, 2, 0]);
+});
+
+test("Line.setPointsByEnds: corners, flat sides and mobjects without curves", () => {
+  const start = (a: any, to: number[]) => new Line().setPointsByEnds(a, to).getStart();
+  near(start(new Square(), [5, 0, 0]), [1, 0, 0], "the middle of a side");
+  near(start(new Square(), [5, 1, 0]), [1, 1, 0], "a corner, as in CE");
+  near(start(new Square().rotate(PI / 4), [5, 5, 0]), [Math.SQRT1_2, Math.SQRT1_2, 0], "the middle of a turned side");
+  const triangle = new Triangle(), right = triangle.getVertices().reduce((a: number[], b: number[]) => (b[0] > a[0] ? b : a));
+  near(start(triangle, [9, triangle.getCenter()[1], 0]), right, "a corner of a triangle, not a point beside it");
+  near(start(new VGroup(), [5, 0, 0]), [0, 0, 0]);
+  near(start(new Circle(), [0, 0, 0]), [0, 0, 0], "no direction");
+  const cloud = new DotCloud([[0, 0, 0], [1, 0, 0]], { radius: 0.2 });
+  near(start(cloud, [5, 0, 0]), cloud.getBoundaryPoint([1, 0, 0]));
 });
 
 test("Arc: centre, radius and angles follow the points", () => {

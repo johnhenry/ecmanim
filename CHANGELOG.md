@@ -157,6 +157,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `setPointsByEnds()` of `Line`, `Arrow` and `DashedLine` starts on the outline of a round mobject (#309). It used the bounding box, so a line between two circles that were not exactly level or upright began at the corner of the box, off the circle. Straight sides and corners of a square give the same as before; a triangle or another shape whose corner points at the other end gives that corner.
 - `ArcBetweenPoints` without a `radius` reported a wrong `radius` and `getArcCenter()` (#133): 2.105 instead of 2.828 for a quarter circle between two points 4 apart. What it draws was right and does not change.
 - `SVGMobject` reads CSS colour names (`fill="red"`, `style="fill:steelblue"`, gradient stops) and `currentColor`, which is the inherited `color` property, or black without one (#257). They came out black, so files that use them look different. `fill="inherit"` is the parent's fill. `!important` in a `style` attribute is understood; the colour before it was misread.
 - `ArrowSquareTip` and `ArrowSquareFilledTip` sit centred on the end of the arrow whichever way it points (#258). Their `getTipPoint()` and `getBase()` were right only before the tip was turned or moved, so the square of an arrow that was not horizontal was up to half its width beside the end; it moves on those arrows.

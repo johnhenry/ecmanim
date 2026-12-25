@@ -3,7 +3,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
-import type { Mobject } from "./Mobject.ts";
+import { Mobject } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
@@ -310,13 +310,14 @@ export class Line extends VMobject {
 
   /**
    * CE `set_points_by_ends(start, end, buff=0, path_arc=0)`: lay the line again
-   * between two points or mobjects. A mobject counts from the side of its
-   * bounding box that faces the other end. `buff` is cut off at both ends, and
-   * `pathArc` bends the line as in the constructor.
+   * between two points or mobjects. A mobject counts from the point of its
+   * outline that is furthest towards the other end, or from the middle of a
+   * side that faces it squarely. `buff` is cut off at both ends, and `pathArc`
+   * bends the line as in the constructor.
    */
   setPointsByEnds(start: number[] | Mobject, end: number[] | Mobject, { buff = 0, pathArc = 0 }: { buff?: number; pathArc?: number } = {}): this {
     const at = (x: number[] | Mobject, direction?: number[]): number[] =>
-      Array.isArray(x) ? V.clone(x) : direction ? x.getBoundaryPoint(direction) : x.getCenter();
+      Array.isArray(x) ? V.clone(x) : direction ? outermostPoint(x, direction) : x.getCenter();
     const direction = V.normalize(V.sub(at(end), at(start)));
     this.start = at(start, direction);
     this.end = at(end, V.scale(direction, -1));
@@ -340,6 +341,56 @@ export class Line extends VMobject {
     this.setPointsAsCorners([start, end]);
     return this;
   }
+}
+
+/**
+ * The point of `mobject` that is furthest in `direction`: on the curves
+ * themselves, so it is on the outline of a circle too. CE takes the furthest
+ * anchor, which its circles have eight of and the ones here four. When several
+ * are equally far (the side of a square), the middle of them.
+ */
+function outermostPoint(mobject: Mobject, direction: number[]): number[] {
+  if (V.length(direction) < 1e-12) return mobject.getCenter();
+  const found: Array<[number, number[]]> = [];
+  let best = -Infinity;
+  const add = (p: number[]): void => {
+    const far = V.dot(p, direction);
+    if (far > best) best = far;
+    found.push([far, p]);
+  };
+  for (const m of mobject.getFamily()) {
+    if (m.getBoundingBox !== Mobject.prototype.getBoundingBox) {
+      // Larger than its points, such as the dots of a DotCloud.
+      const { min, max } = m.getBoundingBox();
+      for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) add([x, y, z]);
+    } else if (!(m instanceof VMobject)) {
+      m.points.forEach(add);
+    } else {
+      for (const path of m.getSubpaths()) {
+        if (path.length) add(path[0]);
+        for (let i = 0; i + 3 < path.length; i += 3) {
+          const [p0, p1, p2, p3] = path.slice(i, i + 4);
+          add(p3);
+          // A curve reaches beyond its two ends only when a handle does.
+          const [a, b, c, d] = [p0, p1, p2, p3].map((p) => V.dot(p, direction));
+          if (Math.max(b, c) <= Math.max(a, d)) continue;
+          const from = b - a, slope = 2 * (c - 2 * b + a), bend = d - 3 * c + 3 * b - a;
+          // Where bend t^2 + slope t + from is 0; also exact when bend is almost 0.
+          const q = -(slope + (slope < 0 ? -1 : 1) * Math.sqrt(Math.max(0, slope * slope - 4 * bend * from))) / 2;
+          for (const t of [q / bend, from / q]) {
+            if (t > 0 && t < 1) add(V.lerp(V.lerp(V.lerp(p0, p1, t), V.lerp(p1, p2, t), t), V.lerp(V.lerp(p1, p2, t), V.lerp(p2, p3, t), t), t));
+          }
+        }
+      }
+    }
+  }
+  if (!found.length) return mobject.getCenter();
+  const near = best - 1e-9 * (1 + Math.abs(best));
+  const tied = found.filter(([far]) => far >= near).map(([, p]) => p);
+  return [0, 1, 2].map((i) => {
+    const values = tied.map((p) => p[i] ?? 0);
+    return (values.reduce((x, y) => Math.min(x, y)) + values.reduce((x, y) => Math.max(x, y))) / 2;
+  });
 }
 
 const MAX_LINE_DASHES = 100_000;
