@@ -11,7 +11,9 @@
 import { Transform, FadeIn, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import { FadeInFromPoint, FadeOutToPoint } from "./fading_extra.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { VGroup } from "../mobject/VMobject.ts";
 
 interface MatchingConfig extends AnimationConfig {
   // When a source piece has no exact key match, Transform it into the leftover
@@ -201,5 +203,208 @@ export class TransformMatchingTex extends AnimationGroup {
     super(anims, config);
     this.introducer = true;
     this.remover = true;
+  }
+}
+
+// --- TransformMatchingStrings (ManimGL) ---------------------------------------
+
+/** Options of {@link TransformMatchingStrings}. */
+export interface TransformMatchingStringsConfig extends AnimationConfig {
+  /**
+   * Substrings to pair before anything else, in the order given. In a `Text`
+   * any substring; in a `MathTex` the TeX of a part, so isolate it first. The
+   * first occurrence goes to the first, the second to the second. A key that
+   * is missing on either side is ignored.
+   */
+  matchedKeys?: string[];
+  /** Like `matchedKeys`, for a substring of the source that becomes another one: `{ "a": "b" }`. */
+  keyMap?: Record<string, string>;
+  /** Pairs of parts to turn into each other, before `keyMap` and `matchedKeys`: `[[source.parts[0], target.parts[2]]]`. */
+  matchedPairs?: Array<[Mobject, Mobject]>;
+}
+
+// One drawn symbol: a character of a Text, a glyph of a formula, any other shape.
+interface StringSymbol { mob: any; char: string | null }
+
+function symbolsOf(mobject: any): StringSymbol[] {
+  const chars: any[] | undefined = mobject?.chars?.submobjects;
+  const source: number[] | undefined = mobject?._charSource;
+  if (chars?.length && Array.isArray(source) && source.length === chars.length) {
+    const text: string = mobject._plainText;
+    return chars
+      .map((mob, i) => ({ mob, char: text.slice(source[i], source[i + 1] ?? text.length) }))
+      .filter((s) => s.mob.points?.length > 0);
+  }
+  return mobject.getFamily().filter((m: any) => m._isText || m.points?.length > 0).map((mob: any) => ({ mob, char: mob._isText && !mob.points?.length ? String(mob.text ?? "") : null }));
+}
+
+// A number per symbol, the same for symbols that look the same: by character
+// when both sides are text, else by outline, whatever its size and place.
+function symbolClasses(symbols: StringSymbol[]): number[] {
+  const byText = symbols.every((s) => s.char !== null);
+  const chars = new Map<string, number>();
+  const outlines = new Map<number, Array<{ id: number; shape: number[] }>>(); // by number of points
+  let next = 0;
+  return symbols.map(({ mob, char }) => {
+    if (byText || char !== null && !mob.points?.length) {
+      if (!chars.has(char!)) chars.set(char!, next++);
+      return chars.get(char!)!;
+    }
+    const points: number[][] = mob.points ?? [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of points) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const size = Math.max(x1 - x0, y1 - y0) || 1;
+    const shape = points.flatMap(([x, y]) => [(x - x0) / size, (y - y0) / size]);
+    const known = outlines.get(points.length) ?? [];
+    outlines.set(points.length, known);
+    const same = known.find((k) => k.shape.every((v, i) => Math.abs(v - shape[i]) < 1e-3));
+    if (same) return same.id;
+    known.push({ id: next, shape });
+    return next++;
+  });
+}
+
+// The symbols of each occurrence of `key`: of a substring of a Text, or of the
+// MathTex parts whose TeX it is.
+function occurrences(mobject: any, symbols: StringSymbol[], key: string): number[][] {
+  if (!key) return [];
+  let groups: any[][] = [];
+  if (isTexMobject(mobject)) {
+    groups = mobject.parts
+      .filter((_: any, i: number) => String(mobject._partTex[i]).trim() === key.trim())
+      .map((p: any) => p.getFamily());
+  } else if (Array.isArray(mobject?._charSource) && typeof mobject._plainText === "string") {
+    const chars: any[] = mobject.chars.submobjects;
+    for (let at = mobject._plainText.indexOf(key); at >= 0; at = mobject._plainText.indexOf(key, at + key.length)) {
+      groups.push(chars.filter((_, i) => mobject._charSource[i] >= at && mobject._charSource[i] < at + key.length));
+    }
+  }
+  return groups.map((mobs) => indicesIn(symbols, new Set(mobs))).filter((g) => g.length > 0);
+}
+
+function indicesIn(symbols: StringSymbol[], mobs: Set<any>): number[] {
+  return symbols.flatMap((s, i) => (mobs.has(s.mob) ? [i] : []));
+}
+
+/** Pairs of runs of symbols, as indices: the given ones, then the longest common run again and again. */
+function matchRuns(a: number[], b: number[], given: Array<[number[], number[]]>): Array<[number[], number[]]> {
+  const runs: Array<[number[], number[]]> = [];
+  const freeA = a.map(() => true), freeB = b.map(() => true);
+  const take = (from: number[], to: number[]): void => {
+    if (!from.length || !to.length || !from.every((i) => freeA[i]) || !to.every((j) => freeB[j])) return;
+    runs.push([from, to]);
+    for (const i of from) freeA[i] = false;
+    for (const j of to) freeB[j] = false;
+  };
+  for (const [from, to] of given) take(from, to);
+  const range = (start: number, n: number): number[] => Array.from({ length: n }, (_, k) => start + k);
+  for (let longest = Infinity; longest > 1;) {
+    // length[j]: how long the common run ending at a[i], b[j] is.
+    let length = new Uint32Array(b.length + 1);
+    let best = 0, endA = 0, endB = 0;
+    for (let i = 0; i < a.length; i++) {
+      const row = new Uint32Array(b.length + 1);
+      if (freeA[i]) {
+        for (let j = 0; j < b.length; j++) {
+          if (!freeB[j] || a[i] !== b[j]) continue;
+          row[j + 1] = length[j] + 1;
+          if (row[j + 1] > best) { best = row[j + 1]; endA = i + 1; endB = j + 1; }
+        }
+      }
+      length = row;
+    }
+    longest = best;
+    if (best > 1) take(range(endA - best, best), range(endB - best, best));
+  }
+  // Only single symbols are left to pair, first come, first served.
+  for (let i = 0; i < a.length; i++) {
+    const j = freeA[i] ? b.findIndex((id, k) => freeB[k] && id === a[i]) : -1;
+    if (j >= 0) take([i], [j]);
+  }
+  return runs;
+}
+
+/**
+ * ManimGL's `TransformMatchingStrings`: turn one text or formula into another
+ * by moving the runs of symbols they have in common. The longest common run is
+ * paired first, then the longest of what is left, and so on. Symbols only in
+ * the source shrink into the target's centre; symbols only in the target grow
+ * out of the source's centre. Afterwards the target is in the scene in the
+ * place of the source.
+ *
+ * For a `Text`, symbols are its characters. For a `MathTex` they are glyphs
+ * compared by outline at any size, so parts need no isolating, unlike in
+ * {@link TransformMatchingTex}.
+ *
+ * ```ts
+ * await scene.play(new TransformMatchingStrings(new Text("the morse code"), new Text("here come dots")));
+ * await scene.play(new TransformMatchingStrings(eq1, eq2, { keyMap: { a: "c" }, pathArc: Math.PI / 2 }));
+ * ```
+ */
+export class TransformMatchingStrings extends AnimationGroup {
+  private _source: Mobject;
+  private _target: Mobject;
+  private _pairing: string;
+
+  constructor(source: Mobject, target: Mobject, config: TransformMatchingStringsConfig = {}) {
+    const { matchedKeys = [], keyMap = {}, matchedPairs = [], lagRatio, timeSpan, runTime, ...each } = config;
+    const from = symbolsOf(source), to = symbolsOf(target);
+    const classes = symbolClasses([...from, ...to]);
+    const given = matchedPairs.map(([a, b]): [number[], number[]] =>
+      [indicesIn(from, new Set(a.getFamily())), indicesIn(to, new Set(b.getFamily()))]);
+    for (const [key1, key2] of [...Object.entries(keyMap), ...matchedKeys.map((k) => [k, k])]) {
+      const starts = occurrences(source, from, key1), ends = occurrences(target, to, key2);
+      for (let i = 0; i < Math.min(starts.length, ends.length); i++) given.push([starts[i], ends[i]]);
+    }
+    const runs = matchRuns(classes.slice(0, from.length), classes.slice(from.length), given);
+    const child: AnimationConfig = { ...each, runTime };
+    const anims: any[] = [];
+    for (const [a, b] of runs) {
+      if (a.length === b.length) {
+        const start = new VGroup(), end = new VGroup();
+        for (const i of a) start.submobjects.push(from[i].mob);
+        for (const j of b) end.submobjects.push(to[j].mob);
+        anims.push(new Transform(start, end, child));
+      } else {
+        // Another number of symbols: each goes to the one at the same place in the other run.
+        const n = Math.max(a.length, b.length);
+        for (let k = 0; k < Math.min(a.length, b.length); k++) anims.push(new Transform(from[a[k]].mob, to[b[k]].mob, child));
+        for (let k = b.length; k < n; k++) {
+          if (k < a.length) anims.push(new FadeOutToPoint(from[a[k]].mob, to[b[b.length - 1]].mob.getCenter(), child));
+        }
+        for (let k = a.length; k < n; k++) {
+          if (k < b.length) anims.push(new FadeInFromPoint(to[b[k]].mob, from[a[a.length - 1]].mob.getCenter(), child));
+        }
+      }
+    }
+    const usedFrom = new Set(runs.flatMap(([a]) => a)), usedTo = new Set(runs.flatMap(([, b]) => b));
+    from.forEach((s, i) => { if (!usedFrom.has(i)) anims.push(new FadeOutToPoint(s.mob, target.getCenter(), child)); });
+    to.forEach((s, j) => { if (!usedTo.has(j)) anims.push(new FadeInFromPoint(s.mob, source.getCenter(), child)); });
+    super(anims, { lagRatio, timeSpan, runTime });
+    this._source = source;
+    this._target = target;
+    this._pairing = JSON.stringify([runs, each.pathArc]);
+  }
+
+  // While playing, the target's new symbols are in the scene on their own; at
+  // the end the target itself takes their place and the source's.
+  getMobjectsToIntroduce(): Mobject[] {
+    return this.finished ? [this._target] : super.getMobjectsToIntroduce();
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return [this._source, ...this.animations.flatMap((a) => [...a.getMobjectsToIntroduce(), ...a.getMobjectsToRemove()])]
+      .filter((m) => m !== this._target);
+  }
+
+  // The scene's cache key does not see where the symbols go.
+  _hashExtra(): string {
+    const drawn = this._target.getFamily().map((m: any) => [m.fillColor?.toHex?.(), (m.points ?? []).map((p: number[]) => p.map((v) => Math.round(v * 1000)))]);
+    let hash = 0x811c9dc5;
+    for (const c of JSON.stringify(drawn)) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+    return `${super._hashExtra()}:${this._pairing}:${hash.toString(16)}`;
   }
 }

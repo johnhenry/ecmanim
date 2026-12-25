@@ -257,9 +257,10 @@ export {
   TransformFromCopy, ClockwiseTransform, CounterclockwiseTransform, MoveToTarget,
   Restore, ApplyFunction, ApplyPointwiseFunction, ApplyPointwiseFunctionToCenter,
   ApplyMatrix, ApplyComplexFunction, ScaleInPlace, FadeTransform, FadeTransformPieces,
-  CyclicReplace, Swap,
+  CyclicReplace, Swap, TransformAnimations,
 } from "./animation/transform_extra.ts";
-export { TransformMatchingShapes, TransformMatchingTex, matchingParts } from "./animation/transform_matching.ts";
+export { TransformMatchingShapes, TransformMatchingTex, TransformMatchingStrings, matchingParts } from "./animation/transform_matching.ts";
+export type { TransformMatchingStringsConfig } from "./animation/transform_matching.ts";
 // Automatic shared-element matching (auto-Transform by matchId/text/shape).
 export { TransformMatchingAuto, autoMatchKeys } from "./animation/auto_matching.ts";
 // Diagram-as-code with animated board transitions (parse -> layout -> board).
