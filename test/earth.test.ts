@@ -114,7 +114,7 @@ test("size, place, colours and options; the parts survive copy()", () => {
 });
 
 test("the view is part of a scene's cache key", () => {
-  const key = (view: [number, number]) => { const s = new Scene({ fps: 30 }); s.add(new VectorizedEarth({ view })); return (s as any)._sceneContentFingerprint(); };
+  const key = (view: [number, number]) => { const s = new Scene({ fps: 30 }); s.add(new VectorizedEarth({ view })); return s.hashAnimations([], "wait"); };
   assert.equal(key([10, 10]), key([10, 10]));
   assert.notEqual(key([10, 10]), key([10.01, 10]));
 });

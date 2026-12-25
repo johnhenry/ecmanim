@@ -389,6 +389,63 @@ From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what
 beside it, and given a directory it deletes the `partial/` directory inside it.
 It does nothing when there is none.
 
+### What the key covers
+
+A segment's key is made of what is on screen and in which order it is drawn
+(points, paint, opacity, effects, text, bitmaps), the fields of the
+animations playing (target, angle, child animations), the values of the rate
+function, the camera, the length, the frame rate, the resolution, the
+background and the scene parameters. It has no object ids in it, so the same
+`construct()` gives the same keys in another process.
+
+### Segments that are drawn every time
+
+The key cannot show what your own code does: the variables a function uses, a
+`#private` field, a class it does not know. A segment that depends on such
+code is not cached. It is drawn on every render, and the rest of the scene is
+still reused. That goes for a segment with
+
+- an updater, on anything on screen (this includes `alwaysRedraw`, `fAlways`,
+  `bind()`, captions, video and physics);
+- an animation that runs a function you gave it, such as `UpdateFromFunc`,
+  `UpdateFromAlphaFunc`, `Homotopy`, `PhaseFlow`, `ChangingDecimal` or
+  `tween()`, or a custom `pathFunc`;
+- an animation class of your own, or a mobject class of your own that defines
+  `update()` or `interpolate()`, or a scene class that overrides
+  `updateMobjects()` or `emitFrame()`;
+- a camera whose `toPixel()` was replaced;
+- a task started with `spawn()` that is still running;
+- a stop condition (`wait()` with `stopCondition`, `waitUntil`).
+
+`scene.onLog` gets a message of level `"cache"` with the reason for each. To
+have such a segment cached, say what the code depends on:
+
+```ts
+mob.addUpdater((m, dt) => m.rotate(speed * dt), { hashExtra: () => `${speed}` });
+
+const wave = Object.assign((x, y, z, t) => [x, y + height * t, z], { hashExtra: () => `${height}` });
+scene.play(new Homotopy(wave, mob));
+
+class Swing extends Animation {
+  _hashExtra() { return `${this.angle}`; }
+}
+```
+
+The text has to name everything the function uses that is not on screen, or a
+changed value shows the old frames. An edit of the function itself is noticed,
+one of another function that it calls, or of the class's methods, is not: use
+`--flush_cache` after that.
+
+`alwaysRotate`, `alwaysShift`, `always`, `followCamera()`, `ParticleSystem`,
+`StreamLines` and `Clip` do this themselves.
+
+Rate functions need nothing: the key has their values. They are called more
+often than once per frame for that, so a rate function must give the same
+value for the same time. One that does not makes its segment uncached.
+
+Frames drawn outside `play()` and `wait()`, which is what `moveCamera()` and
+your own calls of `scene.emitFrame()` do, are never cached.
+
 ### Limiting the cache size (`max_files_cached`)
 
 The `partial/` directory keeps every segment it has ever rendered, so it grows

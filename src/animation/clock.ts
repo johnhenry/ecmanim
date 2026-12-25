@@ -1,7 +1,8 @@
 // ClockPassesTime (ManimGL): the hands of a Clock turn as hours go by.
 
 import { AnimationGroup } from "./composition.ts";
-import { Rotating, functionFingerprint } from "./extra.ts";
+import { Rotating } from "./extra.ts";
+import { functionFingerprint } from "../scene/fingerprint.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import type { Clock } from "../mobject/icons_composite.ts";
 import * as V from "../core/math/vector.ts";

@@ -3,7 +3,7 @@
 const round = (x: any, fallback: number): number => Math.round((Number(x ?? fallback)) * 1e4) / 1e4;
 
 /** Colour with its alpha when it has one below 1. */
-function colorText(c: any): string {
+export function colorText(c: any): string {
   if (!c?.toHex) return "";
   return `${c.toHex()}${(c.a ?? 1) === 1 ? "" : `@${round(c.a, 1)}`}`;
 }

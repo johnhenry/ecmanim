@@ -9,6 +9,8 @@ import { QUALITIES } from "./index.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { drainRecorder } from "./recorder_drain.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
+import { codeFromFile } from "./mobject/text/code_file.ts";
+import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
 
@@ -146,6 +148,16 @@ export async function loadSVG(url: string, config: any = {}) {
   const { SVGMobject } = await import("./mobject/svg_mobject.ts");
   const text = await fetch(url).then((r) => r.text());
   return new SVGMobject(text, config);
+}
+
+/**
+ * Fetch a source file into a `Code`. The language comes from the extension in
+ * the URL unless `config.language` names one. An error response throws.
+ */
+export async function loadCode(url: string, config: CodeConfig = {}): Promise<Code> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`loadCode: ${url} answered ${response.status}`);
+  return codeFromFile(await response.text(), url, config);
 }
 
 // Load a bitmap for ImageMobject (browser).

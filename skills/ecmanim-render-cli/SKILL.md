@@ -104,23 +104,23 @@ Partial writes are atomic (temp-file-then-rename), so a concurrent render
 (parallel `worker_threads` segments, several demos rendering at once) can't
 read a truncated or cross-contaminated partial mid-write.
 
-**`addUpdater`'s `hashExtra` escape hatch.** The content hash sees a
-mobject's geometry/paint at `wait()`-time (including sibling mobjects your
-current `play()` didn't touch, as of a 0.11.1 fix), but has no visibility
-into state an updater CLOSURE captures that only affects the simulation
-DURING the hold — e.g. a flocking sim's `perceptionRadius`, a spring's
-`damping`, or any mutable value fed into a `step(dt, ...)` call (see
-`ecmanim-physics`'s boids/soft-body section for a worked example). Tuning
-such a value between otherwise-identical renders can silently replay a stale
-cached segment. Opt in with:
+**What is not cached, and `hashExtra`.** The key covers what is on screen, its
+draw order, the camera, the fields of the animations and the values of the rate
+functions. It cannot read a function's variables, `#private` fields or your own
+classes, so a segment with an updater, a function-driven animation
+(`UpdateFromFunc`, `Homotopy`, `tween()`, ...), a custom `Animation` class or a
+running `spawn()` task is drawn on every render. To have it cached, name
+everything the code depends on:
 ```ts
-mob.addUpdater(fn, { hashExtra: () => "some string capturing the closure's cache-relevant state" });
+mob.addUpdater(fn, { hashExtra: () => `${perceptionRadius}:${damping}` });
 ```
-mirroring `Animation`'s own `_hashExtra()` convention. It's opt-in, not
-automatic — nothing forces you to supply it, so this reduces the footgun
-rather than eliminating the class of mistake; reach for it whenever an
-updater's behavior depends on anything the mobject's own geometry doesn't
-already reflect.
+A function given to an animation takes a `hashExtra` property
+(`Object.assign(fn, { hashExtra })`), an `Animation` class a `_hashExtra()`
+method. A value left out of that text shows stale frames when it changes, as
+does an edit of a function it calls or of the class (`--flush_cache`). `scene.onLog` reports
+the reason for every uncached segment at level `"cache"`. Rate functions must
+be pure: they are sampled for the key. The full list is in
+[../../docs/cli.md](../../docs/cli.md), "Segments that are drawn every time".
 
 ## Sections
 
