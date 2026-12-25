@@ -5,6 +5,7 @@ import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
 import { _registerGroupFactory } from "../animation/Animation.ts";
+import { always, fAlways, _updaterBuilder } from "./updater_utils.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
@@ -233,6 +234,10 @@ export interface NextToOptions {
   submobjectToAlign?: Mobject | null;
   indexOfSubmobjectToAlign?: number | null;
   coorMask?: number[];
+}
+
+function ownField(m: object, key: string, value: unknown): void {
+  Object.defineProperty(m, key, { value, writable: true, enumerable: true, configurable: true });
 }
 
 export class Mobject {
@@ -727,6 +732,27 @@ export class Mobject {
   get animate(): any {
     return makeAnimateBuilder(this);
   }
+
+  /**
+   * GL `mob.always.method(...)`: call the method on every frame.
+   * `label.always.nextTo(dot, UP)` is `always(label, "nextTo", dot, UP)`. Each
+   * call gives the builder back, so calls can be chained. Untyped, like
+   * `animate`; the function form checks the name and the arguments.
+   */
+  get always(): any {
+    return _updaterBuilder(this, always);
+  }
+  // A subclass that has a field of this name keeps it.
+  set always(value: any) { ownField(this, "always", value); }
+
+  /**
+   * GL `mob.f_always.method(...)`: as {@link always}, with a function for each
+   * argument that is called on every frame: `dot.fAlways.setX(() => x.getValue())`.
+   */
+  get fAlways(): any {
+    return _updaterBuilder(this, fAlways);
+  }
+  set fAlways(value: any) { ownField(this, "fAlways", value); }
 
   // --- updaters (for continuous animation) --------------------------------
   /**

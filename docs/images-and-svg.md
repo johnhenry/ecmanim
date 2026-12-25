@@ -117,10 +117,23 @@ gradients, and:
   `.a`, `#b`, `rect.a`). Rules with other selectors (`g .a`, `[x]`, `:hover`) and
   anything inside `@media` are skipped. The properties used are the ones on this
   list.
-- `fill-rule`, `stroke-linecap` and `stroke-linejoin`. The 3D camera's depth
-  buffer and the Three.js renderer do not use them.
+- `fill-rule`, `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit`.
+- `stroke-dasharray` and `stroke-dashoffset`, with `pathLength` and percentages.
+  The dashes grow with the picture. Under a `transform` that stretches one axis
+  they stay equally long, where a browser stretches them too. One line can
+  have 10,000 dashes and one file 20,000; lines beyond that are drawn solid, with a
+  warning.
+- Dashes too fine to be seen (a dash and its gap under half a pixel on average, or under
+  a hundredth of the stroke's width) are drawn as a solid line, as faint as the dashes are
+  on average. So are the lines for which a frame has no time left: all dashes in the
+  picture together, times their stroke width in pixels, can be about 500,000 in a
+  1920x1080 frame. Lines are taken in drawing order. 500 lines of 70 thin dashes are
+  far below that.
 
-Dashes, `stroke-miterlimit`, radial gradients, masks, patterns and text are not
+The 3D camera's depth buffer and the Three.js renderer do not use these stroke
+and fill attributes.
+
+Radial gradients, masks, patterns and text are not
 read.
 
 ### `fidelity: "svg"`
@@ -140,11 +153,26 @@ const icon = await loadSVG("assets/icon.svg", { height: 2, fidelity: "svg" });
 |---|---|---|
 | `stroke-linecap` | round | butt |
 | `stroke-linejoin` | round | miter |
+| `stroke-miterlimit` | Canvas 10, SVG output 4 | 4 |
 | `stroke-width` | 4 | 1 |
 | `fill-rule` | the renderer's own | `nonzero` |
 | `height` / `width` / `point` apply to | the drawn shapes | the `viewBox` |
 
 Stroke widths stay in ecmanim's units; they are not scaled with the picture.
+
+### Dashes on any mobject
+
+`setDash()` gives every `VMobject` the same dashes, in scene units:
+
+```js
+circle.setDash([0.2, 0.1]);              // dash, gap
+scene.play(circle.animate.setDash([0.2, 0.1], 0.3)); // offset: the dashes run
+circle.setDash(null);                    // solid again
+```
+
+More than 10,000 dashes throw. `miterLimit` is a `VMobject` option next to
+`lineJoin`, a number from 1 up. For dashes that are
+mobjects of their own, use `DashedVMobject`.
 
 ## What is not here
 
