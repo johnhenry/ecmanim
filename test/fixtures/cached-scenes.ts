@@ -67,6 +67,15 @@ export const scenes: Record<string, Base> = {
   alwaysRotate: after((m) => M.alwaysRotate(m, 2)),
   alwaysShift: after((m) => M.alwaysShift(m, [1, 0, 0], 4)),
   always: after((m) => M.always(m, "shift", [0.3, 0, 0])),
+  "always with a method of the user's": scene(async (s) => {
+    for (const by of [0.3, -0.3]) {
+      const m = new (class Mine extends M.Square { step() { return this.shift([by, 0, 0]); } })({ fillOpacity: 1, color: "#ff0000" });
+      s.add(m);
+      M.always(m, "step");
+      await s.wait(0.4);
+      s.remove(m);
+    }
+  }),
   alwaysRedraw: scene(async (s) => {
     const x = new ValueTracker(0);
     s.add(M.alwaysRedraw(() => box().moveTo([x.getValue(), 0, 0])));
@@ -190,6 +199,17 @@ export const scenes: Record<string, Base> = {
       s.clear();
     }
   }),
+  // The renderer moves the projection for these while it draws; that must not show in later keys.
+  "effects and a fixed title": scene(async (s) => {
+    const m = box(), title = new Circle({ radius: 0.5 }).shift([0, 3, 0]);
+    (m as any).effects = [{ type: "blur", radius: 0.1 }];
+    const group = new M.CompositeGroup(new Circle({ radius: 1, fillOpacity: 1 }));
+    s.add(m, group);
+    s.addFixedInFrameMobjects(title);
+    await s.wait(0.4);
+    await s.play(new M.Rotate(m, 1, { runTime: 0.4 }));
+    await s.wait(0.4);
+  }, M.ThreeDScene),
   "draw order": scene(async (s) => {
     for (const inFront of [false, true]) {
       const a = box("#ffffff"), b = new Circle({ radius: 1.5, fillOpacity: 1, color: "#0000ff" });

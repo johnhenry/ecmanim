@@ -6,6 +6,7 @@
 
 import type { Mobject } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
+import { foreignOwner } from "../scene/fingerprint.ts";
 
 /**
  * CE `always_shift(mobject, direction=RIGHT, rate=0.1)`: move the mobject along
@@ -65,7 +66,13 @@ export function always<T extends Mobject, K extends MethodName<T>>(mobject: T, m
   assertMethod(mobject, method, "always");
   mobject.addUpdater((m: Mobject) => {
     (m as any)[method](...(args as unknown[]));
-  }, { hashExtra: (print) => `always:${method}:${print.value(args)}` });
+  }, {
+    hashExtra: (print) => {
+      const owner = foreignOwner(mobject, method);
+      if (owner) print.cannotRead(`${owner}.${method}() in always()`);
+      return `always:${method}:${print.value(args)}`;
+    },
+  });
   return mobject;
 }
 

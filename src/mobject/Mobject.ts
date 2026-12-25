@@ -749,7 +749,7 @@ export class Mobject {
   addUpdater(
     fn: Updater,
     config?: {
-      hashExtra?: (print: Pick<Fingerprinter, "mobject" | "value" | "cannotRead">) => string;
+      hashExtra?: (print: Pick<Fingerprinter, "mobject" | "animation" | "value" | "cannotRead">) => string;
       stage?: "update" | "after-placement";
       /** CE `add_updater(index=...)`: insert at this position in the updater list instead of appending (negative counts from the end, as `Array.prototype.splice`). */
       index?: number;

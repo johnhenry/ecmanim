@@ -69,7 +69,7 @@ export function registerKnownClasses(exports: Record<string, unknown>): void {
 }
 /** Whether `a` is of a class of the user's that does not say, with `_hashExtra()`, what it does. */
 function foreignAnimation(a: any): boolean {
-  if (!checkClasses) return false;
+  if (!checkClasses || Object.hasOwn(a, "_hashExtra")) return false;
   for (let proto = Object.getPrototypeOf(a); proto && !known.has(proto.constructor); proto = Object.getPrototypeOf(proto)) {
     if (Object.hasOwn(proto, "_hashExtra")) return false;
     if (proto === Object.prototype) return false; // not a class: a plain object with animation methods, read by its fields
@@ -143,7 +143,7 @@ function ownFingerprint(m: any, print: Fingerprinter): string {
 }
 
 // Animation fields that are in the key another way, or say nothing about the frames.
-const SKIPPED = new Set(["mobject", "runTime", "rateFunc", "timeSpan", "started", "finished"]);
+const SKIPPED = new Set(["mobject", "runTime", "rateFunc", "timeSpan", "started", "finished", "_hashExtra"]);
 // Fields holding a function of [0, 1], which can be told apart by its values.
 const EASINGS = new Set(["rateFunc", "ease", "easing"]);
 

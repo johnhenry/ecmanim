@@ -40,10 +40,14 @@ for (const [name, Scene] of Object.entries(scenes)) {
   test(`cached and uncached renders agree: ${name}`, () => inDir(async (dir) => {
     const cached = join(dir, "a", "a.mp4"), plain = join(dir, "b", "b.mp4");
     await M.render(Scene as any, { ...options, output: plain, disableCaching: true });
-    await M.render(Scene as any, { ...options, output: cached });
+    const runs: any[] = [];
+    const Watched = class extends (Scene as any) { constructor(...args: any[]) { super(...args); runs.push(this); } };
+    await M.render(Watched as any, { ...options, output: cached });
     assertSameFrames(cached, plain, "first render");
-    await M.render(Scene as any, { ...options, output: cached });
+    await M.render(Watched as any, { ...options, output: cached });
     assertSameFrames(cached, plain, "second render");
+    // Drawn the first time, partly skipped the second: the workers of a parallel render need the same keys.
+    assert.deepEqual(runs[1].playRecords, runs[0].playRecords);
   }));
 }
 
