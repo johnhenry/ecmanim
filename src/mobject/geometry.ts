@@ -342,7 +342,10 @@ export class Line extends VMobject {
   }
 }
 
+const MAX_LINE_DASHES = 100_000;
+
 export interface DashedLineConfig extends LineConfig {
+  /** How many dashes, at most 100,000. Default 15. */
   numDashes?: number;
   dashedRatio?: number;
   dashRatio?: number;
@@ -364,6 +367,7 @@ export class DashedLine extends Line {
   // Rebuild the path as `n` short straight dash subpaths so it actually renders
   // dashed. Each dash covers `ratio/n` of the line; the gaps make up the rest.
   _dashify(n: number, ratio: number): this {
+    if (n > MAX_LINE_DASHES) throw new RangeError(`DashedLine: numDashes can be at most ${MAX_LINE_DASHES}, not ${n}.`);
     const start = this.start, end = this.end;
     this.points = [];
     this.subpathStarts = [];

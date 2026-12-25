@@ -115,7 +115,7 @@ export interface TangentialArcConfig extends VMobjectConfig {
 /** An arc that touches two crossing lines, rounding one of their four corners (CE `TangentialArc`). */
 export class TangentialArc extends ArcBetweenPoints {
   constructor(line1: Line, line2: Line, config: TangentialArcConfig) {
-    const { corner = [1, 1], radius, ...style } = config;
+    const { corner = [1, 1], radius, ...style } = config ?? {} as TangentialArcConfig;
     if (!(radius > 0)) throw new Error("TangentialArc needs a radius greater than 0.");
     const crossing = V.lineIntersection(
       [line1.getStart(), line1.getEnd()],
