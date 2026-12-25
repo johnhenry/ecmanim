@@ -10,6 +10,7 @@ import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import { work } from "../core/work.ts";
+import type { Fingerprinter } from "../scene/fingerprint.ts";
 
 let _idCounter = 0;
 
@@ -729,17 +730,11 @@ export class Mobject {
 
   // --- updaters (for continuous animation) --------------------------------
   /**
-   * `config.hashExtra` is an OPT-IN cache-safety escape hatch: the
-   * partial-movie cache's `wait()` fingerprint (Scene.ts's
-   * `_sceneContentFingerprint()` / `_mobjectFingerprint()`) can see this
-   * mobject's geometry/paint at wait-time, but has no way to see state an
-   * updater CLOSURE captures that only affects the simulation trajectory
-   * DURING the hold (e.g. a flocking sim's `perceptionRadius`, a spring's
-   * `springing`/`damping`) — tuning such a parameter without touching
-   * anything the fingerprint DOES see let a stale cached segment replay
-   * silently (found porting the p5.js campaign's boids/soft-body demos).
-   * Supply `hashExtra: () => string` (mirroring Animation's own
-   * `_hashExtra()` convention) to fold that state into the hash:
+   * What an updater does is hidden in its function, so while one runs, the
+   * segments are drawn on every render and not taken from the partial-movie
+   * cache. `config.hashExtra` returns, as text, everything the updater reads
+   * besides the mobjects on screen; with it the segments are cached, and a
+   * change of that text draws them again:
    *
    * ```ts
    * flock.addUpdater((_m, dt) => flock.step(dt), {
@@ -747,19 +742,14 @@ export class Mobject {
    * });
    * ```
    *
-   * Mechanism: attaches `hashExtra` as a property on `fn` itself (matching
-   * how `_hashExtra` already lives directly on Animation instances) rather
-   * than changing `Updater`'s type or how `this.updaters` is stored/walked
-   * elsewhere. Opt-in — nothing forces a caller to supply it, so this
-   * reduces the footgun rather than eliminating the class of mistake; the
-   * only airtight fix would be always folding in the whole scene, which is
-   * deliberately NOT done here for performance (see the play()-hash fix in
-   * hashAnimations() for the same tradeoff reasoning).
+   * It is called once per segment, before the segment's first frame, with an
+   * object whose `mobject(m)` and `value(v)` turn a mobject or an option into
+   * text. Leaving something out of the text can replay old frames.
    */
   addUpdater(
     fn: Updater,
     config?: {
-      hashExtra?: () => string;
+      hashExtra?: (print: Pick<Fingerprinter, "mobject" | "animation" | "value" | "cannotRead">) => string;
       stage?: "update" | "after-placement";
       /** CE `add_updater(index=...)`: insert at this position in the updater list instead of appending (negative counts from the end, as `Array.prototype.splice`). */
       index?: number;

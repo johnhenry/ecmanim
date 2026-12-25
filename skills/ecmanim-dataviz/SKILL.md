@@ -276,9 +276,7 @@ correct swap pattern.
   reproduced later.
 - **White-on-white labels** are the single most common visual bug across the
   chart mobjects — see the callout under "Chart mobjects" above.
-- **`dataJoin`'s cache-safety** follows the same rule as any updater-driven
-  loop: if a frame's content depends on something outside what
-  `make`/`update` read from the datum itself (e.g. a shared color scale you
-  mutate between frames), that's invisible to the partial-movie cache — see
-  `ecmanim-render-cli`'s Caching section and `addUpdater`'s `hashExtra` escape
-  hatch if you hit stale-cache symptoms.
+- **`dataJoin` and the cache**: what a join put on screen is in the cache key.
+  A segment with an updater is drawn on every render unless the updater has a
+  `hashExtra` that names everything it depends on; see
+  `ecmanim-render-cli`'s Caching section.

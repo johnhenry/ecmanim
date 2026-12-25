@@ -434,7 +434,7 @@ src/
     extra.ts           GrowFrom*, SpinInFromNothing, Indicate, Flash, Wiggle, Circumscribe, FocusOn, …
     creation_extra.ts  DrawBorderThenFill, Unwrite, TypeWithCursor, SpiralIn, letter/word reveals
     transform_extra.ts TransformFromCopy, MoveToTarget, Restore, ApplyMatrix, ApplyComplexFunction, …
-    transform_matching.ts  TransformMatchingShapes, TransformMatchingTex
+    transform_matching.ts  TransformMatchingShapes, TransformMatchingTex, TransformMatchingStrings
     movement.ts        Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow
     indication_extra.ts ShowPassingFlash, ApplyWave, Blink
     changing.ts        AnimatedBoundary, TracedPath

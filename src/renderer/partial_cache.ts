@@ -10,6 +10,7 @@
 /// <reference types="node" />
 import { existsSync, readdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fnv1a } from "../scene/fingerprint.ts";
 
 const PARTIAL_RE = /\.(mp4|webm|mov)$/i;
 // Files being written use `<stem>.tmp-<suffix>.<ext>` (ffmpeg.ts tempPathFor).
@@ -74,4 +75,26 @@ export function prunePartialCache(cacheDir: string, maxFiles: number, keep: Iter
     try { unlinkSync(f.path); removed.push(f.path); remaining--; } catch { /* another process removed it */ }
   }
   return { total, removed };
+}
+
+/**
+ * Where a render keeps its partial files. A cached segment is named by its key,
+ * shared by every output in the directory. A segment that is drawn every time,
+ * and the frames drawn outside any segment, are named by the output as well.
+ */
+export function partialNames(cacheDir: string, configHash: string, ext: string, outPath: string) {
+  const own = fnv1a(resolve(outPath));
+  const segment = (rec: { hash: string; uncached?: boolean }) =>
+    join(cacheDir, `${rec.hash}-${configHash}${rec.uncached ? `-${own}` : ""}.${ext}`);
+  /** The frames drawn after segment `index` and before the next one (-1: before the first). */
+  const loose = (index: number) => join(cacheDir, `after${index}-${configHash}-${own}.${ext}`);
+  return {
+    segment,
+    loose,
+    /** The files that make up the output, in order; `hasLoose` leaves out ones of an earlier render. */
+    inOrder(records: Array<{ index: number; hash: string; uncached?: boolean }>, hasLoose: (index: number) => boolean = () => true): string[] {
+      return [...(hasLoose(-1) ? [loose(-1)] : []), ...records.flatMap((r) => [segment(r), ...(hasLoose(r.index) ? [loose(r.index)] : [])])]
+        .filter((file) => existsSync(file));
+    },
+  };
 }

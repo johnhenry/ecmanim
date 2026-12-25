@@ -7,7 +7,7 @@
 // makes `setTime` a provably pure function of time: same tMs in, same world
 // geometry out, in any call order. That purity is required both for
 // scrub-safety and for ecmanim's content-hash partial-movie render cache
-// (Scene._mobjectFingerprint reads a mobject's CURRENT geometry/paint at
+// (Fingerprinter.mobject() reads a mobject's CURRENT geometry/paint at
 // wait()-time; it never re-invokes updaters to check for hidden state).
 //
 // Supported (v1): \pos, \move, \an (+legacy \a) + margins, \fad, \fade,

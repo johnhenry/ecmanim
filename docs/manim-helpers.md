@@ -421,8 +421,29 @@ CE's options on the indication animations. Without them nothing changes:
 `Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
 `timeWidth` is ignored when the shape fades, both as in CE.
 
-Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
-([#142](https://github.com/johnhenry/ecmanim/issues/142)).
+### Matching strings, and two animations in one
+
+```js
+await scene.play(new TransformMatchingStrings(new Text("the morse code"), new Text("here come dots")));
+await scene.play(new TransformMatchingStrings(eq1, eq2, { keyMap: { a: "c" }, pathArc: Math.PI / 2 }));
+await scene.play(new TransformAnimations(new Rotate(square, Math.PI), circle.animate.shift([0, 1, 0])));
+```
+
+`TransformMatchingStrings` (ManimGL) moves the runs of symbols two texts or formulas have in
+common, longest run first. What is left shrinks into the other side's centre, or grows out of
+it. Afterwards the target is in the scene and the source is not.
+
+- Formula glyphs are compared by outline, at any size, so nothing has to be isolated.
+  `TransformMatchingTex` still pairs whole parts by their TeX.
+- `matchedPairs`, `keyMap` and `matchedKeys` are paired before the rest. In a formula, a key is
+  the TeX of an isolated part. Keys that are not found are ignored.
+- The run time is 1 second by default, as for the other matching animations here; ManimGL's is 2.
+
+`TransformAnimations` (CE) plays two animations at once and turns the picture of the first into
+that of the second, by default in the middle fifth of the time (`rateFunc`). Each animation must
+have one mobject, so groups of animations are refused. The first mobject stays in the scene; the
+second is only read. In CE 0.22.1 the class raises an `AttributeError` when played, so this
+follows its documentation, not its output.
 
 ## Matrix and Table
 
@@ -1081,6 +1102,13 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 | `go` | `golang` |
 | `java` | |
 | `sql` | |
+| `html` | `htm` |
+| `xml` | `svg` |
+| `css` | |
+
+In `html`, `<script>` is coloured as `js` and `<style>` as `css`; `xml` treats them as any
+other element. Tag names, CSS properties and `@` rules have the keyword colour, attribute
+values the string colour.
 
 Any other name is coloured as `js`. Block comments and strings that span lines (Rust and
 C++ raw strings, Go backquotes, Java text blocks) are followed from line to line, except
@@ -1089,6 +1117,36 @@ in `js`, `ts` and `python`, which are read one line at a time and have no block 
 ```js
 new Code("fn main() {\n    let mut n = 1_000u32; // count\n}", { language: "rust" });
 ```
+
+## `Code` themes, background and files
+
+```js
+new Code(source, { theme: "github-dark" });
+new Code(source, {
+  theme: "solarized-light",
+  backgroundConfig: { buff: 0.5, cornerRadius: 0.2, strokeWidth: 1, strokeColor: "#93a1a1" },
+  paragraphConfig: { fontSize: 0.4, lineSpacing: 0.2 },
+});
+
+import { loadCode } from "@johnhenry/ecmanim/node";
+const code = await loadCode("src/main.rs", { theme: "nord" }); // language from .rs
+```
+
+- `theme` (CE's `formatter_style`) sets the token colours, the line numbers and the
+  background. `Code.themes` lists the names: `monokai`, `github-dark`, `dracula`, `nord`,
+  `one-dark`, `gruvbox-dark`, `solarized-dark`, `material`, `vim`, `default`,
+  `solarized-light`, `gruvbox-light`, `friendly`, `vs` and `xcode`. The colours are those of
+  Pygments, which CE uses; `Code` knows five kinds of token, so a theme has fewer colours
+  here. Any other name throws. Without `theme` the colours are as before: close to
+  `monokai`, with a darker comment.
+- `style`, `backgroundColor` and `backgroundConfig.fillColor` win over the theme. `style`
+  takes `lineNumber` too.
+- `backgroundConfig` (CE's `background_config`) has the options of the background's
+  `Rectangle`, and `buff`, the room around the code (default 0.3).
+- `paragraphConfig` (CE's `paragraph_config`) has the `Text` options; it is the same as
+  giving them directly, and wins over those. A colour in it is ignored, as in CE.
+- `loadCode(path, config)` (CE's `code_file`) reads a file in Node and fetches a URL in the
+  browser. `codeLanguageOf(fileName)` is how it picks the language.
 
 ## `Code` line numbers from an offset
 
@@ -1333,7 +1391,10 @@ There are two modes, chosen by the `time` option:
 | Use it for | Code ported from ManimGL | Studio scrubbing, `renderParallel`, anything that seeks |
 
 In both modes the updater carries `hashExtra`, so a cached hold is not reused
-for a different time.
+for a different time. The field function and a function used as clock cannot be
+read, so holds of such a field are drawn on every render unless the function
+has a `hashExtra` property ([cli.md](cli.md), "Segments that are drawn every
+time").
 
 - `field.time` reads the time the arrows are drawn at; `setTime(t)` (or
   assigning `field.time`) redraws at `t`, and `incrementTime(dt)` adds to it.

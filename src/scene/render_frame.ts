@@ -26,6 +26,8 @@ export interface SegmentRecord {
   hash: string;
   startFrame: number;
   endFrame: number;
+  /** See PlayRecord.uncached. */
+  uncached?: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export async function discoverSegments(
     hash: r.hash,
     startFrame: r.startFrame,
     endFrame: r.endFrame,
+    ...(r.uncached ? { uncached: true } : {}),
   }));
 }
 

@@ -6,9 +6,10 @@
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
 
-import { Transform, FadeToColor } from "./Animation.ts";
+import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import { smooth, squishRateFunc } from "./rate_functions.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import * as V from "../core/math/vector.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -301,5 +302,108 @@ export class CyclicReplace extends AnimationGroup {
 export class Swap extends CyclicReplace {
   constructor(a: Mobject, b: Mobject, config: AnimationConfig & { pathArc?: number } = {}) {
     super(a, b, config);
+  }
+}
+
+/**
+ * CE's `TransformAnimations(start_anim, end_anim)`: play two animations at the
+ * same time and turn the picture of the first into that of the second. Both
+ * run for the whole time (the longer of the two run times, or `runTime`);
+ * `rateFunc` is how the picture moves over, by default in the middle fifth.
+ *
+ * The first animation's mobject shows all of this and stays in the scene; the
+ * second animation runs on a copy, so its own mobject is not touched.
+ *
+ * ```ts
+ * await scene.play(new TransformAnimations(new Rotate(square, Math.PI), circle.animate.shift([0, 1, 0])));
+ * ```
+ */
+export class TransformAnimations extends Animation {
+  /** The two animations as they run: copies, on copies of their mobjects. */
+  startAnim: any;
+  endAnim: any;
+  private _introduce: boolean;
+  private _remove: boolean;
+
+  constructor(startAnim: any, endAnim: any, config: AnimationConfig = {}) {
+    const [start, end] = [startAnim, endAnim].map((a) => (a && a._isAnimateBuilder ? a.build() : a));
+    for (const a of [start, end]) {
+      if (!(a instanceof Animation) || !a.mobject?.getFamily) {
+        throw new TypeError("TransformAnimations takes two animations of one mobject each, not groups of animations.");
+      }
+    }
+    super(start.mobject, {
+      ...config,
+      runTime: config.runTime ?? Math.max(start.runTime, end.runTime),
+      rateFunc: config.rateFunc ?? squishRateFunc(smooth),
+    });
+    this.startAnim = start;
+    this.endAnim = end;
+    this._introduce = start.getMobjectsToIntroduce().includes(start.mobject);
+    this._remove = end.remover;
+  }
+
+  setup(): void {
+    this.startAnim = this.startAnim.copy().setRunTime(this.runTime);
+    this.endAnim = this.endAnim.copy().setRunTime(this.runTime);
+    this.startAnim.begin();
+    this.endAnim.begin();
+  }
+
+  interpolate(alpha: number): void {
+    const t = Math.max(0, Math.min(1, alpha));
+    this.startAnim.interpolate(t);
+    this.endAnim.interpolate(t);
+    super.interpolate(t);
+  }
+
+  interpolateMobject(share: number): void {
+    // Each animation may have changed its own mobject's points in any way, so
+    // the two pictures are matched up again for every frame.
+    const from = this.startAnim.mobject.copy(), to = this.endAnim.mobject.copy();
+    const live = this.mobject.getFamily(), starts = from.getFamily(), ends = to.getFamily();
+    const n = Math.min(live.length, starts.length);
+    for (let i = 0; i < n; i++) {
+      const a: any = starts[i], b: any = ends[i];
+      if (b && a.alignPointsWith && b.alignPointsWith) {
+        a.alignPointsWith(b);
+        b.alignPointsWith(a);
+      }
+      live[i].points = a.points.map((p: number[]) => [...p]);
+      if (a.subpathStarts) live[i].subpathStarts = [...a.subpathStarts];
+      for (const key of ["strokeStart", "strokeEnd"]) {
+        if (a[key] !== undefined || b?.[key] !== undefined) {
+          const fallback = key === "strokeEnd" ? 1 : 0;
+          const x = a[key] ?? fallback, y = b?.[key] ?? fallback;
+          live[i][key] = x + (y - x) * share;
+        }
+      }
+    }
+    this.mobject.interpolate(from, to, share);
+  }
+
+  finish(): this {
+    this.startAnim.finish();
+    this.endAnim.finish();
+    return super.finish();
+  }
+
+  getMobjectsToIntroduce(): Mobject[] {
+    return this._introduce || this.introducer ? [this.mobject] : [];
+  }
+
+  getMobjectsToRemove(): Mobject[] {
+    return this._remove || this.remover ? [this.mobject] : [];
+  }
+
+  // The scene's cache key only sees the first mobject as it starts.
+  _hashExtra(): string {
+    const drawn = [this.startAnim, this.endAnim].map((a) => [
+      a.constructor.name, typeof a._hashExtra === "function" ? a._hashExtra() : "",
+      [a.mobject, a.targetCopy].map((m) => (m?.getFamily?.() ?? []).map((f: any) => [f.fillColor?.toHex?.(), f.points])),
+    ]);
+    let hash = 0x811c9dc5;
+    for (const c of JSON.stringify(drawn)) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+    return hash.toString(16);
   }
 }
