@@ -180,6 +180,11 @@ export class VectorDecimalNumber extends VGroup {
     return this;
   }
 
+  /** @internal Tells Transform that `interpolate()` handles numbers with different digit counts. */
+  get _pairsOwnChildren(): boolean {
+    return true;
+  }
+
   /**
    * Blend towards `target`. Between two numbers `value` and `fontSize` are
    * blended as well (ManimGL blends the font size), so after

@@ -16,6 +16,8 @@ import {
   subdivideBezier,
   getSmoothCubicBezierHandlePoints,
 } from "../core/math/bezier.ts";
+import { MAX_DASHES, dashCount, isDashPattern, lerpStrokeDash, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
+import type { StrokeDash } from "../core/stroke_dash.ts";
 import { shoelaceDirection } from "../core/math/vector.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import type { CopyOptions } from "./Mobject.ts";
@@ -34,6 +36,8 @@ export interface VMobjectConfig extends MobjectConfig {
   lineCap?: CanvasLineCap;
   /** Which parts of a self-overlapping or compound path are filled. See {@link VMobject.fillRule}. */
   fillRule?: CanvasFillRule;
+  /** How far a miter join may stick out. See {@link VMobject.miterLimit}. */
+  miterLimit?: number;
   backgroundStrokeColor?: ColorLike;
   backgroundStrokeWidth?: number;
   backgroundStrokeOpacity?: number;
@@ -57,6 +61,14 @@ export class VMobject extends Mobject {
    * buffer and the Three.js renderer do not read it.
    */
   declare fillRule?: CanvasFillRule;
+  /**
+   * With `lineJoin: "miter"`: a corner whose point would be longer than this
+   * many stroke widths is cut off. Unset by default, which is 10 on Canvas and
+   * the viewer's 4 in SVG output.
+   */
+  declare miterLimit?: number;
+  /** The dashes of the stroke; unset for a solid line. Set it with {@link VMobject.setDash}. */
+  declare strokeDash?: StrokeDash;
   strokeStart: number;
   strokeEnd: number;
   _straightPath?: boolean;
@@ -83,6 +95,12 @@ export class VMobject extends Mobject {
     this.lineJoin = config.lineJoin ?? "round";
     this.lineCap = config.lineCap ?? "round";
     if (config.fillRule) this.fillRule = config.fillRule;
+    if (config.miterLimit !== undefined && config.miterLimit !== null) {
+      if (!(config.miterLimit >= 1 && Number.isFinite(config.miterLimit))) {
+        throw new RangeError(`miterLimit must be a finite number from 1 up, not ${config.miterLimit}.`);
+      }
+      this.miterLimit = config.miterLimit;
+    }
     // Fraction of the path drawn — used by Create/Write/ShowPartial.
     this.strokeStart = 0;
     this.strokeEnd = 1;
@@ -824,6 +842,39 @@ export class VMobject extends Mobject {
   }
 
   /**
+   * Draw the stroke as dashes. `lengths` is what SVG's `stroke-dasharray`
+   * takes: dash, gap, dash, gap and so on, in scene units (one number is used
+   * for both). `offset` is how far into that pattern the outline starts, so
+   * animating it makes the dashes run: `mob.animate.setDash([0.2], 1)`.
+   *
+   * The lengths are measured on the mobject as it is now and grow with it when
+   * it is scaled. `null`, or lengths that are all 0, make the stroke solid.
+   * Applies to the whole family unless `family` is false. Drawn by the Canvas
+   * and SVG renderers, which draw dashes that are too fine to be seen, or take
+   * too long to draw, as a fainter solid line;
+   * the 3D camera's depth buffer and the Three.js renderer
+   * draw a solid line. For dashes that are mobjects of their own, use
+   * `DashedVMobject`.
+   */
+  setDash(lengths: number | number[] | null, offset = 0, family = true): this {
+    if (family) {
+      for (const m of this.submobjects) if (m instanceof VMobject) m.setDash(lengths, offset, family);
+    }
+    const list = lengths === null ? [] : Array.isArray(lengths) ? lengths : [lengths];
+    if (!Number.isFinite(offset) || !list.every((v) => Number.isFinite(v) && v >= 0)) {
+      throw new RangeError("setDash: the lengths must be finite numbers from 0 up, and the offset finite.");
+    }
+    if (!isDashPattern(list)) {
+      if (this.strokeDash) this.strokeDash = undefined;
+      return this;
+    }
+    const dash = makeStrokeDash(list, offset, outlineLength(this.getSubpaths()));
+    if (dash && dashCount(dash) > MAX_DASHES) throw new RangeError(`setDash: that would be more than ${MAX_DASHES} dashes.`);
+    if (dash) this.strokeDash = dash;
+    return this;
+  }
+
+  /**
    * CE `match_style(vmobject, family=True)`: copy `vmobject`'s fill, stroke,
    * background stroke and sheen onto this mobject. With `family`, the direct
    * submobjects are then paired up with `vmobject`'s (the shorter list is
@@ -1048,6 +1099,9 @@ export class VMobject extends Mobject {
     this.fillOpacity = start.fillOpacity + (target.fillOpacity - start.fillOpacity) * alpha;
     this.strokeOpacity = start.strokeOpacity + (target.strokeOpacity - start.strokeOpacity) * alpha;
     this.strokeWidth = start.strokeWidth + (target.strokeWidth - start.strokeWidth) * alpha;
+    if (start.strokeDash || target.strokeDash) {
+      this.strokeDash = lerpStrokeDash(start.strokeDash, target.strokeDash, alpha);
+    }
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
     }

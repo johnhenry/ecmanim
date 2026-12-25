@@ -191,8 +191,8 @@ export * from "./mobject/graphing_scale.ts";
 export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.ts";
 export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
 export type { IndexLabelsOptions } from "./mobject/debug.ts";
-export { alwaysShift, alwaysRotate, always, fAlways } from "./mobject/updater_utils.ts";
-export type { MethodName, MethodArgs, ArgGenerators, MethodArgGenerators } from "./mobject/updater_utils.ts";
+export { alwaysShift, alwaysRotate, always, fAlways, turnAnimationIntoUpdater, cycleAnimation } from "./mobject/updater_utils.ts";
+export type { MethodName, MethodArgs, ArgGenerators, MethodArgGenerators, AnimationUpdaterOptions } from "./mobject/updater_utils.ts";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
 export { FlexGroup, isYogaLoaded } from "./mobject/flex_group.ts";
 export type { FlexGroupConfig, FlexChildConfig, FlexDirection, JustifyContent, AlignItems } from "./mobject/flex_group.ts";

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Code } from "../src/mobject/text/code.ts";
+import { cssReader, markupReader } from "../src/mobject/text/code_markup.ts";
 
 const KIND: Record<string, string> = { "#66d9ef": "k", "#e6db74": "s", "#75715e": "c", "#ae81ff": "n" };
 /** Each line as its tokens: k<keyword>, s<string>, c<comment>, n<number>, plain text as it is. */
@@ -131,4 +132,26 @@ test("css: strings end with their line unless a backslash carries them on", () =
   assert.deepEqual(show("a { content: 'x\nb: \"y\\\nz\" }", "css"), [
     "a| |{| |k<content>|:| |s<'x>", 'b|:| |s<"y\\>', 's<z">| |}',
   ]);
+});
+
+test("html: a value on the line after its =", () => {
+  assert.deepEqual(show("<a href=\n  \"x>y\" b =\nz c=>d", "html"), [
+    "<|k<a>| |href|=", ' | |s<"x>y">| |b| |=', "s<z>| |c|=|>|d",
+  ]);
+});
+
+test("html: a script ends at its tag, also after letters that are longer in lower case", () => {
+  assert.deepEqual(show("<script>'\u0130\u0130'</SCRIPT>let", "html"), ["<|k<script>|>|s<'\u0130\u0130'>|</|k<SCRIPT>|>|let"]);
+});
+
+test("css: words of digits and dashes, and long lines in linear time", () => {
+  assert.deepEqual(show("a { b: 12_ 1-2 --- 3px }", "css"), ["a| |{| |k<b>|:| |12_| |1-2| |---| |n<3px>| |}"]);
+  const n = 50_000;
+  for (const line of ["1".repeat(n) + "_", "-".repeat(n), "a{" + "1 a:".repeat(n / 4) + "{", "{" + "a:".repeat(n / 2) + "{", "<style>" + "1".repeat(n) + "_"]) {
+    for (const read of [cssReader(), markupReader()]) {
+      const from = performance.now();
+      assert.equal(read(line).map((t) => t.text).join(""), line);
+      assert.ok(performance.now() - from < 1000, line.slice(0, 12));
+    }
+  }
 });
