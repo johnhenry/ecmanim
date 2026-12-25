@@ -2,6 +2,7 @@
 // morph them member by member (Manim CE 0.22.1's Mobject.align_data, without
 // the points).
 
+import { Color } from "../core/color.ts";
 import type { VMobject } from "../mobject/VMobject.ts";
 
 const drawn = (m: VMobject): boolean => m.points.length > 0;
@@ -27,38 +28,77 @@ function invisible(m: VMobject): VMobject {
 /** A mobject with an outline and one without: the outline becomes the first child. */
 function pushIntoChildren(m: VMobject): void {
   const kids = m.submobjects;
-  m.submobjects = [];
-  const outline = m.copy();
+  const outline = alone(m);
   m.points = [];
   m.subpathStarts = [];
   m.submobjects = [outline, ...kids];
 }
 
-/** Give `m` `count` children: invisible copies of the ones it has, next to them, or invisible points. */
-function growTo(m: VMobject, count: number): void {
-  const kids = m.submobjects as VMobject[], have = kids.length;
-  if (have >= count) return;
-  if (have === 0) {
-    const at = drawn(m) ? m.getCenter() : [0, 0, 0];
-    m.submobjects = Array.from({ length: count }, () => {
-      const point = m.copy();
-      point.points = [[...at]];
-      point.subpathStarts = [0];
-      return invisible(point);
-    });
-    return;
-  }
-  const out: VMobject[] = [];
-  for (let i = 0; i < count; i++) {
-    const from = Math.floor((i * have) / count);
-    const isFirst = i === 0 || Math.floor(((i - 1) * have) / count) !== from;
-    out.push(isFirst ? kids[from] : invisible(kids[from].copy()));
-  }
-  m.submobjects = out;
+/** `m` on its own, without its children. */
+function alone(m: VMobject): VMobject {
+  const kids = m.submobjects;
+  m.submobjects = [];
+  try { return m.copy(); } finally { m.submobjects = kids; }
 }
 
-// What a morph does not blend, for a member that was not there before.
-const NOT_BLENDED = ["opacity", "lineJoin", "lineCap", "fillRule", "backgroundStrokeColor", "backgroundStrokeWidth", "zIndex"] as const;
+const firstDrawn = (m: VMobject): VMobject | undefined => (m.getFamily() as VMobject[]).find(drawn);
+
+/**
+ * An invisible stand-in for `like`, with the same family, that looks like `m`.
+ * Where `m` has fewer parts than `like` it uses them several times, and where
+ * it has more it leaves some out (CE copies them all: a group of 400 dots, put
+ * in for each of 120 single dots, would become 48,000 members).
+ */
+function standIn(m: VMobject, like: VMobject): VMobject {
+  let made: VMobject;
+  if (drawn(like)) {
+    const model = firstDrawn(m);
+    made = alone(model ?? like);
+    if (!model) {
+      made.points = [[...like.points[0]]];
+      made.subpathStarts = [0];
+    }
+  } else made = alone(like);
+  const kids = m.submobjects as VMobject[], count = like.submobjects.length;
+  made.submobjects = like.submobjects.map((part, i) => standIn(kids.length ? kids[Math.floor((i * kids.length) / count)] : m, part as VMobject));
+  return invisible(made);
+}
+
+/** For each of `count` children, which of the `have` it comes from, and whether it is that one itself or a stand-in. */
+function spread(have: number, count: number): Array<[from: number, itself: boolean]> {
+  if (have >= count) return Array.from({ length: have }, (_, i) => [i, true]);
+  let last = -1;
+  return Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * have) / count), itself = have > 0 && from !== last;
+    last = from;
+    return [from, itself];
+  });
+}
+
+/** Give `m` as many children as `like` has. The new ones are invisible, and between the old ones. */
+function growLike(m: VMobject, like: VMobject): void {
+  const kids = m.submobjects as VMobject[], wanted = like.submobjects as VMobject[];
+  if (kids.length >= wanted.length) return;
+  const point = kids.length ? null : pointOf(m);
+  m.submobjects = spread(kids.length, wanted.length).map(([from, itself], i) => (itself ? kids[from] : standIn(point ?? kids[from], wanted[i])));
+}
+
+/** A point in the middle of `m`: what grows out of a mobject without children. */
+function pointOf(m: VMobject): VMobject {
+  const at = drawn(m) ? m.getCenter() : [0, 0, 0];
+  const point = alone(m);
+  point.points = [[...at]];
+  point.subpathStarts = [0];
+  return point;
+}
+
+const SMOOTH = ["opacity", "backgroundStrokeOpacity", "backgroundStrokeWidth"] as const;
+const SWITCHED = ["lineJoin", "lineCap", "fillRule", "zIndex"] as const;
+
+function setOrClear(m: any, key: string, value: unknown): void {
+  if (value === undefined) delete m[key];
+  else m[key] = value;
+}
 
 function walk(live: VMobject, start: VMobject, target: VMobject): void {
   if (pairThemselves(start, target)) return;
@@ -66,17 +106,19 @@ function walk(live: VMobject, start: VMobject, target: VMobject): void {
     pushIntoChildren(live);
     pushIntoChildren(start);
   } else if (drawn(target) && !drawn(start)) pushIntoChildren(target);
-  const count = Math.max(start.submobjects.length, target.submobjects.length);
-  const before = new Set(live.submobjects);
-  growTo(live, count);
-  growTo(start, count);
-  growTo(target, count);
-  for (let i = 0; i < count; i++) {
-    const child = live.submobjects[i] as VMobject, to = target.submobjects[i] as VMobject;
-    walk(child, start.submobjects[i] as VMobject, to);
-    if (before.has(child)) continue;
-    const family = child.getFamily() as any[], wanted = to.getFamily() as any[];
-    family.forEach((m, k) => { for (const key of NOT_BLENDED) if (wanted[k][key] !== undefined) m[key] = wanted[k][key]; });
+  const from = start.submobjects.length, to = target.submobjects.length;
+  const added = spread(from, to).map(([, itself]) => !itself);
+  growLike(live, target);
+  growLike(start, target);
+  growLike(target, start);
+  for (let i = 0; i < start.submobjects.length; i++) {
+    const a = start.submobjects[i] as VMobject, b = target.submobjects[i] as VMobject;
+    if (!added[i]) { walk(live.submobjects[i] as VMobject, a, b); continue; }
+    // A new part has these from the target at once: it cannot be seen yet.
+    const parts = a.getFamily() as any[], wanted = b.getFamily() as any[];
+    parts.forEach((m, k) => {
+      for (const key of ["opacity", "backgroundStrokeWidth", "backgroundStrokeColor", ...SWITCHED]) setOrClear(m, key, wanted[k][key]);
+    });
   }
 }
 
@@ -85,9 +127,24 @@ function walk(live: VMobject, start: VMobject, target: VMobject): void {
  * that one side lacks are added to it, invisible. Families that have the same
  * shape already, and ones with members that are not vector outlines (raster
  * text, images), are left alone. `live` keeps the members it gets, as in CE.
+ * Returns whether the families were changed; `blendRest` is needed then.
  */
-export function alignFamilies(live: VMobject, start: VMobject, target: VMobject): void {
-  if (sameShape(start, target)) return;
-  if (!isVectorFamily(start) || !isVectorFamily(target)) return;
+export function alignFamilies(live: VMobject, start: VMobject, target: VMobject): boolean {
+  if (sameShape(start, target)) return false;
+  if (!isVectorFamily(start) || !isVectorFamily(target)) return false;
   walk(live, start, target);
+  return true;
+}
+
+/** What `interpolate()` leaves out, for families that were aligned: at the end every member has the look of its counterpart. */
+export function blendRest(live: VMobject, start: VMobject, target: VMobject, alpha: number): void {
+  const members = live.getFamily() as any[], from = start.getFamily() as any[], to = target.getFamily() as any[];
+  if (members.length !== from.length || from.length !== to.length) return; // members that pair their children themselves
+  const share = Math.max(0, Math.min(1, alpha));
+  members.forEach((m, k) => {
+    const a = from[k], b = to[k];
+    for (const key of SMOOTH) m[key] = share === 1 ? b[key] : a[key] + (b[key] - a[key]) * share;
+    m.backgroundStrokeColor = Color.lerp(a.backgroundStrokeColor, b.backgroundStrokeColor, share);
+    for (const key of SWITCHED) setOrClear(m, key, (share === 1 ? b : a)[key]);
+  });
 }

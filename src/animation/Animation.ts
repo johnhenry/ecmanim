@@ -1,7 +1,7 @@
 // Animation base class plus the core concrete animations. An Animation mutates
 // its target mobject each frame given interpolated alpha in [0,1].
 
-import { alignFamilies } from "./align_families.ts";
+import { alignFamilies, blendRest } from "./align_families.ts";
 import { smooth, linear, running } from "./rate_functions.ts";
 import { Color } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
@@ -333,6 +333,7 @@ export class Transform extends Animation {
   startCopy: any;
   pathArc: number;
   pathFunc: PathFunc | null;
+  private _aligned = false;
 
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig & { replace?: boolean } = {}) {
     super(mobject, config);
@@ -348,7 +349,7 @@ export class Transform extends Animation {
     if (this.mobject.alignPointsWith && this.target.alignPointsWith) {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
-      alignFamilies(this.mobject, this.startCopy, this.targetCopy);
+      this._aligned = alignFamilies(this.mobject, this.startCopy, this.targetCopy);
       this.startCopy.alignPointsWith(this.targetCopy);
       this.targetCopy.alignPointsWith(this.startCopy);
       // FAMILY members must align too: interpolate() walks the families in
@@ -384,6 +385,7 @@ export class Transform extends Animation {
   interpolateMobject(alpha: number): void {
     // Interpolate color/opacity/etc. via the mobject's own blend...
     this.mobject.interpolate(this.startState, this.targetCopy, alpha);
+    if (this._aligned) blendRest(this.mobject, this.startState, this.targetCopy, alpha);
     // ...then, when a curved path is active, override the point positions so
     // each point travels along the path function rather than a straight line.
     if (this.pathFunc) {
