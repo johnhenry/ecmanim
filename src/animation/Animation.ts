@@ -437,8 +437,9 @@ export class ReplacementTransform extends Transform {
  * `family_members_with_points()`): vector members with points, plus Text
  * (which reveals as a unit). Empty VGroup shells are excluded, so they don't
  * occupy a slot in the staggered (lagRatio) timeline.
+ * @internal
  */
-function familyWithPoints(mobject: any): any[] {
+export function familyWithPoints(mobject: any): any[] {
   return mobject.getFamily().filter((m: any) => m._isText || (m.points && m.points.length > 0));
 }
 
@@ -726,6 +727,18 @@ export class FadeIn extends Animation {
 
   interpolateSubmobject(submob: any, subAlpha: number, index: number): void {
     this.fadeMember(submob, index, subAlpha);
+  }
+
+  // Staggered path: only members with points take a slot, as for Create. The
+  // rest (an empty group, or something drawn without points) goes by the whole.
+  interpolate(alpha: number): void {
+    if (!(this.lagRatio > 0)) return super.interpolate(alpha);
+    const eased = this.rateFunc(Math.max(0, Math.min(1, alpha)));
+    const slots = new Map<any, number>(familyWithPoints(this.mobject).map((m, j) => [m, j]));
+    this.mobject.getFamily().forEach((m: any, i: number) => {
+      const j = slots.get(m);
+      this.interpolateSubmobject(m, j === undefined ? eased : this.getSubAlpha(eased, j, slots.size), i);
+    });
   }
 
   interpolateMobject(alpha: number): void {

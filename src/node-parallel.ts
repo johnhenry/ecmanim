@@ -35,6 +35,7 @@ import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from
 import { inSceneRun } from "./core/noise.ts";
 import { findQuality, qualityOrMedium } from "./core/quality.ts";
 import { config as manimConfig } from "./_config.ts";
+import { muteWarnOnce } from "./core/warn_once.ts";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
 import type { SegmentRecord } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
@@ -511,6 +512,8 @@ export async function renderParallel(
 // ---------------------------------------------------------------------------
 if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   const wd = workerData as any;
+  // The main thread ran the scene to find its segments, so it has warned.
+  muteWarnOnce();
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
   if (wd.frameRounding !== undefined) manimConfig.frame_rounding = wd.frameRounding;
