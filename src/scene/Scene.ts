@@ -11,11 +11,11 @@ import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
 import { MarkerTable } from "../timeline/markers.ts";
 import { retargetAfterHold } from "../animation/retarget.ts";
-import { running } from "../animation/rate_functions.ts";
 import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
+import { running } from "../animation/rate_functions.ts";
 import { SceneState } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
