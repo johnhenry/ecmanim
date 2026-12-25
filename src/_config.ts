@@ -220,6 +220,42 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   return config;
 }
 
+/** What a render takes from `config`, checked. */
+export interface RenderConfig {
+  format: string;
+  transparent: boolean;
+  save_last_frame: boolean;
+  from_animation_number?: number;
+  upto_animation_number?: number;
+  output_dir: string;
+  renderer: string;
+}
+
+/**
+ * The values of `config` that decide what a render writes. `null` means not
+ * set, and an `upto_animation_number` of -1 means to the end, as in Manim CE.
+ * Throws a TypeError that names the key when a value cannot be used.
+ */
+export function renderConfig(): RenderConfig {
+  const read = (key: string, allowed: string, ok: (value: any) => boolean): any => {
+    const value = config[key] ?? undefined;
+    if (value === undefined || ok(value)) return value;
+    const got = typeof value === "number" ? String(value) : JSON.stringify(value) ?? typeof value;
+    throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
+  };
+  const flag = (key: string): boolean => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
+  const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
+  return {
+    format: read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format,
+    transparent: flag("transparent"),
+    save_last_frame: flag("save_last_frame"),
+    from_animation_number: read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0),
+    upto_animation_number: upto === -1 ? undefined : upto,
+    output_dir: read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir,
+    renderer: read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer,
+  };
+}
+
 /** Serialize the current default config to a JSON string (for `cfg` CLI). */
 export function configToJSON(cfg: ManimConfig = config): string {
   return JSON.stringify(cfg, null, 2);

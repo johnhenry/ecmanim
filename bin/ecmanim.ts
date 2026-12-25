@@ -542,7 +542,7 @@ async function cmdRender(args: any) {
   }
 
   const nodeMod: any = await import(nodePath("../src/node.ts"));
-  const { render, flushCache, config } = nodeMod;
+  const { render, flushCache } = nodeMod;
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
 
   // Load a config file if requested, so its defaults participate.
@@ -580,6 +580,14 @@ async function cmdRender(args: any) {
   const quality = args.quality ?? "medium";
   // What the command line leaves out comes from the config file.
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
+  const { renderConfig } = await import(nodePath("../src/_config.ts"));
+  let configured: { format: string; output_dir: string; renderer: string };
+  try {
+    configured = renderConfig();
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = fillFromConfig({
     format: args.format,
@@ -625,7 +633,7 @@ async function cmdRender(args: any) {
     return fmt === "png-sequence" ? "mp4" : fmt;
   };
 
-  if ((args.renderer ?? config.renderer) === "webgl") {
+  if ((args.renderer ?? configured.renderer) === "webgl") {
     console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
@@ -635,8 +643,14 @@ async function cmdRender(args: any) {
   for (const { name, target } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
-    const defaultOut = join(config.output_dir ?? "media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
+    const defaultOut = join(configured.output_dir, `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
     const output = (targets.length === 1 && args.output) ? args.output : defaultOut;
+
+    // Without this, a file name that says otherwise looks like the choice of a format.
+    const named = output.match(/\.(mp4|webm|gif|mov|apng|zip)$/i)?.[1].toLowerCase();
+    if (args.format === undefined && configured.format !== "mp4" && !saveLastFrame && named && named !== ext) {
+      console.error(`note: the format is ${configured.format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
+    }
 
     if (args.flush_cache) {
       try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }

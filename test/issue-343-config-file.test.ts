@@ -34,14 +34,18 @@ const corner = (file: string) => execFileSync("ffmpeg", ["-v", "error", "-i", fi
 
 let count = 0;
 /** `ecmanim render` in a folder of its own; gives the files it wrote. */
-function cli(config: Record<string, any> | null, ...args: string[]) {
+function attempt(config: Record<string, any> | null, ...args: string[]) {
   const cwd = join(dir, `cli${++count}`);
   mkdirSync(cwd);
   if (config) writeFileSync(join(cwd, "c.json"), JSON.stringify(config));
   const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", sceneFile, "A", "-r", "64x36", "--fps", "10", ...(config ? ["-c", "c.json"] : []), ...args], { cwd, encoding: "utf8" });
-  assert.equal(res.status, 0, res.stderr);
   const files = (readdirSync(cwd, { recursive: true }) as string[]).filter((f) => /\.\w+$/.test(f) && !/partial|c\.json/.test(f)).sort();
-  return { files, path: (file: string) => join(cwd, file), text: res.stdout + res.stderr };
+  return { files, path: (file: string) => join(cwd, file), text: res.stdout + res.stderr, status: res.status };
+}
+function cli(config: Record<string, any> | null, ...args: string[]) {
+  const run = attempt(config, ...args);
+  assert.equal(run.status, 0, run.text);
+  return run;
 }
 
 test("the config file and the command line", { timeout: 480_000 }, async (t) => {
@@ -123,6 +127,48 @@ test("the config file and the command line", { timeout: 480_000 }, async (t) => 
       for (const length of [0.2, 0.3, 0.4, 0.5]) await this.wait(length);
     }
   }
+
+  await t.test("a value that cannot be used is an error that names the key; null is not set", async () => {
+    const bad: Array<[string, any[], RegExp]> = [
+      ["format", [5, "", true], /format must be the name of a format/],
+      ["transparent", ["false", 0], /transparent must be true or false/],
+      ["save_last_frame", ["true", 1], /save_last_frame must be true or false/],
+      ["from_animation_number", ["abc", "1", -1, 1.5, NaN], /from_animation_number must be a whole number from 0,/],
+      ["upto_animation_number", ["abc", -2, 0.5], /upto_animation_number must be a whole number from 0, or -1 for the end/],
+      ["output_dir", [7, false], /output_dir must be the path of a folder/],
+      ["renderer", ["cairo", 1], /renderer must be "canvas" or "webgl"/],
+    ];
+    for (const [key, values, message] of bad) {
+      for (const value of values) {
+        await withConfig({ [key]: value }, () => assert.rejects(render(A, { output: join(dir, "bad", "v.mp4") }), (e: any) => e instanceof TypeError && message.test(e.message), `${key} ${value}`));
+      }
+      await withConfig({ [key]: values[0] }, () => assert.rejects(renderParallel(sceneFile, "A", { output: join(dir, "bad", "v.mp4") }), message));
+      // On the command line: one line, no stack, nothing written.
+      const run = attempt({ [key]: values[0] });
+      assert.equal(run.status, 1);
+      assert.match(run.text, message);
+      assert.match(run.text, /^render: config: .*\n$/);
+      assert.deepEqual(run.files, []);
+    }
+    assert.equal(existsSync(join(dir, "bad")), false);
+    const unset = cli(Object.fromEntries(bad.map(([key]) => [key, null])));
+    assert.deepEqual(unset.files, ["media/A.mp4"]);
+    assert.equal(probe(unset.path("media/A.mp4")).frames, 14);
+  });
+
+  await t.test("upto_animation_number -1 is the end", () => {
+    const run = cli({ from_animation_number: 1, upto_animation_number: -1 });
+    assert.equal(probe(run.path("media/A.mp4")).frames, 12);
+  });
+
+  await t.test("a note when the format of the file does not fit -o", () => {
+    const note = /note: the format is gif, from the config file, not mp4 as in A\.mp4/;
+    assert.match(cli({ format: "gif" }, "-o", "A.mp4").text, note);
+    for (const args of [["-o", "A.gif"], ["-o", "A.mp4", "-f", "mp4"], ["-o", "A.mp4", "-s"], []]) {
+      assert.doesNotMatch(cli({ format: "gif" }, ...args).text, /from the config file/, args.join(" "));
+    }
+  });
+
   const base = { pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false };
   const clear = { background: "#00000000" };
   const into = (name: string) => join(dir, `api${++count}`, name);

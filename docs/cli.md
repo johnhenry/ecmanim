@@ -306,7 +306,8 @@ explicitly.
   "quality": "high",          // low | medium | high | fourk | production
   "background": "#0d1117",     // alias: "bg"
   "format": "mp4",             // mp4 | webm | gif | mov | png | png-sequence
-  "output_dir": "media",       // alias: outputDir; where `render` writes without -o
+  "output_dir": "media",       // alias: outputDir; where `render` writes without -o,
+                                // relative to the current directory
   "fps": 60,                    // alias: frame_rate
   "disable_caching": false,     // alias: disableCaching
   "max_files_cached": null,     // alias: maxFilesCached; null or -1 = no limit
@@ -314,7 +315,7 @@ explicitly.
   "transparent": false,
   "save_last_frame": false,     // alias: saveLastFrame
   "from_animation_number": null,// alias: fromAnimationNumber
-  "upto_animation_number": null,// alias: uptoAnimationNumber
+  "upto_animation_number": null,// alias: uptoAnimationNumber; null or -1 = to the end
   "save_sections": false,       // alias: saveSections
   "renderer": "canvas"          // canvas | webgl
 }
@@ -327,6 +328,14 @@ they do not apply to a given `--format` (`format` in code):
 - `save_last_frame`: `--format gif` writes the gif. To get the picture, give `-s`.
 - `transparent`, for `--format mp4` only, which has no alpha channel: the mp4 is
   opaque. For a transparent `.mov`, give `-t` or `--format mov`.
+
+The format does not follow the name in `-o`: with `"format": "gif"` in the file,
+`-o A.mp4` still gets the gif format. A note says so; give `--format` as well.
+
+`null` means not set. For `format`, `transparent`, `save_last_frame`,
+`from_animation_number`, `upto_animation_number`, `output_dir` and `renderer`, a
+value of the wrong type stops the render with an error that names the key, and
+so does an unknown `renderer`. The same holds for `config` in code.
 
 A given `-n` replaces `from_animation_number` and `upto_animation_number`
 together.

@@ -1,7 +1,7 @@
 // The size, frame rate, background and font of a Node render, resolved from its
 // options. render() and renderParallel() both use this, so a scene looks the
 // same with and without workers.
-import { config as manimConfig } from "../_config.ts";
+import { config as manimConfig, renderConfig } from "../_config.ts";
 import { findQuality, qualityOrMedium } from "./quality.ts";
 
 export interface RenderSettings {
@@ -20,20 +20,22 @@ export interface RenderSettings {
  * caller gave always wins. That includes a `format` against the two settings
  * that would replace it: a given format is written as a video although `config`
  * says `save_last_frame`, and a given "mp4", which has no alpha channel, stays
- * opaque although `config` says `transparent`.
+ * opaque although `config` says `transparent`. Throws when a value in `config`
+ * cannot be used, see renderConfig().
  */
 export function fillFromConfig<T extends Record<string, any>>(options: T): T {
+  const configured = renderConfig();
   // A range is taken whole, or not at all: `2,` means "to the end". A still is one frame of the whole scene.
   const ownRange = options.fromAnimationNumber !== undefined || options.uptoAnimationNumber !== undefined
     || options.stillFrame != null || options.stillTime != null;
-  const range = (given: any, configured: any) => ownRange ? given : configured ?? undefined;
+  const range = (given: any, inConfig: any) => ownRange ? given : inConfig;
   return {
     ...options,
-    format: options.format ?? manimConfig.format,
-    transparent: options.transparent ?? (options.format === "mp4" ? false : manimConfig.transparent ?? false),
-    saveLastFrame: options.saveLastFrame ?? (options.format != null ? false : manimConfig.save_last_frame ?? false),
-    fromAnimationNumber: range(options.fromAnimationNumber, manimConfig.from_animation_number),
-    uptoAnimationNumber: range(options.uptoAnimationNumber, manimConfig.upto_animation_number),
+    format: options.format ?? configured.format,
+    transparent: options.transparent ?? (options.format === "mp4" ? false : configured.transparent),
+    saveLastFrame: options.saveLastFrame ?? (options.format != null ? false : configured.save_last_frame),
+    fromAnimationNumber: range(options.fromAnimationNumber, configured.from_animation_number),
+    uptoAnimationNumber: range(options.uptoAnimationNumber, configured.upto_animation_number),
   };
 }
 
