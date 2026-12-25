@@ -14,6 +14,7 @@ import { FadeInFromPoint, FadeOutToPoint } from "./fading_extra.ts";
 import { MatchingGroup } from "./matching_group.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
+import { linear } from "./rate_functions.ts";
 
 interface MatchingConfig extends AnimationConfig {
   // When a source piece has no exact key match, Transform it into the leftover
@@ -180,6 +181,7 @@ export class TransformMatchingShapes extends MatchingGroup {
     super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
+    this.rateFunc = linear; // the parts have the caller's
   }
 }
 
@@ -203,6 +205,7 @@ export class TransformMatchingTex extends MatchingGroup {
     super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
+    this.rateFunc = linear; // the parts have the caller's
   }
 }
 

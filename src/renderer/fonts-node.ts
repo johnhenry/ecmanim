@@ -177,6 +177,21 @@ export function registeredFontsCacheSalt(): string {
   return `-f${createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 8)}`;
 }
 
+/** The font files registered for the families in `font`, for the cache key of a text; "" when there are none. */
+export function registeredFontDigests(font: string): string {
+  if (_registeredFonts.length === 0) return "";
+  const names = font.toLowerCase();
+  return _registeredFonts.filter((e) => names.includes(e.family.toLowerCase())).map((e) => `:${e.digest}`).join("");
+}
+
+/** The files of the `fonts` option of a render, for the partial-cache key; "" without any. */
+export function fontOptionCacheSalt(fonts?: Array<{ path: string; name: string }>): string {
+  if (!fonts?.length) return "";
+  const hash = createHash("sha256");
+  for (const f of fonts) hash.update(`${f.name}:`).update(existsSync(f.path) ? readFileSync(f.path) : "none");
+  return `-o${hash.digest("hex").slice(0, 8)}`;
+}
+
 /** Re-create registrations made in another thread (see {@link registeredFontEntries}). */
 export function restoreRegisteredFonts(entries: RegisteredFontEntry[] | undefined): void {
   for (const e of entries ?? []) {

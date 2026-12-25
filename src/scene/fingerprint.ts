@@ -65,16 +65,101 @@ let checkClasses = false;
 /** @internal Name the library's own classes; from then on an animation, scene or mobject hook of another class makes a segment opaque. */
 export function registerKnownClasses(exports: Record<string, unknown>): void {
   checkClasses = true;
-  for (const v of Object.values(exports)) if (typeof v === "function") known.add(v);
+  for (const v of Object.values(exports)) {
+    if (typeof v !== "function" || known.has(v)) continue;
+    known.add(v);
+    const proto = v.prototype;
+    if (proto) originals.set(proto, new Map(Object.getOwnPropertyNames(proto).map((name) => [name, ownMethod(proto, name)])));
+  }
 }
 /** Whether `a` is of a class of the user's that does not say, with `_hashExtra()`, what it does. */
 function foreignAnimation(a: any): boolean {
   if (!checkClasses || Object.hasOwn(a, "_hashExtra")) return false;
-  for (let proto = Object.getPrototypeOf(a); proto && !known.has(proto.constructor); proto = Object.getPrototypeOf(proto)) {
+  let proto = Object.getPrototypeOf(a);
+  if (proto === null || proto === Object.prototype) return false; // a plain object: read by its fields
+  for (; proto && proto !== Object.prototype && !known.has(proto.constructor); proto = Object.getPrototypeOf(proto)) {
     if (Object.hasOwn(proto, "_hashExtra")) return false;
-    if (proto === Object.prototype) return false; // not a class: a plain object with animation methods, read by its fields
   }
   return !known.has(a.constructor);
+}
+
+// What the classes of the user's above the library's say about an object of theirs.
+interface ForeignClass { source: string; override?: string; described: boolean }
+const foreignClasses = new WeakMap<object, ForeignClass>();
+const NONE: ForeignClass = { source: "", described: true };
+// Not used while frames are drawn, or looked at by themselves.
+const HARMLESS = new Set(["constructor", "copy", "update", "_hashExtra", "_fingerprintExtra"]);
+function foreignClass(v: any): ForeignClass {
+  if (!checkClasses) return NONE;
+  const proto = Object.getPrototypeOf(v);
+  if (!proto || proto === Object.prototype || known.has(proto.constructor)) return NONE;
+  let found = foreignClasses.get(proto);
+  if (found) return found;
+  const own: any[] = [];
+  let base = proto;
+  for (; base && base !== Object.prototype && !known.has(base.constructor); base = Object.getPrototypeOf(base)) own.push(base);
+  const names = own.flatMap((p) => Object.getOwnPropertyNames(p));
+  const isLibrary = !!base && base !== Object.prototype;
+  const override = isLibrary ? names.find((name) => name in base && !HARMLESS.has(name)) : names.find((name) => name !== "constructor");
+  found = {
+    source: fnv1a(own.map((p) => String(p.constructor)).join("\n")),
+    override: override && `${proto.constructor?.name || "a class"}.${override}()`,
+    described: names.includes("_fingerprintExtra"),
+  };
+  foreignClasses.set(proto, found);
+  return found;
+}
+
+/** The source of the user's classes and functions that `v` is made of (a rate function is read by its values), "" when it is all the library's: an edit of a method is another key. */
+export function foreignSource(v: any): string {
+  const parts = [foreignClass(v).source];
+  if (checkClasses) for (const k of Object.keys(v)) if (k !== "rateFunc" && typeof v[k] === "function" && !known.has(v[k])) parts.push(fnv1a(String(v[k])));
+  return parts.filter(Boolean).join(",");
+}
+
+/**
+ * Tells `print` about a method of the library that a class of the user's, or
+ * `v` itself, replaces: what it does to the frames is unknown. Returns what
+ * the replaced ones with `hashExtra` say.
+ */
+function overridden(v: any, print: Fingerprinter): string {
+  if (!checkClasses) return "";
+  const unknown = (method: string) => print.cannotRead(`${method}, a method of the library that was replaced`);
+  const c = foreignClass(v);
+  if (c.override && !c.described) return unknown(c.override);
+  let said = "";
+  const proto = Object.getPrototypeOf(v);
+  // for-in is much faster than Object.keys() here, and a prototype's methods are not enumerable.
+  for (const k in v) {
+    const field = v[k];
+    if (typeof field !== "function" || HARMLESS.has(k) || !proto || !(k in proto)) continue;
+    if (typeof field.hashExtra !== "function") return unknown(`${v.constructor?.name ?? "object"}.${k}()`);
+    said += `;${k}=${print.value(field)}`;
+  }
+  return said;
+}
+
+function ownMethod(proto: object, name: string): unknown {
+  const d = Object.getOwnPropertyDescriptor(proto, name);
+  return d && (d.value ?? d.get);
+}
+// What the prototypes of the library's classes had when it was loaded.
+const originals = new Map<object, Map<string, unknown>>();
+/** The same for a method that was replaced on a prototype of the library since then. */
+function patched(print: Fingerprinter): string {
+  let said = "";
+  for (const [proto, methods] of originals) {
+    const names = Object.getOwnPropertyNames(proto);
+    const replaced = [...methods.keys()].filter((name) => ownMethod(proto, name) !== methods.get(name));
+    // One that the class only inherited is a new name here. A helper that no class of the library has is not used by it.
+    if (names.length !== methods.size) replaced.push(...names.filter((name) => !methods.has(name) && name in Object.getPrototypeOf(proto)));
+    for (const name of replaced) {
+      const value: any = ownMethod(proto, name), where = `${(proto as any).constructor?.name}.prototype.${name}`;
+      if (typeof value?.hashExtra !== "function") return print.cannotRead(`${where}, which was replaced`);
+      said += `;${where}=${print.value(value)}`;
+    }
+  }
+  return said;
 }
 
 /** The class of the user's that defines `method` for `v`, or undefined when the library does. */
@@ -90,21 +175,36 @@ export function foreignOwner(v: any, method: string): string | undefined {
 const isMobject = (v: any): boolean => Array.isArray(v?.points) && Array.isArray(v?.submobjects);
 const isAnimation = (v: any): boolean => typeof v?.interpolate === "function" && typeof v?.rateFunc === "function";
 
-// The encoded file or URL a bitmap was loaded from; hashed once per bitmap.
-const imageSources = new WeakMap<object, string>();
-function imageFingerprint(image: any): string {
+// Set by the Node backends (known_classes.ts): what a loaded bitmap shows, and
+// which registered font files a family name stands for.
+let readPixels: ((image: any) => string) | undefined;
+let readFont: ((family: string) => string) | undefined;
+/** @internal */
+export function registerReaders(readers: { pixels: (image: any) => string; font: (family: string) => string }): void {
+  readPixels = readers.pixels;
+  readFont = readers.font;
+}
+
+// What a bitmap was loaded from; read once per bitmap and source.
+const imageSources = new WeakMap<object, { src: unknown; text: string }>();
+function imageFingerprint(image: any, print: Fingerprinter): string {
   if (!image || typeof image !== "object") return "";
   const size = `${image.width ?? ""}x${image.height ?? ""}`;
   if (ArrayBuffer.isView(image.data)) return `${size}:${bytesFingerprint(image.data as any)}`;
   // A canvas of @napi-rs/canvas, whose pixels can change between two holds.
   if (typeof image.data === "function") return `${size}:${bytesFingerprint(image.data())}`;
-  let source = imageSources.get(image);
-  if (source === undefined) {
-    const src = image.src;
-    source = typeof src === "string" ? fnv1a(src) : ArrayBuffer.isView(src) ? bytesFingerprint(src as any) : "";
-    if (source) imageSources.set(image, source);
+  const src = image.src;
+  let hit = imageSources.get(image);
+  if (!hit || hit.src !== src) {
+    let text = "";
+    if (ArrayBuffer.isView(src)) text = bytesFingerprint(src as any);
+    else if (!readPixels || /^data:/.test(String(src))) text = typeof src === "string" ? fnv1a(src) : "";
+    // A path or URL does not say what is in the file: the pixels do.
+    else try { text = readPixels(image); } catch { /* not a bitmap of the canvas module */ }
+    hit = { src, text };
+    imageSources.set(image, hit);
   }
-  return `${size}:${source}`;
+  return `${size}:${hit.text || print.cannotRead("an image whose pixels cannot be read")}`;
 }
 
 /** Paint that only some mobjects have, "" for one that has none of it. */
@@ -119,8 +219,8 @@ function extraPaint(m: any, print: Fingerprinter): string {
   if (m.compositeOperation) parts.push(`blend:${m.compositeOperation}`);
   if (m._fixedInFrame) parts.push("fixed");
   if (m._fixedOrientation) parts.push("upright");
-  if (m._isText) parts.push(`text:${JSON.stringify([m.text, m.font, m.fontSize, m.weight, m.slant, m.align, m.revealFraction])}`);
-  if (m._isImage) parts.push(`image:${imageFingerprint(m.image)}:${!!m.pixelated}`);
+  if (m._isText) parts.push(`text:${JSON.stringify([m.text, m.font, m.fontSize, m.weight, m.slant, m.align, m.revealFraction])}${readFont?.(String(m.font ?? "")) ?? ""}`);
+  if (m._isImage) parts.push(`image:${imageFingerprint(m.image, print)}:${!!m.pixelated}`);
   // Where every particle is follows from these.
   if (m._isParticles) parts.push(`particles:${print.value([m._cfg, m._bursts, m.time, m.material])}`);
   return parts.join("|");
@@ -138,7 +238,7 @@ function ownFingerprint(m: any, print: Fingerprinter): string {
   ];
   // State the fields above cannot show (a DotCloud's radii and per-dot
   // colours). Mobjects without the hook contribute nothing.
-  if (typeof m?._fingerprintExtra === "function") parts.push(m._fingerprintExtra());
+  if (typeof m?._fingerprintExtra === "function") parts.push(m._fingerprintExtra() + foreignClass(m).source);
   return parts.join(";");
 }
 
@@ -168,6 +268,14 @@ export class Fingerprinter {
   /** `frozen`: a hold in which only the `after-placement` updaters run. */
   constructor({ frozen = false }: { frozen?: boolean } = {}) { this.frozen = frozen; }
 
+  /** "" when the library is as it was loaded; a patched method can change any frame. */
+  library(): string { return patched(this); }
+
+  // Reading a copy that an animation made of its mobject or target. Methods
+  // replaced on it are those of the original, which the same animation holds,
+  // and the fields of a copy are slow to go through.
+  private ofCopy = false;
+
   /** Note that `what` cannot be read. */
   cannotRead(what: string): string {
     this.opaque ??= what;
@@ -188,7 +296,7 @@ export class Fingerprinter {
     return this.once(m, () => {
       const fam: any[] = typeof m?.getFamily === "function" ? m.getFamily() : [m];
       const own = fam.map((f) => {
-        const text = ownFingerprint(f, this);
+        const text = ownFingerprint(f, this) + (f && !this.ofCopy ? overridden(f, this) : "");
         this.read += text.length + (f?.points?.length ?? 0) * 3;
         return text;
       });
@@ -212,9 +320,7 @@ export class Fingerprinter {
   /** A camera: every field that places the view, and its frame mobject. Its effects are not here (`effectsFingerprint()`). */
   camera(c: any, fitted = !!c?.frame): string {
     return this.once(c, () => {
-      const owner = foreignOwner(c, "toPixel");
-      if (owner) this.cannotRead(`${owner}.toPixel()`);
-      return Object.keys(c).filter((k) => !DRAWN.has(k) && !(fitted && FROM_FRAME.has(k))).map((k) => `${k}:${
+      return overridden(c, this) + Object.keys(c).filter((k) => !DRAWN.has(k) && !(fitted && FROM_FRAME.has(k))).map((k) => `${k}:${
         // A MultiCamera fits its cameras to their images while it draws.
         k === "imageMobjects" ? c[k].map((e: any) => `${this.value(e.imageMobject)}@${this.camera(e.camera, true)}`) : this.value(c[k], k)}`).join(",");
     });
@@ -230,19 +336,26 @@ export class Fingerprinter {
     return this.once(a, () => {
       const parts = [a?.constructor?.name ?? "anon", `${a?.runTime ?? ""}`];
       const described = typeof a?._hashExtra === "function";
-      if (isAnimation(a) && foreignAnimation(a)) this.cannotRead(`the class ${a.constructor.name} without _hashExtra()`);
+      if (foreignAnimation(a)) this.cannotRead(`the class ${a.constructor.name} without _hashExtra()`);
       if (Array.isArray(a?.timeSpan)) parts.push(`span${a.timeSpan[0]}-${a.timeSpan[1]}`);
       if (typeof a?.rateFunc === "function") parts.push(this.easing(a.rateFunc));
       if (a?.mobject) parts.push(isMobject(a.mobject) ? this.mobject(a.mobject) : this.value(a.mobject));
-      if (isAnimation(a)) {
-        const owner = isMobject(a.mobject) && a.mobject.getFamily().map((m: any) => foreignOwner(m, "interpolate")).find(Boolean);
-        if (owner) this.cannotRead(`${owner}.interpolate()`);
+      if (a && typeof a === "object") {
         // ApplyMethod: what a function did to the copy is in targetCopy.
         const skip = (key: string) => SKIPPED.has(key) || (key === "method" && a.targetCopy);
-        for (const key of Object.keys(a)) if (!skip(key)) parts.push(`${key}=${this.value(a[key], key)}`);
+        const isCopy = (key: string) => key === "startState" || key === "startCopy" || (key === "targetCopy" && isMobject(a.target));
+        for (const key of Object.keys(a)) {
+          if (skip(key)) continue;
+          const outer = this.ofCopy;
+          this.ofCopy ||= isCopy(key);
+          parts.push(`${key}=${this.value(a[key], key)}`);
+          this.ofCopy = outer;
+        }
       }
       // What a class adds because its fields do not show it (a closure's values).
       if (described) parts.push(a._hashExtra(this));
+      const source = a && typeof a === "object" ? foreignSource(a) : "";
+      if (source) parts.push(source);
       return parts.join("|");
     });
   }
@@ -274,7 +387,7 @@ export class Fingerprinter {
     const name = v.constructor?.name ?? "object";
     if (v instanceof Date) return `Date${v.getTime()}`;
     if (v instanceof RegExp || v instanceof URL) return `${v}`;
-    if (typeof v.fingerprint === "function") return `${name}:${v.fingerprint()}`;
+    if (typeof v.fingerprint === "function") return `${name}:${v.fingerprint()}:${foreignSource(v)}`;
     return this.cannotRead(`${key ? `the ${name} in "${key}"` : `a ${name}`}`);
   }
 

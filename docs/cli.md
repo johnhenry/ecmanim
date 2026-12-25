@@ -392,11 +392,13 @@ It does nothing when there is none.
 ### What the key covers
 
 A segment's key is made of what is on screen and in which order it is drawn
-(points, paint, opacity, effects, text, bitmaps), the fields of the
+(points, paint, opacity, effects, text, the pixels of a bitmap), the fields of the
 animations playing (target, angle, child animations), the values of the rate
 function, the camera, the length, the frame rate, the resolution, the
-background and the scene parameters. It has no object ids in it, so the same
-`construct()` gives the same keys in another process.
+background, the scene parameters, the files of registered fonts and the
+version of ecmanim. It has no object ids in it, so the same `construct()` gives
+the same keys in another process. A script made by a bundler does not know the
+version: use `--flush_cache` or `flushCache()` after an update there.
 
 ### Segments that are drawn every time
 
@@ -410,12 +412,20 @@ still reused. That goes for a segment with
 - an animation that runs a function you gave it, such as `UpdateFromFunc`,
   `UpdateFromAlphaFunc`, `Homotopy`, `PhaseFlow`, `ChangingDecimal` or
   `tween()`, or a custom `pathFunc`;
-- an animation class of your own, or a mobject class of your own that defines
-  `update()` or `interpolate()`, or a scene class that overrides
-  `updateMobjects()` or `emitFrame()`;
-- a camera whose `toPixel()` was replaced;
+- an animation of your own: a class, whether or not it extends `Animation`, or
+  a plain object with `begin`, `interpolate` and `finish`;
+- a mobject or camera whose class, or which itself, replaces a method of the
+  library (`getSubpaths()`, `interpolate()`, `getCenter()`, `strokeScale()`,
+  ...), or a mobject class that defines `update()`; a class that only adds
+  methods, or overrides `copy()`, is fine;
+- a scene class that overrides `updateMobjects()` or `emitFrame()`;
+- a `MediaLayer` made from a frame provider without `source.hash`
+  (`loadMedia()` sets it);
 - a task started with `spawn()` that is still running;
 - a stop condition (`wait()` with `stopCondition`, `waitUntil`).
+
+A method replaced on a class of the library (`VMobject.prototype.getSubpaths =
+...`) makes every segment one of these, unless the new function has `hashExtra`.
 
 `scene.onLog` gets a message of level `"cache"` with the reason for each. To
 have such a segment cached, say what the code depends on:
@@ -432,9 +442,9 @@ class Swing extends Animation {
 ```
 
 The text has to name everything the function uses that is not on screen, or a
-changed value shows the old frames. An edit of the function itself is noticed,
-one of another function that it calls, or of the class's methods, is not: use
-`--flush_cache` after that.
+changed value shows the old frames. An edit of the function itself or of a
+method of the class is noticed. An edit of another function that it calls is
+not: use `--flush_cache` after that.
 
 `alwaysRotate`, `alwaysShift`, `always`, `followCamera()`, `ParticleSystem`,
 `StreamLines` and `Clip` do this themselves.

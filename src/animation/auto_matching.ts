@@ -11,6 +11,7 @@
 import { MatchingGroup } from "./matching_group.ts";
 import { buildMatchingFromKeyed, piecesOf } from "./transform_matching.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import { linear } from "./rate_functions.ts";
 
 const r = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -47,6 +48,7 @@ export class TransformMatchingAuto extends MatchingGroup {
     // consult the group's own flags. The individual matched/unmatched child
     // animations (Transform/FadeIn/FadeOut) already carry the correct
     // introducer/remover flags themselves.
+    this.rateFunc = linear; // the parts have the caller's
   }
 }
 

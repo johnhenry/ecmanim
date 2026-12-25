@@ -1032,6 +1032,76 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  /**
+   * @internal Give this and `other` the same outlines, curve for curve, for a morph
+   * by index. Both sides use one order: that of the outlines here, with
+   * the other's put in the order that fits them. (With `alignPointsWith` on each side in turn, each one
+   * keeps its own order, and the wrong outlines would meet.)
+   */
+  _alignBoth(other: VMobject): void {
+    const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
+    for (const paths of [pathsA, raw]) {
+      const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
+      while (paths.length < count) paths.push([end]);
+    }
+    const pathsB = count > 1 ? VMobject._pairOutlines(pathsA, raw) : raw;
+    const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
+    for (const [mob, paths] of [[this, pathsA], [other, pathsB]] as const) {
+      const points: number[][] = [], starts: number[] = [];
+      paths.forEach((path, i) => {
+        starts.push(points.length);
+        for (const p of VMobject._growSubpath(path, curves[i])) points.push(p);
+      });
+      mob.points = points;
+      mob.subpathStarts = starts;
+    }
+  }
+
+  /**
+   * `b` in the order in which its outlines should meet those of `a`: the order
+   * they have, unless that lets a hole meet an outside. (A hole and the outside
+   * around it share a centre and run in opposite directions, so a morph from
+   * the one to the other passes through nothing.) The order turned by some
+   * places is taken when it halves the way the outlines go.
+   */
+  static _pairOutlines(a: number[][][], b: number[][][]): number[][][] {
+    const outside = (paths: number[][][]): Array<boolean | null> => {
+      const normals = paths.map((path) => {
+        const n = [0, 0, 0], o = path[0] ?? n;
+        for (let i = 1; i < path.length; i++) V.cross(V.sub(path[i - 1], o), V.sub(path[i], o)).forEach((v, k) => { n[k] += v; });
+        return n;
+      });
+      const main = normals.reduce((m, n) => (V.length(n) > V.length(m) ? n : m), [0, 0, 0]), size = V.dot(main, main);
+      return normals.map((n) => { const d = V.dot(n, main); return Math.abs(d) <= 1e-9 * size ? null : d > 0; });
+    };
+    const kindA = outside(a), kindB = outside(b);
+    const clashes = (order: number[]): number =>
+      order.reduce((sum, j, i) => sum + (kindA[i] !== null && kindB[j] !== null && kindA[i] !== kindB[j] ? 1 : 0), 0);
+    let order = b.map((_, j) => j);
+    if (clashes(order) > 0) {
+      // Each outline takes the first that is left of its kind; then what is left over.
+      const left = new Set(order);
+      const take = (fits: (j: number) => boolean): number => {
+        for (const j of left) if (fits(j)) { left.delete(j); return j; }
+        return -1;
+      };
+      const taken = kindA.map((kind) => (kind === null ? -1 : take((j) => kindB[j] === kind)));
+      const none = taken.map((j, i) => (j < 0 && kindA[i] !== null ? take((k) => kindB[k] === null) : j));
+      order = none.map((j) => (j < 0 ? take(() => true) : j));
+    }
+    if (b.length <= 32) {
+      const centresA = a.map((path) => V.centerOfMass(path)), centresB = b.map((path) => V.centerOfMass(path));
+      const way = (o: number[]): number => o.reduce((sum, j, i) => sum + V.length(V.sub(centresA[i], centresB[j])), 0);
+      const most = clashes(order);
+      let best = way(order) / 2;
+      for (let turn = 1; turn < b.length; turn++) {
+        const turned = b.map((_, i) => (i + turn) % b.length), length = way(turned);
+        if (length < best && clashes(turned) <= most) { best = length; order = turned; }
+      }
+    }
+    return order.map((j) => b[j]);
+  }
+
   // Try each of the nSub cyclic rotations of `b`'s subpath order, scoring by
   // total centroid-to-centroid travel distance against `a`'s order, and keep
   // the minimum -- O(n^2), capped at nSub<=32 (falls back to identity order
