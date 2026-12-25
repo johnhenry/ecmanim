@@ -16,6 +16,7 @@ import {
   subdivideBezier,
   getSmoothCubicBezierHandlePoints,
 } from "../core/math/bezier.ts";
+import { bestTurn, closedUp, isClosed, turned } from "../core/math/outline_start.ts";
 import { MAX_DASHES, dashCount, isDashPattern, lerpStrokeDash, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
 import type { StrokeDash } from "../core/stroke_dash.ts";
 import { shoelaceDirection } from "../core/math/vector.ts";
@@ -1037,15 +1038,44 @@ export class VMobject extends Mobject {
    * by index. Both sides use one order: that of the outlines here, with
    * the other's put in the order that fits them. (With `alignPointsWith` on each side in turn, each one
    * keeps its own order, and the wrong outlines would meet.)
+   *
+   * With `matchStarts`, the closed outlines of `other` also start where that
+   * brings their points nearest to those here. Returned are then the points of
+   * `other` as they are without that: as many, and starting where they did.
+   * Null when nothing was changed for it.
    */
-  _alignBoth(other: VMobject): void {
+  _alignBoth(other: VMobject, matchStarts = false): number[][] | null {
     const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
     for (const paths of [pathsA, raw]) {
       const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
       while (paths.length < count) paths.push([end]);
     }
     const pathsB = count > 1 ? VMobject._pairOutlines(pathsA, raw) : raw;
+    const asGiven = [...pathsB], closed = pathsA.map(() => false);
+    let changed = false;
+    if (matchStarts) {
+      // A fill goes back to the start by itself, and glyphs leave that line out.
+      // With a stroke it would be seen, so such an outline stays open.
+      const canClose = (m: VMobject, path: number[][]): boolean => path.length > 3 && (isClosed(path) ||
+        (m.fillOpacity > 0 && [m.strokeWidth * m.strokeOpacity, m.backgroundStrokeWidth * m.backgroundStrokeOpacity].every((v) => !(v > 0))));
+      pathsA.forEach((path, i) => {
+        if (!canClose(this, path) || !canClose(other, pathsB[i])) return;
+        closed[i] = true;
+        pathsA[i] = closedUp(path);
+        pathsB[i] = closedUp(pathsB[i]);
+        changed ||= pathsB[i] !== asGiven[i];
+      });
+    }
     const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
+    closed.forEach((yes, i) => {
+      if (!yes) return;
+      pathsA[i] = VMobject._growSubpath(pathsA[i], curves[i]);
+      pathsB[i] = VMobject._growSubpath(pathsB[i], curves[i]);
+      const turn = bestTurn(pathsA[i], pathsB[i]);
+      if (turn === 0) return;
+      pathsB[i] = turned(pathsB[i], turn);
+      changed = true;
+    });
     for (const [mob, paths] of [[this, pathsA], [other, pathsB]] as const) {
       const points: number[][] = [], starts: number[] = [];
       paths.forEach((path, i) => {
@@ -1055,6 +1085,7 @@ export class VMobject extends Mobject {
       mob.points = points;
       mob.subpathStarts = starts;
     }
+    return changed ? asGiven.flatMap((path, i) => VMobject._growSubpath(path, curves[i])) : null;
   }
 
   /**
