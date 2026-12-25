@@ -981,6 +981,31 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  /**
+   * @internal Give this and `other` the same outlines, curve for curve, for a morph
+   * by index. Both sides use one order: that of the outlines here, with
+   * the other's turned to fit them. (With `alignPointsWith` on each side in turn, each one
+   * keeps its own order, and the wrong outlines would meet.)
+   */
+  _alignBoth(other: VMobject): void {
+    const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
+    for (const paths of [pathsA, raw]) {
+      const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
+      while (paths.length < count) paths.push([end]);
+    }
+    const pathsB = count > 1 ? VMobject._bestSubpathRotation(pathsA, raw) : raw;
+    const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
+    for (const [mob, paths] of [[this, pathsA], [other, pathsB]] as const) {
+      const points: number[][] = [], starts: number[] = [];
+      paths.forEach((path, i) => {
+        starts.push(points.length);
+        for (const p of VMobject._growSubpath(path, curves[i])) points.push(p);
+      });
+      mob.points = points;
+      mob.subpathStarts = starts;
+    }
+  }
+
   // Try each of the nSub cyclic rotations of `b`'s subpath order, scoring by
   // total centroid-to-centroid travel distance against `a`'s order, and keep
   // the minimum -- O(n^2), capped at nSub<=32 (falls back to identity order
