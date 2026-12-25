@@ -333,6 +333,8 @@ export async function renderParallel(
     : new Camera({ pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, ...options.camera });
   // 1. Discover the segment manifest cheaply (no PNG encoding). Params must
   //    participate in discovery too — they can change the segment structure.
+  //    construct() runs here first, so fonts and MathJax must be ready as in a worker.
+  await warmupBackend(await loadCanvasMod(), options.vectorFont, options.fonts);
   const target = await loadSceneTarget(sceneModulePath, sceneExportName);
   const params = await resolveParams(target, options.params);
   // Taken once and handed to the workers: a registerFont() inside construct()
