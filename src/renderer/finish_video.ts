@@ -16,9 +16,15 @@ import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
 const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
 
-/** In this order; the watermark is not in the section files. */
-export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; verbose: boolean }): Promise<void> {
-  const { format, saveSections, watermark, verbose } = options;
+/**
+ * In this order; the watermark is not in the section files. `flattened`: the
+ * frames were blended over the background (frameEncoding().flatten).
+ */
+export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; flattened: boolean; verbose: boolean }): Promise<void> {
+  const { format, saveSections, watermark, flattened, verbose } = options;
+  if (format === "gif" && flattened && hasAlpha(scene)) {
+    console.warn("warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
+  }
   if (scene.sounds?.length) {
     if (format === "gif") console.warn("note: a gif has no sound; the sounds of the scene are left out.");
     else await muxAudio(outPath, scene.sounds, format, verbose);
