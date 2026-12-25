@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { render, renderStill, renderFrameAt, withConfig, Scene, Square } from "../src/node.ts";
+import { render, renderStill, renderFrameAt, createFrameSeeker, withConfig, Scene, Square } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { fillFromConfig } from "../src/core/render_settings.ts";
 
@@ -128,6 +128,10 @@ test("the config file and the command line", { timeout: 480_000 }, async (t) => 
     }
   }
 
+  const base = { pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false };
+  const clear = { background: "#00000000" };
+  const into = (name: string) => join(dir, `api${++count}`, name);
+
   await t.test("a value that cannot be used is an error that names the key; null is not set", async () => {
     const bad: Array<[string, any[], RegExp]> = [
       ["format", [5, "", true], /format must be the name of a format/],
@@ -139,10 +143,11 @@ test("the config file and the command line", { timeout: 480_000 }, async (t) => 
       ["renderer", ["cairo", 1], /renderer must be "canvas" or "webgl"/],
     ];
     for (const [key, values, message] of bad) {
-      for (const value of values) {
+      const cliOnly = key === "output_dir" || key === "renderer";
+      for (const value of cliOnly ? [] : values) {
         await withConfig({ [key]: value }, () => assert.rejects(render(A, { output: join(dir, "bad", "v.mp4") }), (e: any) => e instanceof TypeError && message.test(e.message), `${key} ${value}`));
       }
-      await withConfig({ [key]: values[0] }, () => assert.rejects(renderParallel(sceneFile, "A", { output: join(dir, "bad", "v.mp4") }), message));
+      if (!cliOnly) await withConfig({ [key]: values[0] }, () => assert.rejects(renderParallel(sceneFile, "A", { output: join(dir, "bad", "v.mp4") }), message));
       // On the command line: one line, no stack, nothing written.
       const run = attempt({ [key]: values[0] });
       assert.equal(run.status, 1);
@@ -156,6 +161,30 @@ test("the config file and the command line", { timeout: 480_000 }, async (t) => 
     assert.equal(probe(unset.path("media/A.mp4")).frames, 14);
   });
 
+  await t.test("a value that is not used is not checked", async () => {
+    const wrong = { format: 5, transparent: "false", save_last_frame: "true", from_animation_number: "abc", upto_animation_number: "abc", output_dir: 7, renderer: "cairo" };
+    // What render() never uses.
+    await withConfig({ output_dir: 7, renderer: "cairo" }, async () => {
+      assert.ok(existsSync((await render(A, { ...base, output: into("v.mp4") })).output));
+      assert.ok(existsSync((await renderParallel(sceneFile, "A", { ...base, workers: 2, outPath: into("v.mp4") })).outPath));
+    });
+    // What an option overrides.
+    await withConfig(wrong, async () => {
+      const range = { fromAnimationNumber: null, uptoAnimationNumber: null };
+      assert.ok(existsSync((await render(A, { ...base, ...range, format: "mp4", output: into("v.mp4") })).output));
+      assert.ok(existsSync((await renderParallel(sceneFile, "A", { ...base, ...range, workers: 2, format: "webm", transparent: false, outPath: into("v.webm") })).outPath));
+    });
+    // One picture of the whole scene: no format, last frame or range.
+    await withConfig({ ...wrong, transparent: false }, async () => {
+      assert.ok(existsSync((await renderStill(A, { ...base, output: into("s.png"), frame: 0 })).output));
+      assert.equal((await renderFrameAt(A, 0.1, base)).frame, 0);
+      assert.equal((await createFrameSeeker(A, base)).frameCount, 14);
+    });
+    const run = cli(wrong, "-f", "mp4", "-n", "0,", "-o", "B.mp4", "--renderer", "canvas");
+    assert.deepEqual(run.files, ["B.mp4"]);
+    assert.deepEqual(cli({ renderer: "cairo" }, "--renderer", "canvas").files, ["media/A.mp4"]);
+  });
+
   await t.test("upto_animation_number -1 is the end", () => {
     const run = cli({ from_animation_number: 1, upto_animation_number: -1 });
     assert.equal(probe(run.path("media/A.mp4")).frames, 12);
@@ -164,14 +193,12 @@ test("the config file and the command line", { timeout: 480_000 }, async (t) => 
   await t.test("a note when the format of the file does not fit -o", () => {
     const note = /note: the format is gif, from the config file, not mp4 as in A\.mp4/;
     assert.match(cli({ format: "gif" }, "-o", "A.mp4").text, note);
+    assert.doesNotMatch(cli({ format: "png" }).text, /from the config file/);
+    assert.doesNotMatch(cli({ format: "gif" }, "-o", "A.GIF").text, /from the config file/);
     for (const args of [["-o", "A.gif"], ["-o", "A.mp4", "-f", "mp4"], ["-o", "A.mp4", "-s"], []]) {
       assert.doesNotMatch(cli({ format: "gif" }, ...args).text, /from the config file/, args.join(" "));
     }
   });
-
-  const base = { pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false };
-  const clear = { background: "#00000000" };
-  const into = (name: string) => join(dir, `api${++count}`, name);
 
   await t.test("render() and renderParallel()", async () => {
     const runs: Array<(options: any, output: string) => Promise<string>> = [

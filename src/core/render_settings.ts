@@ -20,22 +20,24 @@ export interface RenderSettings {
  * caller gave always wins. That includes a `format` against the two settings
  * that would replace it: a given format is written as a video although `config`
  * says `save_last_frame`, and a given "mp4", which has no alpha channel, stays
- * opaque although `config` says `transparent`. Throws when a value in `config`
- * cannot be used, see renderConfig().
+ * opaque although `config` says `transparent`. Throws when a value it
+ * takes from `config` cannot be used, see renderConfig().
+ *
+ * `picture`: one frame of the whole scene is drawn, so the format, the last
+ * frame and the range in `config` are not for it.
  */
-export function fillFromConfig<T extends Record<string, any>>(options: T): T {
+export function fillFromConfig<T extends Record<string, any>>(options: T, picture = options.stillFrame != null || options.stillTime != null): T {
   const configured = renderConfig();
-  // A range is taken whole, or not at all: `2,` means "to the end". A still is one frame of the whole scene.
-  const ownRange = options.fromAnimationNumber !== undefined || options.uptoAnimationNumber !== undefined
-    || options.stillFrame != null || options.stillTime != null;
-  const range = (given: any, inConfig: any) => ownRange ? given : inConfig;
+  const { format, transparent, saveLastFrame, fromAnimationNumber: from, uptoAnimationNumber: upto } = options;
+  // A range is taken whole, or not at all: `2,` means "to the end".
+  const ownRange = picture || from !== undefined || upto !== undefined;
   return {
     ...options,
-    format: options.format ?? configured.format,
-    transparent: options.transparent ?? (options.format === "mp4" ? false : configured.transparent),
-    saveLastFrame: options.saveLastFrame ?? (options.format != null ? false : configured.save_last_frame),
-    fromAnimationNumber: range(options.fromAnimationNumber, configured.from_animation_number),
-    uptoAnimationNumber: range(options.uptoAnimationNumber, configured.upto_animation_number),
+    format: format ?? (picture ? undefined : configured.format),
+    transparent: transparent ?? (format === "mp4" ? false : configured.transparent),
+    saveLastFrame: saveLastFrame ?? (picture || format != null ? false : configured.save_last_frame),
+    fromAnimationNumber: ownRange ? from : configured.from_animation_number,
+    uptoAnimationNumber: ownRange ? upto : configured.upto_animation_number,
   };
 }
 

@@ -335,7 +335,8 @@ The format does not follow the name in `-o`: with `"format": "gif"` in the file,
 `null` means not set. For `format`, `transparent`, `save_last_frame`,
 `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer`, a
 value of the wrong type stops the render with an error that names the key, and
-so does an unknown `renderer`. The same holds for `config` in code.
+so does an unknown `renderer`. A value that is not used, because an option
+overrides it, is not checked. The same holds for `config` in code.
 
 A given `-n` replaces `from_animation_number` and `upto_animation_number`
 together.

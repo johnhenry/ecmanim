@@ -234,7 +234,8 @@ export interface RenderConfig {
 /**
  * The values of `config` that decide what a render writes. `null` means not
  * set, and an `upto_animation_number` of -1 means to the end, as in Manim CE.
- * Throws a TypeError that names the key when a value cannot be used.
+ * Reading a value that cannot be used throws a TypeError that names the key, so
+ * a render does not stop for one it does not need.
  */
 export function renderConfig(): RenderConfig {
   const read = (key: string, allowed: string, ok: (value: any) => boolean): any => {
@@ -244,15 +245,17 @@ export function renderConfig(): RenderConfig {
     throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
   };
   const flag = (key: string): boolean => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
-  const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
   return {
-    format: read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format,
-    transparent: flag("transparent"),
-    save_last_frame: flag("save_last_frame"),
-    from_animation_number: read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0),
-    upto_animation_number: upto === -1 ? undefined : upto,
-    output_dir: read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir,
-    renderer: read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer,
+    get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
+    get transparent() { return flag("transparent"); },
+    get save_last_frame() { return flag("save_last_frame"); },
+    get from_animation_number() { return read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0); },
+    get upto_animation_number() {
+      const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
+      return upto === -1 ? undefined : upto;
+    },
+    get output_dir() { return read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir; },
+    get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
   };
 }
 

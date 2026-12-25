@@ -216,7 +216,7 @@ function drawSnapshot(renderer: CanvasRenderer, snap: SceneSnapshot): void {
  * default; pass `keep` to bound memory on long scenes.
  */
 export async function createFrameSeeker(sceneOrConstruct: any, options: FrameSeekerOptions = {}): Promise<FrameSeeker> {
-  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
   const { recordScene } = await import("./scene/seek.ts");
   const recording = await recordScene(sceneOrConstruct, {
     keep: options.keep ?? "all",
@@ -265,7 +265,7 @@ export async function renderFrameAt(
   let prep: Awaited<ReturnType<typeof prepareRender>> | null = null;
   const seekOptions: { sceneFactory: () => Promise<Scene>; params?: Record<string, any> } = {
     sceneFactory: async () => {
-      prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+      prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
       // construct() receives the schema-resolved params, as in render().
       seekOptions.params = prep.resolvedParams;
       return prep.scene;
@@ -582,8 +582,8 @@ export async function renderStill(
 // Shared setup for render() and the frame seeker: resolve params, size, fps,
 // fonts and camera exactly as render() always has, then build the canvas,
 // renderer and Scene. Returns the resolved values; writes nothing to disk.
-async function prepareRender(sceneOrConstruct: any, given: RenderOptions = {}) {
-  const options = fillFromConfig(given);
+async function prepareRender(sceneOrConstruct: any, given: RenderOptions = {}, picture?: boolean) {
+  const options = fillFromConfig(given, picture);
   const verbose = options.verbose ?? true;
   // Refuse a bad encoderPreset / crf / threads before anything is built.
   const encoderSettings = resolveEncoderSettings(options);
