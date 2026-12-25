@@ -133,6 +133,7 @@ compatibility rules" section of `AGENTS.md`.
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
 - Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
+- `docs/colors-and-constants.md` (#222): every named colour with its value, the colour palettes and data scales, the colour conversion functions, and the direction, spacing and default constants. 136 exports that no page named are documented.
 
 ### Changed
 
