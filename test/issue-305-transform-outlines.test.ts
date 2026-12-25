@@ -9,8 +9,6 @@ import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { VMobject } from "../src/mobject/VMobject.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
-import { createCanvas } from "@napi-rs/canvas";
-import { Camera, CanvasRenderer } from "../src/node.ts";
 
 before(async () => { await loadVectorFont(); await initMathTex(); });
 
@@ -66,29 +64,49 @@ test("ApplyMethod and TransformAnimations", () => {
   assert.deepEqual(outlines(i), end);
 });
 
-// How much is filled: the outer outlines less the holes (glyphs, so no outline crosses itself at the ends).
-const filled = (m: any): number => {
-  const camera = new Camera({ pixelWidth: 80, pixelHeight: 80, frameWidth: 6, frameHeight: 6 }), canvas = createCanvas(80, 80);
-  new CanvasRenderer(canvas.getContext("2d") as any, camera).renderScene([m]);
-  const { data } = canvas.getContext("2d").getImageData(0, 0, 80, 80);
-  let n = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i] > 127) n++;
-  return n;
+/** The area each outline goes round, with the sign of the direction; the biggest one counts as positive. */
+const areas = (m: any): number[] => {
+  const all: number[] = m.getSubpaths().map((path: number[][]) => path.reduce((sum, p, i) => {
+    const q = path[(i + 1) % path.length];
+    return sum + (p[0] * q[1] - p[1] * q[0]) / 2;
+  }, 0));
+  const sign = Math.sign(all.reduce((most, v) => (Math.abs(v) > Math.abs(most) ? v : most), 0));
+  return all.map((v) => (Math.abs(v) < 1e-9 ? 0 : v * sign));
 };
-const big = (s: string): any => { const t = new Text(s, { fontSize: 3 }); return t.scale(4 / t.getHeight()).moveTo([0, 0, 0]); };
+const count = (list: number[], sign: number): number => list.filter((v) => Math.sign(v) === sign).length;
 
+// How full the shape is half way depends on the font as well (where its outlines
+// start), so this looks at which outline meets which.
 for (const set of ["04689", "abdegopq", "ABDOPQR", "ij%8oB"]) {
-  test(`half way between the glyphs ${set} there is still a shape: holes meet holes`, () => {
-    const thin: string[] = [];
-    for (const a of set) for (const b of set) {
-      if (a === b) continue;
-      const from = big(a), to = big(b), ends = (filled(from) + filled(to)) / 2;
-      new Transform(from, to, { rateFunc: (x: number) => x }).begin().interpolate(0.5);
-      if (filled(from) < 0.4 * ends) thin.push(a + b);
+  test(`between the glyphs ${set} holes turn into holes and outsides into outsides`, () => {
+    for (const x of set) for (const y of set) {
+      if (x === y) continue;
+      const t = new Transform(glyph(new Text(x)), glyph(new Text(y))).begin(), a = areas(t.startCopy), b = areas(t.targetCopy);
+      const crossed = a.filter((v, i) => v * b[i] < 0).length;
+      const same = Math.min(count(a, 1), count(b, 1)) + Math.min(count(a, -1), count(b, -1));
+      const forced = count(a, 1) + count(a, -1) + count(b, 1) + count(b, -1) - same - a.length;
+      assert.equal(crossed, Math.max(0, forced), x + y);
     }
-    assert.deepEqual(thin, []);
   });
 }
+
+test("a ring into a ring stays a ring half way, also when its hole is nearer to the other's outside", () => {
+  // Circles of 8 corners as [middle, radius]; a negative radius goes round the other way.
+  const shape = (...circles: number[][]) => {
+    const m = new VMobject();
+    for (const [x, r] of circles) {
+      m.startNewPath([x + Math.abs(r), 0, 0]);
+      for (let k = 1; k <= 8; k++) m.addLineTo([x + Math.abs(r) * Math.cos((k * Math.PI) / 4), r * Math.sin((k * Math.PI) / 4), 0]);
+    }
+    return m;
+  };
+  const filled = (m: any): number => areas(m).reduce((sum, v) => sum + v, 0);
+  for (const from of [[[0, 2], [0.6, -1]], [[0.6, -1], [0, 2]]]) {
+    const ring = shape(...from), other = shape([0.6, 2], [0, -1]), ends = (filled(ring) + filled(other)) / 2;
+    new Transform(ring, other, { rateFunc: (x: number) => x }).begin().interpolate(0.5);
+    assert.ok(Math.abs(filled(ring) / ends - 1) < 0.05, String(filled(ring) / ends));
+  }
+});
 
 test("the order of outlines: as given, unless a hole meets an outside or a turned order fits far better", () => {
   const ring = (x: number, r: number, hole = false): number[][] => {
