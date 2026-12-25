@@ -20,7 +20,7 @@
 
 import { AnimationGroup } from "./composition.ts";
 import { FadeIn, FadeOut, ApplyMethod } from "./Animation.ts";
-import { squishRateFunc, smooth } from "./rate_functions.ts";
+import { running, squishRateFunc, smooth } from "./rate_functions.ts";
 import { springRate, measureSpring } from "./spring.ts";
 import type { SpringConfig } from "./spring.ts";
 import type { RateFunc } from "../core/types.ts";
@@ -98,14 +98,14 @@ function buildTransition(
 ): AnimationGroup {
   const preset = config.timing?.({ fps: config.fps ?? 60 });
   const runTime = config.runTime ?? preset?.runTime ?? 1;
-  const base: RateFunc = config.rateFunc ?? preset?.rateFunc ?? smooth;
+  const base: RateFunc = running(config.rateFunc ?? preset?.rateFunc ?? smooth);
   const overlap = config.overlap ?? 1;
   const { out, in: inW } = overlapWindows(overlap);
 
   outgoing.runTime = runTime;
   incoming.runTime = runTime;
-  outgoing.rateFunc = windowRate(base, out);
-  incoming.rateFunc = windowRate(base, inW);
+  outgoing.setRateFunc(windowRate(base, out));
+  incoming.setRateFunc(windowRate(base, inW));
 
   // lagRatio 0: both children share the full [0,1]; each child's own squished
   // rate function is what stages them. This keeps the group dumb about timing.

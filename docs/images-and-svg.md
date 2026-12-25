@@ -138,7 +138,8 @@ read.
 
 ### `fidelity: "svg"`
 
-Where the file does not say, ecmanim's own look is used: round caps and joins, a
+Where the file does not say, ecmanim's own look is used: round caps (butt caps on dashed
+lines, as round ones fill the gaps) and joins, a
 stroke width of 4, and the renderer's fill rule (Canvas `evenodd`, SVG output
 `nonzero`). `height`, `width` and `point` size and place the drawn shapes.
 With `fidelity: "svg"` the SVG defaults are used instead, and the size and place
@@ -151,7 +152,7 @@ const icon = await loadSVG("assets/icon.svg", { height: 2, fidelity: "svg" });
 
 | Not stated in the file | default | `fidelity: "svg"` |
 |---|---|---|
-| `stroke-linecap` | round | butt |
+| `stroke-linecap` | round; butt on a line with dashes | butt |
 | `stroke-linejoin` | round | miter |
 | `stroke-miterlimit` | Canvas 10, SVG output 4 | 4 |
 | `stroke-width` | 4 | 1 |

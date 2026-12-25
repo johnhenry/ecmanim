@@ -333,6 +333,13 @@ function slug(s: string): string {
   return s.replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").replace(/-+$/, "") || "layer";
 }
 
+/** Whether the parts of `a` run at different times, so that its rate function is not the easing of each. */
+function isStaggered(a: any): boolean {
+  // A group's timing is worked out when it is built; a lagRatio set later does not change it.
+  if (Array.isArray(a?.timings)) return a.timings.some((t: any) => t.start > 0);
+  return a?.lagRatio > 0 && a.usesSubmobjectStagger?.() !== false;
+}
+
 /** Records a scene run into a timeline document (see recordTimeline()). */
 export class TimelineRecorder implements SceneObserver {
   scene: Scene;
@@ -363,7 +370,7 @@ export class TimelineRecorder implements SceneObserver {
     for (const a of info.animations) {
       animations.push(a?.constructor?.name ?? "Animation");
       const rt = Math.max(0, a?.runTime ?? 0);
-      if (Math.abs(rt - info.runTime) < 1e-6 && !(a?.lagRatio > 0)) {
+      if (Math.abs(rt - info.runTime) < 1e-6 && !isStaggered(a)) {
         const name = rateFuncName(a?.rateFunc);
         if (name && name !== "linear" && !eases.some((e) => e.name === name)) eases.push({ name, fn: a.rateFunc });
       }

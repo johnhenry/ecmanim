@@ -16,8 +16,18 @@ import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
+import { warnOnce } from "../core/warn_once.ts";
+import { familyWithPoints } from "../animation/Animation.ts";
 import { SceneState } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
+
+/** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
+function warnIfNotStaggered(a: any): void {
+  if (!(a.lagRatio > 0) || Array.isArray(a.animations) || a.usesSubmobjectStagger?.() !== false) return;
+  if (typeof a.mobject?.getFamily !== "function" || familyWithPoints(a.mobject).length < 2) return;
+  const name = a.constructor?.name || "this animation";
+  warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.${name === "Transform" ? " This goes for .animate too, which makes a Transform." : ""}`);
+}
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
 export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
@@ -1050,7 +1060,8 @@ export class Scene {
    * `lagRatio` spreads one animation over the submobjects of its mobject; it does
    * not make the animations given here start one after the other. The ones that
    * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
-   * `FadeInFromPoint`. A group works out its timing when it is built, so it
+   * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
+   * (with a warning), where CE does not. A group works out its timing when it is built, so it
    * keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
@@ -1098,7 +1109,7 @@ export class Scene {
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
-      if (lagRatio !== undefined) a.lagRatio = lagRatio;
+      if (lagRatio !== undefined) { a.lagRatio = lagRatio; warnIfNotStaggered(a); }
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
       if (a.timeSpan) {
         if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {

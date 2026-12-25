@@ -3,13 +3,13 @@
 // timings in its constructor by then (AnimationGroup.build_animations_with_timings).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AnimationGroup, Create, FadeIn, LaggedStart, Scene, Square, Succession, TransformMatchingShapes, Uncreate, Unwrite, VGroup, Write, render,
+  AnimationGroup, Create, FadeIn, FadeInFromPoint, LaggedStart, Scene, Square, Succession, Transform, TransformMatchingShapes, Uncreate, Unwrite, VGroup, Wait, Write, recordTimeline, render,
 } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { linear } from "../src/animation/rate_functions.ts";
@@ -75,6 +75,82 @@ test("a group keeps its timing, and its parts keep their lagRatio", async () => 
 test("animations that do not stagger are unchanged by it", async () => {
   const run = async (options: object) => { const g = row(); return frames(g, [g.animate.shift([1, 1, 0])], options); };
   assert.deepEqual(await run({ lagRatio: 0.5 }), await run({}));
+});
+
+/** What `run` writes with console.warn. */
+async function warnings(run: () => Promise<unknown>): Promise<string[]> {
+  const warn = console.warn, seen: string[] = [];
+  console.warn = (...args: any[]) => { seen.push(args.join(" ")); };
+  try { await run(); } finally { console.warn = warn; }
+  return seen;
+}
+
+test("play() warns once per class when the lagRatio has no effect", async () => {
+  class Move extends Transform {}
+  class Other extends Transform {}
+  const play = (make: (g: any) => any, options: object, mob: any = row()) => new Scene({ fps: 4 }).play(make(mob), options);
+  const move = (Class: any) => (g: any) => new Class(g, g.copy().shift([1, 0, 0]));
+  // Nothing to say: no lag, one part, a group, an animation that uses it, or none given to play().
+  assert.deepEqual(await warnings(async () => {
+    await play(move(Move), { lagRatio: 0 });
+    await play(move(Move), { lagRatio: 1 }, new Square());
+    await play(move(Move), { lagRatio: 1 }, new VGroup(new Square()));
+    await play((g) => new Move(g, g.copy(), { lagRatio: 1 }), {});
+    await play((g) => new AnimationGroup([move(Move)(g)]), { lagRatio: 1 });
+    await play((g) => new Create(g), { lagRatio: 1 });
+    await new Scene({ fps: 4 }).play(new Wait(0.25), { lagRatio: 1 });
+  }), []);
+  const seen = await warnings(async () => { for (const C of [Move, Other, Move, Other]) await play(move(C), { lagRatio: 0.5 }); });
+  assert.deepEqual(seen, ["Move", "Other"].map((n) => `[ecmanim] play(): ${n} does not use lagRatio, so the submobjects move together.`));
+});
+
+test("a render with a cache or with workers warns once", { timeout: 120_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-144-"));
+  try {
+    // In a process of its own: a worker writes to the stderr of the process, not to console.warn here.
+    const src = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
+    const run = (code: string) => { writeFileSync(join(dir, "run.mjs"), code); return spawnSync(process.execPath, [join(dir, "run.mjs")], { encoding: "utf8" }); };
+    const options = `{ pixelWidth: 160, pixelHeight: 90, fps: 10, verbose: false, output: ${JSON.stringify(join(dir, "v.mp4"))} }`;
+    const count = (r: any) => { assert.equal(r.status, 0, r.stderr); return r.stderr.split("Drift does not use lagRatio").length - 1; };
+    assert.equal(count(run(`import { renderParallel } from ${src("../src/node-parallel.ts")};
+      const r = await renderParallel(${JSON.stringify(fileURLToPath(new URL("./fixtures/play-lag-ratio-scene.ts", import.meta.url)))}, "Ignored", { ...${options}, workers: 2 });
+      if (r.workers !== 2) throw new Error("not parallel");`)), 1);
+    // The segments are cached now; the scene still runs, twice in one process.
+    assert.equal(count(run(`import { render } from ${src("../src/node.ts")}; import { Ignored } from ${src("./fixtures/play-lag-ratio-scene.ts")};
+      await render(Ignored, ${options}); await render(Ignored, ${options});`)), 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("FadeIn gives a turn only to what has points, as in CE", async () => {
+  const opacity = async (mob: any, anim: any) => (await frames(mob, [anim])).map((f) => f.map((m) => m[2]));
+  const near = (got: number[][], want: number[][]) => got.forEach((f, i) => f.forEach((x, j) => assert.ok(Math.abs(x - want[i][j]) < 1e-9, JSON.stringify(got))));
+  const want = [[0.75, 0, 0], [1, 0.5, 0], [1, 1, 0.25], [1, 1, 1]];
+  let g = row();
+  near(await opacity(g, new FadeIn(g, { lagRatio: 1 })), want);
+  g = row();
+  near(await opacity(g, new FadeInFromPoint(g, [0, 3, 0], { lagRatio: 1 })), want);
+  // Groups inside the group do not count either.
+  const parts = row(), nested = new VGroup(new VGroup(parts.submobjects[0]), new VGroup(parts.submobjects[1], parts.submobjects[2]));
+  near(await opacity(parts, new FadeIn(nested, { lagRatio: 1 })), want);
+  // Without a lagRatio all of them go together, as before.
+  g = row();
+  near(await opacity(g, new FadeIn(g)), [0.25, 0.5, 0.75, 1].map((t) => [t, t, t]));
+});
+
+test("the timeline names the easing unless the parts run at different times", async () => {
+  const names = async (make: (g: any) => any, options: object = {}) => {
+    const scene = new Scene({ fps: 10 }), g = row(), recorder = recordTimeline(scene);
+    scene.frameHandler = Object.assign(async () => {}, {}) as any;
+    scene.add(g);
+    await scene.play(make(g), { rateFunc: "rushInto", ...options });
+    return JSON.stringify(recorder.build()).includes("rushInto");
+  };
+  const move = (g: any) => g.animate.shift([1, 0, 0]), parts = (g: any) => g.submobjects.map((m: any) => new FadeIn(m, { rateFunc: linear }));
+  assert.equal(await names(move, { lagRatio: 0.5 }), true);
+  assert.equal(await names((g) => new FadeIn(g), { lagRatio: 0.5 }), false);
+  assert.equal(await names((g) => new FadeIn(g)), true);
+  assert.equal(await names((g) => new AnimationGroup(parts(g)), { lagRatio: 0.5 }), true);
+  assert.equal(await names((g) => new LaggedStart(parts(g))), false);
 });
 
 test("something that is not a number is refused", async () => {

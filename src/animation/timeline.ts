@@ -127,7 +127,9 @@ export class Timeline {
     if (!isNestedTimeline) {
       // Apply default rate function if provided and the animation exposes one.
       if (this.defaults.rateFunc && anim && typeof anim === "object") {
-        anim.rateFunc = this.defaults.rateFunc;
+        // Not assigned: Uncreate and the like play it backwards.
+        if (typeof anim.setRateFunc === "function") anim.setRateFunc(this.defaults.rateFunc);
+        else anim.rateFunc = this.defaults.rateFunc;
       }
       // Apply default runTime to the animation object so downstream consumers agree.
       if (this.defaults.runTime != null && anim && typeof anim === "object") {
