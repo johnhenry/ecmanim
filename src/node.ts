@@ -25,6 +25,8 @@ import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
 import type { ComparableReport, ComparedProblem } from "./measure/before_after.ts";
 import { isThreeDCamera, visibleFrame } from "./measure/spaces.ts";
+import { codeFromFile } from "./mobject/text/code_file.ts";
+import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import type { MotionReport, NumberedProblem, StoryboardFrame } from "./measure/motion.ts";
 
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
@@ -1182,6 +1184,15 @@ export async function loadSVG(path: string, config: any = {}) {
   const { readFileSync } = await import("node:fs");
   const { SVGMobject } = await import("./mobject/svg_mobject.ts");
   return new SVGMobject(readFileSync(resolve(path), "utf8"), config);
+}
+
+/**
+ * Read a source file into a `Code` (manim's `Code(code_file=...)`). The
+ * language comes from the file's extension unless `config.language` names one.
+ */
+export async function loadCode(path: string, config: CodeConfig = {}): Promise<Code> {
+  const { readFileSync } = await import("node:fs");
+  return codeFromFile(readFileSync(resolve(path), "utf8"), path, config);
 }
 
 // Node-only plugin loader (the analog of manim.cfg's `[CLI] plugins`). Accepts a
