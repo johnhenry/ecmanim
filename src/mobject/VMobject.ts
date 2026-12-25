@@ -1041,29 +1041,31 @@ export class VMobject extends Mobject {
    *
    * With `matchStarts`, the closed outlines of `other` also start where that
    * brings their points nearest to those here. Returned are then the points of
-   * `other` as they are without that: as many, and starting where they did.
-   * Null when nothing was changed for it.
+   * both, here and there, as they are without that: as many, and starting where
+   * they did. Null when nothing was changed for it.
    */
-  _alignBoth(other: VMobject, matchStarts = false): number[][] | null {
+  _alignBoth(other: VMobject, matchStarts = false): [number[][], number[][]] | null {
     const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
     for (const paths of [pathsA, raw]) {
       const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
       while (paths.length < count) paths.push([end]);
     }
     const pathsB = count > 1 ? VMobject._pairOutlines(pathsA, raw) : raw;
-    const asGiven = [...pathsB], closed = pathsA.map(() => false);
+    const asGiven = [[...pathsA], [...pathsB]], closed = pathsA.map(() => false);
     let changed = false;
-    if (matchStarts) {
+    const stroked = (m: VMobject): boolean => m.strokeWidth * m.strokeOpacity > 0 || m.backgroundStrokeWidth * m.backgroundStrokeOpacity > 0;
+    // Dashes and a stroke drawn in part show where an outline starts, so it stays there.
+    const showsStart = (stroked(this) || stroked(other)) && [this, other].some((m) => m.strokeDash || m.strokeStart > 0 || m.strokeEnd < 1);
+    if (matchStarts && !showsStart) {
       // A fill goes back to the start by itself, and glyphs leave that line out.
       // With a stroke it would be seen, so such an outline stays open.
-      const canClose = (m: VMobject, path: number[][]): boolean => path.length > 3 && (isClosed(path) ||
-        (m.fillOpacity > 0 && [m.strokeWidth * m.strokeOpacity, m.backgroundStrokeWidth * m.backgroundStrokeOpacity].every((v) => !(v > 0))));
+      const canClose = (m: VMobject, path: number[][]): boolean => path.length > 3 && (isClosed(path) || (m.fillOpacity > 0 && !stroked(m)));
       pathsA.forEach((path, i) => {
         if (!canClose(this, path) || !canClose(other, pathsB[i])) return;
         closed[i] = true;
         pathsA[i] = closedUp(path);
         pathsB[i] = closedUp(pathsB[i]);
-        changed ||= pathsB[i] !== asGiven[i];
+        changed ||= pathsA[i] !== asGiven[0][i] || pathsB[i] !== asGiven[1][i];
       });
     }
     const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
@@ -1085,7 +1087,8 @@ export class VMobject extends Mobject {
       mob.points = points;
       mob.subpathStarts = starts;
     }
-    return changed ? asGiven.flatMap((path, i) => VMobject._growSubpath(path, curves[i])) : null;
+    const without = (paths: number[][][]): number[][] => paths.flatMap((path, i) => VMobject._growSubpath(path, curves[i]));
+    return changed ? [without(asGiven[0]), without(asGiven[1])] : null;
   }
 
   /**

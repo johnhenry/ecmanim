@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Create, ReplacementTransform, Transform } from "../src/animation/Animation.ts";
 import type { AnimationConfig } from "../src/animation/Animation.ts";
 import { Repeat } from "../src/animation/repeat.ts";
-import { TransformFromCopy } from "../src/animation/transform_extra.ts";
+import { ApplyMatrix, ClockwiseTransform, TransformFromCopy } from "../src/animation/transform_extra.ts";
 import { TransformMatchingAuto } from "../src/animation/auto_matching.ts";
 import { TransformMatchingShapes, TransformMatchingStrings, TransformMatchingTex } from "../src/animation/transform_matching.ts";
 import { bestTurn, turned } from "../src/core/math/outline_start.ts";
@@ -109,10 +109,50 @@ test("open lines, and stroked outlines that stop short, keep their start", () =>
   }
 });
 
+test("dashes and a stroke drawn in part keep their place, on either side", () => {
+  const make = (config: AnimationConfig, change: (a: any, b: any) => void, stroke = [4, 4]) => {
+    const a = ring(24, 0, { strokeWidth: stroke[0] }), b = ring(20, 2, { strokeWidth: stroke[1] });
+    change(a, b);
+    new Transform(a, b, config).begin().interpolate(0.5);
+    return points(a);
+  };
+  const changes: Array<[string, (a: any, b: any) => void]> = [
+    ["dashes here", (a) => a.setDash([0.37])], ["dashes there", (_, b) => b.setDash([0.37])], ["other dashes", (a, b) => { a.setDash([0.1]); b.setDash([0.37]); }],
+    ["end here", (a) => { a.strokeEnd = 0.5; }], ["end there", (_, b) => { b.strokeEnd = 0.5; }], ["start", (a) => { a.strokeStart = 0.2; }],
+  ];
+  for (const [name, change] of changes) {
+    // Also where only one of the two has a stroke: strokeEnd is the source's to the end.
+    for (const stroke of [[4, 4], [0, 4], [4, 0]]) assert.deepEqual(make(on, change, stroke), make(off, change, stroke), `${name} ${stroke}`);
+    assert.notDeepEqual(make(on, change, [0, 0]), make(off, change, [0, 0]), `${name}, nothing to see`);
+  }
+  assert.notDeepEqual(make(on, () => {}), make(off, () => {}));
+});
+
+test("an animation that ends at the start leaves the source its own outline", async () => {
+  const back = (t: number) => 4 * t * (1 - t);
+  for (const make of [
+    (a: any, b: any, c: AnimationConfig) => new Transform(a, b, { ...c, rateFunc: back }),
+    (a: any, b: any, c: AnimationConfig) => new Repeat(new Transform(a, b, c), { count: 2, yoyo: true }),
+  ]) {
+    const a = ring(24, 0, { open: true }), scene = new Scene({ fps: 4 });
+    const own = a.points.map((p) => [...p]);
+    scene.add(a);
+    await scene.play(make(a, ring(20, 2), { ...on, runTime: 0.5 }));
+    near([a.points[0], a.points.at(-1)!], [own[0], own.at(-1)!]);
+    for (const p of a.points) assert.ok(p.some((v, k) => k < 2 && Math.abs(v) > 1e-9));
+    // The line back to the start, which a stroke would show, is not left in.
+    const closing = [own[0], own.at(-1)!].map((p) => p.slice(0, 2)), mid = closing[0].map((v, k) => (v + closing[1][k]) / 2);
+    assert.ok(a.points.every((p) => Math.hypot(p[0] - mid[0], p[1] - mid[1]) > 0.05));
+  }
+});
+
 test("the drawback: a turn of a shape onto itself does not show", () => {
   const square = new Square(), before = points(square);
   const t = square.animate({ ...on }).rotate(Math.PI / 2).build().begin();
   for (const at of [0.25, 0.5, 0.75]) { t.interpolate(at); near(points(square), before); }
+  const same = new Square(), turn = new ApplyMatrix([[0, -1], [1, 0]], same, on).begin();
+  turn.interpolate(0.5);
+  near(points(same), before);
   const plain = new Square();
   plain.animate({ ...off }).rotate(Math.PI / 2).build().begin().interpolate(0.5);
   assert.ok(area(plain) < 0.51 * area(new Square()), "without it the square shrinks to half its area on the way");
@@ -133,6 +173,7 @@ test("a long outline: few starts are tried, and the best is found all the same",
 test("the other transforms pass the option on", async () => {
   const kinds: Array<[string, (a: any, b: any, c: AnimationConfig) => any]> = [
     ["ReplacementTransform", (a, b, c) => new ReplacementTransform(a, b, c)],
+    ["ClockwiseTransform", (a, b, c) => new ClockwiseTransform(a, b, c)],
     ["TransformFromCopy", (a, b, c) => new TransformFromCopy(a, b, c)],
     ["TransformMatchingShapes", (a, b, c) => new TransformMatchingShapes(a, b, { ...c, transformMismatches: true })],
     ["TransformMatchingTex", (a, b, c) => new TransformMatchingTex(a, b, { ...c, transformMismatches: true })],

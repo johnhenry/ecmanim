@@ -28,7 +28,10 @@ export interface AnimationConfig {
    * from (each measured from its own middle), instead of at its first point.
    * Letters and other shapes then twist less on the way. A turn disappears
    * with it: a square to itself, a quarter turn on, does not move, also with
-   * `.animate({ matchStarts: true }).rotate(...)`. Default false.
+   * `.animate({ matchStarts: true }).rotate(...)`, `ApplyMatrix` or
+   * `ClockwiseTransform`. Outlines with dashes or with a stroke drawn in part
+   * keep their start. `FadeIn`, `FadeTransform`, `ApplyMethod`, `matchTex` and
+   * `TransformAnimations` ignore it. Default false.
    */
   matchStarts?: boolean;
   /** When true (default), Scene.play suspends the mobject's updaters while the anim runs. */
@@ -336,9 +339,9 @@ export class Animation {
 
 // --- transform-style animations -------------------------------------------
 
-// `matchStarts`: by place in the family, the target's points as they are without it.
+// `matchStarts`: by place in the family, the points of the source and the target as they are without it.
 // Kept beside the animations, as their fields are part of the cache key.
-const ownStarts = new WeakMap<object, Map<number, number[][]>>();
+const ownStarts = new WeakMap<object, Map<number, [number[][], number[][]]>>();
 
 export class Transform extends Animation {
   target: any;
@@ -368,7 +371,7 @@ export class Transform extends Animation {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
       if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
-      const own = new Map<number, number[][]>();
+      const own = new Map<number, [number[][], number[][]]>();
       const align = (a: any, b: any, i: number): void => {
         const points = a._alignBoth(b, this.matchStarts);
         if (points) own.set(i, points);
@@ -424,17 +427,13 @@ export class Transform extends Animation {
         for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
       }
     }
-  }
-
-  finish(): this {
-    super.finish();
-    // The outlines start where the target's do again, for what is played next (Create, strokeStart).
-    const own = ownStarts.get(this);
-    if (own && Math.abs(this.rateFunc(1) - 1) < 1e-9) {
+    // At either end the outlines are the source's or the target's own again, for
+    // what comes next: a stroke, a Create. Also when a there-and-back ends here.
+    const own = this.matchStarts && ownStarts.get(this), end = Math.abs(alpha) < 1e-9 ? 0 : Math.abs(alpha - 1) < 1e-9 ? 1 : null;
+    if (own && end !== null) {
       const live = this.mobject.getFamily();
-      for (const [i, points] of own) if (live[i]?.points.length === points.length) live[i].points = points.map((p) => [...p]);
+      for (const [i, points] of own) if (live[i]?.points.length === points[end].length) live[i].points = points[end].map((p) => [...p]);
     }
-    return this;
   }
 }
 
