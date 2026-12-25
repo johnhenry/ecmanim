@@ -2,12 +2,12 @@
 import { isMainThread } from "node:worker_threads";
 import { Scene, Square } from "../../src/node.ts";
 
-async function moves(scene: Scene, inWorker: () => unknown): Promise<void> {
+async function moves(scene: Scene, inWorker: (i: number) => unknown): Promise<void> {
   const square = new Square();
   scene.add(square);
   for (let i = 0; i < 4; i++) {
     await scene.play(square.animate.shift([0.5, 0, 0]), { runTime: 0.2 });
-    if (!isMainThread) await inWorker();
+    if (!isMainThread) await inWorker(i);
   }
 }
 
@@ -16,7 +16,8 @@ export class Exits extends Scene {
 }
 
 export class Waits extends Scene {
-  async construct() { await moves(this, () => new Promise(() => {})); }
+  // After the last segment, when every worker has an encoder open.
+  async construct() { await moves(this, (i) => i === 3 && new Promise(() => {})); }
 }
 
 export default class Fine extends Scene {

@@ -36,6 +36,12 @@ export function tempPathFor(outPath: string): string {
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
+/** Remove the unfinished files that thread `threadId` of this process left in `dir`: a worker that is terminated cannot do it. */
+export function removeTempFilesOf(threadId: number, dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir)) if (f.includes(`.tmp-pid${process.pid}-t${threadId}-`)) rmSync(join(dir, f), { force: true });
+}
+
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
 // straight-alpha RGBA from stdin. Pure. Codec/pixel-format is chosen by
 // `format` ("webm" | "gif" | "mov" | otherwise mp4/h264). `encoderSettings`
@@ -110,6 +116,11 @@ export function createFfmpegEncoder(opts: any) {
   // process.exit() in a scene, or a worker that ends early: nobody calls abort().
   const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
   process.once("exit", onExit);
+  // Between two frames ffmpeg does not keep the thread alive, so a worker whose
+  // scene waits for something that never comes can end, and be noticed.
+  const keepAlive = (on: boolean) => {
+    for (const handle of [ff, ff.stdin as any]) on ? handle.ref?.() : handle.unref?.();
+  };
   ff.on("error", (e) => { error ??= e; });
   ff.stdin.on("error", (e) => { error ??= e; });
   const closed = new Promise<Error | undefined>((resolve) => {
@@ -127,10 +138,12 @@ export function createFfmpegEncoder(opts: any) {
       if (opts.inputFormat === "rgba" && frame.byteLength !== opts.pixelWidth * opts.pixelHeight * 4) {
         throw new Error("RGBA frame size must equal pixelWidth * pixelHeight * 4");
       }
-      await writeToStream(ff.stdin, frame);
+      keepAlive(true);
+      try { await writeToStream(ff.stdin, frame); } finally { keepAlive(false); }
     },
     async finish() {
       if (finished) return;
+      keepAlive(true);
       ff.stdin.end();
       const failure = await closed;
       if (failure) throw failure;
@@ -140,6 +153,7 @@ export function createFfmpegEncoder(opts: any) {
     async abort() {
       // SIGTERM can leave ffmpeg blocked on stdin on macOS. This output is
       // being discarded, so use unconditional termination and wait for close.
+      keepAlive(true);
       if (!exited) ff.kill("SIGKILL");
       await closed;
       rmSync(tempPath, { force: true });
