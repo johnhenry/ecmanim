@@ -43,6 +43,7 @@ test("with workers, from code and from the command line", { timeout: 120_000 }, 
       const output = join(dir, `cli${name}`, "v.mp4"), r = cli("render", scene, ...name, ...small, "--workers", "2", "-o", output);
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /4 segments, 2 workers/);
+      assert.equal(r.stderr.includes("warning"), name[0] === "Nope");
       assert.ok(existsSync(output));
       assert.equal(pixels(output), pixels(plain));
     }
@@ -55,4 +56,19 @@ test("inspect", () => {
   const missing = cli("inspect", scene, "Nope");
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /No scene named Nope .*found: default/);
+});
+
+test("render warns when it draws another scene than the one asked for", { timeout: 120_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-330-"));
+  const stderr = (file: string, ...args: string[]) => {
+    const r = cli("render", file, ...args, "-r", "160x90", "--fps", "10", "-s", "-o", join(dir, "v.png"));
+    assert.equal(r.status, 0, r.stderr);
+    return r.stderr.trim();
+  };
+  const named = join(root, "test/fixtures/workers-warmup-scene.ts");
+  try {
+    assert.equal(stderr(scene, "Nope"), `warning: no scene named Nope in ${scene} (found: default); rendering the default export instead`);
+    assert.equal(stderr(named, "--scene", "Nope"), `warning: no scene named Nope in ${named} (found: Formulas); rendering Formulas instead`);
+    for (const args of [[scene, "Demo"], [scene], [scene, "default"], [named, "Formulas"], [named], [scene, "Nope", "-a"]] as const) assert.equal(stderr(args[0], ...args.slice(1)), "", args.slice(1).join(" "));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

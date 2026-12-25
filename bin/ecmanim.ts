@@ -573,6 +573,13 @@ async function cmdRender(args: any) {
     }
   }
 
+  // A name that nothing has is not an error here, but the video shows another scene than the one asked for.
+  if (sceneName && targets.length && !args.write_all && !mod[sceneName] && mod.default?.name !== sceneName) {
+    const found = Object.keys(mod).filter((k) => isScene(mod[k]));
+    console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+      `; rendering ${mod.default ? "the default export" : targets[0].name} instead`);
+  }
+
   if (!targets.length) {
     console.log("No exported Scene found — assuming the file renders on import.");
     return;
