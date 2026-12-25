@@ -12,7 +12,6 @@ import { VGroup } from "../mobject/VMobject.ts";
 import type { VMobject } from "../mobject/VMobject.ts";
 import { NumberLine, makeTickRange, makeAxesLabel } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
-import { Text } from "../mobject/text/Text.ts";
 import { Surface } from "../mobject/surface.ts";
 import type { SurfaceConfig } from "../mobject/surface.ts";
 import * as V from "../core/math/vector.ts";
@@ -495,9 +494,9 @@ export class ThreeDAxes extends VGroup {
     // Build three horizontal NumberLines then rotate y and z into place. Each
     // line's data value 0 sits at its center; we shift so the origin crosses at
     // the world origin.
-    this.xAxis = new NumberLine({ ...axisConfig, xRange: this.xRange, length: this.xLength, color: colors[0], ...(config.xAxisConfig ?? {}) });
-    this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], ...(config.yAxisConfig ?? {}) });
-    this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], ...(config.zAxisConfig ?? {}) });
+    this.xAxis = new NumberLine({ ...axisConfig, xRange: this.xRange, length: this.xLength, color: colors[0], ...(config.xAxisConfig ?? {}), rotation: 0 });
+    this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], ...(config.yAxisConfig ?? {}), rotation: 0 });
+    this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], ...(config.zAxisConfig ?? {}), rotation: 0 });
 
     this._xUnit = this.xAxis.getUnitSize();
     this._yUnit = this.yAxis.getUnitSize();
@@ -568,7 +567,7 @@ export class ThreeDAxes extends VGroup {
       const coords: number[] = [0, 0, 0];
       coords[coordIndex] = v;
       const p = this.coordsToPoint(coords[0], coords[1], coords[2]);
-      const label = new Text(axis._formatNumber(v), {
+      const label = axis._label(axis._formatNumber(v), {
         fontSize: axis.fontSize,
         color: axis.color,
         point: [p[0] + worldOffset[0], p[1] + worldOffset[1], p[2] + worldOffset[2]],
