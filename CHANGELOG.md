@@ -62,6 +62,7 @@ compatibility rules" section of `AGENTS.md`.
 - `ecmanim inspect --storyboard` boxes each problem in red with its number in the report, and can be combined with `--from`/`--to` (#173). `renderStoryboard()` takes `window` and `marks`, `contactSheets()` frames take `boxes`, `inspectMotion()` takes `allOccurrences`, and `problemsAtFrame()` is new in `./measure`.
 - Types (#179): `animateOf(mob)` with `Animate<M>`, and the closed option types `StrictNumberLineConfig`, `StrictAxesConfig`, `StrictNumberPlaneConfig` and `ClosedOptions<T>`. `mob.animate` and the open option types are unchanged.
 - Updater helpers (#131): `always(mobject, "method", ...args)` and `fAlways(mobject, "method", ...argGenerators)` (CE's `always` / `f_always`, with the method given by name and type-checked), `Mobject.matchUpdaters(other)`, `getFamilyUpdaters()` and `hasTimeBasedUpdater()`, and `copy({ keepUpdaters: true })`. `copy()` without the option drops updaters as before. See `docs/manim-helpers.md`.
+- `turnAnimationIntoUpdater(animation, { cycle, delay })` and `cycleAnimation(animation)` (#131, Manim CE): an animation that runs by itself while the scene plays other things or waits. `mob.always.nextTo(...)` and `mob.fAlways.setX(...)`, ManimGL's form of `always` and `fAlways`.
 - Graph layout `"shell"` with `layout_config.nlist` (#141): the multi-ring layout of networkx's `shell_layout`, with an optional `rotate`. `"shell"` without `nlist` and `"planar"` build exactly what they did; that they are the circular and spring layouts is now documented.
 - `ThreeDCamera` field of view (#148): `getFovy()`, `setFovy(radians)` and a `fovy` constructor option, converted to and from `focalDistance` as ManimGL does (`frameHeight / (2 * tan(fovy / 2))`). The default focal distance stays 20.
 - `ShaderMobject` (#161), data model only: fragment and vertex shader source, uniforms (`setUniform`, `setUniforms`, `getUniform`) and a rectangle. No renderer draws it yet; the Canvas, SVG and Three.js renderers each warn once per mobject type. See `docs/renderers.md`.
@@ -133,7 +134,6 @@ compatibility rules" section of `AGENTS.md`.
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
 - Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
-- `turnAnimationIntoUpdater(animation, { cycle, delay })` and `cycleAnimation(animation)` (#131, Manim CE): an animation that runs by itself while the scene plays other things or waits. `mob.always.nextTo(...)` and `mob.fAlways.setX(...)`, ManimGL's form of `always` and `fAlways`.
 
 ### Changed
 
