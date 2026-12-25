@@ -2,7 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
-import { Fingerprinter, fnv1a, foreignOwner } from "./fingerprint.ts";
+import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -560,6 +560,7 @@ export class Scene {
       const visit = (ms: Mobject[]) => {
         for (const m of ms as any[]) {
           if (m._isMediaLayer) {
+            if (m.provider && !m.source?.hash) print.cannotRead("a media layer without source.hash");
             const untilT = m.until == null ? null : typeof m.until === "number" ? m.until : this.resolveTime(m.until);
             parts.push(`media:${JSON.stringify(m.source)}:${m.in}:${m.out}:${m.rate}:${m.loop}:${m.afterEnd}:${m.startTime(this)}:${untilT}`);
           }
@@ -753,6 +754,8 @@ export class Scene {
    */
   hashAnimations(anims: any[], kind: string, print = new Fingerprinter()): string {
     const parts: string[] = [kind, `mob:${this.mobjects.length}`, `fps:${this.fps}`];
+    const patches = print.library();
+    if (patches) parts.push(patches);
     for (const a of anims) parts.push(print.animation(a));
     // Every mobject on screen in its draw order: by its place in `anims` when
     // one of them animates it (it is in that animation's text), else by its
@@ -768,6 +771,7 @@ export class Scene {
         parts.push(`camfx:${this.time}:${fx}`);
         for (const e of this.camera.effects ?? []) {
           if (typeof e.fx === "function" ? typeof (e.fx as any).hashExtra !== "function" : !e.fx.fingerprint) print.cannotRead("a camera effect without fingerprint()");
+          if (typeof e.fx !== "function") parts.push(foreignSource(e.fx));
         }
       }
     }
