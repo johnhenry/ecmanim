@@ -351,8 +351,7 @@ export class Transform extends Animation {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
       if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
-      this.startCopy.alignPointsWith(this.targetCopy);
-      this.targetCopy.alignPointsWith(this.startCopy);
+      this.startCopy._alignBoth(this.targetCopy);
       // FAMILY members must align too: interpolate() walks the families in
       // parallel and truncates each pair to min(points.length), so a VGroup
       // whose children had mismatched counts kept only the leading fraction
@@ -364,10 +363,7 @@ export class Transform extends Animation {
       for (let i = 0; i < n; i++) {
         const a = startFam[i], b = targetFam[i];
         if (a === this.startCopy || b === this.targetCopy) continue;
-        if (a.alignPointsWith && b.alignPointsWith && a.points.length !== b.points.length) {
-          a.alignPointsWith(b);
-          b.alignPointsWith(a);
-        }
+        if (a.alignPointsWith && b.alignPointsWith && (a.points.length !== b.points.length || String(a.subpathStarts) !== String(b.subpathStarts))) a._alignBoth(b);
       }
       // Reset the live mobject to the aligned start geometry (family-deep).
       const liveFam = this.mobject.getFamily?.() ?? [this.mobject];
@@ -846,8 +842,7 @@ export class ApplyMethod extends Animation {
     const fn = typeof this.method === "string" ? this.targetCopy[this.method] : this.method;
     fn.apply(this.targetCopy, this.args);
     if (this.mobject.alignPointsWith) {
-      this.startState.alignPointsWith(this.targetCopy);
-      this.targetCopy.alignPointsWith(this.startState);
+      this.startState._alignBoth(this.targetCopy);
       this.mobject.points = this.startState.points.map((p: number[]) => [...p]);
       this.mobject.subpathStarts = [...(this.startState.subpathStarts ?? [])];
     }
