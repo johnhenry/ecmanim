@@ -280,10 +280,51 @@ export class Color {
     return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${a})`;
   }
 
-  toHex(): string {
+  /** `#rrggbb`, or `#rrggbbaa` when `withAlpha` is true (manim's `ManimColor.to_hex`). */
+  toHex(withAlpha = false): string {
     const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
     const hx = (x: number) => to255(x).toString(16).padStart(2, "0");
-    return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}`;
+    return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}${withAlpha ? hx(this.a) : ""}`;
+  }
+
+  /** `[r, g, b]`, each channel in [0, 1] (manim's `ManimColor.to_rgb`). */
+  toRgb(): [number, number, number] {
+    return [this.r, this.g, this.b];
+  }
+
+  /** `[r, g, b, a]`, each channel in [0, 1] (manim's `ManimColor.to_rgba`). */
+  toRgba(): [number, number, number, number] {
+    return [this.r, this.g, this.b, this.a];
+  }
+
+  /** `[r, g, b]` as integers from 0 to 255, rounded as in `toHex()` (manim's `ManimColor.to_int_rgb` rounds down). */
+  toIntRgb(): [number, number, number] {
+    return colorToIntRgb(this);
+  }
+
+  /** `[r, g, b, a]` as integers from 0 to 255, alpha too (manim's `ManimColor.to_int_rgba`). */
+  toIntRgba(): [number, number, number, number] {
+    return [...colorToIntRgb(this), Math.round(clamp01(this.a) * 255)];
+  }
+
+  /** A colour from channels in [0, 1] (manim's `ManimColor.from_rgb` with floats). */
+  static fromRgb([r, g, b]: readonly [number, number, number], a = 1): Color {
+    return new Color(r, g, b, a);
+  }
+
+  /** A colour from channels in [0, 1], alpha last (manim's `ManimColor.from_rgba` with floats). */
+  static fromRgba([r, g, b, a]: readonly [number, number, number, number]): Color {
+    return new Color(r, g, b, a);
+  }
+
+  /** A colour from integers from 0 to 255; `a` is in [0, 1] (manim's `ManimColor.from_rgb` with ints). */
+  static fromIntRgb([r, g, b]: readonly [number, number, number], a = 1): Color {
+    return new Color(r / 255, g / 255, b / 255, a);
+  }
+
+  /** A colour from integers from 0 to 255, alpha too (manim's `ManimColor.from_rgba` with ints). */
+  static fromIntRgba([r, g, b, a]: readonly [number, number, number, number]): Color {
+    return new Color(r / 255, g / 255, b / 255, a / 255);
   }
 }
 
