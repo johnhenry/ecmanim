@@ -1038,13 +1038,20 @@ export class Scene {
   /**
    * Play one or more animations in parallel for max(runTime). A plain object as
    * the last argument sets options for this play: `runTime`, `rateFunc` (a
-   * function or a registered name), and the anchors `at`, `offset` and `until`.
+   * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
+   * and `until`.
    *
-   * As in CE, `runTime` and `rateFunc` are set on every animation given here, in
+   * As in CE, the first three are set on every animation given here, in
    * place of its own, and stay set on it. A group (`AnimationGroup`,
    * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
    * its parts keep their own rate functions, which run inside the group's. An
    * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
+   *
+   * `lagRatio` spreads one animation over the submobjects of its mobject; it does
+   * not make the animations given here start one after the other. The ones that
+   * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
+   * `FadeInFromPoint`. A group works out its timing when it is built, so it
+   * keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
     let config: any = {};
@@ -1077,6 +1084,8 @@ export class Scene {
     // behaves as if every animation passed to it was built when it starts.
     let runTimeOverride = config.runTime;
     const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
+    const lagRatio = config.lagRatio ?? undefined;
+    if (lagRatio !== undefined && !Number.isFinite(lagRatio)) throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1089,6 +1098,7 @@ export class Scene {
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
+      if (lagRatio !== undefined) a.lagRatio = lagRatio;
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
       if (a.timeSpan) {
         if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
