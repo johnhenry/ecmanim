@@ -7,7 +7,11 @@ import { spawn } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Scene } from "../scene/Scene.ts";
-import { runFfmpeg } from "./ffmpeg.ts";
+import { backgroundAlpha } from "../core/background.ts";
+import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
+
+/** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
+export const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
 
 export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; verbose: boolean }): Promise<void> {
   const { format, saveSections, verbose } = options;
@@ -35,7 +39,8 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
     const start = sec.startFrame / fps;
     const dur = Math.max(0, (sec.endFrame - sec.startFrame) / fps);
     // Extract the section's time range from the full output (re-encode to be safe).
-    const args = ["-y", "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), videoPath];
+    const alpha = hasAlpha(scene) ? keepAlphaArgs(outPath) : { input: [], output: [] };
+    const args = ["-y", ...alpha.input, "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), ...alpha.output, videoPath];
     await runFfmpeg(args, verbose, false);
     index.push({
       name: sec.name,

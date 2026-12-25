@@ -14,7 +14,7 @@ import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.
 import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
-import { addSoundAndSections } from "./renderer/finish_video.ts";
+import { addSoundAndSections, hasAlpha } from "./renderer/finish_video.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
@@ -973,7 +973,7 @@ async function renderPrepared(
     if (verbose) {
       console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
     }
-    if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark);
+    if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark, { transparent: hasAlpha(scene) });
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
   }
 
@@ -998,7 +998,7 @@ async function renderPrepared(
   if (verbose) {
     console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);
   }
-  if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark);
+  if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark, { transparent: hasAlpha(scene) });
   return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
 }
 

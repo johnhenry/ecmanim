@@ -36,6 +36,21 @@ export function tempPathFor(outPath: string): string {
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
+// The encoders that keep an alpha channel.
+const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
+const PRORES_ALPHA = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
+
+/**
+ * ffmpeg arguments to encode a finished video again with its alpha: `input` goes
+ * before its `-i` (ffmpeg's own VP9 decoder drops alpha), `output` before the
+ * output file. Empty for a file type that has no alpha.
+ */
+export function keepAlphaArgs(file: string): { input: string[]; output: string[] } {
+  if (/\.webm$/i.test(file)) return { input: ["-c:v", "libvpx-vp9"], output: VP9_ALPHA };
+  if (/\.mov$/i.test(file)) return { input: [], output: PRORES_ALPHA };
+  return { input: [], output: [] };
+}
+
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
 // straight-alpha RGBA from stdin. Pure. Codec/pixel-format is chosen by
 // `format` ("webm" | "gif" | "mov" | otherwise mp4/h264). `encoderSettings`
@@ -60,12 +75,12 @@ export function ffmpegEncodeArgs(
   ];
   if (format === "webm") {
     // VP9 with alpha (yuva420p) — transparent by default.
-    args.push("-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30");
+    args.push(...VP9_ALPHA);
   } else if (format === "gif") {
     args.push("-vf", `fps=${fps},split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`);
   } else if (format === "mov") {
     // ProRes 4444 preserves an alpha channel — the transparent-capable path.
-    args.push("-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le");
+    args.push(...PRORES_ALPHA);
   } else {
     // mp4 / h264. h264 cannot store alpha; transparency uses the .mov fallback.
     args.push(
