@@ -730,8 +730,8 @@ export class Mobject {
   // --- updaters (for continuous animation) --------------------------------
   /**
    * `config.hashExtra` is an OPT-IN cache-safety escape hatch: the
-   * partial-movie cache's `wait()` fingerprint (Scene.ts's
-   * `_sceneContentFingerprint()` / `_mobjectFingerprint()`) can see this
+   * partial-movie cache's fingerprint of a mobject
+   * (`src/scene/fingerprint.ts`) can see this
    * mobject's geometry/paint at wait-time, but has no way to see state an
    * updater CLOSURE captures that only affects the simulation trajectory
    * DURING the hold (e.g. a flocking sim's `perceptionRadius`, a spring's

@@ -389,6 +389,21 @@ From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what
 beside it, and given a directory it deletes the `partial/` directory inside it.
 It does nothing when there is none.
 
+### What the key covers
+
+A segment's key is made of the mobjects on screen (points, paint, opacity,
+effects, text, bitmaps), the fields of the animations playing (target, angle,
+rate function, child animations, and the fields of your own `Animation`
+classes), its length, the frame rate, the resolution, the background and the
+scene parameters. It has no object ids in it, so the same `construct()` gives
+the same keys in another process.
+
+It cannot see a value that only a function's closure holds. Two calls of
+`UpdateFromAlphaFunc` with the same source text and another captured number
+share a key, and an updater is not in the key at all. Say what matters
+yourself: an updater takes `{ hashExtra: () => string }`, and an `Animation`
+class can define `_hashExtra(): string`. When in doubt, use `--flush_cache`.
+
 ### Limiting the cache size (`max_files_cached`)
 
 The `partial/` directory keeps every segment it has ever rendered, so it grows

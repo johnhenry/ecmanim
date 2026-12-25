@@ -17,8 +17,8 @@
 //                     also when nothing has an updater.
 //   pointsComputed    points written by a transform (Mobject.applyToPoints)
 //                     or by the base Mobject.interpolate.
-//   bytesHashed       characters fed to the content fingerprint
-//                     (Scene._mobjectFingerprint), one per segment hash.
+//   bytesHashed       characters and coordinates fed to the content fingerprint
+//                     (scene/fingerprint.ts), one per segment hash.
 //   drawCalls         mobjects dispatched to a draw method by the Canvas
 //                     renderer's 2D path (CanvasRenderer.renderMobjects). The
 //                     3D z-buffer path is not counted.

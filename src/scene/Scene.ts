@@ -2,7 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
-import { strokeFingerprint } from "./stroke_fingerprint.ts";
+import { Fingerprinter, fnv1a } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -738,62 +738,16 @@ export class Scene {
   }
 
   /**
-   * Compute a stable content hash for a set of animations for caching. Based on
-   * class names, target mobject ids/point counts, runTime, and the current
-   * scene mobject count (so an added mobject invalidates downstream segments).
+   * Compute a stable content hash for a set of animations, for caching: what
+   * each animation is and holds (see fingerprint.ts), the frame rate, the
+   * number of mobjects on screen, and the mobjects none of them animates.
+   * Content-addressed (like manim), NOT object identity, so the same
+   * construct() re-run produces the same hash and reuses partials.
    */
   hashAnimations(anims: any[], kind: string): string {
-    // Content-addressed (like manim): fingerprint the animation classes and the
-    // structural shape/position of their targets — NOT object identity — so the
-    // same construct() re-run produces the same hash and reuses partials.
+    const print = new Fingerprinter();
     const parts: string[] = [kind, `mob:${this.mobjects.length}`, `fps:${this.fps}`];
-    const r = (v: any) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
-    for (const a of anims) {
-      const cls = a?.constructor?.name ?? "anon";
-      const mob = a?.mobject;
-      // Fingerprint the WHOLE family, not just the top-level mobject: container
-      // mobjects (VGroup, vector Text, diagram boards) keep their geometry in
-      // submobjects and have no own points — fingerprinting only `mob.points`
-      // made their hashes position-blind, which caused stale partial reuse when
-      // e.g. a Text moved between renders.
-      const fam: any[] = typeof mob?.getFamily === "function" ? mob.getFamily() : (mob ? [mob] : []);
-      let npts = 0;
-      let firstPt: any[] | null = null;
-      let lastPt: any[] | null = null;
-      for (const m of fam) {
-        const pts = Array.isArray(m?.points) ? m.points : [];
-        npts += pts.length;
-        if (pts.length) {
-          if (!firstPt) firstPt = pts[0];
-          lastPt = pts[pts.length - 1];
-        }
-      }
-      const geom = firstPt && lastPt
-        ? `${firstPt.map(r).join(",")}~${lastPt.map(r).join(",")}`
-        : "";
-      // Content the geometry can't see: tween targets, closure sources, and
-      // paint. Two equal-duration chains over the same mobject differ only
-      // here (an `end` tween vs a `fillOpacity` tween; two different
-      // tween(cb) closures) -- without this they collided and the cache
-      // replayed the wrong segment WITHIN a single fresh render.
-      const extra = typeof a?._hashExtra === "function" ? a._hashExtra() : "";
-      const paint = fam.length
-        ? `${fam[0]?.fillColor?.toHex?.() ?? ""}${fam[fam.length - 1]?.fillColor?.toHex?.() ?? ""}`
-        : "";
-      // Only a family with an explicit fillRule adds it: every other key is as it was.
-      const rules = fam.some((m) => m?.fillRule) ? `:rules${fam.map((m) => m?.fillRule ?? "").join(",")}` : "";
-      // Only an animation with a timeSpan adds its window: every other key is as it was.
-      const span = Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : "";
-      // Outlines, member by member; plain ones in the first member's fill colour add nothing.
-      const fill = fam[0]?.fillColor?.toHex?.();
-      // Where one ends counts too, unless it is whole or, as Create starts, not drawn yet.
-      const outlines = fam.map((m) => {
-        const end = m?.strokeEnd ?? 1;
-        return strokeFingerprint(m, fill) + (end === 0 || end === 1 ? "" : `:end${Math.round(end * 1e4) / 1e4}`);
-      });
-      const strokes = outlines.some(Boolean) ? `:strokes${fnv1a(outlines.join(";"))}` : "";
-      parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}${span}${rules}${strokes}`);
-    }
+    for (const a of anims) parts.push(print.animation(a));
     // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
     // families — their hash would be scene-blind, so two different scenes
     // with byte-identical callbacks collided in the shared cache (found by
@@ -802,7 +756,7 @@ export class Scene {
       const fam = typeof a?.mobject?.getFamily === "function" ? a.mobject.getFamily() : [];
       return n + fam.reduce((m: number, f: any) => m + (f?.points?.length ?? 0), 0);
     }, 0);
-    if (total === 0) parts.push(`scene:${this._sceneContentFingerprint()}`);
+    if (total === 0) parts.push(`scene:${this._sceneContentFingerprint(print)}`);
     // Confirmed bug (Campaign 9 retrospective, verified with a direct repro):
     // a play() whose animation(s) target mobject A says NOTHING about the
     // state of a different, unanimated top-level mobject B that happens to
@@ -820,19 +774,20 @@ export class Scene {
     // empty and this is a cheap no-op; it only pays real cost exactly when
     // there's something else on screen whose silent mutation would
     // otherwise be invisible to the hash.
-    const untouched = this._untouchedMobjectsFingerprint(anims);
+    const untouched = this._untouchedMobjectsFingerprint(anims, print);
     if (untouched) parts.push(`untouched:${untouched}`);
     // Camera-motion effects change pixels without touching any mobject.
     const fx = (this.camera as any)?.effectsFingerprint?.();
     if (fx) parts.push(`camfx:${fx}`);
+    if (work) work.bytesHashed += print.read;
     return fnv1a(parts.join("|"));
   }
 
   // Family-deep fingerprint of everything currently on the scene (used by
   // wait-segment hashes and by play-segment hashes for geometry-less
-  // animations). Per-leaf position + fill + opacity + strokeEnd.
-  private _sceneContentFingerprint(): string {
-    return this.mobjects.map((m: any) => this._mobjectFingerprint(m)).join(",");
+  // animations).
+  private _sceneContentFingerprint(print = new Fingerprinter()): string {
+    return this.mobjects.map((m: any) => print.mobject(m)).join(",");
   }
 
   // Fingerprint of only the top-level scene mobjects NOT directly targeted
@@ -841,50 +796,12 @@ export class Scene {
   // animation uses to add ITS target as a top-level scene entry, see
   // FadeIn/Create's `getMobjectsToIntroduce()`). Empty string (cheap,
   // common case) when every top-level mobject is touched by this play().
-  private _untouchedMobjectsFingerprint(anims: any[]): string {
+  private _untouchedMobjectsFingerprint(anims: any[], print: Fingerprinter): string {
     if (this.mobjects.length === 0) return "";
     const touched = new Set(anims.map((a: any) => a?.mobject).filter(Boolean));
     const rest = this.mobjects.filter((m: any) => !touched.has(m));
     if (rest.length === 0) return "";
-    return rest.map((m: any) => this._mobjectFingerprint(m)).join(",");
-  }
-
-  // Per-mobject family-deep fingerprint shared by _sceneContentFingerprint()
-  // (all mobjects, used by every wait()) and _untouchedMobjectsFingerprint()
-  // (a subset, used by play()) — same per-leaf signal either way: position +
-  // fill + opacity + strokeEnd, PLUS any opt-in updater `hashExtra()`
-  // contributions (see Mobject.addUpdater()'s JSDoc) — a fixed-step
-  // simulation's updater closure can capture tunable state (a boids flock's
-  // perceptionRadius, a spring's damping) that changes what a wait() holds
-  // on without changing anything else this fingerprint already sees.
-  private _mobjectFingerprint(m: any): string {
-    const fam: any[] = typeof m?.getFamily === "function" ? m.getFamily() : [m];
-    let npts = 0;
-    const bits: string[] = [];
-    const updaterBits: string[] = [];
-    for (const f of fam) {
-      npts += Array.isArray(f?.points) ? f.points.length : 0;
-      const c = typeof f?.getCenter === "function" && f.points?.length ? f.getCenter() : [0, 0, 0];
-      bits.push(
-        `${Math.round(c[0] * 1000)},${Math.round(c[1] * 1000)},` +
-        `${f?.fillColor?.toHex?.() ?? ""},${Math.round((f?.opacity ?? 1) * 1000)},` +
-        `${Math.round((f?.strokeEnd ?? 1) * 1000)}`,
-      );
-      if (f?.fillRule) bits.push(`rule:${f.fillRule}`);
-      // Only an outline that differs from the plain one in the fill's colour adds itself.
-      const stroke = f?.points?.length ? strokeFingerprint(f, f.fillColor?.toHex?.()) : "";
-      if (stroke) bits.push(`stroke:${stroke}`);
-      for (const u of f?.updaters ?? []) {
-        if (typeof u?.hashExtra === "function") updaterBits.push(u.hashExtra());
-      }
-      // State the per-leaf signal above cannot see (a DotCloud's radii and
-      // per-dot colours). Mobjects without the hook contribute nothing.
-      if (typeof f?._fingerprintExtra === "function") bits.push(f._fingerprintExtra());
-    }
-    const updaterHash = updaterBits.length ? `:${updaterBits.join(";")}` : "";
-    const content = bits.join(";");
-    if (work) work.bytesHashed += content.length;
-    return `${m?.constructor?.name ?? "m"}:${npts}:${fnv1a(content)}${updaterHash}`;
+    return rest.map((m: any) => print.mobject(m)).join(",");
   }
 
   // Schedule an audio clip. Defaults to the current animation time, so calling
@@ -1305,8 +1222,10 @@ export class Scene {
     // MathTex) hold all drawable state in submobjects and have no own
     // points, so a top-level-only fingerprint hashed every hold over them
     // identically -- later holds replayed the first hold's cached frames
-    // within a single render. Include per-leaf position + paint + opacity.
-    const fp = this._sceneContentFingerprint();
+    // within a single render.
+    const print = new Fingerprinter();
+    const fp = this._sceneContentFingerprint(print);
+    if (work) work.bytesHashed += print.read;
     const clock = this._clockFingerprint(duration);
     // A stop-condition hold is keyed by its place in the scene as well: two of
     // them over the same picture can run for different lengths, so they must
@@ -1583,17 +1502,7 @@ export async function runAndDispose(scene: Scene, fn: () => Promise<void>): Prom
   scene.dispose();
 }
 
-/** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
- *  Exported so callers outside Scene (e.g. node.ts's render-config cache-key
- *  fingerprint) can reuse the same algorithm instead of duplicating it. */
-export function fnv1a(str: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0");
-}
+export { fnv1a };
 
 /**
  * Fingerprint the render-time config that affects final pixel output but is

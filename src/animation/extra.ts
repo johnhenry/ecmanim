@@ -6,6 +6,7 @@
 
 import { Animation } from "./Animation.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
+import { functionFingerprint } from "../scene/fingerprint.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
@@ -128,17 +129,9 @@ interface ExtraConfig extends AnimationConfig {
 
 // --- partial-movie cache keys -----------------------------------------------
 //
-// Scene.hashAnimations() sees a target's point count, two of its points and its
-// fill colour. The options below change the frames without changing those, so
-// each class adds them through `_hashExtra()`.
-
-/** A function of [0, 1] as cache-key text: its values, as two closures of one
- *  factory (`(k) => (t) => t ** k`) have the same source. */
-export function functionFingerprint(fn: (t: number) => number): string {
-  const values: string[] = [];
-  for (let i = 0; i <= 32; i++) values.push(Number(fn(i / 32)).toFixed(6));
-  return values.join(",");
-}
+// The key reads an animation's own fields (scene/fingerprint.ts). A class adds
+// what those do not show, such as the values of a closure or the camera a
+// highlight is turned to, through `_hashExtra()`.
 
 /** What a highlight built by the animation itself looks like. */
 function highlightFingerprint(mobject: any, opacities?: Array<{ fill: number; stroke: number; op: number }>): string {

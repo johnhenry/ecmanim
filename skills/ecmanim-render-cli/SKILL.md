@@ -104,10 +104,9 @@ Partial writes are atomic (temp-file-then-rename), so a concurrent render
 (parallel `worker_threads` segments, several demos rendering at once) can't
 read a truncated or cross-contaminated partial mid-write.
 
-**`addUpdater`'s `hashExtra` escape hatch.** The content hash sees a
-mobject's geometry/paint at `wait()`-time (including sibling mobjects your
-current `play()` didn't touch, as of a 0.11.1 fix), but has no visibility
-into state an updater CLOSURE captures that only affects the simulation
+**`addUpdater`'s `hashExtra` escape hatch.** The content hash sees every
+visible mobject's geometry and paint and the fields of the animations that
+play (targets, angles, rate functions), but has no visibility into state an updater CLOSURE captures that only affects the simulation
 DURING the hold — e.g. a flocking sim's `perceptionRadius`, a spring's
 `damping`, or any mutable value fed into a `step(dt, ...)` call (see
 `ecmanim-physics`'s boids/soft-body section for a worked example). Tuning

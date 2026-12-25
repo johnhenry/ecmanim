@@ -4,7 +4,8 @@
 import { Animation, Create, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { Succession } from "./composition.ts";
-import { Wiggle, functionFingerprint } from "./extra.ts";
+import { Wiggle } from "./extra.ts";
+import { functionFingerprint } from "../scene/fingerprint.ts";
 import { strokeFingerprint } from "../scene/stroke_fingerprint.ts";
 import { Circle } from "../mobject/geometry.ts";
 import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";

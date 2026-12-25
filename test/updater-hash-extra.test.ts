@@ -9,7 +9,7 @@
 //
 // Mechanism: hashExtra is attached as a property on the updater function
 // itself (mirroring how Animation's own _hashExtra() lives directly on the
-// animation instance), read back by Scene's _mobjectFingerprint() — which
+// animation instance), read back by Fingerprinter.mobject() — which
 // backs BOTH _sceneContentFingerprint() (every wait()) and
 // _untouchedMobjectsFingerprint() (play()'s fix for unanimated siblings,
 // see test/hash-invalidation.test.ts) — so one mechanism covers both paths.
