@@ -236,7 +236,7 @@ function ownFingerprint(m: any, print: Fingerprinter): string {
   // State the fields above cannot show (a DotCloud's radii and per-dot
   // colours). Mobjects without the hook contribute nothing.
   if (typeof m?._fingerprintExtra === "function") parts.push(m._fingerprintExtra() + foreignClass(m).source);
-  return parts.join(";") + (m ? overridden(m, print) : "");
+  return parts.join(";");
 }
 
 // Animation fields that are in the key another way, or say nothing about the frames.
@@ -268,6 +268,11 @@ export class Fingerprinter {
   /** "" when the library is as it was loaded; a patched method can change any frame. */
   library(): string { return patched(this); }
 
+  // Reading a copy that an animation made of its mobject or target. Methods
+  // replaced on it are those of the original, which the same animation holds,
+  // and the fields of a copy are slow to go through.
+  private ofCopy = false;
+
   /** Note that `what` cannot be read. */
   cannotRead(what: string): string {
     this.opaque ??= what;
@@ -288,7 +293,7 @@ export class Fingerprinter {
     return this.once(m, () => {
       const fam: any[] = typeof m?.getFamily === "function" ? m.getFamily() : [m];
       const own = fam.map((f) => {
-        const text = ownFingerprint(f, this);
+        const text = ownFingerprint(f, this) + (f && !this.ofCopy ? overridden(f, this) : "");
         this.read += text.length + (f?.points?.length ?? 0) * 3;
         return text;
       });
@@ -335,7 +340,14 @@ export class Fingerprinter {
       if (a && typeof a === "object") {
         // ApplyMethod: what a function did to the copy is in targetCopy.
         const skip = (key: string) => SKIPPED.has(key) || (key === "method" && a.targetCopy);
-        for (const key of Object.keys(a)) if (!skip(key)) parts.push(`${key}=${this.value(a[key], key)}`);
+        const isCopy = (key: string) => key === "startState" || key === "startCopy" || (key === "targetCopy" && isMobject(a.target));
+        for (const key of Object.keys(a)) {
+          if (skip(key)) continue;
+          const outer = this.ofCopy;
+          this.ofCopy ||= isCopy(key);
+          parts.push(`${key}=${this.value(a[key], key)}`);
+          this.ofCopy = outer;
+        }
       }
       // What a class adds because its fields do not show it (a closure's values).
       if (described) parts.push(a._hashExtra(this));

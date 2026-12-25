@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
 import * as M from "../src/node.ts";
-import { fnv1a } from "../src/scene/fingerprint.ts";
+import { fnv1a, Fingerprinter } from "../src/scene/fingerprint.ts";
 
 const CLI = fileURLToPath(new URL("../bin/ecmanim.ts", import.meta.url));
 const SRC = new URL("../src/node.ts", import.meta.url).href;
@@ -135,6 +135,21 @@ if (systemFonts.length > 1) {
       this.add(new M.RasterText("Hamburg 123", { font: "My Face", fontSize: 1.5 })); await this.wait(0.3);
     } }`, () => copyFileSync(systemFonts.at(-1)!, join(dir, "face.ttf")), () => copyFileSync(systemFonts[0], join(dir, "face.ttf")));
 }
+
+test("a replaced method of a transform's mobject or target is noticed after begin(), when the transform holds copies", () => {
+  const why = (change: (a: any, b: any) => void) => {
+    const a = new M.VGroup(new M.Square()), b = new M.VGroup(new M.Circle());
+    change(a, b);
+    const anim = new M.Transform(a, b), print = new Fingerprinter();
+    anim.begin();
+    print.animation(anim);
+    return print.opaque;
+  };
+  const replaced = (m: any) => { const own = m.getSubpaths; m.getSubpaths = function () { return own.call(this); }; };
+  assert.equal(why(() => {}), undefined);
+  assert.match(why((a) => replaced(a.submobjects[0]))!, /getSubpaths/);
+  assert.match(why((_, b) => replaced(b.submobjects[0]))!, /getSubpaths/);
+});
 
 test("another file for a font of the `fonts` option gives other partial files", async () => {
   const path = join(dir, "option.ttf"), names: string[][] = [];
