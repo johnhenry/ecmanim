@@ -8,7 +8,7 @@
 //   circle.matchId = "hero"; square.matchId = "hero";
 //   await scene.play(new TransformMatchingAuto(stateA, stateB));
 
-import { AnimationGroup } from "./composition.ts";
+import { MatchingGroup } from "./matching_group.ts";
 import { buildMatchingFromKeyed, piecesOf } from "./transform_matching.ts";
 import type { AnimationConfig } from "./Animation.ts";
 
@@ -36,11 +36,11 @@ export interface AutoMatchingConfig extends AnimationConfig {
   keyMap?: Record<string, string>;
 }
 
-export class TransformMatchingAuto extends AnimationGroup {
+export class TransformMatchingAuto extends MatchingGroup {
   constructor(mobject: any, target: any, config: AutoMatchingConfig = {}) {
     const src = piecesOf(mobject).map((p) => [autoKey(p), p] as [string, any]);
     const tgt = piecesOf(target).map((p) => [autoKey(p), p] as [string, any]);
-    super(buildMatchingFromKeyed(src, tgt, config), config);
+    super(mobject, target, buildMatchingFromKeyed(src, tgt, config), config);
     // NOTE: setting `this.introducer`/`this.remover` here would be dead code --
     // AnimationGroup.getMobjectsToIntroduce()/getMobjectsToRemove() are
     // overridden to flatMap each child's own introduce/remove list and never

@@ -10,7 +10,7 @@
 
 import { Transform, FadeIn, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
-import { AnimationGroup } from "./composition.ts";
+import { MatchingGroup } from "./matching_group.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 interface MatchingConfig extends AnimationConfig {
@@ -168,14 +168,14 @@ function buildMatching(
 }
 
 // Match by shape (point count + bounding-box size).
-export class TransformMatchingShapes extends AnimationGroup {
+export class TransformMatchingShapes extends MatchingGroup {
   constructor(mobject: Mobject, target: Mobject, config: MatchingConfig = {}) {
     const anims = buildMatchingFromKeyed(
       piecesOf(mobject).map((p) => [shapeKey(p), p] as [string, any]),
       piecesOf(target).map((p) => [shapeKey(p), p] as [string, any]),
       config,
     );
-    super(anims, config);
+    super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
   }
@@ -189,7 +189,7 @@ export class TransformMatchingShapes extends AnimationGroup {
 //   - source-only leftovers       -> FadeOut (or transform, see config)
 //   - target-only leftovers       -> FadeIn
 // Assembled as an AnimationGroup that is both introducer and remover.
-export class TransformMatchingTex extends AnimationGroup {
+export class TransformMatchingTex extends MatchingGroup {
   constructor(mobject: Mobject, target: Mobject, config: MatchingConfig = {}) {
     let anims: any[];
     if (isTexMobject(mobject) && isTexMobject(target)) {
@@ -198,7 +198,7 @@ export class TransformMatchingTex extends AnimationGroup {
       // Not MathTex-like: degrade gracefully to shape matching.
       anims = buildMatching(mobject, target, shapeKey, config);
     }
-    super(anims, config);
+    super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
   }

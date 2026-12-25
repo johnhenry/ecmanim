@@ -732,7 +732,7 @@ export class Scene {
     // untouched throughout) rather than the disposable "before" driver
     // copies, so any later code holding a reference to the originals still
     // affects what's rendered.
-    this.remove(...before.submobjects);
+    this.remove(after, ...before.submobjects);
     this.add(...after.submobjects);
     return this;
   }
@@ -1168,6 +1168,7 @@ export class Scene {
       // Suspend the target's updaters while the animation runs so an updater and
       // the animation don't fight over the same mobject (manim's default).
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();
+      a._enterScene?.(this);
       a.begin();
       for (const m of a.getMobjectsToIntroduce()) this.add(m);
     }
@@ -1508,11 +1509,13 @@ export class Scene {
               task.current = { runTime: Math.max(0, step), elapsed: 0 };
             } else if (step && typeof step.begin === "function") {
               const anim = step._isAnimateBuilder ? step.build() : step;
+              anim._enterScene?.(this);
               anim.begin();
               for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else if (step && step._isAnimateBuilder) {
               const anim = step.build();
+              anim._enterScene?.(this);
               anim.begin();
               for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };

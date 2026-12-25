@@ -53,6 +53,11 @@ export class AnimationGroup extends Animation {
     this.maxEnd = maxEnd || 1;
   }
 
+  /** @internal Called by the scene before `begin()`. */
+  _enterScene(scene: { mobjects: Mobject[] }): void {
+    for (const anim of this.animations) anim._enterScene?.(scene);
+  }
+
   begin(): this {
     this.started = true;
     for (const { anim } of this.timings) anim.begin();
