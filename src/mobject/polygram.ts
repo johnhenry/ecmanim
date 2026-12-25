@@ -167,8 +167,9 @@ export interface StarConfig extends RegularPolygramConfig {
 }
 
 /**
- * An n-pointed star: alternating outer and inner vertices. When `innerRadius`
- * is not given it is derived from `density` (as in manim).
+ * An n-pointed star: alternating outer and inner vertices. Without
+ * `innerRadius` its edges follow those of `RegularPolygram(n, { density })`,
+ * as in Manim CE: a pentagram's outline for `new Star(5)`.
  */
 export class Star extends Polygram {
   constructor(n = 5, config: StarConfig = {}) {
@@ -178,15 +179,14 @@ export class Star extends Polygram {
 
     let innerRadius = config.innerRadius;
     if (innerRadius == null) {
-      // manim derives the inner radius from where {n/density} chords cross.
-      const d = Math.min(Math.max(density, 1), Math.floor((n - 1) / 2) || 1);
-      const innerAngle = (Math.PI * (n - 2 * d)) / n;
-      innerRadius = outerRadius * Math.cos(Math.PI / n) /
-        Math.max(1e-9, Math.cos(Math.PI / n - innerAngle / 2));
-      // Fallback to a sensible ratio if the geometry degenerates.
-      if (!isFinite(innerRadius) || innerRadius <= 0 || innerRadius >= outerRadius) {
-        innerRadius = outerRadius * 0.5;
-      }
+      // CE: the radius where the chords of the {n/density} polygram cross, so
+      // the star's edges follow that polygram's. CE raises an error when there
+      // is no such polygram (density >= n / 2, which n = 3 and 4 always are at
+      // the default density); here the largest density that n has is used, and
+      // density 1 gives the regular polygon.
+      const d = Math.max(1, Math.min(density, Math.ceil(n / 2) - 1));
+      // Fewer than three points have no polygram at all; they keep the half they had.
+      innerRadius = outerRadius * (n < 3 ? 0.5 : Math.cos((Math.PI * d) / n) / Math.cos((Math.PI * (d - 1)) / n));
     }
 
     const verts: number[][] = [];
