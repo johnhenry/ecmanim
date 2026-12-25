@@ -72,7 +72,7 @@ test("a mirrored bubble has a cache key of its own: its center and point count a
   const key = (direction: number[]) => {
     const s = new Scene({ fps: 30 });
     s.add(new SpeechBubble({ direction }));
-    return (s as any)._sceneContentFingerprint();
+    return s.hashAnimations([], "wait");
   };
   assert.notEqual(key([-1, 0, 0]), key([1, 0, 0]));
   // An outline replaced by one with fewer points has no tip to read, and must not throw.

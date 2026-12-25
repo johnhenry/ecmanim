@@ -1178,7 +1178,8 @@ export function matchTex(
   // glyphs piled up -- the cleanup gotcha diffTo()'s doc comment warns
   // about, now handled inside the wrapper.
   const introduced = animation.getMobjectsToIntroduce();
-  (animation as any).getMobjectsToRemove = () => [...introduced, old];
+  // hashExtra: both are in the cache key already, as fields of the animation.
+  (animation as any).getMobjectsToRemove = Object.assign(() => [...introduced, old], { hashExtra: () => "swap" });
   (animation as any).introduced = target;
   return { animation, target };
 }

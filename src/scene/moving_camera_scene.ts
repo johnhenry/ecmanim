@@ -129,10 +129,11 @@ export class CameraFrameTween extends Animation {
     if (this.path === "zoom") {
       const f = this.from;
       const t = { ...f, ...this.target };
-      this._zoom = vanWijkZoom(
+      // hashExtra: `from` and `target` are in the cache key already.
+      this._zoom = Object.assign(vanWijkZoom(
         [f.center[0], f.center[1], f.width],
         [t.center[0], t.center[1], t.width],
-      );
+      ), { hashExtra: () => "zoom" });
     }
     return super.begin();
   }
@@ -358,7 +359,7 @@ export class MovingCameraScene extends Scene {
       rect.moveTo([v[0], v[1], cur.center[2] ?? 0]);
       m.points = rect.points;
     };
-    (updater as any).hashExtra = () => `follow:${t0}:${duration}:${track.valueAt(duration).join(",")}`;
+    (updater as any).hashExtra = () => `follow:${this.time - t0}:${duration}:${JSON.stringify(track.keyframes)}`;
     frame.addUpdater(updater);
     this._followUpdaters.push(updater);
     return this;

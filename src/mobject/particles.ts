@@ -157,7 +157,8 @@ export class ParticleSystem extends Mobject {
     else if (config.blendMode === "screen") this.compositeOperation = "screen";
     this._buildBox();
     if (config.autoAdvance ?? true) {
-      this.addUpdater((_m: any, dt: number) => { this.time += dt; });
+      // The time and the options are in the cache key of any ParticleSystem.
+      this.addUpdater((_m: any, dt: number) => { this.time += dt; }, { hashExtra: () => "clock" });
     }
   }
 

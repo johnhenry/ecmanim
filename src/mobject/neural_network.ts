@@ -68,6 +68,9 @@ class FillRamp extends Animation {
     this.from = 0;
   }
 
+  /** Cache-key text: this class is not exported, and its fields say all it does. */
+  _hashExtra(): string { return ""; }
+
   setup(): void {
     this.from = this.mobject.fillOpacity ?? 0;
   }
