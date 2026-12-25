@@ -8,6 +8,8 @@ import { VGroup } from "../VMobject.ts";
 import { Text } from "./Text.ts";
 import type { TextConfig } from "./Text.ts";
 import { Rectangle, Dot } from "../geometry.ts";
+import { cssReader, markupReader } from "./code_markup.ts";
+import type { LineReader } from "./code_markup.ts";
 import * as V from "../../core/math/vector.ts";
 import { Transform, Animation, FadeOut } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
@@ -18,8 +20,8 @@ import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
 export interface CodeConfig extends TextConfig {
   /**
    * `js`, `ts`, `python`, `json`, `bash` (`sh`, `shell`, `zsh`), `rust` (`rs`),
-   * `c`, `cpp` (`c++`), `go` (`golang`), `java` or `sql`. Any other name is
-   * colored as `js`. Default `js`.
+   * `c`, `cpp` (`c++`), `go` (`golang`), `java`, `sql`, `html` (`htm`), `xml`
+   * (`svg`) or `css`. Any other name is colored as `js`. Default `js`.
    */
   language?: string;
   tabWidth?: number;
@@ -308,9 +310,26 @@ function tokenizeSpecLine(
   return { toks, inside };
 }
 
+function markupLanguage(lang: string): LineReader | null {
+  if (lang === "css") return cssReader();
+  if (lang === "xml" || lang === "svg") return markupReader();
+  if (lang !== "html" && lang !== "htm") return null;
+  // What is in a <script> is colored as js always was; the kinds stand in for the colors.
+  const kinds = { keyword: "keyword", string: "string", comment: "comment", number: "number", default: "default" } as const;
+  return markupReader((line) => tokenizeLine(line, "js", kinds)
+    .flatMap(({ text, color }) => (text ? [{ text, kind: color as keyof typeof kinds }] : [])));
+}
+
 // Tokenize source lines: the languages in LANGUAGES by their own syntax, any
 // other (js, ts, python, and names nothing is known about) line by line.
 function tokenizeLines(sourceLines: string[], lang: string, style: Record<string, string>): Tok[][] {
+  const reader = markupLanguage(lang);
+  if (reader) {
+    return sourceLines.map((line) => {
+      const toks = reader(line).map(({ text, kind }) => ({ text, color: style[kind] }));
+      return toks.length ? toks : [{ text: "", color: style.default }];
+    });
+  }
   const spec = languageSpec(lang);
   if (!spec) return sourceLines.map((line) => tokenizeLine(line, lang, style));
   let inside: OpenBlock | null = null;
