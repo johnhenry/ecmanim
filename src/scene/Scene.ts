@@ -11,6 +11,7 @@ import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
 import { MarkerTable } from "../timeline/markers.ts";
 import { retargetAfterHold } from "../animation/retarget.ts";
+import { running } from "../animation/rate_functions.ts";
 import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
@@ -1030,7 +1031,16 @@ export class Scene {
     return this.mobjects.some((m) => m.hasUpdaters());
   }
 
-  // Play one or more animations in parallel for max(runTime).
+  /**
+   * Play one or more animations in parallel for max(runTime). A plain object as
+   * the last argument sets options for this play: `runTime`, `rateFunc` (a
+   * function or a registered name), and the anchors `at`, `offset` and `until`.
+   *
+   * As in CE, `runTime` and `rateFunc` are set on every animation given here, in
+   * place of its own, and stay set on it. A group (`AnimationGroup`,
+   * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
+   * its parts keep their own rate functions, which run inside the group's.
+   */
   async play(...animations: any[]): Promise<this> {
     let config: any = {};
     const last = animations[animations.length - 1];
@@ -1070,8 +1080,10 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
+    const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
+      if (rateFunc) a.rateFunc = rateFunc;
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
       if (a.timeSpan) {
         if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
