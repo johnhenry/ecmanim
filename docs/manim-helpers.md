@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, lines, arcs and circles, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -95,11 +95,47 @@ labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that me
 ```
 
 Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
-and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
-generic `putStartAndEndOn` is not ported; it is `Line`-only
-([#130](https://github.com/johnhenry/ecmanim/issues/130)). On an `Arrow`, `Vector` or
-`DoubleArrow` it puts the start and the tip point exactly on the two points: the tip moves
-along at its own size, and `buff` is not applied again.
+and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects.
+
+### `putStartAndEndOn(start, end)`
+
+Works on every mobject with points of its own: it is scaled, turned and moved, submobjects
+included, so that its first point is on `start` and its last on `end`. A closed shape is only
+moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have their own:
+
+- `Line` is laid straight between the two points, also when it was built with `pathArc`
+  (CE keeps the curve; use `setPointsByEnds` with `pathArc` for that).
+- `Arrow`, `Vector` and `DoubleArrow` put the start and the tip point exactly on the two
+  points: the tip moves along at its own size, and `buff` is not applied again.
+- `DashedLine` lays its dashes again.
+
+## Line, Arc and Circle
+
+| `Line` method | Does |
+|---|---|
+| `getVector()`, `getSlope()` | From start to end; rise over run. |
+| `getProjection(point)` | The nearest point on the endless line through the two ends. |
+| `setAngle(angle, { aboutPoint })` | Turns the line to `angle` radians, around its start by default. |
+| `setLength(length)` | Moves both ends so the line has that length; the middle stays. The tips of a straight arrow keep their size. |
+| `setPointsByEnds(start, end, { buff = 0, pathArc = 0 })` | Lays the line again between two points or mobjects. A mobject counts from the side of its bounding box that faces the other end. |
+
+| `Arc` method (also `Circle`, `Dot`, `ArcBetweenPoints`) | Does |
+|---|---|
+| `getArcCenter()`, `getRadius()` | The centre and radius of the arc as it is now. The fields `arcCenter` and `radius` keep what it was built with. |
+| `getStartAngle()`, `getStopAngle()` | Where it starts and ends, as angles around the centre from 0 to 2π. CE has the second as `stop_angle()`; the names are ManimGL's. |
+| `moveArcCenterTo(point)` | Moves the arc so its centre is on `point`. |
+
+| `Circle` method | Does |
+|---|---|
+| `pointAtAngle(angle)` | The point in that direction from the centre. After `rotate()` it is still the direction on screen, as in ManimGL; CE counts from the point the circle starts at. |
+| `surround(mobject, { bufferFactor = 1.2 })` | Goes around the mobject's bounding box: `bufferFactor` times the box's diagonal wide. `buff` adds a length instead, and `stretch: true` makes an ellipse with the box's proportions. |
+| `Circle.fromThreePoints(p1, p2, p3, config)` | The circle through three points. Throws a `RangeError` when they are on one line. |
+
+```ts
+const link = new Line().setPointsByEnds(boxA, boxB, { buff: 0.1 });
+const ring = new Circle({ color: YELLOW }).surround(formula);
+const mark = new Dot({ point: ring.pointAtAngle(PI / 4) });
+```
 
 ## Rounded corners
 
@@ -154,6 +190,58 @@ d.remove("sq");                   // by key; or d.remove(mobject)
 It takes a plain object, a `Map` or `[key, mobject]` pairs, and so does `add`. `get` returns
 `undefined` for an unknown key and `remove` throws. A string given to `remove` is always a
 key. `showKeys: true` puts a `Tex` of each key to the left of its mobject.
+
+## Dashes and curve pieces
+
+```ts
+new DashedVMobject(new Circle(), { numDashes: 20, dashedRatio: 0.5 });
+new CurvesAsSubmobjects(graph).setSubmobjectColorsByGradient(BLUE, RED);
+new Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]);   // open, unlike Polygon
+new SmallDot({ point: [1, 0, 0] });                // radius 0.04
+```
+
+- `DashedVMobject` (CE) draws the outline of any `VMobject` as dashes, each a submobject.
+  The dashes are equally long along the curve; `equalLengths: false` gives CE's older rule,
+  equal parts of the parameter. `dashOffset: 1` moves them by one dash and one gap.
+- It dashes the points of the mobject you pass, not those of its submobjects: for a `Text`
+  or a group, dash the parts. Arrow tips are kept, undashed.
+- It differs from CE in two ways. The dashes are never filled (CE keeps the fill, which shows
+  as a sliver on each dash), and a style given in the config is used (CE ignores it). A shape
+  with several outlines, such as an `Annulus`, has no strokes between them.
+- `CurvesAsSubmobjects` (CE) makes each curve of an outline a submobject. Its
+  `pointFromProportion` goes by length, not by curve.
+- `Polyline` and `SmallDot` are ManimGL's.
+
+## Arcs from lines and points
+
+```ts
+new TangentialArc(line1, line2, { radius: 1, corner: [1, -1] });
+new ArcPolygon([a, b, c], { radius: 2 });
+new ArcPolygonFromArcs([arc1, arc2], { fillOpacity: 1 });
+```
+
+- `TangentialArc` (CE) rounds a corner between two crossing lines. `corner` has a sign for
+  each line: 1 is the side it points to, -1 the side it comes from.
+- `ArcPolygon` (CE) joins the vertices with arcs of one `angle` (default 45 degrees) or
+  `radius`. `arcConfig` has options for the arcs, one object for all or one per side.
+- `ArcPolygonFromArcs` (CE) takes arcs you built, and closes gaps with straight lines.
+- As in CE the arcs of both are submobjects (`arcs`), drawn on top with their own style. So
+  `color` on an `ArcPolygon` colours its fill and the outline underneath; for the visible
+  line, set the colour in `arcConfig` or hide the arcs there with `strokeWidth: 0`.
+  `arcConfig` replaces `angle` and `radius`, so repeat them in it.
+- `ArcBetweenPoints` takes a negative `radius`, which bends the arc to the other side.
+
+## Labels
+
+- `new Label("text", { labelConfig, boxConfig, frameConfig })` (CE) is the framed label of a
+  `LabeledLine` on its own: `backgroundRect`, `renderedLabel` and `frame`. A string is drawn
+  as `Text` (CE uses `MathTex`); pass any mobject instead of a string. The outline is always
+  there, as in CE.
+- `new LabeledPolygram(rings, { label: "A", fillOpacity: 0.5 })` (CE) puts a `Label` where a
+  polygon has the most room, also with holes. `pole` is that point and `radius` the size of
+  the circle that fits there. `precision` is in scene units, default 0.01.
+- `polylabel(rings, precision)` finds the point for any rings, and returns
+  `{ point, distance }`.
 
 ## DotCloud
 
@@ -497,8 +585,29 @@ does not follow a rotated line. With either set they are placed with `nextTo` on
 (`labelDirection` defaults to DOWN, `lineToNumberBuff` to 0.25), and `addLabels` uses them
 as its defaults. `Axes` builds its y-axis labels itself and does not read them.
 
-Not ported: `rotation`, `labelConstructor` and `decimalNumberConfig` as config keys, and
-CE's minus-sign alignment ([#138](https://github.com/johnhenry/ecmanim/issues/138)).
+How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` and
+`ComplexPlane` (in `axisConfig`, `xAxisConfig` and so on):
+
+- `decimalNumberConfig`: `numDecimalPlaces`, `includeSign`, `groupWithCommas` (default
+  true), `showEllipsis` and `unit`, as on `DecimalNumber`. Without `numDecimalPlaces` every
+  number keeps the decimals it has, where CE writes two. Without the key, numbers are
+  written as before: at most three decimals and no commas.
+- `labelConstructor(text, { fontSize, color })`: builds the label from the written number.
+  The default is a `Text`. CE takes a class here; this is a function. `addLabels` uses it
+  too, unless the call has its own.
+
+```ts
+new NumberLine({ xRange: [0, 1, 0.25], includeNumbers: true, decimalNumberConfig: { numDecimalPlaces: 2 } });
+new Axes({ yAxisConfig: { includeNumbers: true, decimalNumberConfig: { unit: "%" } } });
+new NumberLine({ includeNumbers: true, labelConstructor: (text, { color }) => new MathTex(text, { color }) });
+```
+
+`rotation` turns a `NumberLine` around its middle, in radians, before the numbers are added,
+so they stay upright; set `labelDirection` to choose their side. The axes classes turn their
+own lines and ignore it.
+
+Not ported: CE's minus-sign alignment
+([#138](https://github.com/johnhenry/ecmanim/issues/138)).
 
 ## Axes
 
@@ -626,6 +735,21 @@ c.contrasting(0.4, "#eee", "#111"); // threshold, light and dark choices
 
 interpolateColorByHsl("#ff0000", "#0000ff", 0.5); // #00ff00
 ```
+
+Reading and building colours, as in CE's `ManimColor`:
+
+```js
+const c = Color.fromIntRgb([51, 102, 153], 0.5); // 0 to 255; alpha is 0 to 1
+Color.fromRgb([0.2, 0.4, 0.6], 0.5);             // the same, 0 to 1
+c.toRgb();                      // [0.2, 0.4, 0.6]; toRgba() has the alpha too
+c.toIntRgb();                   // [51, 102, 153]; toIntRgba() has the alpha too
+c.toHex(true);                  // "#33669980"; toHex() leaves the alpha out
+Color.fromIntRgba([51, 102, 153, 128]);
+```
+
+CE tells integers and floats apart by their type. JavaScript cannot (`1` and
+`1.0` are the same number), so there are two functions. `toIntRgb()` and
+`toHex()` round to the nearest integer; CE rounds down.
 
 `contrasting()` compares the luminance `0.2126 r + 0.7152 g + 0.0722 b` with
 the threshold (default 0.5), as Manim Community's `ManimColor.contrasting`

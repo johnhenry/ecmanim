@@ -3,6 +3,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
+import type { Mobject } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
@@ -37,6 +38,68 @@ export class Arc extends VMobject {
     const pts = arcBezierPoints(this.radius, this.startAngle, this.angle, this.arcCenter);
     this.appendBezierPoints(pts);
   }
+
+  /**
+   * CE `get_arc_center()`: the centre of the circle this arc is on, read from
+   * its points, so it is right after the arc was moved, turned or scaled. For
+   * an arc without curvature it is the middle between the two ends (CE: the
+   * origin, with a warning).
+   */
+  getArcCenter(): number[] {
+    const [a, b, c, d] = this.points;
+    const last = this.points[this.points.length - 1];
+    if (!d) return a ? V.clone(a) : [0, 0, 0];
+    // The first curve's ends and its middle are on the circle.
+    const middle = V.scale(V.add(V.add(a, V.scale(V.add(b, c), 3)), d), 1 / 8);
+    return circumcenter(a, middle, d) ?? V.midpoint(a, last);
+  }
+
+  /** GL `get_radius()`: the distance from the arc's centre to its start, as it is now (`radius` is the value it was built with). */
+  getRadius(): number {
+    return this.points.length ? V.distance(this.points[0], this.getArcCenter()) : 0;
+  }
+
+  /** GL `get_start_angle()`: where the arc starts, as an angle around its centre in [0, 2π). */
+  getStartAngle(): number {
+    return this._angleAt(this.points[0]);
+  }
+
+  /** CE `stop_angle()`, GL `get_stop_angle()`: where the arc ends, as an angle around its centre in [0, 2π). */
+  getStopAngle(): number {
+    return this._angleAt(this.points[this.points.length - 1]);
+  }
+
+  /** CE `move_arc_center_to(point)`. */
+  moveArcCenterTo(point: number[]): this {
+    return this.shift(V.sub(point, this.getArcCenter()));
+  }
+
+  private _angleAt(point: number[] | undefined): number {
+    if (!point) return 0;
+    const angle = V.angleOf(V.sub(point, this.getArcCenter()));
+    // A hair below 0 is 0, not a hair below a full turn.
+    return angle < 0 && angle > -1e-9 ? 0 : (angle + 2 * Math.PI) % (2 * Math.PI);
+  }
+}
+
+/** The centre of the circle through three points, in the plane they lie in; undefined when they are on one line. */
+function circumcenter(a: number[], b: number[], c: number[]): number[] | undefined {
+  const u = V.sub(b, a), v = V.sub(c, a), n = V.cross(u, v);
+  const uu = V.dot(u, u), vv = V.dot(v, v), nn = V.dot(n, n);
+  if (nn <= 1e-14 * uu * vv || nn === 0) return undefined;
+  return V.add(a, V.scale(V.cross(V.sub(V.scale(v, uu), V.scale(u, vv)), n), 1 / (2 * nn)));
+}
+
+/** Options of {@link Circle.surround}. */
+export interface CircleSurroundOptions {
+  /** With `stretch`, the axis the mobject's own size is matched on first. Default 0. */
+  dimToMatch?: number;
+  /** Take the mobject's proportions, which makes an ellipse. Default false. */
+  stretch?: boolean;
+  /** The circle's size as a multiple of the smallest one around the mobject's bounding box (CE `buffer_factor`). Default 1.2. */
+  bufferFactor?: number;
+  /** Add this to the smallest circle's width instead of multiplying by `bufferFactor`. */
+  buff?: number;
 }
 
 export class Circle extends Arc {
@@ -44,6 +107,45 @@ export class Circle extends Arc {
     // manim's Circle defaults to a RED stroke with no fill.
     super({ angle: 2 * Math.PI, fillOpacity: 0, ...config, color: config.color ?? RED });
     if (config.fillColor != null && config.fillOpacity == null) this.fillOpacity = 1;
+  }
+
+  /** CE `Circle.from_three_points(p1, p2, p3)`: the circle through three points. Throws a `RangeError` when they are on one line. */
+  static fromThreePoints(p1: number[], p2: number[], p3: number[], config: ArcConfig = {}): Circle {
+    const center = circumcenter(p1, p2, p3);
+    if (!center) throw new RangeError("Circle.fromThreePoints: the three points are on one line, so no circle goes through them.");
+    return new Circle({ ...config, radius: V.distance(p1, center) }).shift(center);
+  }
+
+  /**
+   * CE `point_at_angle(angle)`: the point of the circle in the direction
+   * `angle` (radians, counterclockwise from the right) as seen from its centre.
+   * That stays true when the circle was turned or flipped (as in ManimGL; CE
+   * counts from the point the circle starts at), and when it was stretched.
+   */
+  pointAtAngle(angle: number): number[] {
+    const at = (alpha: number) => this.pointFromProportion(alpha);
+    const start = at(0), center = V.midpoint(start, at(0.5));
+    const u = V.sub(start, center), v = V.sub(at(0.25), center);
+    // Every point is center + u cos(t) + v sin(t); find the t in that direction.
+    const d = [Math.cos(angle), Math.sin(angle)];
+    const du = d[0] * u[1] - d[1] * u[0], dv = d[0] * v[1] - d[1] * v[0];
+    const t = Math.atan2(-du, dv);
+    const p = V.add(V.scale(u, Math.cos(t)), V.scale(v, Math.sin(t)));
+    return V.add(center, p[0] * d[0] + p[1] * d[1] < 0 ? V.scale(p, -1) : p);
+  }
+
+  /**
+   * CE `Circle.surround(mobject, dim_to_match=0, stretch=False,
+   * buffer_factor=1.2)`: move and resize the circle so it goes around the
+   * mobject's bounding box, its width `bufferFactor` times the box's diagonal.
+   */
+  surround(mobject: Mobject, { dimToMatch = 0, stretch = false, bufferFactor = 1.2, buff }: CircleSurroundOptions = {}): this {
+    const width = mobject.getWidth(), height = mobject.getHeight();
+    if (stretch) this.replace(mobject, { dimToMatch, stretch });
+    else this.moveTo(mobject.getCenter());
+    const diagonal = Math.hypot(width, height);
+    const current = this.getWidth();
+    return current > 0 ? this.scale((buff == null ? diagonal * bufferFactor : diagonal + buff) / current) : this;
   }
 }
 
@@ -57,6 +159,13 @@ export class Dot extends Circle {
     // manim's Dot defaults to a filled WHITE dot (radius 0.08, no stroke).
     super({ radius: config.radius ?? 0.08, fillOpacity: 1, strokeWidth: 0, ...config, color: config.color ?? WHITE });
     this.moveTo(point);
+  }
+}
+
+/** A `Dot` of radius 0.04, half the usual size (ManimGL `SmallDot`). */
+export class SmallDot extends Dot {
+  constructor(config: DotConfig = {}) {
+    super({ ...config, radius: config.radius ?? 0.04 });
   }
 }
 
@@ -125,28 +234,35 @@ export class Line extends VMobject {
     this.end = end ?? V.RIGHT;
     this.fillOpacity = 0;
     this.pathArc = config.pathArc ?? 0;
-    if (this.pathArc) {
-      // manim: ArcBetweenPoints(start, end, angle=path_arc).
-      this.points = [];
-      this.subpathStarts = [];
-      this.appendBezierPoints(arcBezierPoints(1, 0, this.pathArc));
-      const c0 = this.points[0];
-      const cv = V.sub(this.points[this.points.length - 1], c0);
-      const tv = V.sub(this.end, this.start);
-      if (V.length(cv) > 1e-9 && V.length(tv) > 1e-9) {
-        this.scale(V.length(tv) / V.length(cv), { aboutPoint: c0 });
-        this.rotate(V.angleOf(tv) - V.angleOf(cv), { aboutPoint: c0 });
-      }
-      this.shift(V.sub(this.start, this.points[0]));
-    } else {
-      this.setPointsAsCorners([this.start, this.end]);
+    if (this.pathArc) this._bend(this.start, this.end, this.pathArc);
+    else this.setPointsAsCorners([this.start, this.end]);
+    this._accountForBuff(config.buff ?? 0);
+  }
+
+  /** manim: `ArcBetweenPoints(start, end, angle=path_arc)`. */
+  private _bend(start: number[], end: number[], angle: number): void {
+    this.points = [];
+    this.subpathStarts = [];
+    this.appendBezierPoints(arcBezierPoints(1, 0, angle));
+    // Bend the shaft only: a line that is bent later can have tips or labels.
+    const { submobjects } = this;
+    this.submobjects = [];
+    const c0 = this.points[0];
+    const cv = V.sub(this.points[this.points.length - 1], c0);
+    const tv = V.sub(end, start);
+    if (V.length(cv) > 1e-9 && V.length(tv) > 1e-9) {
+      this.scale(V.length(tv) / V.length(cv), { aboutPoint: c0 });
+      this.rotate(V.angleOf(tv) - V.angleOf(cv), { aboutPoint: c0 });
     }
-    // manim Line._account_for_buff.
-    const buff = config.buff ?? 0;
-    if (buff > 0) {
-      const length = this.pathArc ? this.getArcLength() : V.distance(this.start, this.end);
-      if (length >= 2 * buff) this.pointwiseBecomePartial(this, buff / length, 1 - buff / length);
-    }
+    this.shift(V.sub(start, this.points[0]));
+    this.submobjects = submobjects;
+  }
+
+  /** manim `Line._account_for_buff`. */
+  private _accountForBuff(buff: number): void {
+    if (!(buff > 0)) return;
+    const length = this.pathArc ? this.getArcLength() : V.distance(this.points[0], this.points[this.points.length - 1]);
+    if (length >= 2 * buff) this.pointwiseBecomePartial(this, buff / length, 1 - buff / length);
   }
 
   getStart() { return this.points[0]; }
@@ -156,6 +272,68 @@ export class Line extends VMobject {
   /** manim parity (get_unit_vector): normalized direction start -> end. */
   getUnitVector(): number[] {
     return V.normalize(V.sub(this.getEnd(), this.getStart()));
+  }
+
+  /** CE `get_vector()`: from the start to the end. */
+  getVector(): number[] {
+    return V.sub(this.getEnd(), this.getStart());
+  }
+
+  /** CE `get_slope()`: rise over run in the plane of the screen. Very large for a vertical line, not infinite. */
+  getSlope(): number {
+    return Math.tan(this.getAngle());
+  }
+
+  /** CE `get_projection(point)`: the point nearest to `point` on the endless line through the two ends. */
+  getProjection(point: number[]): number[] {
+    const start = this.getStart(), unit = this.getUnitVector();
+    return V.add(start, V.scale(unit, V.dot(V.sub(point, start), unit)));
+  }
+
+  /** CE `set_angle(angle, about_point=None)`: turn the line to `angle` radians, around its start unless `aboutPoint` is given. */
+  setAngle(angle: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
+    return this.rotate(angle - this.getAngle(), { aboutPoint: aboutPoint ?? V.clone(this.getStart()) });
+  }
+
+  /**
+   * CE `set_length(length)`: make the distance between the two ends `length`,
+   * keeping the middle in place. The tips of a straight arrow keep their size.
+   */
+  setLength(length: number): this {
+    const start = this.getStart(), end = this.getEnd();
+    const current = V.distance(start, end);
+    if (!(current > 1e-9)) throw new Error(`${this.constructor.name}.setLength(): the line has no length, so no direction to grow in.`);
+    if (this.pathArc) return this.scale(length / current);
+    const middle = V.midpoint(start, end), half = V.scale(V.sub(end, start), length / current / 2);
+    return this.putStartAndEndOn(V.sub(middle, half), V.add(middle, half));
+  }
+
+  /**
+   * CE `set_points_by_ends(start, end, buff=0, path_arc=0)`: lay the line again
+   * between two points or mobjects. A mobject counts from the side of its
+   * bounding box that faces the other end. `buff` is cut off at both ends, and
+   * `pathArc` bends the line as in the constructor.
+   */
+  setPointsByEnds(start: number[] | Mobject, end: number[] | Mobject, { buff = 0, pathArc = 0 }: { buff?: number; pathArc?: number } = {}): this {
+    const at = (x: number[] | Mobject, direction?: number[]): number[] =>
+      Array.isArray(x) ? V.clone(x) : direction ? x.getBoundaryPoint(direction) : x.getCenter();
+    const direction = V.normalize(V.sub(at(end), at(start)));
+    this.start = at(start, direction);
+    this.end = at(end, V.scale(direction, -1));
+    this.pathArc = pathArc;
+    let ends = [this.start, this.end];
+    if (pathArc) {
+      this._bend(this.start, this.end, pathArc);
+      this._accountForBuff(buff);
+      ends = [V.clone(this.points[0]), V.clone(this.points[this.points.length - 1])];
+    } else if (buff > 0 && V.distance(this.start, this.end) >= 2 * buff) {
+      const cut = V.scale(direction, buff);
+      ends = [V.add(this.start, cut), V.sub(this.end, cut)];
+    }
+    const { points, subpathStarts, _straightPath } = this;
+    this.putStartAndEndOn(ends[0], ends[1]); // moves the tips of an arrow too
+    if (pathArc) Object.assign(this, { points, subpathStarts, _straightPath });
+    return this;
   }
 
   putStartAndEndOn(start: number[], end: number[]): this {
@@ -227,6 +405,11 @@ export class DashedLine extends Line {
     this.start = [...start];
     this.end = [...end];
     return this._dashify(this.numDashes, this.dashedRatio);
+  }
+
+  /** As on `Line`, with the dashes laid again. `pathArc` does not bend them, as in the constructor. */
+  setPointsByEnds(start: number[] | Mobject, end: number[] | Mobject, { buff = 0 }: { buff?: number; pathArc?: number } = {}): this {
+    return super.setPointsByEnds(start, end, { buff });
   }
 
   /** Current [start, end] derived from the points, or undefined when the
@@ -394,6 +577,17 @@ export class Polygon extends VMobject {
   }
 
   getVertices() { return this.vertices; }
+}
+
+/**
+ * An open path of straight segments through `vertices` (ManimGL `Polyline`).
+ * Like `Polygon` it is not filled unless `fillOpacity` is given.
+ */
+export class Polyline extends VMobject {
+  constructor(vertices: number[][] = [], config: VMobjectConfig = {}) {
+    super(config);
+    this.setPointsAsCorners(vertices);
+  }
 }
 
 export interface RegularPolygonConfig extends VMobjectConfig {

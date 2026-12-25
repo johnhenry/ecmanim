@@ -27,7 +27,8 @@ export interface ArcBetweenPointsConfig extends VMobjectConfig {
 }
 
 // An arc that passes through `start` and `end`. `angle` is the arc's central
-// angle (default PI/2). If `radius` is given, `angle` is derived from it.
+// angle (default PI/2). If `radius` is given, `angle` is derived from it; a
+// negative radius bends the arc to the other side (CE).
 export class ArcBetweenPoints extends Arc {
   constructor(
     start: number[] = V.LEFT,
@@ -41,6 +42,10 @@ export class ArcBetweenPoints extends Arc {
     radius = config.radius ?? radius;
 
     if (radius != null) {
+      if (radius < 0) {
+        radius = -radius;
+        angle = -Math.abs(angle);
+      }
       const halfdist = V.distance(start, end) / 2;
       if (radius < halfdist) {
         throw new Error(
@@ -73,24 +78,6 @@ export class ArcBetweenPoints extends Arc {
     return this.points[this.points.length - 1] ?? [0, 0, 0];
   }
 
-  getArcCenter(): number[] {
-    // For an arc built from startAngle/angle, center = midpoint of chord offset
-    // toward the arc center. Approximate via the current start/end + points.
-    const s = this.getStart();
-    const e = this.getEnd();
-    const mid = V.midpoint(s, e);
-    // Sagitta direction: perpendicular to chord toward a sampled interior point.
-    const interior = this.pointFromProportion(0.5);
-    const dir = V.sub(interior, mid);
-    // center is on the opposite side of the chord from the arc bulge.
-    const halfChord = V.distance(s, e) / 2;
-    const r = this.radius || halfChord || 1;
-    const sag = V.length(dir);
-    if (sag < 1e-9) return mid;
-    const toCenter = V.scale(V.normalize(dir), -(r - sag));
-    return V.add(interior, toCenter);
-  }
-
   // Rotate/scale/translate the canonical arc so its endpoints land on s/e.
   private putStartAndEndOnArc(target0: number[], target1: number[]): void {
     const curr0 = this.points[0];
@@ -109,6 +96,112 @@ export class ArcBetweenPoints extends Arc {
     const angle = V.angleOf(targetVec) - V.angleOf(currVec);
     this.rotate(angle, { aboutPoint: curr0 });
     this.shift(V.sub(target0, this.points[0]));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TangentialArc
+// ---------------------------------------------------------------------------
+
+export interface TangentialArcConfig extends VMobjectConfig {
+  radius: number;
+  /**
+   * Which of the four corners between the lines: a sign for each line, 1 along
+   * its direction from start to end and -1 against it. Default `[1, 1]`.
+   */
+  corner?: [number, number];
+}
+
+/** An arc that touches two crossing lines, rounding one of their four corners (CE `TangentialArc`). */
+export class TangentialArc extends ArcBetweenPoints {
+  constructor(line1: Line, line2: Line, config: TangentialArcConfig) {
+    const { corner = [1, 1], radius, ...style } = config;
+    if (!(radius > 0)) throw new Error("TangentialArc needs a radius greater than 0.");
+    const crossing = V.lineIntersection(
+      [line1.getStart(), line1.getEnd()],
+      [line2.getStart(), line2.getEnd()],
+    );
+    const along = (line: Line, sign: number): number[] =>
+      V.scale(V.normalize(V.sub(line.getEnd(), line.getStart())), sign);
+    const u1 = along(line1, corner[0]), u2 = along(line2, corner[1]);
+    // From the crossing to where the arc touches the lines: radius / tan(half the corner's angle).
+    const angle = Math.acos(Math.max(-1, Math.min(1, V.dot(u1, u2))));
+    const reach = radius / Math.tan(angle / 2);
+    const t1 = V.add(crossing, V.scale(u1, reach)), t2 = V.add(crossing, V.scale(u2, reach));
+    // The arc bulges towards the crossing, whichever way round the lines come.
+    const [start, end] = u1[0] * u2[1] - u1[1] * u2[0] < 0 ? [t1, t2] : [t2, t1];
+    super(start, end, Math.PI / 2, radius, style);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ArcPolygon / ArcPolygonFromArcs
+// ---------------------------------------------------------------------------
+
+export interface ArcPolygonConfig extends VMobjectConfig {
+  /** Angle of every side's arc, in radians. Default PI / 4. */
+  angle?: number;
+  /** Radius of every side's arc; wins over `angle`. */
+  radius?: number;
+  /** Options for the arcs themselves: one object for all sides, or an array with one per side. Wins over `angle` and `radius`. */
+  arcConfig?: ArcBetweenPointsConfig | ArcBetweenPointsConfig[];
+}
+
+// Append `arc` to `path`, as one stroke with it where the two meet.
+function appendArc(path: VMobject, arc: VMobject): void {
+  const last = path.points[path.points.length - 1];
+  const meets = last !== undefined && V.distance(last, arc.points[0]) < 1e-6;
+  if (meets) path.appendBezierPoints(arc.points.slice(1), false);
+  else path.appendBezierPoints(arc.points);
+}
+
+/**
+ * A polygon whose sides are arcs (CE `ArcPolygon`). The arcs are submobjects as
+ * well, in `arcs`, and are drawn over the polygon's own outline; hide them with
+ * `arcConfig: { strokeWidth: 0 }`, and remember to give their angle or radius there.
+ */
+export class ArcPolygon extends VMobject {
+  arcs: ArcBetweenPoints[];
+
+  constructor(vertices: number[][], config: ArcPolygonConfig = {}) {
+    const { angle = Math.PI / 4, radius, arcConfig, ...style } = config;
+    super(style);
+    if (Array.isArray(arcConfig) && arcConfig.length !== vertices.length) {
+      throw new Error(`ArcPolygon: arcConfig has ${arcConfig.length} entries for ${vertices.length} sides.`);
+    }
+    this.arcs = vertices.map((v, i) => {
+      const own = Array.isArray(arcConfig) ? arcConfig[i] : arcConfig ?? (radius ? { radius } : { angle });
+      return new ArcBetweenPoints(v, vertices[(i + 1) % vertices.length], Math.PI / 2, undefined, own);
+    });
+    this.add(...this.arcs);
+    for (const arc of this.arcs) appendArc(this, arc);
+  }
+}
+
+/**
+ * A closed shape from arcs you built (CE `ArcPolygonFromArcs`). A gap between
+ * the end of one and the start of the next is closed with a straight line. The
+ * arcs become submobjects and are drawn too, with their own style.
+ */
+export class ArcPolygonFromArcs extends VMobject {
+  arcs: Arc[];
+
+  constructor(arcs: Arc[], config: VMobjectConfig = {}) {
+    if (!arcs.every((a) => a instanceof Arc)) throw new Error("ArcPolygonFromArcs takes Arc and ArcBetweenPoints mobjects.");
+    super(config);
+    this.arcs = [...arcs];
+    this.add(...arcs);
+    arcs.forEach((arc, i) => {
+      appendArc(this, arc);
+      const from = arc.points[arc.points.length - 1], to = arcs[(i + 1) % arcs.length].points[0];
+      const gap = V.distance(from, to);
+      if (gap < 1e-6) return;
+      const line = new Line(from, to);
+      // As many curves for its length as the arc has, so that a Transform moves evenly.
+      const length = arc.getArcLength();
+      if (length > 0) line.insertNCurves(Math.min(1000, Math.floor((arc.getNumCurves() * gap) / length)));
+      this.appendBezierPoints(line.points.slice(1), false);
+    });
   }
 }
 
