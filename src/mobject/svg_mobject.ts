@@ -10,6 +10,8 @@ import { Color } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { Intersection } from "./boolean_ops.ts";
+import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
+import type { StrokeDash } from "../core/stroke_dash.ts";
 import type { ColorLike } from "../core/types.ts";
 
 /** A parsed XML element node. */
@@ -34,7 +36,8 @@ export interface SVGMobjectConfig {
    * What to do where the file does not say. By default ecmanim's own look is
    * kept: round line caps and joins, stroke width 4, each renderer's fill rule,
    * and `height`/`width` as the size of the drawn shapes. `"svg"` uses the SVG
-   * defaults (butt caps, miter joins, stroke width 1, `nonzero` fills) and
+   * defaults (butt caps, miter joins up to 4 stroke widths, stroke width 1,
+   * `nonzero` fills) and
    * makes `height`/`width`/`point` size and place the file's
    * `viewBox`/`width`/`height` box, so its margins are kept.
    */
@@ -247,7 +250,8 @@ type StyleReader = (node: XmlNode) => Record<string, string>;
 
 const STYLE_KEYS = [
   "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
-  "fill-rule", "stroke-linecap", "stroke-linejoin", "stop-color", "color",
+  "fill-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
+  "stop-color", "color",
 ];
 
 interface CssRule {
@@ -376,6 +380,28 @@ function makeStyleReader(rules: CssRule[]): StyleReader {
 function keyword<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
   const v = value?.trim().toLowerCase() as T;
   return allowed.includes(v) ? v : undefined;
+}
+
+/** A dash or gap: a number, with or without a unit, or a percentage (of the viewport). */
+interface DashLength { value: number; percent: boolean }
+
+/** Longer `stroke-dasharray` lists than this are not read. */
+const MAX_DASH_ENTRIES = 1000;
+/** The most dashes of all shapes of a file, and the most numbers in their patterns. */
+const MAX_FILE_DASHES = 20_000;
+const MAX_FILE_DASH_ENTRIES = 500_000;
+
+function parseDashLength(token: string): DashLength | null {
+  const value = parseFloat(token);
+  return Number.isFinite(value) ? { value, percent: token.endsWith("%") } : null;
+}
+
+// A `stroke-dasharray` value; null for `none` and for a list that is not valid.
+function parseDashList(value: string): DashLength[] | null {
+  const list = value.trim().split(/[\s,]+/);
+  if (list.length > MAX_DASH_ENTRIES) return null;
+  const lengths = list.map(parseDashLength);
+  return lengths.every((l) => l !== null) ? (lengths as DashLength[]) : null;
 }
 
 // Parse a color token: none / #rgb / #rrggbb (with or without the '#') /
@@ -758,6 +784,7 @@ export class SVGMobject extends VGroup {
         }
         if (instance && !countCopy(0, mob.points.length)) return;
         if (mob.points.length) {
+          let dash = readDash(style, attrs.pathLength, subpaths);
           const gradient = style.fill ? resolveGradientFill(style.fill, defs, m, styleOf) : null;
           // A url(#...) fill isn't a color resolveStyle understands; resolve
           // stroke/opacity normally, then layer the gradient's colors on top
@@ -778,12 +805,24 @@ export class SVGMobject extends VGroup {
           }
           const fillRule = keyword(style["fill-rule"], ["nonzero", "evenodd"]) ?? (specDefaults ? "nonzero" : undefined);
           if (fillRule) mob.fillRule = fillRule;
-          if (attrs["clip-path"]) mob = applyClipPath(mob, attrs["clip-path"], defs, m);
+          if (attrs["clip-path"]) {
+            const whole = mob;
+            mob = applyClipPath(mob, attrs["clip-path"], defs, m);
+            if (dash && mob !== whole) {
+              // The same dashes on an outline of another length.
+              const change = outlineLength(whole.getSubpaths()) / outlineLength(mob.getSubpaths());
+              dash = Number.isFinite(change) ? { pattern: dash.pattern.map((v) => v * change), offset: dash.offset * change } : null;
+            }
+          }
           // Set on the final mobject: clipping builds a new one.
           const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"]) ?? (specDefaults ? "butt" : undefined);
           const join = keyword(style["stroke-linejoin"], ["miter", "round", "bevel"]) ?? (specDefaults ? "miter" : undefined);
           if (cap) mob.lineCap = cap;
           if (join) mob.lineJoin = join;
+          const miter = Number(style["stroke-miterlimit"] ?? NaN);
+          if (miter >= 1 && Number.isFinite(miter)) mob.miterLimit = miter;
+          else if (specDefaults) mob.miterLimit = 4;
+          if (dash) mob.strokeDash = dash;
           if (mob.points.length) {
             mobs.push(mob);
             // Record on the FINAL mob (applyClipPath may have replaced it).
@@ -799,6 +838,45 @@ export class SVGMobject extends VGroup {
       open.add(node);
       for (const child of node.children || []) walk(child, m, style, effectiveId, instance);
       open.delete(node);
+    };
+
+    // `stroke-dasharray` and `stroke-dashoffset` of a shape, measured in the
+    // units of its own coordinates (or of its `pathLength`).
+    const dashLists = new Map<string, DashLength[] | null>(); // a long list on a <g> is read once, not per shape
+    let dashes = 0, dashEntries = 0, tooManyDashes = false;
+    const tooMany = (): null => {
+      if (!tooManyDashes) {
+        console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
+      }
+      tooManyDashes = true;
+      return null;
+    };
+    const readDash = (style: Record<string, string>, pathLength: string | undefined, subpaths: number[][][]): StrokeDash | null => {
+      const value = style["stroke-dasharray"];
+      if (value === undefined) return null;
+      let list = dashLists.get(value);
+      if (list === undefined) dashLists.set(value, (list = parseDashList(value)));
+      if (!list) return null;
+      // Known without looking at the numbers, which takes long for a long list.
+      const entries = list.length * (list.length % 2 ? 2 : 1);
+      if (dashEntries + entries > MAX_FILE_DASH_ENTRIES) return tooMany();
+      const percentOf = userSpace ? Math.hypot(userSpace.width, userSpace.height) / Math.SQRT2 : NaN;
+      const length = (l: DashLength): number => (l.percent ? (l.value * percentOf) / 100 : l.value);
+      const lengths = list.map(length);
+      if (!isDashPattern(lengths)) return null;
+      const stated = Number(pathLength ?? NaN);
+      const offset = parseDashLength((style["stroke-dashoffset"] ?? "0").trim());
+      const dash = makeStrokeDash(lengths, offset ? length(offset) : 0, stated > 0 ? stated : outlineLength(subpaths));
+      if (!dash) return null;
+      // A line that is over a limit is not counted, so it does not cost the
+      // others their dashes.
+      const count = dashCount(dash);
+      if (count <= MAX_DASHES && dashes + count <= MAX_FILE_DASHES) {
+        dashes += count;
+        dashEntries += entries;
+        return dash;
+      }
+      return tooMany();
     };
 
     // The elements being drawn right now, from the root down through any <use>.
