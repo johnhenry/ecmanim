@@ -1081,6 +1081,13 @@ await withConfig({ quality: "low", background: "#0d1117" }, () =>
 | `go` | `golang` |
 | `java` | |
 | `sql` | |
+| `html` | `htm` |
+| `xml` | `svg` |
+| `css` | |
+
+In `html`, `<script>` is coloured as `js` and `<style>` as `css`; `xml` treats them as any
+other element. Tag names, CSS properties and `@` rules have the keyword colour, attribute
+values the string colour.
 
 Any other name is coloured as `js`. Block comments and strings that span lines (Rust and
 C++ raw strings, Go backquotes, Java text blocks) are followed from line to line, except
