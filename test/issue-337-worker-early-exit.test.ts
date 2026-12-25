@@ -39,6 +39,30 @@ for (const name of ["Exits", "Waits"]) {
   });
 }
 
+test("a render without workers goes on after a timer with .unref()", { timeout: 120_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-337-"));
+  const scene = join(root, "test/fixtures/unref-timer-scene.ts");
+  const frames = (file: string) => spawnSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file], { encoding: "utf8" }).stdout.trim();
+  try {
+    for (const flags of [[], ["--disable_caching"]]) {
+      const out = join(dir, `cli${flags.length}`, "v.mp4");
+      const res = cli("render", scene, "UnrefTimer", "-r", "160x90", "--fps", "10", "-o", out, ...flags);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(frames(out), "8");
+    }
+    // In a process of its own: the test runner would keep this one alive.
+    for (const disableCaching of [false, true]) {
+      const out = join(dir, `api${disableCaching}`, "v.mp4");
+      const code = `import { render } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
+import { UnrefTimer } from ${JSON.stringify(new URL("./fixtures/unref-timer-scene.ts", import.meta.url).href)};
+render(UnrefTimer, { pixelWidth: 160, pixelHeight: 90, fps: 10, verbose: false, disableCaching: ${disableCaching}, output: ${JSON.stringify(out)} }).then(() => console.log("rendered"));`;
+      const res = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 60_000 });
+      assert.equal(res.stdout.trim().split("\n").at(-1), "rendered", res.stderr);
+      assert.equal(frames(out), "8");
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("ecmanim plan warns about a scene name the file does not have", () => {
   const plan = (...args: string[]) => {
     const res = cli("plan", scenes, ...args);
