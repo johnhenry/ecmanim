@@ -15,16 +15,7 @@
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
-
-// Quality presets (kept local so this module has no dependency on index.ts,
-// which pulls in the full library graph — the Player is meant to be small and
-// embeddable).
-const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number; fps: number }> = {
-  low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-  medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-  high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-  fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-};
+import { qualityOrMedium } from "./core/quality.ts";
 
 /** The canvas's size on one axis when the host set it explicitly, else undefined (so the quality preset applies). */
 function explicitCanvasSize(canvas: any, axis: "width" | "height"): number | undefined {
@@ -163,7 +154,7 @@ export class Player {
   private _lastMobjects: any[] | null = null;
 
   constructor(opts: PlayerOptions = {}) {
-    const q = QUALITIES[opts.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(opts.quality);
     this.canvas = opts.canvas;
     // The canvas's own size counts only when the host set it (a `width`/`height` attribute on a DOM canvas, or any
     // object that cannot tell). A fresh DOM canvas reports its 300x150 default, which must not beat the preset (#215).
