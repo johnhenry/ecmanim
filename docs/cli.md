@@ -432,8 +432,9 @@ class Swing extends Animation {
 ```
 
 The text has to name everything the function uses that is not on screen, or a
-changed value shows the old frames. Changing the function's own source is not
-noticed either: use `--flush_cache` after that.
+changed value shows the old frames. An edit of the function itself is noticed,
+one of another function that it calls, or of the class's methods, is not: use
+`--flush_cache` after that.
 
 `alwaysRotate`, `alwaysShift`, `always`, `followCamera()`, `ParticleSystem`,
 `StreamLines` and `Clip` do this themselves.
