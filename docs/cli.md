@@ -398,8 +398,8 @@ classes), its length, the frame rate, the resolution, the background and the
 scene parameters. It has no object ids in it, so the same `construct()` gives
 the same keys in another process.
 
-It cannot see a value that only a function's closure holds. Two calls of
-`UpdateFromAlphaFunc` with the same source text and another captured number
+It cannot see a value that only a function's closure holds. Two animations
+that run a function with the same source text and another captured number
 share a key, and an updater is not in the key at all. Say what matters
 yourself: an updater takes `{ hashExtra: () => string }`, and an `Animation`
 class can define `_hashExtra(): string`. When in doubt, use `--flush_cache`.
