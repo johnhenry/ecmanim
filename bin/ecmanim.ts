@@ -110,7 +110,8 @@ Render options:
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
       --encoder <enc>        ffmpeg | js  (default: ffmpeg; js = no-ffmpeg gif/apng/zip)
   -s, --save_last_frame      Write only the final frame as a PNG (no video)
-  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444)
+  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444);
+                             for an empty background add --bg "rgba(0,0,0,0)"
   -a, --write_all            Render every exported Scene in the file
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache

@@ -39,15 +39,16 @@ import { sceneExport } from "./scene/orchestrate.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
-import { partialExtension, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
+import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
 import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
-import { concatPartials, remuxCopy, removeTempFilesOf } from "./renderer/ffmpeg.ts";
+import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
+import { backgroundAlpha } from "./core/background.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset, EncoderSettings } from "./core/encoder_settings.ts";
 
@@ -134,7 +135,6 @@ interface Resolved {
   background: string;
   format: string;
   transparent: boolean;
-  partialExt: string;
   outPath: string;
   cacheDir: string;
   encoderSettings: EncoderSettings;
@@ -149,13 +149,12 @@ function resolveRender(options: RenderParallelOptions, partialDir?: string): Res
   const { format, output } = resolveOutputFormat({
     format: options.format, output: options.outPath ?? options.output, transparent, encoder: options.encoder,
   });
-  const partialExt = partialExtension(format);
 
   const outPath = resolve(output);
   const cacheDir = partialDir ?? join(dirname(outPath), "partial");
   const encoderSettings = resolveEncoderSettings(options);
   const encoderSalt = encoderCacheSalt(format, encoderSettings);
-  return { fps, pixelWidth, pixelHeight, background, format, transparent, partialExt, outPath, cacheDir, encoderSettings, encoderSalt };
+  return { fps, pixelWidth, pixelHeight, background, format, transparent, outPath, cacheDir, encoderSettings, encoderSalt };
 }
 
 // ---------------------------------------------------------------------------
@@ -272,10 +271,11 @@ export async function renderSegmentRange(
   // See Scene.ts's computeRenderConfigHash() doc comment. Must use the exact
   // same salt as node.ts's sequential path (and this file's own renderParallel()
   // concat step below) so partials stay byte-compatible/shareable between them.
+  const encoding = frameEncoding(r.format, backgroundAlpha(camera.background) < 1);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, transparent: r.transparent, camera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
-  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath, partialDir !== undefined);
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + encoding.salt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
+  const names = partialNames(r.cacheDir, cacheConfigHash, encoding.partialExt, r.outPath, partialDir !== undefined);
 
   if (partialDir === undefined) mkdirSync(r.cacheDir, { recursive: true });
 
@@ -285,7 +285,7 @@ export async function renderSegmentRange(
   // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
   // this worker are skipped (frames not emitted) but time still advances — so the
   // scene state entering each assigned segment is identical to a full render.
-  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings, endWithWorker: !isMainThread });
+  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: encoding.partialFormat, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings, endWithWorker: !isMainThread });
   let segPath = "";
   let activeSeg = -1; // the last segment that started; -1 = none yet
   let drawing = false; // whether this worker renders it
@@ -314,7 +314,7 @@ export async function renderSegmentRange(
   scene.frameHandler = createRgbaFrameHandler(renderer, ctx, r.pixelWidth, r.pixelHeight, async (frame) => {
     if (scene._inSegment) await segments.write(activeSeg, segPath, frame);
     else await segments.write(`after${activeSeg}`, names.loose(activeSeg), frame);
-  }, ours);
+  }, ours, encoding.flatten);
 
   try {
     await run();
@@ -408,10 +408,11 @@ async function renderSegments(
   // Taken once and handed to the workers: a registerFont() inside construct()
   // must not give the workers other file names than the concat step looks for.
   const fontSalt = registeredFontsCacheSalt();
+  const encoding = frameEncoding(r.format, backgroundAlpha(concatCamera.background) < 1);
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, transparent: r.transparent, camera: concatCamera,
-  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt + fontOptionCacheSalt(options.fonts);
-  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath, partialDir !== undefined);
+  }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + encoding.salt + fontSalt + fontOptionCacheSalt(options.fonts);
+  const names = partialNames(r.cacheDir, cacheConfigHash, encoding.partialExt, r.outPath, partialDir !== undefined);
 
   const { scene, segments: manifest } = await discoverScene(
     () => target,
@@ -529,14 +530,10 @@ async function renderSegments(
 
   if (concatList.length === 0) {
     throw new Error("renderParallel: no partial files were produced");
-  } else if (concatList.length === 1) {
-    await remuxCopy(concatList[0], r.outPath, verbose);
-  } else {
-    await concatPartials(concatList, r.outPath, verbose);
   }
+  await joinPartials(concatList, r.outPath, { partialFormat: encoding.partialFormat, fps: r.fps, verbose });
 
-  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, verbose });
-  if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(r.outPath, options.watermark);
+  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, watermark: options.watermark, verbose });
 
   // max_files_cached (#146): off unless set. Runs here only, after every worker
   // has finished and the output is written, so no worker's partial is removed

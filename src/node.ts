@@ -11,13 +11,14 @@ import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
 import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
-import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
+import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
-import { createFfmpegEncoder, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
+import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
+import { backgroundAlpha } from "./core/background.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
@@ -638,19 +639,20 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // segment from a run with different config.
   // Params-salted: two personalized renders sharing an output directory must
   // never collide on cached partials (see computeParamsHash's doc comment).
+  const encoding = frameEncoding(format, backgroundAlpha(camera.background) < 1);
   const cacheConfigHash =
     computeRenderConfigHash({ pixelWidth, pixelHeight, background, fps, transparent, camera }) +
     (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
     // Empty for the default preset / CRF, so existing caches still hit; a
     // draft partial never lands in a full-quality render.
-    encoderCacheSalt(format, encoderSettings) +
+    encoderCacheSalt(format, encoderSettings) + encoding.salt +
     // Empty unless registerFont() was used (#137).
     registeredFontsCacheSalt() + fontOptionCacheSalt(options.fonts);
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
 
   adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
-  return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene };
+  return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene };
 }
 
 /**
@@ -768,7 +770,7 @@ async function renderPrepared(
   maxFilesCached: number | null,
   onPrepared?: OnPrepared,
 ) {
-  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene } = prep;
+  const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene } = prep;
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -905,21 +907,20 @@ async function renderPrepared(
 
   if (useCache) {
     mkdirSync(cacheDir, { recursive: true });
-    const partialExt = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
 
     // Stream emitted frames by segment id. Each play()/wait bumps activeSeg to
     // rec.index; a segment whose partial already exists on disk is skipped.
     // Frames drawn outside a segment (moveCamera(), scene.emitFrame()) have no
     // key: they go to a file of their own after segment activeSeg (-1: before
     // the first one), written anew by every render.
-    const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose, encoderSettings });
+    const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format: encoding.partialFormat, transparent, verbose, encoderSettings });
     const segPaths = new Map<number, string>();   // segId -> partial file
     const loose = new Set<number>();
     let activeSeg = -1;
     // Salt every partial's cache key with cacheConfigHash (see above) so a
     // render-config change can never reuse a segment produced under a
     // different config, even when the animation content hash is identical.
-    const names = partialNames(cacheDir, cacheConfigHash, partialExt, outPath);
+    const names = partialNames(cacheDir, cacheConfigHash, encoding.partialExt, outPath);
 
     scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => {
       activeSeg = rec.index;
@@ -938,7 +939,7 @@ async function renderPrepared(
       const path = names.loose(activeSeg);
       if (!loose.has(activeSeg)) { loose.add(activeSeg); rmSync(path, { force: true }); }
       await segments.write(`after${activeSeg}`, path, frame);
-    });
+    }, undefined, encoding.flatten);
 
     try {
       await runConstruct(sceneOrConstruct, scene, resolvedParams);
@@ -957,23 +958,18 @@ async function renderPrepared(
     // contribute their existing on-disk partial.
     const concatList = names.inOrder(scene.playRecords, (i) => loose.has(i));
 
-    if (concatList.length === 1) {
-      await remuxCopy(concatList[0], outPath, verbose);
-    } else if (concatList.length > 1) {
-      await concatPartials(concatList, outPath, verbose);
-    }
+    if (concatList.length) await joinPartials(concatList, outPath, { partialFormat: encoding.partialFormat, fps, verbose });
     // max_files_cached (#146): off unless set. Never removes this render's own partials.
     if (maxFilesCached !== null) {
       const pruned = prunePartialCache(cacheDir, maxFilesCached, concatList);
       if (verbose && pruned.removed.length) console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
 
-    await addSoundAndSections(scene, outPath, { format, saveSections, verbose });
+    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, verbose });
 
     if (verbose) {
       console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
     }
-    if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark);
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
   }
 
@@ -982,7 +978,7 @@ async function renderPrepared(
   scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
     emitted++;
     await encoder.write(frame);
-  });
+  }, undefined, encoding.flatten);
 
   try {
     await runConstruct(sceneOrConstruct, scene, resolvedParams);
@@ -993,12 +989,11 @@ async function renderPrepared(
     throw err;
   }
 
-  await addSoundAndSections(scene, outPath, { format, saveSections, verbose });
+  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, verbose });
 
   if (verbose) {
     console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);
   }
-  if (options.watermark) await (await import("./core/watermark.ts")).applyWatermark(outPath, options.watermark);
   return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
 }
 
