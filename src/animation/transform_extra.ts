@@ -6,6 +6,7 @@
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
 
+import { alignFamilies, blendRest } from "./align_families.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
@@ -324,6 +325,7 @@ export class TransformAnimations extends Animation {
   endAnim: any;
   private _introduce: boolean;
   private _remove: boolean;
+  private _grown = false;
 
   constructor(startAnim: any, endAnim: any, config: AnimationConfig = {}) {
     const [start, end] = [startAnim, endAnim].map((a) => (a && a._isAnimateBuilder ? a.build() : a));
@@ -344,6 +346,7 @@ export class TransformAnimations extends Animation {
   }
 
   setup(): void {
+    this._grown = false;
     this.startAnim = this.startAnim.copy().setRunTime(this.runTime);
     this.endAnim = this.endAnim.copy().setRunTime(this.runTime);
     this.startAnim.begin();
@@ -361,6 +364,9 @@ export class TransformAnimations extends Animation {
     // Each animation may have changed its own mobject's points in any way, so
     // the two pictures are matched up again for every frame.
     const from = this.startAnim.mobject.copy(), to = this.endAnim.mobject.copy();
+    // The mobject itself gets the members it lacks once.
+    const aligned = from.alignPointsWith && to.alignPointsWith && alignFamilies(this._grown ? from.copy() : this.mobject, from, to);
+    if (aligned) this._grown = true;
     const live = this.mobject.getFamily(), starts = from.getFamily(), ends = to.getFamily();
     const n = Math.min(live.length, starts.length);
     for (let i = 0; i < n; i++) {
@@ -377,6 +383,7 @@ export class TransformAnimations extends Animation {
       }
     }
     this.mobject.interpolate(from, to, share);
+    if (aligned) blendRest(this.mobject, from, to, share);
   }
 
   finish(): this {

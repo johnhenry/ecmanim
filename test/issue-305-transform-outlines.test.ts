@@ -4,6 +4,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { ApplyMethod, Transform } from "../src/animation/Animation.ts";
 import { TransformAnimations } from "../src/animation/transform_extra.ts";
+import { Annulus } from "../src/mobject/geometry.ts";
 import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { VMobject } from "../src/mobject/VMobject.ts";
 import { Text } from "../src/mobject/text/Text.ts";
@@ -33,6 +34,13 @@ for (const [name, from, to] of pairs) {
     assert.deepEqual(outlines(b), end, "the target is not touched");
   });
 }
+
+test("a word into a ring", () => {
+  const word = new Text("hi"), ring = new Annulus();
+  new Transform(word, ring).begin().finish();
+  const seen = word.getFamily().filter((m: any) => m.points.length && m.fillOpacity > 0);
+  assert.deepEqual([...new Set(seen.flatMap(outlines))].sort(), outlines(ring));
+});
 
 test("the same number of points in all, but not in each outline", () => {
   const shape = (...sides: number[]) => {
