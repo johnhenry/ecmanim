@@ -421,8 +421,29 @@ CE's options on the indication animations. Without them nothing changes:
 `Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
 `timeWidth` is ignored when the shape fades, both as in CE.
 
-Not ported yet: ManimGL's `TransformMatchingStrings` and CE's `TransformAnimations`
-([#142](https://github.com/johnhenry/ecmanim/issues/142)).
+### Matching strings, and two animations in one
+
+```js
+await scene.play(new TransformMatchingStrings(new Text("the morse code"), new Text("here come dots")));
+await scene.play(new TransformMatchingStrings(eq1, eq2, { keyMap: { a: "c" }, pathArc: Math.PI / 2 }));
+await scene.play(new TransformAnimations(new Rotate(square, Math.PI), circle.animate.shift([0, 1, 0])));
+```
+
+`TransformMatchingStrings` (ManimGL) moves the runs of symbols two texts or formulas have in
+common, longest run first. What is left shrinks into the other side's centre, or grows out of
+it. Afterwards the target is in the scene and the source is not.
+
+- Formula glyphs are compared by outline, at any size, so nothing has to be isolated.
+  `TransformMatchingTex` still pairs whole parts by their TeX.
+- `matchedPairs`, `keyMap` and `matchedKeys` are paired before the rest. In a formula, a key is
+  the TeX of an isolated part. Keys that are not found are ignored.
+- The run time is 1 second by default, as for the other matching animations here; ManimGL's is 2.
+
+`TransformAnimations` (CE) plays two animations at once and turns the picture of the first into
+that of the second, by default in the middle fifth of the time (`rateFunc`). Each animation must
+have one mobject, so groups of animations are refused. The first mobject stays in the scene; the
+second is only read. In CE 0.22.1 the class raises an `AttributeError` when played, so this
+follows its documentation, not its output.
 
 ## Matrix and Table
 
