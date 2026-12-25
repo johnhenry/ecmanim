@@ -2,7 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
-import { Fingerprinter, fnv1a } from "./fingerprint.ts";
+import { Fingerprinter, fnv1a, foreignOwner } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { TransformMatchingAuto } from "../animation/auto_matching.ts";
@@ -65,7 +65,7 @@ export interface PlayRecord {
   hash: string;        // content hash of the animation descriptors
   startFrame: number;  // frame count when this segment began
   endFrame: number;    // frame count when this segment ended
-  /** True for a segment that must be rendered every time (a `wait()` with a stop condition): never reuse a cached partial for it. */
+  /** True for a segment that must be rendered every time (a `wait()` with a stop condition, or frames that depend on code the key cannot read): never reuse a cached partial for it. */
   uncached?: boolean;
 }
 
@@ -140,6 +140,9 @@ const FUNCTION_TRACK_APPLIERS: Record<string, (m: any, v: any) => void> = {
   height: (m, v) => m.setHeight ? m.setHeight(v) : undefined,
   color: (m, v) => m.setColor(v),
 };
+
+// The `apply` functions given to functionTrack(): what they do cannot be read.
+const customAppliers = new WeakSet<object>();
 
 /** Handle to a background task started with Scene.spawn(). */
 export interface TaskHandle {
@@ -332,7 +335,8 @@ export class Scene {
    *   { skip: true }  — don't render this segment's frames (still advance time)
    * Used by node.ts for caching and from/upto animation ranges.
    * `rec.uncached` is true for a segment whose frames must not come from a
-   * cache (a `wait()` with a stop condition); skipping it for another reason
+   * cache (a `wait()` with a stop condition, or one that runs code the key
+   * cannot read, see docs/cli.md); skipping it for another reason
    * (a frame range, another worker's segment) is still fine.
    */
   onSegment?: (rec: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean }) => { skip?: boolean } | undefined;
@@ -471,6 +475,7 @@ export class Scene {
     }
     const apply = options.apply ?? FUNCTION_TRACK_APPLIERS[channel] ?? ((m: any, v: any) => { m[channel] = v; });
     const track: FunctionTrack = { target, channel, fn, apply, ...(options.ref ? { ref: options.ref } : {}) };
+    if (options.apply) customAppliers.add(options.apply);
     this.functionTracks.push(track);
     apply(target, fn(this.time));
     return () => {
@@ -549,7 +554,7 @@ export class Scene {
   // the segment start, so without this the partial-movie cache could replay a
   // hold over a different part of a clip. "" (no change to the hash) when the
   // scene has neither.
-  private _clockFingerprint(duration: number): string {
+  private _clockFingerprint(duration: number, nFrames: number, print: Fingerprinter): string {
     const parts: string[] = [];
     if (mediaClock.count > 0) {
       const visit = (ms: Mobject[]) => {
@@ -568,14 +573,16 @@ export class Scene {
     for (const o of this._observers) {
       const f = o.fingerprint?.();
       if (f) parts.push(`observer:${f}`);
+      else if (o.editsGeometry) print.cannotRead("an observer that edits geometry without a fingerprint()");
     }
     for (const ft of this.functionTracks) {
+      if (customAppliers.has(ft.apply)) print.cannotRead(`the apply() of function track "${ft.channel}"`);
       const vals: string[] = [];
-      for (let i = 0; i <= 4; i++) {
-        const v = ft.fn(this.time + (duration * i) / 4);
+      for (let i = 0; i <= Math.max(4, nFrames); i++) {
+        const v = ft.fn(this.time + (duration * i) / Math.max(4, nFrames));
         vals.push(typeof v?.toHex === "function" ? v.toHex() : JSON.stringify(v));
       }
-      parts.push(`fn:${ft.channel}:${vals.join(";")}`);
+      parts.push(`fn:${ft.channel}:${print.mobject(ft.target)}:${vals.join(";")}`);
     }
     return parts.length ? `clock:${this.time}:${duration}:${parts.join("|")}` : "";
   }
@@ -744,64 +751,54 @@ export class Scene {
    * Content-addressed (like manim), NOT object identity, so the same
    * construct() re-run produces the same hash and reuses partials.
    */
-  hashAnimations(anims: any[], kind: string): string {
-    const print = new Fingerprinter();
+  hashAnimations(anims: any[], kind: string, print = new Fingerprinter()): string {
     const parts: string[] = [kind, `mob:${this.mobjects.length}`, `fps:${this.fps}`];
     for (const a of anims) parts.push(print.animation(a));
-    // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
-    // families — their hash would be scene-blind, so two different scenes
-    // with byte-identical callbacks collided in the shared cache (found by
-    // the D3 force ports). Fold in the scene-content fingerprint.
-    const total = anims.reduce((n, a: any) => {
-      const fam = typeof a?.mobject?.getFamily === "function" ? a.mobject.getFamily() : [];
-      return n + fam.reduce((m: number, f: any) => m + (f?.points?.length ?? 0), 0);
-    }, 0);
-    if (total === 0) parts.push(`scene:${this._sceneContentFingerprint(print)}`);
-    // Confirmed bug (Campaign 9 retrospective, verified with a direct repro):
-    // a play() whose animation(s) target mobject A says NOTHING about the
-    // state of a different, unanimated top-level mobject B that happens to
-    // sit alongside it in the scene -- mutating B (moveTo/scale/color/etc)
-    // BEFORE this play() call produces the IDENTICAL hash as leaving B
-    // alone, so the partial-movie cache can replay a stale segment whose
-    // rendered frame is visibly wrong (B in the old position). Folding in
-    // `_sceneContentFingerprint()` unconditionally (like wait() already
-    // does) would fix this outright but pays an O(total scene points) cost
-    // on EVERY play() call, not just ones with an untouched mobject present
-    // -- expensive for point-heavy scenes (particle systems, cellular
-    // automata) with many play() calls. Instead, fingerprint ONLY the
-    // top-level mobjects this play() does NOT touch: in the common case
-    // (a play() animates most/all of what's currently visible) that set is
-    // empty and this is a cheap no-op; it only pays real cost exactly when
-    // there's something else on screen whose silent mutation would
-    // otherwise be invisible to the hash.
-    const untouched = this._untouchedMobjectsFingerprint(anims, print);
-    if (untouched) parts.push(`untouched:${untouched}`);
-    // Camera-motion effects change pixels without touching any mobject.
-    const fx = (this.camera as any)?.effectsFingerprint?.();
-    if (fx) parts.push(`camfx:${fx}`);
+    // Every mobject on screen in its draw order: by its place in `anims` when
+    // one of them animates it (it is in that animation's text), else by its
+    // own content, since moving or recolouring it changes the frames too.
+    const animated = new Map<any, number>();
+    anims.forEach((a: any, i) => { if (a?.mobject && !animated.has(a.mobject)) animated.set(a.mobject, i); });
+    parts.push(`scene:${this.mobjects.map((m) => (animated.has(m) ? `a${animated.get(m)}` : print.mobject(m))).join(",")}`);
+    if (this.camera) {
+      parts.push(`cam:${print.camera(this.camera)}`);
+      // Camera-motion effects change pixels without touching any mobject, by the scene clock.
+      const fx = this.camera.effectsFingerprint?.();
+      if (fx) {
+        parts.push(`camfx:${this.time}:${fx}`);
+        for (const e of this.camera.effects ?? []) {
+          if (typeof e.fx === "function" ? typeof (e.fx as any).hashExtra !== "function" : !e.fx.fingerprint) print.cannotRead("a camera effect without fingerprint()");
+        }
+      }
+    }
+    const own = this._stateFingerprint(print);
+    if (own) parts.push(`state:${own}`);
+    // Overrides of the frame loop, and generators that run beside it.
+    for (const method of ["updateMobjects", "emitFrame"]) {
+      const owner = foreignOwner(this, method);
+      if (owner) print.cannotRead(`${owner}.${method}()`);
+    }
     if (work) work.bytesHashed += print.read;
     return fnv1a(parts.join("|"));
   }
 
-  // Family-deep fingerprint of everything currently on the scene (used by
-  // wait-segment hashes and by play-segment hashes for geometry-less
-  // animations).
-  private _sceneContentFingerprint(print = new Fingerprinter()): string {
-    return this.mobjects.map((m: any) => print.mobject(m)).join(",");
+  /** @internal What a scene class changes from frame to frame by itself (a turning camera), as cache-key text. */
+  protected _stateFingerprint(_print: Fingerprinter): string { return ""; }
+
+  // A segment whose frames cannot be told from outside (see Fingerprinter.opaque)
+  // is drawn every time: its key is its own place in the scene, and the backend
+  // is told not to look for it in the cache.
+  private _uncached(hash: string, print: Fingerprinter, index: number): { hash: string; uncached?: true } {
+    if (print.opaque === undefined) return { hash };
+    this.log("cache", `segment ${index} is not cached: ${print.opaque}`, { index, reason: print.opaque });
+    return { hash: fnv1a(`${hash}|uncached#${index}`), uncached: true };
   }
 
-  // Fingerprint of only the top-level scene mobjects NOT directly targeted
-  // by any animation in `anims` (compared by identity against each
-  // animation's own `.mobject` -- matching the convention every introducer
-  // animation uses to add ITS target as a top-level scene entry, see
-  // FadeIn/Create's `getMobjectsToIntroduce()`). Empty string (cheap,
-  // common case) when every top-level mobject is touched by this play().
-  private _untouchedMobjectsFingerprint(anims: any[], print: Fingerprinter): string {
-    if (this.mobjects.length === 0) return "";
-    const touched = new Set(anims.map((a: any) => a?.mobject).filter(Boolean));
-    const rest = this.mobjects.filter((m: any) => !touched.has(m));
-    if (rest.length === 0) return "";
-    return rest.map((m: any) => print.mobject(m)).join(",");
+  /** @internal True while a frame of a play() or wait() is drawn; a frame drawn outside them belongs to no segment. */
+  _inSegment = false;
+  private async _emitSegmentFrame(repeatPrevious = false): Promise<void> {
+    this._inSegment = true;
+    try { await this.emitFrame(repeatPrevious); } finally { this._inSegment = false; }
   }
 
   // Schedule an audio clip. Defaults to the current animation time, so calling
@@ -1093,11 +1090,13 @@ export class Scene {
     const startFrame = this.frameCount;
     const totalTime = Math.max(...anims.map((a) => a.runTime));
     const nFrames = this._segmentFrames(totalTime);
-    let hash = this.hashAnimations(anims, "play");
-    const clock = this._clockFingerprint(totalTime);
-    if (clock) hash = fnv1a(`${hash}|${clock}`);
-    hash = this._frameSalt(hash, totalTime, nFrames, playIndex);
-    const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame });
+    const print = new Fingerprinter();
+    if (this._tasks.some((t) => !t.done)) print.cannotRead("a task started with spawn()");
+    let key = this.hashAnimations(anims, "play", print);
+    const clock = this._clockFingerprint(totalTime, nFrames, print);
+    if (clock) key = fnv1a(`${key}|${clock}`);
+    const { hash, uncached } = this._uncached(this._frameSalt(key, totalTime, nFrames, playIndex), print, playIndex);
+    const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame, ...(uncached ? { uncached } : {}) });
     const skip = !!directive?.skip;
 
     const dt = totalTime / nFrames;
@@ -1120,7 +1119,7 @@ export class Scene {
       this._tickTasks(dt);
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
-      else await this.emitFrame();
+      else await this._emitSegmentFrame();
     }
     if (nFrames === 0) {
       // Too short to reach the next frame: finish() below lands the
@@ -1131,6 +1130,7 @@ export class Scene {
     }
 
     const playRecord: PlayRecord = { index: playIndex, kind: "play", hash, startFrame, endFrame: this.frameCount };
+    if (uncached) playRecord.uncached = true;
     this.playRecords.push(playRecord);
     this._notifySegmentEnd(playRecord);
 
@@ -1217,26 +1217,20 @@ export class Scene {
 
     const playIndex = this.playCount++;
     const startFrame = this.frameCount;
-    // A wait's content depends on the visible mobjects + duration. The
-    // fingerprint must be FAMILY-DEEP: containers (Group/VGroup/Code/
-    // MathTex) hold all drawable state in submobjects and have no own
-    // points, so a top-level-only fingerprint hashed every hold over them
-    // identically -- later holds replayed the first hold's cached frames
-    // within a single render.
-    const print = new Fingerprinter();
-    const fp = this._sceneContentFingerprint(print);
-    if (work) work.bytesHashed += print.read;
-    const clock = this._clockFingerprint(duration);
+    // A wait's frames depend on what is on screen (hashAnimations() reads every
+    // mobject with its family), the updaters and the duration.
+    const print = new Fingerprinter({ frozen });
+    if (!frozen && this._tasks.some((t) => !t.done)) print.cannotRead("a task started with spawn()");
+    const clock = this._clockFingerprint(duration, nFrames, print);
     // A stop-condition hold is keyed by its place in the scene as well: two of
     // them over the same picture can run for different lengths, so they must
     // not share a partial. A frozen hold differs from a live one over the
-    // same picture. A plain wait keeps the key it always had.
+    // same picture.
     const variant = stopCondition ? `:until#${playIndex}` : frozen ? ":frozen" : "";
-    const hash = this._frameSalt(
-      this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}${variant}`),
-      duration, nFrames, playIndex);
+    const { hash, uncached } = this._uncached(this._frameSalt(
+      this.hashAnimations([], `wait:${duration}${clock ? `:${clock}` : ""}${variant}`, print), duration, nFrames, playIndex), print, playIndex);
     const segment: { index: number; kind: string; hash: string; startFrame: number; uncached?: boolean } = { index: playIndex, kind: "wait", hash, startFrame };
-    if (stopCondition) segment.uncached = true;
+    if (stopCondition || uncached) segment.uncached = true;
     const directive = this.onSegment?.(segment);
     const skip = !!directive?.skip;
 
@@ -1254,7 +1248,7 @@ export class Scene {
       }
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
-      else await this.emitFrame(repeat && f > 0);
+      else await this._emitSegmentFrame(repeat && f > 0);
       if (stopCondition && stopCondition()) break;
     }
     if (nFrames === 0) {
@@ -1265,7 +1259,7 @@ export class Scene {
       this.time += duration;
     }
     const waitRecord: PlayRecord = { index: playIndex, kind: "wait", hash, startFrame, endFrame: this.frameCount };
-    if (stopCondition) waitRecord.uncached = true;
+    if (segment.uncached) waitRecord.uncached = true;
     this.playRecords.push(waitRecord);
     this._notifySegmentEnd(waitRecord);
     return this;
@@ -1524,9 +1518,8 @@ export { fnv1a };
  * existing "single source of truth" convention for their partial files
  * (see node-parallel.ts's own header comment).
  *
- * Does NOT cover camera state that changes mid-scene (ambient rotation,
- * moveCamera) -- that would require per-segment camera fingerprinting inside
- * hashAnimations() itself, a separate, harder problem left alone here.
+ * Camera state that changes during the scene is in each segment's own key
+ * (hashAnimations()).
  */
 export function computeRenderConfigHash(config: {
   pixelWidth: number;

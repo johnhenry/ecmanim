@@ -56,7 +56,7 @@ test("segment hash: unchanged for scenes without media layers or function tracks
   });
   assert.deepEqual(h, EXPECTED_PLAIN_HASHES);
 });
-const EXPECTED_PLAIN_HASHES = ["2ed6a265", "2fb6ed35", "05c1fa72"];
+const EXPECTED_PLAIN_HASHES = ["7deed799", "d58e839b", "2e372713"];
 
 // Every recorded frame's value must be what the track reads at that frame's time.
 async function assertTracksMatchFrames(build: (s: Scene) => Promise<void>) {

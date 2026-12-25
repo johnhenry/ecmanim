@@ -3,6 +3,10 @@
 // The text must be the same in every process that runs the same construct(): a
 // parallel render finds its partials by key. So nothing here may read a mobject
 // id, a clock, or the state of a class it does not know.
+//
+// What it cannot read (a function's variables, a class of the user's) it does
+// not guess: it sets `Fingerprinter.opaque`, and the scene renders that segment
+// every time instead of taking it from the cache.
 
 import { strokeFingerprint, colorText } from "./stroke_fingerprint.ts";
 
@@ -50,6 +54,37 @@ export function functionFingerprint(fn: (t: number) => number): string {
   for (let i = 0; i <= 32; i++) values.push(Number(fn(i / 32)).toFixed(6));
   for (let i = 0; i < 32; i++) values.push(Number(fn((i + 0.618) / 32)).toFixed(6));
   return values.join(",");
+}
+
+const isPoints = (v: any[]): boolean => v.length > 0 &&
+  v.every((p) => Array.isArray(p) && p.length === 3 && typeof p[0] === "number" && typeof p[1] === "number" && typeof p[2] === "number");
+
+// The classes of the library, whose fields are known to show what they do.
+const known = new WeakSet<object>();
+let checkClasses = false;
+/** @internal Name the library's own classes; from then on an animation, scene or mobject hook of another class makes a segment opaque. */
+export function registerKnownClasses(exports: Record<string, unknown>): void {
+  checkClasses = true;
+  for (const v of Object.values(exports)) if (typeof v === "function") known.add(v);
+}
+/** Whether `a` is of a class of the user's that does not say, with `_hashExtra()`, what it does. */
+function foreignAnimation(a: any): boolean {
+  if (!checkClasses) return false;
+  for (let proto = Object.getPrototypeOf(a); proto && !known.has(proto.constructor); proto = Object.getPrototypeOf(proto)) {
+    if (Object.hasOwn(proto, "_hashExtra")) return false;
+    if (proto === Object.prototype) return false; // not a class: a plain object with animation methods, read by its fields
+  }
+  return !known.has(a.constructor);
+}
+
+/** The class of the user's that defines `method` for `v`, or undefined when the library does. */
+export function foreignOwner(v: any, method: string): string | undefined {
+  if (!checkClasses) return undefined;
+  if (Object.hasOwn(v, method)) return v.constructor?.name || "object";
+  for (let proto = Object.getPrototypeOf(v); proto; proto = Object.getPrototypeOf(proto)) {
+    if (Object.hasOwn(proto, method)) return known.has(proto.constructor) ? undefined : proto.constructor?.name || "a class";
+  }
+  return undefined;
 }
 
 const isMobject = (v: any): boolean => Array.isArray(v?.points) && Array.isArray(v?.submobjects);
@@ -112,6 +147,11 @@ const SKIPPED = new Set(["mobject", "runTime", "rateFunc", "timeSpan", "started"
 // Fields holding a function of [0, 1], which can be told apart by its values.
 const EASINGS = new Set(["rateFunc", "ease", "easing"]);
 
+// Camera fields the renderer writes while it draws (a skipped frame leaves them
+// alone), or that the effects' own fingerprint covers.
+const DRAWN = new Set(["effects", "effectTime", "effectOffset", "effectLogZoom", "effectRoll"]);
+const FROM_FRAME = new Set(["frameCenter", "frameWidth", "frameHeight", "rotation"]);
+
 /**
  * Turns mobjects, animations and option values into cache-key text. One
  * instance serves one key: an object met twice (a target that is also on
@@ -121,6 +161,18 @@ export class Fingerprinter {
   private seen = new Map<object, string>();
   /** Characters and coordinates read from mobjects, for the work counters. */
   read = 0;
+  /** Why the segment cannot have a key that is sure to be right; undefined when it has one. */
+  opaque: string | undefined;
+  private frozen: boolean;
+
+  /** `frozen`: a hold in which only the `after-placement` updaters run. */
+  constructor({ frozen = false }: { frozen?: boolean } = {}) { this.frozen = frozen; }
+
+  /** Note that `what` cannot be read. */
+  cannotRead(what: string): string {
+    this.opaque ??= what;
+    return "?";
+  }
 
   private once(v: object, make: () => string): string {
     const hit = this.seen.get(v);
@@ -140,10 +192,31 @@ export class Fingerprinter {
         this.read += text.length + (f?.points?.length ?? 0) * 3;
         return text;
       });
-      // An updater's captured state (see Mobject.addUpdater()'s `hashExtra`).
-      const updaters = fam.flatMap((f) => (f?.updaters ?? [])
-        .filter((u: any) => typeof u?.hashExtra === "function").map((u: any) => u.hashExtra()));
+      const updaters = this.updaters(m);
       return `${m?.constructor?.name ?? "m"}:${own.join("\n")}${updaters.length ? `:${updaters.join(";")}` : ""}`;
+    });
+  }
+
+  // What the updaters that run on `m` do: `hashExtra` says it (see
+  // Mobject.addUpdater()), and without that nothing outside the updater can.
+  private updaters(m: any): string[] {
+    if (!m || m.updatingSuspended) return [];
+    const texts = (m.updaters ?? []).filter((u: any) => !this.frozen || u?.stage === "after-placement").map((u: any) => typeof u?.hashExtra === "function"
+      ? String(u.hashExtra(this)) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`));
+    const owner = this.frozen || m._isMediaLayer || !m.update ? undefined : foreignOwner(m, "update");
+    if (owner) texts.push(this.cannotRead(`${owner}.update()`));
+    for (const child of m.submobjects ?? []) texts.push(...this.updaters(child));
+    return texts;
+  }
+
+  /** A camera: every field that places the view, and its frame mobject. Its effects are not here (`effectsFingerprint()`). */
+  camera(c: any, fitted = !!c?.frame): string {
+    return this.once(c, () => {
+      const owner = foreignOwner(c, "toPixel");
+      if (owner) this.cannotRead(`${owner}.toPixel()`);
+      return Object.keys(c).filter((k) => !DRAWN.has(k) && !(fitted && FROM_FRAME.has(k))).map((k) => `${k}:${
+        // A MultiCamera fits its cameras to their images while it draws.
+        k === "imageMobjects" ? c[k].map((e: any) => `${this.value(e.imageMobject)}@${this.camera(e.camera, true)}`) : this.value(c[k], k)}`).join(",");
     });
   }
 
@@ -156,14 +229,20 @@ export class Fingerprinter {
   animation(a: any): string {
     return this.once(a, () => {
       const parts = [a?.constructor?.name ?? "anon", `${a?.runTime ?? ""}`];
+      const described = typeof a?._hashExtra === "function";
+      if (isAnimation(a) && foreignAnimation(a)) this.cannotRead(`the class ${a.constructor.name} without _hashExtra()`);
       if (Array.isArray(a?.timeSpan)) parts.push(`span${a.timeSpan[0]}-${a.timeSpan[1]}`);
-      if (typeof a?.rateFunc === "function") parts.push(functionFingerprint(a.rateFunc));
+      if (typeof a?.rateFunc === "function") parts.push(this.easing(a.rateFunc));
       if (a?.mobject) parts.push(isMobject(a.mobject) ? this.mobject(a.mobject) : this.value(a.mobject));
       if (isAnimation(a)) {
-        for (const key of Object.keys(a)) if (!SKIPPED.has(key)) parts.push(`${key}=${this.value(a[key], key)}`);
+        const owner = isMobject(a.mobject) && a.mobject.getFamily().map((m: any) => foreignOwner(m, "interpolate")).find(Boolean);
+        if (owner) this.cannotRead(`${owner}.interpolate()`);
+        // ApplyMethod: what a function did to the copy is in targetCopy.
+        const skip = (key: string) => SKIPPED.has(key) || (key === "method" && a.targetCopy);
+        for (const key of Object.keys(a)) if (!skip(key)) parts.push(`${key}=${this.value(a[key], key)}`);
       }
       // What a class adds because its fields do not show it (a closure's values).
-      if (typeof a?._hashExtra === "function") parts.push(a._hashExtra());
+      if (described) parts.push(a._hashExtra(this));
       return parts.join("|");
     });
   }
@@ -178,27 +257,41 @@ export class Fingerprinter {
     if (isMobject(v)) return this.mobject(v);
     if (isAnimation(v)) return this.animation(v);
     if (ArrayBuffer.isView(v)) return `${v.constructor.name}${bytesFingerprint(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))}`;
-    if (depth > 6) return "deep";
+    if (depth > 6) return this.cannotRead("an option nested deeper than 6 levels");
     if (Array.isArray(v)) {
-      if (Array.isArray(v[0]) && typeof v[0][0] === "number" && v[0].length === 3) return pointsFingerprint(v);
+      if (isPoints(v)) return pointsFingerprint(v);
       return this.once(v, () => v.map((x) => this.value(x, key, depth + 1)).join(","));
     }
     if (v instanceof Map) return this.once(v, () => [...v].map(([k, x]) => `${this.value(k, "", depth + 1)}:${this.value(x, "", depth + 1)}`).join(","));
     if (v instanceof Set) return this.once(v, () => [...v].map((x) => this.value(x, "", depth + 1)).join(","));
     const proto = Object.getPrototypeOf(v);
-    // A scene, a camera, a canvas: not ours to read, and not sure to be stable.
-    if (proto !== Object.prototype && proto !== null) return v.constructor?.name ?? "object";
+    if (proto !== Object.prototype && proto !== null) return this.instance(v, key);
     return this.once(v, () => Object.keys(v).map((k) => `${k}:${this.value(v[k], k, depth + 1)}`).join(","));
   }
 
+  // An object of a class: a scene, a canvas, something of the user's.
+  private instance(v: any, key: string): string {
+    const name = v.constructor?.name ?? "object";
+    if (v instanceof Date) return `Date${v.getTime()}`;
+    if (v instanceof RegExp || v instanceof URL) return `${v}`;
+    if (typeof v.fingerprint === "function") return `${name}:${v.fingerprint()}`;
+    return this.cannotRead(`${key ? `the ${name} in "${key}"` : `a ${name}`}`);
+  }
+
+  // A rate function by its values. One that gives others the second time (it
+  // counts its calls, or is random) says nothing about the frames.
+  private easing(fn: (t: number) => number): string {
+    return this.once(fn, () => {
+      const values = functionFingerprint(fn);
+      if (!known.has(fn) && functionFingerprint(fn) !== values) this.cannotRead("a rate function that gives another value for the same time");
+      return values;
+    });
+  }
+
   private func(fn: any, key: string): string {
-    if (EASINGS.has(key)) return functionFingerprint(fn);
-    // A path function by where it takes a point, as arcs of two angles have one source.
-    if (key === "pathFunc") {
-      try {
-        return [0.25, 0.5, 0.75].map((t) => pointsFingerprint(fn([[0, 0, 0], [1, 2, 0]], [[1, 0, 0], [0, 3, 1]], t))).join(",");
-      } catch { /* made for its own points only: its source has to do */ }
-    }
-    return fnv1a(String(fn));
+    if (typeof fn.hashExtra === "function") return `${fn.hashExtra(this)}`;
+    if (known.has(fn)) return fn.name || "function"; // a class or a function of the library
+    if (EASINGS.has(key)) return this.easing(fn);
+    return this.cannotRead(`a function${key ? ` in "${key}"` : ""} without hashExtra`);
   }
 }

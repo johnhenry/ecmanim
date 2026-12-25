@@ -282,7 +282,7 @@ test("an explicit fillRule is part of the cache key, of a wait() and of a play()
   for (const i of [0, 1]) assert.equal(new Set([unset[i], even[i], non[i]]).size, 3, ["wait", "play"][i]);
   assert.deepEqual(await hashes("evenodd"), even);
   // Recorded without fillRule; again for #268 and #275, which put more in every key.
-  assert.deepEqual(unset, ["140414f4", "b8bedd84"], "fillRule is only in the keys that have one");
+  assert.deepEqual(unset, ["0a19bd09", "e6f32561"], "fillRule is only in the keys that have one");
 });
 
 // --- fidelity: "svg" -------------------------------------------------------------------

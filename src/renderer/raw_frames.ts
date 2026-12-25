@@ -39,7 +39,7 @@ export function createRgbaFrameHandler(
 }
 
 export function createPartialEncoder(options: any) {
-  let activeIndex: number | undefined;
+  let activeIndex: number | string | undefined;
   let encoder: ReturnType<typeof createFfmpegEncoder> | undefined;
   let encoded = 0, reused = 0;
   async function finish() {
@@ -52,7 +52,7 @@ export function createPartialEncoder(options: any) {
   return {
     get encoded() { return encoded; },
     get reused() { return reused; },
-    async write(index: number, outPath: string, frame: Buffer) {
+    async write(index: number | string, outPath: string, frame: Buffer) {
       if (index !== activeIndex) {
         await finish();
         activeIndex = index;

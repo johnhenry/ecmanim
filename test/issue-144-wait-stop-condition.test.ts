@@ -30,11 +30,11 @@ test("a plain wait() keeps the segments and cache keys it had", async () => {
   await s.wait(0.25);
   await s.waitUntil("intro", 0.4);
   assert.deepEqual(s.playRecords, [
-    { index: 0, kind: "wait", hash: "0141c269", startFrame: 0, endFrame: 15 },
-    { index: 1, kind: "play", hash: "ace667ac", startFrame: 15, endFrame: 45 },
-    { index: 2, kind: "wait", hash: "d7d42fcc", startFrame: 45, endFrame: 75 },
-    { index: 3, kind: "wait", hash: "017adafd", startFrame: 75, endFrame: 83 },
-    { index: 4, kind: "wait", hash: "2315f48c", startFrame: 83, endFrame: 95 },
+    { index: 0, kind: "wait", hash: "4ab14b2d", startFrame: 0, endFrame: 15 },
+    { index: 1, kind: "play", hash: "4d36b8ea", startFrame: 15, endFrame: 45 },
+    { index: 2, kind: "wait", hash: "72ba61c9", startFrame: 45, endFrame: 75 },
+    { index: 3, kind: "wait", hash: "61521569", startFrame: 75, endFrame: 83 },
+    { index: 4, kind: "wait", hash: "94b9699e", startFrame: 83, endFrame: 95 },
   ]);
 });
 
@@ -105,7 +105,7 @@ test("onSegment is told the hold is uncached, and a skipped pass runs it for the
   const make = () => {
     const { s, frames } = freshScene();
     const tracker = new ValueTracker(0);
-    tracker.addUpdater((m: any, dt: number) => m.setValue(m.getValue() + dt));
+    tracker.addUpdater((m: any, dt: number) => m.setValue(m.getValue() + dt), { hashExtra: () => "clock" });
     s.add(tracker);
     return { s, frames, stop: () => tracker.getValue() >= 0.3 - 1e-9 };
   };

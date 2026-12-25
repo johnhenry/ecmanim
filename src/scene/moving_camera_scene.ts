@@ -358,7 +358,7 @@ export class MovingCameraScene extends Scene {
       rect.moveTo([v[0], v[1], cur.center[2] ?? 0]);
       m.points = rect.points;
     };
-    (updater as any).hashExtra = () => `follow:${t0}:${duration}:${track.valueAt(duration).join(",")}`;
+    (updater as any).hashExtra = () => `follow:${this.time - t0}:${duration}:${JSON.stringify(track.keyframes)}`;
     frame.addUpdater(updater);
     this._followUpdaters.push(updater);
     return this;

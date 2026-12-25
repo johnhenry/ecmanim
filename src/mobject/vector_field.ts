@@ -6,6 +6,7 @@
 // scaled and colored by magnitude. Stream lines integrate the field from seed
 // points to trace flow paths.
 
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { VMobject, VGroup } from "./VMobject.ts";
 import type { CopyOptions } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
@@ -248,6 +249,7 @@ export class TimeVaryingVectorField extends ArrowVectorField {
   readonly usesClock: boolean;
   private _clock: { t: number };
   private _source: (() => number) | null;
+  private _clockSource: unknown;
   private _arrowConfig: ArrowVectorFieldConfig;
 
   constructor(timeFunc: (point: number[], time: number) => number[], config: TimeVaryingVectorFieldConfig = {}) {
@@ -266,6 +268,7 @@ export class TimeVaryingVectorField extends ArrowVectorField {
     this.timeFunc = timeFunc;
     this._clock = clock;
     this._source = read;
+    this._clockSource = source;
     this._arrowConfig = arrowConfig;
     this.usesClock = read !== null;
     this._installTimeUpdater();
@@ -280,7 +283,12 @@ export class TimeVaryingVectorField extends ArrowVectorField {
       ? () => { this.setTime(read()); }
       : (_m: any, dt: number) => { this.incrementTime(dt); };
     timeUpdaters.add(fn);
-    this.addUpdater(fn, { hashExtra: () => `tvvf:${read ? read() : this._clock.t}`, index });
+    this.addUpdater(fn, {
+      // The field's function and a function as clock are read by their own `hashExtra`; without one a hold is drawn every time.
+      hashExtra: (print: Pick<Fingerprinter, "mobject" | "value"> = new Fingerprinter()) =>
+        `tvvf:${read ? `${read()}:${print.value(this._clockSource, "time")}` : this._clock.t}:${print.value(this.timeFunc, "timeFunc")}:${print.value(this._arrowConfig)}`,
+      index,
+    });
   }
 
   /**
@@ -665,7 +673,11 @@ export class StreamLines extends VectorField {
       },
     };
     this._flow = flow;
-    this.addUpdater(flow.updater, { hashExtra: () => `${flow.elapsed}:${flow.speed}` });
+    this.addUpdater(flow.updater, {
+      // Each line's animation holds the whole line; on screen is only the part that flows.
+      hashExtra: (print: Pick<Fingerprinter, "mobject" | "value"> = new Fingerprinter()) =>
+        `${flow.elapsed}:${flow.speed}:${this.virtualTime}:${print.value((this.streamLines as any[]).map((line) => [flow.t0.get(line), line.duration, line.anim]))}`,
+    });
     this.flowSpeed = flowSpeed;
     this.timeWidth = timeWidth;
     return this;
@@ -791,6 +803,9 @@ class StreamLineSettle extends Animation {
     this.create = new Create(line, { runTime: cfg.creationRunTime, rateFunc: easeOutSine });
     this.origOpacity = line.strokeOpacity ?? 1;
   }
+
+  /** Cache-key text: the line's own animation is a field of the line, not of this. */
+  _hashExtra(print: Pick<Fingerprinter, "value">): string { return print.value(this.mobject.anim); }
 
   begin(): this {
     this.started = true;

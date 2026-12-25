@@ -1245,7 +1245,10 @@ There are two modes, chosen by the `time` option:
 | Use it for | Code ported from ManimGL | Studio scrubbing, `renderParallel`, anything that seeks |
 
 In both modes the updater carries `hashExtra`, so a cached hold is not reused
-for a different time.
+for a different time. The field function and a function used as clock cannot be
+read, so holds of such a field are drawn on every render unless the function
+has a `hashExtra` property ([cli.md](cli.md), "Segments that are drawn every
+time").
 
 - `field.time` reads the time the arrows are drawn at; `setTime(t)` (or
   assigning `field.time`) redraws at `t`, and `incrementTime(dt)` adds to it.
