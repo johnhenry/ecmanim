@@ -248,6 +248,7 @@ that plays `factory()` again and again.
 ```js
 import { renderStill } from "@johnhenry/ecmanim/node";
 await renderStill(MyScene, { output: "poster.png", time: 1.5 }); // or { frame: 45 }
+// time: seconds in the video at the frame rate a render has; past the end, the scene as construct() leaves it
 
 import { registerComposition, compositionsToJSON } from "@johnhenry/ecmanim";
 registerComposition("intro", IntroScene, { fps: 30, width: 1920, height: 1080 });

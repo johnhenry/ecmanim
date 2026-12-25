@@ -332,6 +332,8 @@ explicitly.
 
 `-r WxH` / `--resolution` and `--fps` override the preset's dimensions/fps.
 
+Another name is ignored, with a warning.
+
 From code, the same table is `QUALITY_PRESETS` in `@johnhenry/ecmanim/node`, a
 record of `{ pixelWidth, pixelHeight, fps }` by preset name
 (`QUALITY_PRESETS.high.fps` is 60). `resolveConfig(overrides?)` returns the

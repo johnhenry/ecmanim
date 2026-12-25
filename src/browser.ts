@@ -5,7 +5,7 @@
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
-import { QUALITIES } from "./index.ts";
+import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { drainRecorder } from "./recorder_drain.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
@@ -97,7 +97,7 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   if (!canvas) throw new Error("browser play() requires an options.canvas element");
   signal?.throwIfAborted();
 
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? canvas.width ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? canvas.height ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -172,7 +172,7 @@ export async function loadImage(src: any) {
 // Record a scene to a WebM Blob (offline, as fast as the browser allows).
 //   const blob = await record(MyScene, { quality: "high" });
 export async function record(sceneOrConstruct: any, options: BrowserOptions = {}) {
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -254,7 +254,7 @@ async function driveFrames(
   options: BrowserOptions,
   onFrame: (ctx: any, canvas: any, frame: number) => void | Promise<void>,
 ) {
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -348,7 +348,7 @@ export async function recordMp4(sceneOrConstruct: any, options: BrowserOptions =
     throw new Error("recordMp4() requires the WebCodecs API (VideoEncoder/VideoFrame) — unavailable in this environment");
   }
 
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -447,7 +447,7 @@ async function recordWith(
     throw new Error(`record${kind === "apng" ? "Apng" : "Zip"}() is browser-only: needs a document or options.canvas`);
   }
   const { createFrameEncoder } = await import("./encoders/index.ts");
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const width = options.pixelWidth ?? q.pixelWidth;
   const height = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
