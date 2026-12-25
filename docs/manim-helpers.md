@@ -1145,8 +1145,8 @@ const code = await loadCode("src/main.rs", { theme: "nord" }); // language from 
   `Rectangle`, and `buff`, the room around the code (default 0.3).
 - `paragraphConfig` (CE's `paragraph_config`) has the `Text` options; it is the same as
   giving them directly, and wins over those. A colour in it is ignored, as in CE.
-- `loadCode(path, config)` (CE's `code_file`) reads a file in Node and fetches a URL in the
-  browser. `codeLanguageOf(fileName)` is how it picks the language.
+- `loadCode(path, config)` (CE's `code_file`) reads a file in Node (or fetches an
+  `http(s)` URL) and fetches a URL in the browser. `codeLanguageOf(fileName)` is how it picks the language.
 
 ## `Code` line numbers from an offset
 
