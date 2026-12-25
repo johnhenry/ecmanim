@@ -107,11 +107,15 @@ export function createFfmpegEncoder(opts: any) {
   let error: Error | undefined;
   let exited = false;
   let finished = false;
+  // process.exit() in a scene, or a worker that ends early: nobody calls abort().
+  const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
+  process.once("exit", onExit);
   ff.on("error", (e) => { error ??= e; });
   ff.stdin.on("error", (e) => { error ??= e; });
   const closed = new Promise<Error | undefined>((resolve) => {
     ff.once("close", (code) => {
       exited = true;
+      process.off("exit", onExit);
       if (code !== 0) error ??= new Error("ffmpeg partial exited " + code);
       resolve(error);
     });
