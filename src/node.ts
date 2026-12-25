@@ -2,19 +2,19 @@
 // ffmpeg. This is the "runs everywhere manim runs" path.
 
 /// <reference types="node" />
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
-import { dirname, resolve, join, basename } from "node:path";
+import { dirname, resolve, join } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
-import { findQuality, qualityOrMedium } from "./core/quality.ts";
+import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
 import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
-import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
+import { createFfmpegEncoder, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
+import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
@@ -587,47 +587,8 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // Refuse a bad encoderPreset / crf / threads before anything is built.
   const encoderSettings = resolveEncoderSettings(options);
 
-  // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
-  // scene may expose a static `schema` (validates options.params) and/or a
-  // static/instance `calculateMetadata` computing fps/width/height. Its result
-  // is a fallback layer below explicit options.
-  let sceneMeta: any = {};
-  let resolvedParams: Record<string, any> | undefined;
-  try {
-    const { resolveSceneMetadata } = await import("./scene/scene_params.ts");
-    const resolved = await resolveSceneMetadata(sceneOrConstruct, options.params);
-    sceneMeta = resolved.metadata ?? {};
-    if (options.params !== undefined) resolvedParams = resolved.params;
-  } catch (e) {
-    if (options.params !== undefined) throw e; // opted in -> surface schema errors
-  }
-
-  // Resolve dimensions / fps: resolution > pixel* > quality preset. We use the
-  // layered config so a loaded manim.config file's defaults participate, but
-  // explicit options always win.
-  const preset = findQuality(options.quality);
-  const q = preset ?? qualityOrMedium();
-  let pixelWidth = options.pixelWidth ?? sceneMeta.width ?? manimConfig.pixelWidth ?? q.pixelWidth;
-  let pixelHeight = options.pixelHeight ?? sceneMeta.height ?? manimConfig.pixelHeight ?? q.pixelHeight;
-  if (preset) {
-    pixelWidth = options.pixelWidth ?? preset.pixelWidth;
-    pixelHeight = options.pixelHeight ?? preset.pixelHeight;
-  }
-  if (options.resolution) { [pixelWidth, pixelHeight] = options.resolution; }
-  // Phase 1: style/aspect presets. Aspect ratio overrides dimensions; the style
-  // preset supplies a background/font look. Explicit options still win.
-  const { resolveStyle, resolveAspectRatio } = await import("./core/presets.ts");
-  const stylePreset = resolveStyle(options.style);
-  if (options.aspectRatio) {
-    const ar = resolveAspectRatio(options.aspectRatio, options.pixelHeight ?? undefined);
-    if (ar) {
-      pixelWidth = options.pixelWidth ?? ar.pixelWidth;
-      pixelHeight = options.pixelHeight ?? ar.pixelHeight;
-    }
-  }
-  const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
-
-  const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+  // Shared with node-parallel.ts.
+  const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(sceneOrConstruct, options);
   const transparent = options.transparent ?? false;
   const saveLastFrame = options.saveLastFrame ?? false;
   const disableCaching = options.disableCaching ?? manimConfig.disable_caching ?? false;
@@ -648,7 +609,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // gate. This unifies font/MathJax warm-up with any user delayRender() calls so
   // render() only proceeds once every registered asset has resolved.
   const { delayRenderUntil, waitForRender } = await import("./core/async_gate.ts");
-  delayRenderUntil(loadVectorFont(options.vectorFont ?? stylePreset?.font ?? "sans-serif").catch(() => null), "font"); // for VText
+  delayRenderUntil(loadVectorFont(vectorFont ?? "sans-serif").catch(() => null), "font"); // for VText
   // Warm MathJax so MathTex(...) construction is synchronous inside construct().
   delayRenderUntil(import("./mobject/mathtex.ts").then((m) => m.initMathTex()).catch(() => null), "mathjax");
   await waitForRender();
@@ -688,17 +649,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
 
-  // A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene
-  // swaps in a ThreeDCamera) — the renderer was bound to the camera built
-  // above, so without re-binding, 3D scenes silently rendered with no
-  // projection (found by the 3b1b sphere-unwrap recreation). Re-point the
-  // renderer and carry the resolution/background onto the upgraded camera.
-  if (scene.camera && scene.camera !== camera) {
-    scene.camera.pixelWidth = pixelWidth;
-    scene.camera.pixelHeight = pixelHeight;
-    if (!scene.camera.background) scene.camera.background = background;
-    (renderer as any).camera = scene.camera;
-  }
+  adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
   return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, scene };
 }
 
@@ -1017,10 +968,7 @@ async function renderPrepared(
       if (verbose && pruned.removed.length) console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
 
-    if (scene.sounds && scene.sounds.length) {
-      await muxAudio(outPath, scene.sounds, format, verbose);
-    }
-    if (saveSections) await writeSections(scene, outPath, format, verbose);
+    await addSoundAndSections(scene, outPath, { format, saveSections, verbose });
 
     if (verbose) {
       console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
@@ -1045,10 +993,7 @@ async function renderPrepared(
     throw err;
   }
 
-  if (scene.sounds && scene.sounds.length) {
-    await muxAudio(outPath, scene.sounds, format, verbose);
-  }
-  if (saveSections) await writeSections(scene, outPath, format, verbose);
+  await addSoundAndSections(scene, outPath, { format, saveSections, verbose });
 
   if (verbose) {
     console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);
@@ -1068,75 +1013,6 @@ export function flushCache(outputOrDir: string): void {
   } catch { dir = dirname(p); }
   const partial = existsSync(join(p, "partial")) ? join(p, "partial") : join(dirname(p), "partial");
   if (existsSync(partial)) rmSync(partial, { recursive: true, force: true });
-}
-
-// Write each section to media/sections/<name>.<ext> and a <Scene>.json index in
-// manim's sections format: [{ name, type, video, id, ... }].
-async function writeSections(scene: Scene, outPath: string, format: string, verbose: boolean): Promise<void> {
-  scene.finalizeSections();
-  if (!scene.sections || scene.sections.length === 0) return;
-  const ext = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
-  const sectionsDir = join(dirname(outPath), "sections");
-  mkdirSync(sectionsDir, { recursive: true });
-  const sceneName = basename(outPath).replace(/\.[^.]+$/, "");
-  const fps = scene.fps;
-  const index: any[] = [];
-  for (const sec of scene.sections) {
-    const videoName = `${sceneName}_${String(sec.id).padStart(4, "0")}.${ext}`;
-    const videoPath = join(sectionsDir, videoName);
-    const start = sec.startFrame / fps;
-    const dur = Math.max(0, (sec.endFrame - sec.startFrame) / fps);
-    // Extract the section's time range from the full output (re-encode to be safe).
-    const args = ["-y", "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), videoPath];
-    await runFfmpeg(args, verbose, false);
-    index.push({
-      name: sec.name,
-      type: sec.type,
-      video: videoName,
-      codec_name: format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
-      width: scene.camera?.pixelWidth ?? 0,
-      height: scene.camera?.pixelHeight ?? 0,
-      avg_frame_rate: `${fps}/1`,
-      duration: dur,
-      nb_frames: sec.endFrame - sec.startFrame,
-      id: sec.id,
-    });
-  }
-  writeFileSync(join(sectionsDir, `${sceneName}.json`), JSON.stringify(index, null, 2));
-  if (verbose) console.log(`✓ Wrote ${index.length} section(s) -> ${sectionsDir}`);
-}
-
-// Overlay scheduled audio clips onto a rendered video with ffmpeg (delay each to
-// its start time, apply gain, mix, and remux keeping the video stream as-is).
-async function muxAudio(videoPath: string, sounds: any[], format: string, verbose: boolean) {
-  const inputs = ["-i", videoPath];
-  const filters: string[] = [];
-  const labels: string[] = [];
-  sounds.forEach((s: any, i: number) => {
-    inputs.push("-i", resolve(s.file));
-    const d = Math.max(0, Math.round((s.time ?? 0) * 1000));
-    filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${s.gain ?? 1}[a${i}]`);
-    labels.push(`[a${i}]`);
-  });
-  const filterComplex = sounds.length === 1
-    ? filters[0]
-    : `${filters.join(";")};${labels.join("")}amix=inputs=${sounds.length}:normalize=0[aout]`;
-  const audioLabel = sounds.length === 1 ? "[a0]" : "[aout]";
-  const audioCodec = format === "webm" ? "libopus" : "aac";
-  const tmp = videoPath.replace(/(\.[^.]+)$/, ".withaudio$1");
-
-  const args = [
-    "-y", ...inputs,
-    "-filter_complex", filterComplex,
-    "-map", "0:v", "-map", audioLabel,
-    "-c:v", "copy", "-c:a", audioCodec, tmp,
-  ];
-  await new Promise<void>((res, rej) => {
-    const ff = spawn("ffmpeg", args, { stdio: ["ignore", "inherit", verbose ? "inherit" : "ignore"] });
-    ff.on("close", (code: number) => (code === 0 ? res() : rej(new Error("ffmpeg audio mux exited " + code))));
-    ff.on("error", rej);
-  });
-  renameSync(tmp, videoPath);
 }
 
 // Load a bitmap for ImageMobject (Node: via @napi-rs/canvas).

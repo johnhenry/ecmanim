@@ -645,7 +645,10 @@ async function cmdRender(args: any) {
     if (workers > 1 && ranged) {
       console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
     }
-    if (workers > 1 && !ranged) {
+    if (workers > 1 && !ranged && saveLastFrame) {
+      console.error("note: -s renders sequentially; --workers is ignored for the last frame.");
+    }
+    if (workers > 1 && !ranged && !saveLastFrame) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), name, {
         outPath: output,
@@ -657,7 +660,9 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        transparent,
         ...(disableCaching ? { disableCaching } : {}),
+        ...(saveSections ? { saveSections } : {}),
         ...maxFilesCachedOpt,
         ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
@@ -682,7 +687,7 @@ async function cmdRender(args: any) {
       uptoAnimationNumber,
       ...(disableCaching ? { disableCaching } : {}),
       ...maxFilesCachedOpt,
-      saveSections,
+      ...(saveSections ? { saveSections } : {}),
       ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,
     });
