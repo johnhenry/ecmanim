@@ -65,6 +65,22 @@ test("workers and the options of render()", { timeout: 480_000 }, async (t) => {
     for (const f of list.filter((x) => x.endsWith(".mp4"))) assert.deepEqual(probe(join(two.folder, "sections", f)), probe(join(one.folder, "sections", f)));
   });
 
+  await t.test("a gif of a scene with sound: a note instead of an error", async () => {
+    const notes: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: any[]) => { notes.push(args.join(" ")); };
+    try {
+      const { one, two } = await both("Sounds", { ...base, format: "gif" }, "gif");
+      assert.equal(two.res.workers, 2);
+      for (const { file, folder } of [one, two]) {
+        assert.deepEqual(probe(file).streams.map((s: any) => s.codec_name), ["gif"]);
+        assert.deepEqual(readdirSync(folder).filter((f) => f.includes("withaudio")), []);
+      }
+      assert.equal(pixels(two.file, "rgb24"), pixels(one.file, "rgb24"));
+    } finally { console.warn = warn; }
+    assert.equal(notes.filter((n) => /a gif has no sound/.test(n)).length, 2);
+  });
+
   await t.test("sections from the config, and in the fallback to one worker", async () => {
     for (const workers of [1, 2]) {
       const out = join(dir, `config${workers}`, "v.mp4");
