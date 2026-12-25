@@ -226,7 +226,7 @@ test("repeat multiplies the points and keeps the shape", () => {
 
 test("surround replaces then scales by (length + buff) / length (CE surround)", () => {
   const target = new Rectangle({ width: 4, height: 2 }).shift([3, 1, 0]);
-  const ring = new Circle({ radius: 1 });
+  const ring = new Square({ sideLength: 2 }); // Circle has its own surround, as in CE
   assert.equal(ring.surround(target), ring);
   near(ring.getCenter(), [3, 1, 0], 1e-6);
   close(ring.getWidth(), 4.25, 1e-6);
