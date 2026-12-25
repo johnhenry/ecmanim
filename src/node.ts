@@ -965,7 +965,7 @@ async function renderPrepared(
       if (verbose && pruned.removed.length) console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
 
-    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, verbose });
+    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
 
     if (verbose) {
       console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
@@ -989,7 +989,7 @@ async function renderPrepared(
     throw err;
   }
 
-  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, verbose });
+  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
 
   if (verbose) {
     console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);

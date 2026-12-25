@@ -516,7 +516,7 @@ async function renderSegments(
   }
   await joinPartials(concatList, r.outPath, { partialFormat: encoding.partialFormat, fps: r.fps, verbose });
 
-  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, watermark: options.watermark, verbose });
+  await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, watermark: options.watermark, flattened: encoding.flatten, verbose });
 
   // max_files_cached (#146): off unless set. Runs here only, after every worker
   // has finished and the output is written, so no worker's partial is removed
