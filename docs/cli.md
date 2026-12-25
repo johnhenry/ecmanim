@@ -384,6 +384,8 @@ ffmpeg's concat demuxer into the final video — so editing one animation only
 re-renders that animation.
 
 - `--disable_caching` — render everything fresh, no partials reused or written.
+  With `--workers` the segments are kept in a temporary directory until the
+  video is put together.
 - `--flush_cache` — delete the `partial/` directory before rendering.
 
 From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what

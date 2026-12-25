@@ -25,7 +25,7 @@
 // caller should use node.ts render() for those.
 
 /// <reference types="node" />
-import { mkdirSync, existsSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import os from "node:os";
@@ -63,6 +63,7 @@ export interface RenderParallelOptions {
   resolution?: [number, number];
   workers?: number;
   verbose?: boolean;
+  /** Draw every segment anew and leave the partial cache alone, as RenderOptions.disableCaching does. */
   disableCaching?: boolean;
   /** Cap on the files kept in `<output dir>/partial`; same contract as
    *  RenderOptions.maxFilesCached. Pruning runs once, in the main thread,
@@ -119,7 +120,7 @@ interface Resolved {
   encoderSalt: string;
 }
 
-function resolveRender(options: RenderParallelOptions): Resolved {
+function resolveRender(options: RenderParallelOptions, partialDir?: string): Resolved {
   const preset = findQuality(options.quality);
   const q = preset ?? qualityOrMedium();
   let pixelWidth = options.pixelWidth ?? manimConfig.pixelWidth ?? q.pixelWidth;
@@ -138,7 +139,7 @@ function resolveRender(options: RenderParallelOptions): Resolved {
   const partialExt = partialExtension(format);
 
   const outPath = resolve(options.outPath ?? options.output ?? (format === "apng" || format === "zip" ? `output.${format}` : "output.mp4"));
-  const cacheDir = join(dirname(outPath), "partial");
+  const cacheDir = partialDir ?? join(dirname(outPath), "partial");
   const encoderSettings = resolveEncoderSettings(options);
   const encoderSalt = encoderCacheSalt(format, encoderSettings);
   return { fps, pixelWidth, pixelHeight, background, format, partialExt, outPath, cacheDir, encoderSettings, encoderSalt };
@@ -226,8 +227,11 @@ export async function renderSegmentRange(
   options: RenderParallelOptions,
   /** Registered-font cache salt of the main thread; default: this thread's own. */
   fontSalt?: string,
+  /** An existing directory for this render alone, used instead of the cache (`disableCaching`). */
+  partialDir?: string,
 ): Promise<{ encoded: number; reused: number }> {
-  const r = resolveRender(options);
+  const r = resolveRender(options, partialDir);
+  const disableCaching = options.disableCaching ?? manimConfig.disable_caching ?? false;
   const verbose = options.verbose ?? false;
   const assigned = new Set(assignedIndices);
 
@@ -258,9 +262,9 @@ export async function renderSegmentRange(
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
-  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
+  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath, partialDir !== undefined);
 
-  mkdirSync(r.cacheDir, { recursive: true });
+  if (partialDir === undefined) mkdirSync(r.cacheDir, { recursive: true });
 
   const { scene, run } = buildScene(target, { fps: r.fps, camera, ...(params !== undefined ? { params } : {}) });
 
@@ -283,7 +287,7 @@ export async function renderSegmentRange(
     // Ours: check the cache. If the partial already exists, skip re-encoding.
     segPath = names.segment(rec);
     // A segment that is rendered every time: drop the partial an earlier render left under its key.
-    if (rec.uncached) rmSync(segPath, { force: true });
+    if (rec.uncached || disableCaching) rmSync(segPath, { force: true });
     if (existsSync(segPath)) {
       reused++;
       return { skip: true };
@@ -319,8 +323,26 @@ export async function renderParallel(
   sceneExportName: string,
   options: RenderParallelOptions = {},
 ): Promise<{ outPath: string; segments: number; workers: number; reused: number; timeline?: string }> {
+  if (!(options.disableCaching ?? manimConfig.disable_caching)) return renderSegments(sceneModulePath, sceneExportName, options);
+  // The workers hand their segments over as files, so without the cache they
+  // need another place for them (#329).
+  const partialDir = mkdtempSync(join(os.tmpdir(), "ecmanim-partial-"));
+  try {
+    return await renderSegments(sceneModulePath, sceneExportName, { ...options, disableCaching: true }, partialDir);
+  } finally {
+    // Retried: the ffmpeg of a stopped worker can still be closing its file.
+    rmSync(partialDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+}
+
+async function renderSegments(
+  sceneModulePath: string,
+  sceneExportName: string,
+  options: RenderParallelOptions,
+  partialDir?: string,
+): Promise<{ outPath: string; segments: number; workers: number; reused: number; timeline?: string }> {
   const verbose = options.verbose ?? false;
-  const r = resolveRender(options);
+  const r = resolveRender(options, partialDir);
   const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
   const workers = Math.max(1, Math.floor(options.workers ?? Math.max(1, os.cpus().length - 2)));
 
@@ -343,7 +365,7 @@ export async function renderParallel(
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt + fontOptionCacheSalt(options.fonts);
-  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
+  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath, partialDir !== undefined);
 
   const manifest: SegmentRecord[] = await discoverSegments(
     () => target,
@@ -357,7 +379,8 @@ export async function renderParallel(
   // too few segments, or a single worker. Also covers segmentCount === 0, and
   // segments that are all too short to draw a frame.
   const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
-  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
+  // Numbered PNG files are written by the sequential render only.
+  if (workers <= 1 || r.format === "png-sequence" || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
     if (verbose) {
       console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
     }
@@ -377,6 +400,7 @@ export async function renderParallel(
       vectorFont: options.vectorFont,
       fonts: options.fonts,
       ...(options.maxFilesCached !== undefined ? { maxFilesCached: options.maxFilesCached } : {}),
+      ...(options.disableCaching !== undefined ? { disableCaching: options.disableCaching } : {}),
       params: options.params,
       onProgress: options.onProgress,
       ...(options.timeline ? { timeline: options.timeline } : {}),
@@ -395,6 +419,7 @@ export async function renderParallel(
   const buckets = partitionSegments(manifest, workers);
 
   mkdirSync(r.cacheDir, { recursive: true });
+  mkdirSync(dirname(r.outPath), { recursive: true });
   // Frames drawn outside a segment are never reused, so none may be left over.
   for (let i = -1; i < segmentCount; i++) rmSync(names.loose(i), { force: true });
 
@@ -428,6 +453,7 @@ export async function renderParallel(
   let totalReused = 0;
   let segmentsDone = 0;
   options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
+  const started: Worker[] = [];
   const results = await Promise.all(jobs.map(({ indices }) =>
     new Promise<{ encoded: number; reused: number }>((res, rej) => {
       const w = new Worker(thisFileUrl, {
@@ -440,10 +466,12 @@ export async function renderParallel(
           // Families registered with registerFont() in this thread (#137).
           registeredFonts,
           fontSalt,
+          partialDir,
           // A worker has its own `config`; every thread must count frames alike.
           frameRounding: manimConfig.frame_rounding,
         },
       });
+      started.push(w);
       w.once("message", (m: any) => {
         if (m && m.ok) {
           segmentsDone += indices.length;
@@ -454,7 +482,11 @@ export async function renderParallel(
       w.once("error", rej);
       w.once("exit", (code) => { if (code !== 0) rej(new Error(`worker exited ${code}`)); });
     }),
-  ));
+  )).catch(async (err) => {
+    // renderParallel() removes the directory next: nobody may still write to it.
+    if (partialDir !== undefined) await Promise.all(started.map((w) => w.terminate()));
+    throw err;
+  });
   for (const res of results) totalReused += res.reused;
 
   // 4. Concat the manifest's partials in play order, each followed by the
@@ -472,7 +504,7 @@ export async function renderParallel(
   // max_files_cached (#146): off unless set. Runs here only, after every worker
   // has finished and the output is written, so no worker's partial is removed
   // before it is concatenated; this render's own partials are always kept.
-  if (maxFilesCached !== null) {
+  if (maxFilesCached !== null && partialDir === undefined) {
     const pruned = prunePartialCache(r.cacheDir, maxFilesCached, concatList);
     if (verbose && pruned.removed.length) console.log(`[parallel] pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
   }
@@ -519,7 +551,7 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
   if (wd.frameRounding !== undefined) manimConfig.frame_rounding = wd.frameRounding;
-  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt)
+  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));
 }
