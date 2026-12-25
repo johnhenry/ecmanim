@@ -455,6 +455,33 @@ CE's options on the indication animations. Without them nothing changes:
 `Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
 `timeWidth` is ignored when the shape fades, both as in CE.
 
+### Letters that keep their shape in a Transform
+
+```js
+await scene.play(new Transform(new Text("S"), new Text("T"), { matchStarts: true }));
+```
+
+`Transform` moves the first point of an outline to the first point of the target's outline.
+Where one letter starts at the top and the other at the bottom, the shape twists and gets thin
+on the way. With `matchStarts: true`, every closed outline of the target starts where its points
+are nearest to those of the outline it comes from, each measured from its own middle. Above
+without the option, below with it:
+
+![The letter S turning into a T in six steps, twice. Without the option it folds over and gets thin in the middle; with matchStarts it stays about as thick as the letters.](assets/transform-match-starts.png)
+
+- It is off by default, because a turn is lost with it: a square moved to itself a quarter turn
+  on does not move at all, also with `square.animate({ matchStarts: true }).rotate(Math.PI / 2)`
+  or `ApplyMatrix`. Leave it out for turns, or use `Rotate`.
+- It works with `Transform` and the classes made from it, such as `ReplacementTransform`,
+  `TransformFromCopy`, `ClockwiseTransform` and `ApplyMatrix`, with the `TransformMatching...`
+  classes (for the parts they morph) and with `.animate({ matchStarts: true })`.
+  `TransformAnimations`, `FadeIn`, `FadeTransform`, `ApplyMethod` and `matchTex` ignore it.
+- Open lines keep their start, and so does an outline drawn with a stroke that stops short of its
+  start. Where a stroke has dashes (`setDash()`) or is drawn in part (`strokeStart`, `strokeEnd`)
+  when the animation begins, on either side, nothing is moved, as the dashes would jump. Outlines that run in opposite directions are not turned round, so those still fold over.
+- After the animation the outlines start where the target's do, so a `Create` that follows is the
+  same as without it.
+
 ### Matching strings, and two animations in one
 
 ```js

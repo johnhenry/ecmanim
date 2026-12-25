@@ -22,6 +22,18 @@ export interface AnimationConfig {
   pathArc?: number;
   /** Explicit path function; overrides pathArc when given. */
   pathFunc?: PathFunc;
+  /**
+   * For `Transform` and what is made of it: let every closed outline of the
+   * target start where its points are nearest to those of the outline it comes
+   * from (each measured from its own middle), instead of at its first point.
+   * Letters and other shapes then twist less on the way. A turn disappears
+   * with it: a square to itself, a quarter turn on, does not move, also with
+   * `.animate({ matchStarts: true }).rotate(...)`, `ApplyMatrix` or
+   * `ClockwiseTransform`. Outlines with dashes or with a stroke drawn in part
+   * keep their start. `FadeIn`, `FadeTransform`, `ApplyMethod`, `matchTex` and
+   * `TransformAnimations` ignore it. Default false.
+   */
+  matchStarts?: boolean;
   /** When true (default), Scene.play suspends the mobject's updaters while the anim runs. */
   suspendMobjectUpdating?: boolean;
   /**
@@ -336,6 +348,11 @@ export class Animation {
 }
 
 // --- transform-style animations -------------------------------------------
+
+// `matchStarts`: by place in the family, the points of the source and the target as they are without it.
+// Kept beside the animations, as their fields are part of the cache key.
+const ownStarts = new WeakMap<object, Map<number, [number[][], number[][]]>>();
+
 export class Transform extends Animation {
   target: any;
   replace: boolean;
@@ -345,6 +362,8 @@ export class Transform extends Animation {
   pathFunc: PathFunc | null;
   /** Only there when the families had to be made alike, so that other cache keys stay as they are. */
   private declare _aligned?: true;
+  /** `matchStarts`; only there when it is on, for the same reason. */
+  declare matchStarts?: true;
 
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig & { replace?: boolean } = {}) {
     super(mobject, config);
@@ -353,6 +372,7 @@ export class Transform extends Animation {
     this.pathArc = config.pathArc ?? 0;
     // Explicit pathFunc wins; else derive from pathArc (straight when 0).
     this.pathFunc = config.pathFunc ?? (this.pathArc !== 0 ? pathAlongArc(this.pathArc) : null);
+    if (config.matchStarts) this.matchStarts = true;
   }
 
   setup(): void {
@@ -361,7 +381,12 @@ export class Transform extends Animation {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
       if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
-      this.startCopy._alignBoth(this.targetCopy);
+      const own = new Map<number, [number[][], number[][]]>();
+      const align = (a: any, b: any, i: number): void => {
+        const points = a._alignBoth(b, this.matchStarts);
+        if (points) own.set(i, points);
+      };
+      align(this.startCopy, this.targetCopy, 0);
       // FAMILY members must align too: interpolate() walks the families in
       // parallel and truncates each pair to min(points.length), so a VGroup
       // whose children had mismatched counts kept only the leading fraction
@@ -373,8 +398,10 @@ export class Transform extends Animation {
       for (let i = 0; i < n; i++) {
         const a = startFam[i], b = targetFam[i];
         if (a === this.startCopy || b === this.targetCopy) continue;
-        if (a.alignPointsWith && b.alignPointsWith && (a.points.length !== b.points.length || String(a.subpathStarts) !== String(b.subpathStarts))) a._alignBoth(b);
+        if (a.alignPointsWith && b.alignPointsWith && (this.matchStarts || a.points.length !== b.points.length || String(a.subpathStarts) !== String(b.subpathStarts))) align(a, b, i);
       }
+      if (own.size) ownStarts.set(this, own);
+      else ownStarts.delete(this);
       // Reset the live mobject to the aligned start geometry (family-deep).
       const liveFam = this.mobject.getFamily?.() ?? [this.mobject];
       const alignedFam = this.startCopy.getFamily?.() ?? [this.startCopy];
@@ -409,6 +436,13 @@ export class Transform extends Animation {
         const moved = this.pathFunc(sp.slice(0, n), tp.slice(0, n), alpha);
         for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
       }
+    }
+    // At either end the outlines are the source's or the target's own again, for
+    // what comes next: a stroke, a Create. Also when a there-and-back ends here.
+    const own = this.matchStarts && ownStarts.get(this), end = Math.abs(alpha) < 1e-9 ? 0 : Math.abs(alpha - 1) < 1e-9 ? 1 : null;
+    if (own && end !== null) {
+      const live = this.mobject.getFamily();
+      for (const [i, points] of own) if (live[i]?.points.length === points[end].length) live[i].points = points[end].map((p) => [...p]);
     }
   }
 }
