@@ -138,7 +138,7 @@ export class Color {
 
   static fromHex(hex: string): Color {
     let h = hex.trim().replace(/^#/, "");
-    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    if (h.length === 3 || /^[0-9a-f]{4}$/i.test(h)) h = h.split("").map((c) => c + c).join("");
     const int = parseInt(h.slice(0, 6), 16);
     const r = ((int >> 16) & 255) / 255;
     const g = ((int >> 8) & 255) / 255;
@@ -248,7 +248,7 @@ export class Color {
 
   /** The colour as a 24-bit integer 0xRRGGBB, alpha dropped (manim's `ManimColor.to_integer`). */
   toInteger(): number {
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
     return (to255(this.r) << 16) | (to255(this.g) << 8) | to255(this.b);
   }
 
@@ -276,13 +276,13 @@ export class Color {
 
   toRGBAString(alphaOverride: number | null = null): string {
     const a = alphaOverride == null ? this.a : alphaOverride;
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
-    return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${a})`;
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
+    return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${Number.isNaN(a) ? 0 : a})`;
   }
 
   /** `#rrggbb`, or `#rrggbbaa` when `withAlpha` is true (manim's `ManimColor.to_hex`). */
   toHex(withAlpha = false): string {
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
     const hx = (x: number) => to255(x).toString(16).padStart(2, "0");
     return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}${withAlpha ? hx(this.a) : ""}`;
   }
@@ -332,7 +332,8 @@ export class Color {
 // Standalone color utility functions (manim's utils/color helpers).
 // ---------------------------------------------------------------------------
 
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+// NaN counts as 0, so that what is written is always a color.
+const clamp01 = (x: number) => (x > 0 ? Math.min(1, x) : 0);
 
 /** Interpolate between two colors in RGB space. Alias for Color.lerp. */
 export function interpolateColor(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color {
