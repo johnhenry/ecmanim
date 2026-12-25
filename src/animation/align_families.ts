@@ -93,7 +93,7 @@ function pointOf(m: VMobject): VMobject {
 }
 
 const SMOOTH = ["opacity", "backgroundStrokeOpacity", "backgroundStrokeWidth"] as const;
-const SWITCHED = ["lineJoin", "lineCap", "fillRule", "zIndex"] as const;
+const SWITCHED = ["lineJoin", "lineCap", "miterLimit", "fillRule", "zIndex"] as const;
 
 function setOrClear(m: any, key: string, value: unknown): void {
   if (value === undefined) delete m[key];
@@ -117,7 +117,7 @@ function walk(live: VMobject, start: VMobject, target: VMobject): void {
     // A new part has these from the target at once: it cannot be seen yet.
     const parts = a.getFamily() as any[], wanted = b.getFamily() as any[];
     parts.forEach((m, k) => {
-      for (const key of ["opacity", "backgroundStrokeWidth", "backgroundStrokeColor", ...SWITCHED]) setOrClear(m, key, wanted[k][key]);
+      for (const key of ["opacity", "backgroundStrokeWidth", "backgroundStrokeColor", "strokeDash", ...SWITCHED]) setOrClear(m, key, wanted[k][key]);
     });
   }
 }
