@@ -11,7 +11,7 @@
 
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
-import { dashInPixels, drawnMiterLimit } from "../core/stroke_dash.ts";
+import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { Camera } from "./CanvasRenderer.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -123,6 +123,7 @@ export class SVGRenderer {
     const W = camera.pixelWidth;
     const H = camera.pixelHeight;
 
+    this._dashBudget = newDashBudget();
     this._gradientDefs = [];
     this._gradientCounter = 0;
     this._filterDefs = [];
@@ -378,17 +379,29 @@ export class SVGRenderer {
     return `<g${uniform ? " " + shared : ""}>${circles.join("")}</g>`;
   }
 
-  // Attributes for a stroke's dashes and miter limit, "" when it has neither.
-  private strokeExtras(mob: any, width: number, startProportion = 0): string {
+  // What the frame has left for dashed strokes, see stroke_dash.ts.
+  private _dashBudget = newDashBudget();
+
+  // Three digits for a share: two decimals would hide a very faint line.
+  private strokeAlpha(alpha: number, share: number): string {
+    return share < 1 ? String(Number((alpha * share).toPrecision(3))) : this.n(alpha);
+  }
+
+  // Attributes for a stroke's dashes and miter limit, "" when it has neither,
+  // and how much of its opacity it keeps (dashes too fine to be drawn).
+  private strokeExtras(mob: any, width: number, startProportion = 0): { extras: string; share: number } {
+    const { camera } = this;
+    const dash = mob.strokeDash
+      ? dashInPixels(mob, { project: (p) => camera.toPixel(p), width: camera.pixelWidth, height: camera.pixelHeight, budget: this._dashBudget }, width * camera.strokeScale(), startProportion)
+      : null;
     let out = "";
     const miterLimit = drawnMiterLimit(mob);
     if (miterLimit) out += ` stroke-miterlimit="${this.n(miterLimit)}"`;
-    const dash = mob.strokeDash ? dashInPixels(mob, (p) => this.camera.toPixel(p), width * this.camera.strokeScale(), startProportion) : null;
-    if (dash) {
+    if (dash && "lengths" in dash) {
       out += ` stroke-dasharray="${dash.lengths.map((v) => this.n(v)).join(" ")}"`;
       if (dash.offset) out += ` stroke-dashoffset="${this.n(dash.offset)}"`;
     }
-    return out;
+    return { extras: out, share: dash && "share" in dash ? dash.share : 1 };
   }
 
   drawVMobject(mob: any): string | null {
@@ -432,11 +445,12 @@ export class SVGRenderer {
       } else {
         attrs.push(`fill="none"`);
       }
+      const { extras, share } = this.strokeExtras(mob, strokeWidth);
       attrs.push(`stroke="${colorToCss(mob.strokeColor, 1)}"`);
       attrs.push(`stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}"`);
-      attrs.push(`stroke-opacity="${this.n(strokeOpacity * opacity)}"`);
+      attrs.push(`stroke-opacity="${this.strokeAlpha(strokeOpacity * opacity, share)}"`);
       attrs.push(`stroke-linejoin="${escapeXml(lineJoin)}"`);
-      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"${this.strokeExtras(mob, strokeWidth)}`);
+      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"${extras}`);
       const d = this.tracePathData(mob, 1);
       if (!d) return null;
       return `<path ${attrs.join(" ")} d="${d}"/>`;
@@ -458,13 +472,14 @@ export class SVGRenderer {
     if (hasStroke) {
       const dStroke = this.tracePathData(mob, proportion, startProportion);
       if (dStroke) {
+        const { extras, share } = this.strokeExtras(mob, strokeWidth, startProportion);
         parts.push(
           `<path fill="none" ` +
           `stroke="${colorToCss(mob.strokeColor, 1)}" ` +
           `stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}" ` +
-          `stroke-opacity="${this.n(strokeOpacity * opacity)}" ` +
+          `stroke-opacity="${this.strokeAlpha(strokeOpacity * opacity, share)}" ` +
           `stroke-linejoin="${escapeXml(lineJoin)}" ` +
-          `stroke-linecap="${escapeXml(lineCap)}"${this.strokeExtras(mob, strokeWidth, startProportion)} d="${dStroke}"/>`,
+          `stroke-linecap="${escapeXml(lineCap)}"${extras} d="${dStroke}"/>`,
         );
       }
     }

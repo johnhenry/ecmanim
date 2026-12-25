@@ -228,14 +228,67 @@ test("an offset beyond a long pattern shows the same as within it", () => {
   }
 });
 
-test("dashes too fine to be seen are a solid line, also for a very wide stroke", () => {
-  assert.ok(attr(line({ strokeWidth: 4 }).setDash(0.03), "stroke-dasharray"), "0.6 px for a dash and its gap");
-  assert.equal(attr(line({ strokeWidth: 4 }).setDash(0.02), "stroke-dasharray"), undefined, "0.4 px");
+test("dashes too fine to be seen are a line as faint as they are on average", () => {
+  const dashes = (m: VMobject) => [attr(m, "stroke-dasharray") !== undefined, Number(attr(m, "stroke-opacity"))];
+  const thin = (lengths: number[], config = {}) => line({ strokeWidth: 4, ...config }).setDash(lengths);
+  assert.deepEqual(dashes(thin([0.03])), [true, 1], "0.6 px for a dash and its gap");
+  assert.deepEqual(dashes(thin([0.02])), [false, 0.5], "0.4 px");
+  assert.deepEqual(dashes(thin([0.004, 0.036])), [false, 0.1]);
+  assert.deepEqual(dashes(thin([0.004, 0.036], { strokeOpacity: 0.5, opacity: 0.5 })), [false, 0.025]);
+  // Caps make the dashes longer, here by the 0.37 px of the stroke's width.
+  assert.deepEqual(dashes(thin([0.004, 0.036], { lineCap: "square" })), [false, 1]);
+  assert.deepEqual(dashes(thin([0.004, 0.036], { lineCap: "round" })), [false, 0.827]);
+  assert.ok(Math.abs(Number(dashes(thin([0.004, 0.036], { lineCap: "square", strokeWidth: 1 }))[1]) - (0.04 + 100 / 1080) / 0.4) < 0.01);
   const wide = line({ strokeWidth: 4000 });
   assert.equal(attr(wide, "stroke-width"), "370.37", "px");
   assert.ok(attr(wide.setDash(0.3), "stroke-dasharray"));
   assert.equal(attr(wide.setDash(0.18), "stroke-dasharray"), undefined);
-  assert.deepEqual(painted(line().setDash(0.02)), [[-50, 50]]);
+  // The picture on both sides of the limit is about as bright.
+  const brightness = (d: number) => {
+    const canvas = createCanvas(200, 100), ctx = canvas.getContext("2d");
+    new CanvasRenderer(ctx as any, camera()).drawVMobject(line().setDash([d, 9 * d]));
+    const row = ctx.getImageData(60, 50, 80, 1).data;
+    return row.reduce((sum, v, i) => sum + (i % 4 === 3 ? v : 0), 0) / 80 / 255;
+  };
+  assert.ok(Math.abs(brightness(0.0049) - 0.1) < 0.01, String(brightness(0.0049)));
+  assert.ok(Math.abs(brightness(0.0052) - 0.1) < 0.06, String(brightness(0.0052)));
+});
+
+/** How many of `mobs` a frame of 1920x1080 draws dashed. */
+const dashedInFrame = (mobs: VMobject[], frames = 1, options = {}) => {
+  const canvas = createCanvas(1920, 1080), ctx = canvas.getContext("2d");
+  const set = ctx.setLineDash.bind(ctx), counts: number[] = [];
+  let count = 0;
+  ctx.setLineDash = (d: number[]) => { if (d.length) count++; set(d); };
+  const renderer = new CanvasRenderer(ctx as any, new Camera({ pixelWidth: 1920, pixelHeight: 1080, ...options } as any));
+  for (let f = 0; f < frames; f++) { count = 0; renderer.renderScene(mobs); counts.push(count); }
+  return counts;
+};
+
+test("a frame has a limit for dashes times stroke width", () => {
+  let d = "M50 50", seed = 1;
+  const next = () => ((seed = (seed * 16807) % 2147483647) % 1000) / 10;
+  for (let i = 0; i < 300; i++) d += `L${next()} ${next()}`;
+  const from = performance.now();
+  for (const width of [90, 300, 1200]) {
+    const two = new SVGMobject(svg(`<path d="${d}" fill="none" stroke="red" stroke-width="${width}" pathLength="9990" stroke-dasharray=".5"/>`.repeat(2), 'viewBox="0 0 100 100"'), { height: 8 });
+    assert.deepEqual([two.submobjects.length, ...dashedInFrame([two])], [2, 0]);
+  }
+  assert.ok(performance.now() - from < 10_000, "took 33 s");
+  // Each within the limit, together not: the first ones are dashed, the same in every frame.
+  const lines = () => Array.from({ length: 40 }, (_, i) => new Line([-5, i / 10 - 2, 0], [5, i / 10 - 2, 0], { strokeWidth: 30, lineCap: "butt" }).setDash(0.01));
+  const [first, ...others] = dashedInFrame(lines(), 3);
+  assert.ok(first > 5 && first < 40, String(first));
+  assert.deepEqual(others, [first, first]);
+  assert.deepEqual(dashedInFrame(lines().map((m) => new VGroup(m)) as any, 1), [first]);
+  // Ordinary dashes are far from it, also many of them.
+  const plain = Array.from({ length: 500 }, (_, i) => new Line([-7, i / 70 - 3.5, 0], [7, i / 70 - 3.5, 0], { strokeWidth: 2 }).setDash(0.1));
+  assert.deepEqual(dashedInFrame(plain), [500]);
+});
+
+test("dashes outside the picture count little: zooming in keeps them", () => {
+  const long = new Line([-2000, 0, 0], [2000, 0, 0], { strokeWidth: 400, lineCap: "butt" }).setDash(0.5);
+  assert.deepEqual(dashedInFrame([long]), [1]);
 });
 
 test("a shape that takes over another's style takes over that it is solid", async () => {

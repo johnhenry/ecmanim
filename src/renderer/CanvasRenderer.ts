@@ -6,7 +6,7 @@ import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
-import { dashInPixels, drawnMiterLimit } from "../core/stroke_dash.ts";
+import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.ts";
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
@@ -55,6 +55,8 @@ interface StaticCacheEntry {
   cameraFingerprint: string;
   w: number;
   h: number;
+  /** What drawing it took of the frame's time for dashes. */
+  dashCost: number;
 }
 
 export interface CameraConfig {
@@ -377,7 +379,11 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  // What the frame has left for dashed strokes, see stroke_dash.ts.
+  private _dashBudget = newDashBudget();
+
   renderScene(mobjects: any[]): void {
+    this._dashBudget = newDashBudget();
     if (work) work.framesRasterized++;
     // Sync the viewport to an animatable camera frame (no-op when unset).
     this.camera.preRender?.();
@@ -953,9 +959,12 @@ export class CanvasRenderer {
     const cached = this._staticCache.get(mob);
     if (cached && cached.fingerprint === fingerprint && cached.cameraFingerprint === cameraFingerprint && cached.w === w && cached.h === h) {
       this.ctx.drawImage(cached.canvas, minX, minY);
+      // As if drawn again, so that the other strokes look the same in every frame.
+      this._dashBudget.left -= cached.dashCost;
       return;
     }
 
+    const budget = this._dashBudget.left;
     const off = this._renderToOffscreen(mob, pad);
     if (!off) {
       // No synchronous offscreen-canvas backend available -- fall back to
@@ -967,6 +976,7 @@ export class CanvasRenderer {
     this._staticCache.set(mob, {
       canvas: off.canvas, ctx: off.canvas.getContext("2d"),
       fingerprint, cameraFingerprint, w, h,
+      dashCost: budget - this._dashBudget.left,
     });
     this.ctx.drawImage(off.canvas, off.minX, off.minY);
   }
@@ -1365,7 +1375,7 @@ export class CanvasRenderer {
       ctx.lineWidth = bgWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      this._strokeOutline(mob, bgWidth * camera.strokeScale(), startProportion);
+      this._strokeOutline(mob, mob.backgroundStrokeColor, bgOpacity * opacity, bgWidth * camera.strokeScale(), startProportion);
     }
 
     // Main stroke.
@@ -1378,15 +1388,20 @@ export class CanvasRenderer {
       ctx.lineWidth = strokeWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      this._strokeOutline(mob, strokeWidth * camera.strokeScale(), startProportion);
+      this._strokeOutline(mob, mob.strokeColor, strokeOpacity * opacity, strokeWidth * camera.strokeScale(), startProportion);
     }
   }
 
   // ctx.stroke() with the mobject's dashes and miter limit, when it has any.
   // Both are put back, as nothing else here sets them.
-  private _strokeOutline(mob: any, width: number, startProportion: number): void {
+  private _strokeOutline(mob: any, color: Color, alpha: number, width: number, startProportion: number): void {
     const { ctx, camera } = this;
-    const dash = mob.strokeDash ? dashInPixels(mob, (p) => camera.toPixel(p), width, startProportion) : null;
+    const found = mob.strokeDash
+      ? dashInPixels(mob, { project: (p) => camera.toPixel(p), width: camera.pixelWidth, height: camera.pixelHeight, canvas: ctx.canvas?.width > 0 ? ctx.canvas : undefined, budget: this._dashBudget }, width, startProportion)
+      : null;
+    const dash = found && "lengths" in found ? found : null;
+    const share = found && "share" in found ? found.share : 1;
+    if (share < 1) ctx.strokeStyle = color.toRGBAString(alpha * share);
     if (dash) {
       ctx.setLineDash(dash.lengths);
       ctx.lineDashOffset = dash.offset;

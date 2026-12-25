@@ -122,8 +122,13 @@ gradients, and:
   The dashes grow with the picture. Under a `transform` that stretches one axis
   they stay equally long, where a browser stretches them too. One line can
   have 10,000 dashes and one file 20,000; lines beyond that are drawn solid, with a
-  warning. So are dashes too fine to be seen: with their gap under half a pixel on
-  average, or under a hundredth of the stroke's width.
+  warning.
+- Dashes too fine to be seen (a dash and its gap under half a pixel on average, or under
+  a hundredth of the stroke's width) are drawn as a solid line, as faint as the dashes are
+  on average. So are the lines for which a frame has no time left: all dashes in the
+  picture together, times their stroke width in pixels, can be about 500,000 in a
+  1920x1080 frame. Lines are taken in drawing order. 500 lines of 70 thin dashes are
+  far below that.
 
 The 3D camera's depth buffer and the Three.js renderer do not use these stroke
 and fill attributes.

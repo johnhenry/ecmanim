@@ -844,12 +844,22 @@ export class SVGMobject extends VGroup {
     // units of its own coordinates (or of its `pathLength`).
     const dashLists = new Map<string, DashLength[] | null>(); // a long list on a <g> is read once, not per shape
     let dashes = 0, dashEntries = 0, tooManyDashes = false;
+    const tooMany = (): null => {
+      if (!tooManyDashes) {
+        console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
+      }
+      tooManyDashes = true;
+      return null;
+    };
     const readDash = (style: Record<string, string>, pathLength: string | undefined, subpaths: number[][][]): StrokeDash | null => {
       const value = style["stroke-dasharray"];
       if (value === undefined) return null;
       let list = dashLists.get(value);
       if (list === undefined) dashLists.set(value, (list = parseDashList(value)));
       if (!list) return null;
+      // Known without looking at the numbers, which takes long for a long list.
+      const entries = list.length * (list.length % 2 ? 2 : 1);
+      if (dashEntries + entries > MAX_FILE_DASH_ENTRIES) return tooMany();
       const percentOf = userSpace ? Math.hypot(userSpace.width, userSpace.height) / Math.SQRT2 : NaN;
       const length = (l: DashLength): number => (l.percent ? (l.value * percentOf) / 100 : l.value);
       const lengths = list.map(length);
@@ -860,17 +870,13 @@ export class SVGMobject extends VGroup {
       if (!dash) return null;
       // A line that is over a limit is not counted, so it does not cost the
       // others their dashes.
-      const count = dashCount(dash), entries = dash.pattern.length;
-      if (count <= MAX_DASHES && dashes + count <= MAX_FILE_DASHES && dashEntries + entries <= MAX_FILE_DASH_ENTRIES) {
+      const count = dashCount(dash);
+      if (count <= MAX_DASHES && dashes + count <= MAX_FILE_DASHES) {
         dashes += count;
         dashEntries += entries;
         return dash;
       }
-      if (!tooManyDashes) {
-        console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
-      }
-      tooManyDashes = true;
-      return null;
+      return tooMany();
     };
 
     // The elements being drawn right now, from the root down through any <use>.

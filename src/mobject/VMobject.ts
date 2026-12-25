@@ -850,7 +850,8 @@ export class VMobject extends Mobject {
    * The lengths are measured on the mobject as it is now and grow with it when
    * it is scaled. `null`, or lengths that are all 0, make the stroke solid.
    * Applies to the whole family unless `family` is false. Drawn by the Canvas
-   * and SVG renderers, which draw dashes too fine to be seen as a solid line;
+   * and SVG renderers, which draw dashes that are too fine to be seen, or take
+   * too long to draw, as a fainter solid line;
    * the 3D camera's depth buffer and the Three.js renderer
    * draw a solid line. For dashes that are mobjects of their own, use
    * `DashedVMobject`.

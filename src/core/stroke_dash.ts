@@ -16,19 +16,31 @@ export interface StrokeDash {
 export const MAX_DASHES = 10_000;
 
 // A dash and its gap, in pixels, have to be this long on average, and this part
-// of the stroke's width. Finer ones are drawn solid: they are below what the
-// picture can show, and the time to draw them grows with their number squared.
+// of the stroke's width. Finer ones are below what the picture can show.
 const MIN_PERIOD = 0.5;
 const MIN_PERIOD_PER_WIDTH = 0.01;
+
+// Skia's time to draw dashes grows with their number times the stroke's width,
+// where they are in the picture. A dash costs the pixels of its width (in a
+// 1920x1080 picture) and DASH_COST more, wherever it is. With this much for all
+// strokes of a frame, dashes add about half a second to it at worst.
+const FRAME_BUDGET = 500_000;
+const DASH_COST = 10;
+const FULL_HD = Math.hypot(1920, 1080);
+
+/** What is left of a frame's time for dashes. A renderer makes a new one for every frame. */
+export interface DashBudget { left: number }
+export const newDashBudget = (): DashBudget => ({ left: FRAME_BUDGET });
 
 // The canvas keeps its numbers as 32-bit floats, and fails on larger ones.
 const LARGEST_PIXEL = 3e38;
 
-/** Length of all subpaths together, measured after `project`. `samples` straight pieces per curve. */
+/** Length of all subpaths together, measured after `project`. `samples` straight pieces per curve; `count` can count a piece in part. */
 export function outlineLength(
   subpaths: number[][][],
   samples = 16,
   project: (p: number[]) => number[] = (p) => p,
+  count: (from: number[], to: number[], length: number) => number = (_from, _to, length) => length,
 ): number {
   let total = 0;
   for (const sp of subpaths) {
@@ -36,12 +48,27 @@ export function outlineLength(
     for (let i = 0; i + 3 < sp.length; i += 3) {
       for (let k = 1; k <= samples; k++) {
         const p = project(k === samples ? sp[i + 3] : bezier(sp[i], sp[i + 1], sp[i + 2], sp[i + 3], k / samples));
-        total += Math.hypot(p[0] - prev[0], p[1] - prev[1], (p[2] ?? 0) - (prev[2] ?? 0));
+        total += count(prev, p, Math.hypot(p[0] - prev[0], p[1] - prev[1], (p[2] ?? 0) - (prev[2] ?? 0)));
         prev = p;
       }
     }
   }
   return total;
+}
+
+/** The part of the way from `a` to `b` that is inside the rectangle `[x0, y0, x1, y1]`, 0 to 1. */
+function partInside(a: number[], b: number[], rect: readonly number[]): number {
+  let from = 0, to = 1;
+  for (const axis of [0, 1]) {
+    const d = b[axis] - a[axis], low = rect[axis] - a[axis], high = rect[axis + 2] - a[axis];
+    if (d === 0) {
+      if (low > 0 || high < 0) return 0;
+      continue;
+    }
+    from = Math.max(from, Math.min(low / d, high / d));
+    to = Math.min(to, Math.max(low / d, high / d));
+  }
+  return Math.max(0, to - from);
 }
 
 /** Whether an SVG viewer would dash with these lengths: finite, none negative, not all 0. */
@@ -100,24 +127,59 @@ function withinOutline(dash: StrokeDash): StrokeDash | null {
   return { pattern, offset: Math.max(start, 0) };
 }
 
+/** How much of the line the dashes cover, 0 to 1, with the caps of a stroke `width` wide. `period` and `width` are in pixels. */
+function coverage(dash: StrokeDash, period: number, width: number, cap: string): number {
+  const list = dash.pattern, all = sumOf(list);
+  const ends = cap === "butt" ? 0 : ((width * (cap === "round" ? Math.PI / 4 : 1)) / period) * (all / (list.length / 2));
+  let covered = 0;
+  for (let i = 0; i < list.length; i += 2) covered += Math.min(list[i] + ends, list[i] + list[i + 1]);
+  const share = covered / all;
+  return share >= 0 && share <= 1 ? share : 1;
+}
+
+/** Where and how a stroke is drawn, for `dashInPixels`. */
+export interface DashView {
+  /** From the scene to pixels. */
+  project(p: number[]): number[];
+  /** Size of the picture. */
+  width: number;
+  height: number;
+  /** Size of what is drawn on, when that is not the whole picture. */
+  canvas?: { width: number; height: number };
+  /** What this frame has left for dashes; lowered by what this stroke takes. */
+  budget: DashBudget;
+}
+
 /**
  * The dash of `mob` in pixels, for a stroke `width` pixels wide that starts at
- * `start` (0 to 1, by curves) of the outline. Null for a solid line, also when
- * the dashes are too fine to be seen.
+ * `start` (0 to 1, by curves) of the outline. Null for a solid line. Dashes
+ * that are too fine to be seen, or that take too long to draw, are a solid line
+ * too: `{ share }`, to be drawn that much fainter, as what they cover on average.
  */
 export function dashInPixels(
-  mob: { strokeDash?: StrokeDash; _straightPath?: boolean; getSubpaths(): number[][][] },
-  project: (p: number[]) => number[],
+  mob: { strokeDash?: StrokeDash; lineCap?: string; _straightPath?: boolean; getSubpaths(): number[][][] },
+  view: DashView,
   width: number,
   start = 0,
-): { lengths: number[]; offset: number } | null {
+): { lengths: number[]; offset: number } | { share: number } | null {
   const dash = mob.strokeDash;
-  if (!dash || !(dashCount(dash) <= MAX_DASHES)) return null;
+  if (!dash) return null;
+  const project = (p: number[]): number[] => view.project(p);
   const subpaths = mob.getSubpaths(), samples = mob._straightPath ? 1 : 16;
-  const total = outlineLength(subpaths, samples, project);
+  const { width: w, height: h } = view.canvas ?? view, edge = width / 2;
+  const area = [-edge, -edge, w + edge, h + edge];
+  let inside = 0;
+  const total = outlineLength(subpaths, samples, project, (a, b, length) => {
+    inside += length * partInside(a, b, area);
+    return length;
+  });
   if (!(total > 0 && total < LARGEST_PIXEL)) return null;
-  const period = (2 * sumOf(dash.pattern) * total) / dash.pattern.length;
-  if (!(period >= Math.max(MIN_PERIOD, MIN_PERIOD_PER_WIDTH * width))) return null;
+  const period = (2 * sumOf(dash.pattern) * total) / dash.pattern.length, count = dashCount(dash);
+  const faint = { share: coverage(dash, period, width, mob.lineCap ?? "round") };
+  if (!(count <= MAX_DASHES && period >= Math.max(MIN_PERIOD, MIN_PERIOD_PER_WIDTH * width))) return faint;
+  const cost = count * (DASH_COST + (inside / total) * Math.min(FULL_HD, (width * FULL_HD) / Math.hypot(view.width, view.height)));
+  if (!(cost <= view.budget.left)) return faint;
+  view.budget.left -= cost;
   let skipped = 0;
   if (start > 0 && subpaths.length === 1) {
     // The dashes stay where they are when the start of the stroke moves on. With
