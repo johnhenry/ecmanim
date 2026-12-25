@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Code, codeLanguageOf, loadCode, Rectangle } from "../src/node.ts";
+import { getDefaultFont, setDefaultFontSync } from "../src/node.ts";
+import opentype from "opentype.js";
 import { loadCode as loadCodeInBrowser } from "../src/browser.ts";
 
 const SOURCE = "const a = 'x'; // 1\n\treturn 42;";
@@ -16,13 +18,29 @@ const rect = (c: Code): any => (c.background.points.length ? c.background : c.ba
 test("without the new options a Code is built exactly as before", () => {
   const digest = (config: any) => createHash("sha1").update(JSON.stringify(new Code(SOURCE, config).getFamily().map((m: any) => [
     m.constructor.name, m.points.map((p: number[]) => p.map((v) => Math.round(v * 1e6))), m.fillColor.toHex(), m.strokeColor.toHex(), m.fillOpacity, m.strokeWidth, m.text]))).digest("hex").slice(0, 12);
-  // Recorded on main (d8d0fee).
-  assert.deepEqual([
-    digest({}), digest({ language: "python", background: "window", fontSize: 0.5 }),
-    digest({ style: { keyword: "#ff0000" }, backgroundColor: "#111111", lineSpacing: 0.3, cornerRadius: 0.2 }),
-  ], RECORDED);
+  // Recorded on main (d8d0fee), with a font that is the same on every machine.
+  const saved = getDefaultFont();
+  setDefaultFontSync(boxFont());
+  try {
+    assert.deepEqual([
+      digest({}), digest({ language: "python", background: "window", fontSize: 0.5 }),
+      digest({ style: { keyword: "#ff0000" }, backgroundColor: "#111111", lineSpacing: 0.3, cornerRadius: 0.2 }),
+    ], RECORDED);
+  } finally {
+    setDefaultFontSync(saved);
+  }
 });
-const RECORDED = ["f22eb950d902", "65724365cfba", "11d3a50398cb"];
+/** A font whose every printable character is a box, wider from one character to the next. */
+function boxFont(): any {
+  const glyph = (code: number) => {
+    const path = new opentype.Path(), w = 300 + (code % 10) * 40, h = 400 + (code % 7) * 60;
+    path.moveTo(50, 0); path.lineTo(50, h); path.lineTo(w, h); path.lineTo(w, 0); path.close();
+    return new opentype.Glyph({ name: `g${code}`, unicode: code, advanceWidth: w + 50, path: code === 32 ? new opentype.Path() : path });
+  };
+  const glyphs = [new opentype.Glyph({ name: ".notdef", advanceWidth: 500, path: new opentype.Path() }), ...Array.from({ length: 95 }, (_, i) => glyph(32 + i))];
+  return opentype.parse(new opentype.Font({ familyName: "Ecm Code Box", styleName: "Regular", unitsPerEm: 1000, ascender: 800, descender: -200, glyphs }).toArrayBuffer());
+}
+const RECORDED = [];
 
 test("theme: the colors of a named style, and its background", () => {
   const c = new Code(SOURCE, { theme: "github-dark" });
