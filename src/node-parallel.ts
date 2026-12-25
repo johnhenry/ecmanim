@@ -36,7 +36,6 @@ import { inSceneRun } from "./core/noise.ts";
 import { config as manimConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
-import type { SegmentRecord } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { partialExtension, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
