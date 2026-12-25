@@ -572,7 +572,7 @@ export async function renderStill(
   options: RenderOptions & { frame?: number; time?: number } = {},
 ) {
   // The frame rate can come from the scene or the config file, so only the render knows which frame `time` is.
-  const at = options.frame != null ? { stillFrame: options.frame } : { stillTime: options.time ?? 0 };
+  const at = options.frame != null ? { stillFrame: options.frame } : { stillTime: options.time ?? options.stillTime ?? 0 };
   return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", ...at });
 }
 
@@ -836,6 +836,7 @@ async function renderPrepared(
   // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
   const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
   if (still != null) {
+    if (typeof still !== "number" || Number.isNaN(still)) throw new TypeError(`The ${options.stillFrame != null ? "frame" : "time"} of a still must be a number, got ${options.stillFrame ?? options.stillTime}`);
     const target = Math.max(0, Math.floor(still));
     const pngPath = outPath.replace(/\.[^.]+$/, "") + ".png";
     let captured: any = null;
