@@ -542,7 +542,7 @@ async function cmdRender(args: any) {
   }
 
   const nodeMod: any = await import(nodePath("../src/node.ts"));
-  const { render, flushCache } = nodeMod;
+  const { render, flushCache, config } = nodeMod;
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
 
   // Load a config file if requested, so its defaults participate.
@@ -578,12 +578,17 @@ async function cmdRender(args: any) {
 
   // Resolve common options.
   const quality = args.quality ?? "medium";
-  let format = args.format ?? "mp4";
-  const saveLastFrame = !!args.save_last_frame;
-  const transparent = !!args.transparent;
+  // What the command line leaves out comes from the config file.
+  const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
+  const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
+  const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = fillFromConfig({
+    format: args.format,
+    saveLastFrame: args.save_last_frame,
+    transparent: args.transparent,
+    fromAnimationNumber: range?.from,
+    uptoAnimationNumber: range?.upto,
+  });
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
-  const { from: fromAnimationNumber, upto: uptoAnimationNumber } =
-    args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -620,7 +625,7 @@ async function cmdRender(args: any) {
     return fmt === "png-sequence" ? "mp4" : fmt;
   };
 
-  if (args.renderer && args.renderer === "webgl") {
+  if ((args.renderer ?? config.renderer) === "webgl") {
     console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
@@ -630,7 +635,7 @@ async function cmdRender(args: any) {
   for (const { name, target } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
-    const defaultOut = join("media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
+    const defaultOut = join(config.output_dir ?? "media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
     const output = (targets.length === 1 && args.output) ? args.output : defaultOut;
 
     if (args.flush_cache) {

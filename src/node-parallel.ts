@@ -39,7 +39,7 @@ import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { partialExtension, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
-import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
+import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
@@ -117,7 +117,7 @@ export interface RenderParallelOptions {
 async function resolveOptions(target: any, options: RenderParallelOptions): Promise<{ options: RenderParallelOptions; params?: Record<string, any> }> {
   const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(target, options);
   return {
-    options: { ...options, pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
+    options: { ...fillFromConfig(options), pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
     params: resolvedParams,
   };
 }

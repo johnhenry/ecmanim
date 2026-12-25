@@ -78,3 +78,9 @@ test('encoder:"js" with mp4/webm/mov (and transparent mp4) throws a clear error'
   assert.deepEqual(resolveOutputFormat({ format: "png", encoder: "js" }), { format: "png-sequence", output: "output.mp4" });
   assert.deepEqual(resolveOutputFormat({ format: "apng", encoder: "ffmpeg" }), { format: "apng", output: "output.apng" });
 });
+
+test("a picture keeps the file name it was given (#342)", () => {
+  for (const output of ["A.png", "media/A.png", "A.mp4", "A"]) for (const format of [undefined, "mp4", "mov"]) {
+    assert.equal(resolveOutputFormat({ format, output, transparent: true, picture: true }).output, output);
+  }
+});

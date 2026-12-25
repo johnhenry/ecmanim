@@ -306,7 +306,7 @@ explicitly.
   "quality": "high",          // low | medium | high | fourk | production
   "background": "#0d1117",     // alias: "bg"
   "format": "mp4",             // mp4 | webm | gif | mov | png | png-sequence
-  "output_dir": "media",       // alias: outputDir
+  "output_dir": "media",       // alias: outputDir; where `render` writes without -o
   "fps": 60,                    // alias: frame_rate
   "disable_caching": false,     // alias: disableCaching
   "max_files_cached": null,     // alias: maxFilesCached; null or -1 = no limit
@@ -319,6 +319,17 @@ explicitly.
   "renderer": "canvas"          // canvas | webgl
 }
 ```
+
+An option given on the command line, or to `render()` and `renderParallel()`,
+wins over the config file. Two settings would replace a format you ask for, so
+they do not apply to a given `--format` (`format` in code):
+
+- `save_last_frame`: `--format gif` writes the gif. To get the picture, give `-s`.
+- `transparent`, for `--format mp4` only, which has no alpha channel: the mp4 is
+  opaque. For a transparent `.mov`, give `-t` or `--format mov`.
+
+A given `-n` replaces `from_animation_number` and `upto_animation_number`
+together.
 
 ### Quality presets
 

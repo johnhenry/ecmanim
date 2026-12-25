@@ -34,6 +34,8 @@ export interface ResolveFormatInput {
   output?: string;
   transparent?: boolean;
   encoder?: EncoderKind;
+  /** One picture is written, not a video: `output` keeps its name. */
+  picture?: boolean;
 }
 
 /**
@@ -56,10 +58,12 @@ export function resolveOutputFormat(input: ResolveFormatInput): { format: string
   let output = input.output ?? (JS_ONLY_FORMATS.has(format) ? `output.${format}` : "output.mp4");
   if (transparent && format === "mp4") {
     format = "mov";
-    output = output.replace(/\.mp4$/i, ".mov");
-    if (!/\.mov$/i.test(output)) output += ".mov";
+    if (!input.picture) {
+      output = output.replace(/\.mp4$/i, ".mov");
+      if (!/\.mov$/i.test(output)) output += ".mov";
+    }
   }
-  if (transparent && format === "mov") {
+  if (transparent && format === "mov" && !input.picture) {
     if (!/\.mov$/i.test(output)) output = output.replace(/\.[^.]+$/, ".mov");
   }
   return { format, output };
