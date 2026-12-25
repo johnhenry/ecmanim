@@ -15,6 +15,7 @@ import { inSceneRun } from "../core/noise.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
+import { running } from "../animation/rate_functions.ts";
 import { SceneState } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
@@ -1034,7 +1035,17 @@ export class Scene {
     return this.mobjects.some((m) => m.hasUpdaters());
   }
 
-  // Play one or more animations in parallel for max(runTime).
+  /**
+   * Play one or more animations in parallel for max(runTime). A plain object as
+   * the last argument sets options for this play: `runTime`, `rateFunc` (a
+   * function or a registered name), and the anchors `at`, `offset` and `until`.
+   *
+   * As in CE, `runTime` and `rateFunc` are set on every animation given here, in
+   * place of its own, and stay set on it. A group (`AnimationGroup`,
+   * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
+   * its parts keep their own rate functions, which run inside the group's. An
+   * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
+   */
   async play(...animations: any[]): Promise<this> {
     let config: any = {};
     const last = animations[animations.length - 1];
@@ -1065,6 +1076,7 @@ export class Scene {
     // re-derives its target from the mobject's current state: the play then
     // behaves as if every animation passed to it was built when it starts.
     let runTimeOverride = config.runTime;
+    const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1076,6 +1088,7 @@ export class Scene {
 
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
+      if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
       if (a.timeSpan) {
         if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {

@@ -815,7 +815,9 @@ export class SVGMobject extends VGroup {
             }
           }
           // Set on the final mobject: clipping builds a new one.
-          const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"]) ?? (specDefaults ? "butt" : undefined);
+          // Round caps would fill the gaps between dashes, so dashes have SVG's own.
+          const gaps = dash?.pattern.some((v, i) => i % 2 === 1 && v > 0);
+          const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"]) ?? (specDefaults || gaps ? "butt" : undefined);
           const join = keyword(style["stroke-linejoin"], ["miter", "round", "bevel"]) ?? (specDefaults ? "miter" : undefined);
           if (cap) mob.lineCap = cap;
           if (join) mob.lineJoin = join;

@@ -90,6 +90,11 @@ test("renderStill counts its time at the frame rate the render has", async () =>
     // A frame number is a frame number at any rate, and wins over a time.
     assert.deepEqual(await lit(Clock60, { frame: 66, time: 0.1 }), [6, 60, 66]);
     assert.deepEqual(await lit(Clock, { time, fps: 29.97 }), [6, 29.97, 33]);
+    // `stillTime`, the option of render(), means the same; `time` wins.
+    assert.deepEqual(await lit(Clock60, { stillTime: time }), [6, 60, 66]);
+    assert.deepEqual(await lit(Clock60, { stillTime: 0.1, time }), [6, 60, 66]);
+    await assert.rejects(lit(Clock, { time: NaN }), /time of a still must be a number, got NaN/);
+    await assert.rejects(lit(Clock, { frame: NaN }), /frame of a still must be a number, got NaN/);
     // The first and the last frame, and after the end what construct() leaves: here nothing.
     assert.deepEqual(await lit(Clock, {}), [1, 30, 0]);
     assert.deepEqual(await lit(Clock, { time: 1.96 }), [10, 30, 59]);

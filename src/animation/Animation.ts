@@ -144,6 +144,14 @@ function cloneForCopy(v: any, memo: Map<any, any>): any {
   return v;
 }
 
+// The function each reversed one was made from, for getRateFunc().
+const reversedFrom = new WeakMap<RateFunc, RateFunc>();
+function reversed(base: RateFunc): RateFunc {
+  const rate = (t: number) => base(1 - t);
+  reversedFrom.set(rate, base);
+  return rate;
+}
+
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -159,6 +167,8 @@ export class Animation {
   startState: any;
   /** The `timeSpan` option, when one was given: see {@link AnimationConfig.timeSpan}. Read-only after construction. */
   declare timeSpan?: [number, number];
+  /** Set when the `reverseRateFunc` option was: `rateFunc` is then the reversed function. Read-only after construction. */
+  declare reverseRateFunc?: boolean;
 
   // `null` is allowed for group/composite animations whose own mobject is a
   // stand-in (AnimationGroup delegates all real work to its children).
@@ -171,13 +181,11 @@ export class Animation {
     }
     this.mobject = mobject;
     this.runTime = config.runTime ?? 1;
-    let rate = running(config.rateFunc ?? smooth);
     // reverse_rate_function: play the eased curve backwards (manim semantics).
-    if (config.reverseRateFunc) {
-      const base = rate;
-      rate = (t: number) => base(1 - t);
-    }
-    this.rateFunc = rate;
+    // Kept, because it also goes for a rate function set later.
+    if (config.reverseRateFunc) this.reverseRateFunc = true;
+    this.rateFunc = running(config.rateFunc ?? smooth);
+    if (this.reverseRateFunc) this.rateFunc = reversed(this.rateFunc);
     this.remover = config.remover ?? false; // remove mobject from scene when done
     this.introducer = config.introducer ?? false; // add mobject to scene at start
     this.lagRatio = config.lagRatio ?? 0;
@@ -282,18 +290,20 @@ export class Animation {
     return this;
   }
 
-  /** CE `get_rate_func()`. */
+  /** CE `get_rate_func()`: the rate function as it was given, also with `reverseRateFunc`. */
   getRateFunc(): RateFunc {
-    return this.rateFunc;
+    return reversedFrom.get(this.rateFunc) ?? this.rateFunc;
   }
 
   /**
    * CE `set_rate_func(rate_func)`: a function, or a registered name such as
-   * `"linear"`. It replaces the current one as given, so a `reverseRateFunc`
-   * from the constructor no longer applies.
+   * `"linear"`. An animation built with `reverseRateFunc`, such as `Uncreate`
+   * or `Unwrite`, plays it backwards too, so it still removes its mobject.
+   * `scene.play(animation, { rateFunc })` does the same.
    */
   setRateFunc(rateFunc: RateFunc | string): this {
-    this.rateFunc = running(rateFunc as RateFunc);
+    const rate = running(rateFunc);
+    this.rateFunc = this.reverseRateFunc ? reversed(rate) : rate;
     return this;
   }
 
