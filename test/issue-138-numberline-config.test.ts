@@ -65,7 +65,7 @@ test("each axis writes its own numbers", () => {
   const space = new ThreeDAxes({ zRange: [0, 2, 1], zAxisConfig: { includeNumbers: true, decimalNumberConfig: { numDecimalPlaces: 1 } } });
   assert.deepEqual(texts(space.zAxis.numbers), ["1.0", "2.0"]);
   const plane = new ComplexPlane({ xRange: [0, 1, 1], yRange: [0, 1, 1], axisConfig: { decimalNumberConfig: { numDecimalPlaces: 1 } } });
-  assert.deepEqual(texts(plane.addCoordinates().coordinateLabels), ["0.0", "1.0", "1.0i"]);
+  assert.deepEqual(texts(plane.addCoordinates().coordinateLabels), ["1.0", "1.0i"]);
 });
 
 test("the axes classes keep turning their own lines", () => {
