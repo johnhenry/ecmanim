@@ -14,7 +14,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import type { PlacedSound } from "./scene_audio.ts";
-import { QUALITIES } from "./index.ts";
+import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
 import { drainRecorder } from "./recorder_drain.ts";
@@ -94,7 +94,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   signal?.throwIfAborted();
   const THREE = await loadThree(options);
 
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? canvas.width ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? canvas.height ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -147,7 +147,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
 // Record a scene to a WebM Blob, GPU-rendered.
 export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) {
   const THREE = await loadThree(options);
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;
@@ -219,7 +219,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 // the `mp4-muxer` package (or pass the module as `options.mp4Muxer`).
 export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {}): Promise<Blob> {
   const THREE = await loadThree(options);
-  const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(options.quality);
   const pixelWidth = options.pixelWidth ?? q.pixelWidth;
   const pixelHeight = options.pixelHeight ?? q.pixelHeight;
   const fps = options.fps ?? q.fps;

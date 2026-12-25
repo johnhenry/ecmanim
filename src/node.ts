@@ -11,9 +11,9 @@ import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
-import { QUALITIES } from "./index.ts";
+import { findQuality, qualityOrMedium } from "./core/quality.ts";
 import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
-import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
+import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
@@ -124,6 +124,7 @@ export interface RenderOptions {
   style?: string;                     // named STYLE_PRESET (e.g. "3b1b-dark")
   aspectRatio?: string;               // named ASPECT_RATIO_PRESET (e.g. "9:16") or "W:H"
   stillFrame?: number;                // capture exactly this frame index as PNG (see renderStill)
+  stillTime?: number;                 // the same by time in the video, in seconds; stillFrame wins
   watermark?: import("./core/watermark.ts").WatermarkConfig; // burn a text/image watermark
   /** Backend for formats that have a choice. "ffmpeg" (default) = today's behaviour.
    *  "js" = first-party ffmpeg-free encoders (src/encoders): gif (gifenc), apng, zip.
@@ -564,13 +565,15 @@ function sameBytes(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
 
 // Render a single still frame (by frame index or time in seconds) to a PNG.
 //   await renderStill(MyScene, { output: "poster.png", time: 1.5 })
+// `time` is the time in the video, at the frame rate a render with these options
+// has. At or past the end it is the scene as construct() leaves it.
 export async function renderStill(
   sceneOrConstruct: any,
   options: RenderOptions & { frame?: number; time?: number } = {},
 ) {
-  const fps = options.fps ?? (options.quality ? QUALITIES[options.quality]?.fps : undefined) ?? QUALITIES.medium.fps;
-  const frame = options.frame ?? Math.round((options.time ?? 0) * fps);
-  return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", stillFrame: frame });
+  // The frame rate can come from the scene or the config file, so only the render knows which frame `time` is.
+  const at = options.frame != null ? { stillFrame: options.frame } : { stillTime: options.time ?? 0 };
+  return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", ...at });
 }
 
 // Render a Scene subclass (or a construct function) to a video file.
@@ -602,13 +605,13 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // Resolve dimensions / fps: resolution > pixel* > quality preset. We use the
   // layered config so a loaded manim.config file's defaults participate, but
   // explicit options always win.
-  const quality = options.quality ?? "medium";
-  const q = QUALITIES[quality] ?? QUALITIES.medium;
+  const preset = findQuality(options.quality);
+  const q = preset ?? qualityOrMedium();
   let pixelWidth = options.pixelWidth ?? sceneMeta.width ?? manimConfig.pixelWidth ?? q.pixelWidth;
   let pixelHeight = options.pixelHeight ?? sceneMeta.height ?? manimConfig.pixelHeight ?? q.pixelHeight;
-  if (options.quality && QUALITY_PRESETS[options.quality]) {
-    pixelWidth = options.pixelWidth ?? QUALITY_PRESETS[options.quality].pixelWidth;
-    pixelHeight = options.pixelHeight ?? QUALITY_PRESETS[options.quality].pixelHeight;
+  if (preset) {
+    pixelWidth = options.pixelWidth ?? preset.pixelWidth;
+    pixelHeight = options.pixelHeight ?? preset.pixelHeight;
   }
   if (options.resolution) { [pixelWidth, pixelHeight] = options.resolution; }
   // Phase 1: style/aspect presets. Aspect ratio overrides dimensions; the style
@@ -622,7 +625,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
       pixelHeight = options.pixelHeight ?? ar.pixelHeight;
     }
   }
-  const fps = options.fps ?? (options.quality && QUALITY_PRESETS[options.quality]?.fps) ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
+  const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
 
   const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
   const transparent = options.transparent ?? false;
@@ -831,8 +834,9 @@ async function renderPrepared(
   }
 
   // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
-  if (options.stillFrame != null) {
-    const target = Math.max(0, Math.floor(options.stillFrame));
+  const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
+  if (still != null) {
+    const target = Math.max(0, Math.floor(still));
     const pngPath = outPath.replace(/\.[^.]+$/, "") + ".png";
     let captured: any = null;
     scene.frameHandler = async (mobjects: any, frame: number) => {

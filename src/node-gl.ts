@@ -32,7 +32,7 @@ import { readFile } from "node:fs/promises";
 import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs";
 import { resolve, join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
-import { QUALITIES } from "./index.ts";
+import { qualityOrMedium } from "./core/quality.ts";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.ts";
 import { connectCDP, probeCDP } from "./renderer/cdp.ts";
 
@@ -121,7 +121,7 @@ export function resolveGLDims(opts: RenderGLOptions): {
   pixelWidth: number; pixelHeight: number; fps: number; cdpUrl: string;
   format: string; output: string; background: string;
 } {
-  const q = QUALITIES[opts.quality ?? "medium"] ?? QUALITIES.medium;
+  const q = qualityOrMedium(opts.quality);
   const pixelWidth = opts.pixelWidth ?? q.pixelWidth;
   const pixelHeight = opts.pixelHeight ?? q.pixelHeight;
   const fps = opts.fps ?? q.fps;
