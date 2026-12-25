@@ -9,6 +9,8 @@ import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
 import { VMobject } from "../src/mobject/VMobject.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
+import { createCanvas } from "@napi-rs/canvas";
+import { Camera, CanvasRenderer } from "../src/node.ts";
 
 before(async () => { await loadVectorFont(); await initMathTex(); });
 
@@ -62,4 +64,44 @@ test("ApplyMethod and TransformAnimations", () => {
   const both = new TransformAnimations(new ApplyMethod(i, "shift", [1, 0, 0]), new ApplyMethod(g, "shift", [0, 0, 0]));
   both.begin().finish();
   assert.deepEqual(outlines(i), end);
+});
+
+// How much is filled: the outer outlines less the holes (glyphs, so no outline crosses itself at the ends).
+const filled = (m: any): number => {
+  const camera = new Camera({ pixelWidth: 80, pixelHeight: 80, frameWidth: 6, frameHeight: 6 }), canvas = createCanvas(80, 80);
+  new CanvasRenderer(canvas.getContext("2d") as any, camera).renderScene([m]);
+  const { data } = canvas.getContext("2d").getImageData(0, 0, 80, 80);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] > 127) n++;
+  return n;
+};
+const big = (s: string): any => { const t = new Text(s, { fontSize: 3 }); return t.scale(4 / t.getHeight()).moveTo([0, 0, 0]); };
+
+for (const set of ["04689", "abdegopq", "ABDOPQR", "ij%8oB"]) {
+  test(`half way between the glyphs ${set} there is still a shape: holes meet holes`, () => {
+    const thin: string[] = [];
+    for (const a of set) for (const b of set) {
+      if (a === b) continue;
+      const from = big(a), to = big(b), ends = (filled(from) + filled(to)) / 2;
+      new Transform(from, to, { rateFunc: (x: number) => x }).begin().interpolate(0.5);
+      if (filled(from) < 0.4 * ends) thin.push(a + b);
+    }
+    assert.deepEqual(thin, []);
+  });
+}
+
+test("the order of outlines: as given, unless a hole meets an outside or a turned order fits far better", () => {
+  const ring = (x: number, r: number, hole = false): number[][] => {
+    const path = [0, 1, 2, 3, 4].map((k) => [x + r * Math.cos((k * Math.PI) / 2), r * Math.sin((k * Math.PI) / 2), 0]);
+    return hole ? path.reverse() : path;
+  };
+  const outer = ring(0, 2), hole = ring(0, 1, true), [p, q, r] = [0, 5, 10].map((x) => ring(x, 1)), point = [[0, 0, 0]];
+  const order = (a: number[][][], b: number[][][]) => (VMobject as any)._pairOutlines(a, b).map((path: any) => b.indexOf(path));
+  assert.deepEqual(order([outer, hole], [ring(0, 1.8), ring(0, 0.9, true)]), [0, 1]);
+  assert.deepEqual(order([outer, hole], [hole, outer]), [1, 0]);
+  // Drawn the other way round as a whole: still outer with outer.
+  assert.deepEqual(order([outer, hole], [ring(0, 1, false), ring(0, 2, true)]), [1, 0]);
+  assert.deepEqual(order([p, q, r], [q, r, p]), [2, 0, 1]);
+  assert.deepEqual(order([p, q, r], [q, p, r]), [0, 1, 2]);
+  assert.deepEqual(order([outer, hole, point], [outer, p, hole]), [0, 2, 1]);
 });
