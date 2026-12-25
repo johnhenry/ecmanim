@@ -11,10 +11,10 @@
 import { Transform, FadeIn, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
-import { linear } from "./rate_functions.ts";
 import { FadeInFromPoint, FadeOutToPoint } from "./fading_extra.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
+import { linear } from "./rate_functions.ts";
 
 interface MatchingConfig extends AnimationConfig {
   // When a source piece has no exact key match, Transform it into the leftover
