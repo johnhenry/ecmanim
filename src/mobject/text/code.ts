@@ -102,10 +102,15 @@ const THEMES: Record<string, Record<string, string>> = {
   xcode: { keyword: "#A90D91", string: "#C41A16", comment: "#177500", number: "#1C01CE", default: "#000000", lineNumber: "#000000", background: "#FFFFFF" },
 };
 
-/** The language a file name stands for, for `Code`'s `language` option: `"main.rs"` is `rust`. `undefined` for an unknown extension. */
+/** The language a file name or URL stands for, for `Code`'s `language` option: `"main.rs"` is `rust`. `undefined` for an unknown extension. */
 export function codeLanguageOf(fileName: string): string | undefined {
-  const extension = /\.([^./\\]+)$/.exec(fileName.split(/[?#]/)[0])?.[1].toLowerCase();
-  return extension !== undefined && Object.hasOwn(EXTENSIONS, extension) ? EXTENSIONS[extension] : undefined;
+  const of = (name: string): string | undefined => {
+    const extension = /\.([^./\\]+)$/.exec(name)?.[1].toLowerCase();
+    return extension !== undefined && Object.hasOwn(EXTENSIONS, extension) ? EXTENSIONS[extension] : undefined;
+  };
+  // In a file name `#` and `?` are letters like any other; in a URL the path ends there.
+  const path = fileName.split(/[?#]/)[0];
+  return /^[a-z][a-z\d+.-]+:\/\//i.test(fileName) ? of(path) : of(fileName) ?? of(path);
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -523,7 +528,7 @@ export class Code extends VGroup {
   private _config: CodeConfig = {};
 
   /** The names `theme` takes. */
-  static readonly themes: readonly string[] = Object.keys(THEMES);
+  static readonly themes: readonly string[] = Object.freeze(Object.keys(THEMES));
 
   constructor(codeOrConfig: string | CodeConfig = "", config: CodeConfig = {}) {
     super();

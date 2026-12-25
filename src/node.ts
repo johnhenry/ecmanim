@@ -25,7 +25,7 @@ import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
 import type { ComparableReport, ComparedProblem } from "./measure/before_after.ts";
 import { isThreeDCamera, visibleFrame } from "./measure/spaces.ts";
-import { codeFromFile } from "./mobject/text/code_file.ts";
+import { codeFromFile, codeFromUrl } from "./mobject/text/code_file.ts";
 import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import type { MotionReport, NumberedProblem, StoryboardFrame } from "./measure/motion.ts";
 
@@ -1189,10 +1189,14 @@ export async function loadSVG(path: string, config: any = {}) {
 /**
  * Read a source file into a `Code` (manim's `Code(code_file=...)`). The
  * language comes from the file's extension unless `config.language` names one.
+ * An `http:` or `https:` URL is fetched; an error response throws.
  */
-export async function loadCode(path: string, config: CodeConfig = {}): Promise<Code> {
+export async function loadCode(path: string | URL, config: CodeConfig = {}): Promise<Code> {
+  if (/^https?:\/\//i.test(String(path))) return codeFromUrl(path, config);
   const { readFileSync } = await import("node:fs");
-  return codeFromFile(readFileSync(resolve(path), "utf8"), path, config);
+  const { fileURLToPath } = await import("node:url");
+  const file = /^file:/i.test(String(path)) ? fileURLToPath(path) : resolve(String(path));
+  return codeFromFile(readFileSync(file, "utf8"), file, config);
 }
 
 // Node-only plugin loader (the analog of manim.cfg's `[CLI] plugins`). Accepts a
