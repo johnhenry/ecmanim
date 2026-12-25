@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { QUALITIES, constants } from "../src/index.ts";
-import { QUALITY_PRESETS, Scene, Square, renderStill, resolveConfig } from "../src/node.ts";
+import { QUALITY_PRESETS, Scene, Square, renderStill, resolveConfig, withConfig } from "../src/node.ts";
 import { resolveGLDims } from "../src/node-gl.ts";
 import { Player } from "../src/player.ts";
 
@@ -54,19 +54,46 @@ test("an unknown name warns once and gives medium", () => {
   assert.match(seen[1], /"constructor"/);
 });
 
-test("renderStill counts its time at the preset's frame rate", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ecm-quality-")), output = join(dir, "a.png");
-  class S extends Scene {
-    async construct() {
-      await this.wait(0.4);
-      this.add(new Square({ fillOpacity: 1, color: "#ffffff" }));
-      await this.wait(0.6);
+// One square more every 0.2 s, so the number of lit columns tells the time of a picture.
+class Clock extends Scene {
+  async construct() {
+    for (let i = 0; i < 10; i++) {
+      this.add(new Square({ sideLength: 1, fillOpacity: 1, strokeWidth: 0, color: "#ffffff" }).shift([i * 1.2 - 5.4, 0, 0]));
+      await this.wait(0.2);
     }
+    this.clear();
   }
+}
+class Clock60 extends Clock { static calculateMetadata = () => ({ fps: 60 }); }
+
+test("renderStill counts its time at the frame rate the render has", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-quality-"));
+  const lit = async (scene: any, options: object) => {
+    const still = await renderStill(scene, { pixelWidth: 142, pixelHeight: 80, verbose: false, ...options, output: join(dir, "a.png") }) as any;
+    const ctx = createCanvas(142, 80).getContext("2d");
+    ctx.drawImage(await loadImage(still.output), 0, 0);
+    const row = ctx.getImageData(0, 40, 142, 1).data;
+    return [Array.from({ length: 10 }, (_, i) => row[4 * Math.round(71 + (i * 1.2 - 5.4) * 10)]).filter((v) => v > 200).length, still.fps, still.frame];
+  };
   try {
-    await renderStill(S, { output, quality: "production", pixelWidth: 32, pixelHeight: 18, time: 0.5, verbose: false });
-    const ctx = createCanvas(32, 18).getContext("2d");
-    ctx.drawImage(await loadImage(output), 0, 0);
-    assert.ok(ctx.getImageData(16, 9, 1, 1).data[0] > 200, "the square that is there from 0.4 s on");
+    // While the sixth is the newest, at any frame rate.
+    const time = 1.1;
+    assert.deepEqual(await lit(Clock, { time }), [6, 30, 33]);
+    assert.deepEqual(await lit(Clock, { time, quality: "production" }), [6, 60, 66]);
+    assert.deepEqual(await lit(Clock, { time, fps: 60 }), [6, 60, 66]);
+    assert.deepEqual(await lit(Clock60, { time }), [6, 60, 66]);
+    // options.fps, then the preset, then the scene, then the config.
+    assert.deepEqual(await lit(Clock60, { time, quality: "low" }), [6, 15, 17]);
+    assert.deepEqual(await lit(Clock60, { time, quality: "low", fps: 20 }), [6, 20, 22]);
+    await withConfig({ fps: 60 }, async () => assert.deepEqual(await lit(Clock, { time }), [6, 60, 66]));
+    await withConfig({ fps: 20 }, async () => assert.deepEqual(await lit(Clock60, { time }), [6, 60, 66]));
+    // A frame number is a frame number at any rate, and wins over a time.
+    assert.deepEqual(await lit(Clock60, { frame: 66, time: 0.1 }), [6, 60, 66]);
+    assert.deepEqual(await lit(Clock, { time, fps: 29.97 }), [6, 29.97, 33]);
+    // The first and the last frame, and after the end what construct() leaves: here nothing.
+    assert.deepEqual(await lit(Clock, {}), [1, 30, 0]);
+    assert.deepEqual(await lit(Clock, { time: 1.96 }), [10, 30, 59]);
+    assert.equal((await lit(Clock, { time: 2 }))[0], 0);
+    assert.equal((await lit(Clock, { time: 9 }))[0], 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
