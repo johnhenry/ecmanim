@@ -131,6 +131,42 @@ function cloneForCopy(v: any, memo: Map<any, any>): any {
   return v;
 }
 
+// Animations keep what they need of each family member (points, opacities) in
+// lists by position, taken when they begin. A DecimalNumber that something else
+// counts meanwhile changes its family: 9 becomes 10, a digit more. So around
+// every step of an animation such a number shows the digits it began with, and
+// then goes back to its current ones, which take over place, size and style.
+// Only touches animations whose mobject holds a DecimalNumber when they begin.
+const holding = new WeakSet<Animation>();
+const held = new WeakMap<Animation, Array<{ m: any; text: string }>>();
+function holdLiveNumbers(anim: Animation): void {
+  const family: any[] = typeof anim.mobject?.getFamily === "function" ? anim.mobject.getFamily() : [];
+  const numbers = family.filter((m) => typeof m._show === "function" && !m._isText).map((m) => ({ m, text: m.text as string }));
+  held.set(anim, numbers);
+  if (!numbers.length || holding.has(anim)) return;
+  holding.add(anim);
+  for (const step of ["interpolate", "finish"] as const) {
+    const inner = anim[step] as (...args: any[]) => any;
+    Object.defineProperty(anim, step, {
+      configurable: true, writable: true, enumerable: false,
+      value: (...args: any[]) => {
+        const list = held.get(anim)!;
+        const current = list.map(({ m, text }) => {
+          const live: string = m.text;
+          if (live !== text) m._show(text, true);
+          return { live, layouts: m._layouts as number };
+        });
+        const result = inner.apply(anim, args);
+        list.forEach((entry, i) => {
+          // The animation set the number itself (ChangeDecimalToValue): that stands.
+          if (entry.m._layouts !== current[i].layouts) entry.text = entry.m.text;
+          else if (current[i].live !== entry.text) entry.m._show(current[i].live, true);
+        });
+        return result;
+      },
+    });
+  }
+}
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -209,6 +245,7 @@ export class Animation {
     this.started = true;
     this.startState = this.mobject.copy();
     this.setup();
+    holdLiveNumbers(this);
     this.interpolate(0);
     return this;
   }

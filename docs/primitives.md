@@ -184,12 +184,27 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - Glyph outlines are cached per font, so a number that changes every frame does
   not read the font again.
 
-`DecimalNumber` and `Integer` draw canvas text instead: one mobject per number,
-cheaper, with no outline per digit. `RasterDecimalNumber` and `RasterInteger` are
-the same two classes under names that say so. Use those names where you want
-canvas text whatever `DecimalNumber` draws: a later release switches
-`DecimalNumber` and `Integer` to glyph outlines
-([#155](https://github.com/johnhenry/ecmanim/issues/155)).
+### DecimalNumber and canvas text
+
+`DecimalNumber` and `Integer` are built on it and are the ones to use first. They
+are centred where they are created (`VectorDecimalNumber` starts at the origin),
+take `at`, `opacity` and `zIndex`, and on `setValue()` keep each digit's colour
+and opacity and the baseline. `setValue()` drops an earlier `scale()` or
+`rotate()`: assign `fontSize` instead.
+
+`RasterDecimalNumber` and `RasterInteger` draw canvas text: one mobject per
+number, with no outline per digit. Use them
+
+- in scenes with hundreds of numbers that change every frame, where they are
+  several times cheaper;
+- for `weight: "bold"`, `slant: "italic"` or the name of a system font, which
+  outlines do not follow (register the font file with `registerFont` instead);
+- to keep a scene as it looked when `DecimalNumber` was canvas text.
+
+At the same `fontSize`, outlines are 1.4 times the size of canvas text. They
+match `Text`, which canvas numbers did not: `new DecimalNumber(7, { fontSize: 0.5 })`
+is as large as `new Text("7", { fontSize: 0.5 })`. To keep the old size with
+outlines, divide `fontSize` by 1.4.
 
 ## Style + aspect-ratio presets
 

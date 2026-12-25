@@ -166,9 +166,11 @@ right cascade (word/line order is already the natural reading order, so the
 ## VectorDecimalNumber
 
 A live number rendered as vector glyph outlines (one `VMobject` per digit),
-mirroring `DecimalNumber`'s formatting and edge-pinning but SVG-exportable and
-individually animatable per digit — from
-`src/mobject/vector_value_tracker.ts`.
+with formatting and edge-pinning, SVG-exportable and individually animatable per
+digit — from `src/mobject/vector_value_tracker.ts`. `DecimalNumber` and `Integer`
+are built on it and centred where they are created; prefer them. For canvas text
+(hundreds of changing numbers, or `weight` / `slant`) use `RasterDecimalNumber` /
+`RasterInteger`.
 
 ```ts
 import { VectorDecimalNumber } from "@johnhenry/ecmanim";

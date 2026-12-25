@@ -89,7 +89,7 @@ export async function loadVectorFont(pattern = "sans-serif") {
 // --- registerFont, Node side (#137) -----------------------------------------
 // The core registry (vectorized_text.ts) is vector-only. In Node one family
 // name should mean the same font for vector text AND for text the canvas draws
-// (RasterText, DecimalNumber, Text's raster fallback), so a registration here
+// (RasterText, RasterDecimalNumber, Text's raster fallback), so a registration here
 // also goes into a queue that is applied to `GlobalFonts` wherever the canvas
 // module is set up (autoRegisterFonts: render(), frame seekers, parallel
 // workers, the CLI). The canvas module is loaded lazily, hence the queue.
