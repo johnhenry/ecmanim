@@ -391,6 +391,11 @@ async function cmdPlan(args: any) {
   const target = (sceneName && mod[sceneName]) || mod.default ||
     Object.values(mod).find((v: any) => isSceneLike(v));
   if (!target) { console.error("No scene found in " + file); process.exit(1); }
+  if (sceneName && !mod[sceneName] && mod.default?.name !== sceneName) {
+    const found = Object.keys(mod).filter((k) => isSceneLike(mod[k]));
+    console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+      `; planning ${mod.default ? "the default export" : found[0]} instead`);
+  }
   const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }

@@ -41,7 +41,7 @@ import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 import { partialExtension, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
 import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
-import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
+import { concatPartials, remuxCopy, removeTempFilesOf } from "./renderer/ffmpeg.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
@@ -284,7 +284,7 @@ export async function renderSegmentRange(
   // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
   // this worker are skipped (frames not emitted) but time still advances — so the
   // scene state entering each assigned segment is identical to a full render.
-  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings });
+  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings, endWithWorker: !isMainThread });
   let segPath = "";
   let activeSeg = -1; // the last segment that started; -1 = none yet
   let drawing = false; // whether this worker renders it
@@ -358,6 +358,19 @@ export interface RenderParallelResult {
   /** Number of sounds in the scene. */
   sounds: number;
   timeline?: string;
+}
+
+/**
+ * End a worker. It is asked first, because only its own exit handler can stop its
+ * ffmpeg and remove the unfinished file; one that is too busy to answer is terminated.
+ */
+async function stopWorker(worker: Worker): Promise<void> {
+  if (worker.threadId === -1) return; // has ended
+  const ended = new Promise<void>((done) => worker.once("exit", () => done()));
+  worker.postMessage("stop");
+  const timer = setTimeout(() => void worker.terminate(), 2000);
+  await ended;
+  clearTimeout(timer);
 }
 
 /** The entries of `config` that can be sent to a worker. */
@@ -470,7 +483,7 @@ async function renderSegments(
   let totalReused = 0;
   let segmentsDone = 0;
   options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
-  const started: Worker[] = [];
+  const started = new Map<number, Worker>(); // by threadId, which a worker that has ended no longer has
   const results = await Promise.all(jobs.map(({ indices }) =>
     new Promise<{ encoded: number; reused: number }>((res, rej) => {
       const w = new Worker(thisFileUrl, {
@@ -488,7 +501,7 @@ async function renderSegments(
           config: cloneable(manimConfig),
         },
       });
-      started.push(w);
+      started.set(w.threadId, w);
       w.once("message", (m: any) => {
         if (m && m.ok) {
           segmentsDone += indices.length;
@@ -497,11 +510,14 @@ async function renderSegments(
         } else rej(new Error(m?.error ?? "worker failed"));
       });
       w.once("error", rej);
-      w.once("exit", (code) => { if (code !== 0) rej(new Error(`worker exited ${code}`)); });
+      // Its message comes before this event, so after a result this does nothing.
+      // Code 0 too: process.exit(0) in the scene, or an await that never resolves.
+      w.once("exit", (code) => rej(new Error(`a worker ended before its segments were done (exit code ${code})`)));
     }),
   )).catch(async (err) => {
-    // renderParallel() removes the directory next: nobody may still write to it.
-    if (partialDir !== undefined) await Promise.all(started.map((w) => w.terminate()));
+    // Nobody needs the other workers now, and renderParallel() may remove their directory next.
+    await Promise.all([...started.values()].map(stopWorker));
+    for (const thread of started.keys()) removeTempFilesOf(thread, r.cacheDir);
     throw err;
   });
   for (const res of results) totalReused += res.reused;
@@ -556,6 +572,9 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
   Object.assign(manimConfig, wd.config);
+  // stopWorker(). The listener must not keep this worker alive.
+  parentPort!.on("message", () => process.exit(0));
+  parentPort!.unref();
   renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));
