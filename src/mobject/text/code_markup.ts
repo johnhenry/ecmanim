@@ -60,9 +60,11 @@ class CssReader {
   private quote = "";
   private value = false; // after the colon of a declaration
   private depth = 0;
+  private end = -1; // the next `{`, `}` or `;` of this line, once looked for
 
   read(line: string): MarkupToken[] {
     const s = new Scanner(line);
+    this.end = -1;
     while (!s.done) {
       if (this.comment) { this.comment = !s.through("*/", "comment"); continue; }
       if (this.quote) { this.string(s); continue; }
@@ -85,6 +87,9 @@ class CssReader {
       if (this.value && s.match(/#[0-9a-fA-F]{3,8}\b/y, "number")) continue;
       if (s.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)?(?![\w-])/iy, "number")) continue;
       if (s.match(/[.#]?-*[A-Za-z_][\w-]*/y, "default")) continue;
+      // Digits or dashes that are neither, whole: tried again from each of its
+      // characters, a long run would take time that grows with its square.
+      if (s.match(/[\w-]+/y, "default")) continue;
       s.take(mark, "default");
     }
     return s.tokens;
@@ -95,8 +100,11 @@ class CssReader {
     const name = s.peek(/[\w-]+\s*:/y);
     if (!name) return false;
     if (name.startsWith("--")) return true;
-    const end = s.peek(/[^{};]*[{};]?/y) ?? "";
-    return !end.endsWith("{");
+    if (this.end < s.at) {
+      const next = s.line.slice(s.at).search(/[{};]/);
+      this.end = next < 0 ? s.line.length : s.at + next;
+    }
+    return s.line[this.end] !== "{";
   }
 
   private string(s: Scanner, from = 0): void {
@@ -120,9 +128,9 @@ export function cssReader(): LineReader {
  * inside `<script>`; `<style>` is read as CSS.
  */
 export function markupReader(script?: LineReader): LineReader {
-  // Where the last line ended: in text, in a tag, in an attribute's value (its
-  // quote), in a comment or CDATA (its end), or in a <script> or <style>.
-  let tag = "", quote = "", block: { end: string; kind: MarkupKind } | null = null;
+  // Where the last line ended: in text, in a tag, before an attribute's value
+  // (after its `=`), in the value (its quote), in a comment or CDATA (its end), or in a <script> or <style>.
+  let tag = "", beforeValue = false, quote = "", block: { end: string; kind: MarkupKind } | null = null;
   let raw: { name: string; read: LineReader } | null = null;
 
   return (line) => {
@@ -131,13 +139,22 @@ export function markupReader(script?: LineReader): LineReader {
       if (block) { if (s.through(block.end, block.kind)) block = null; continue; }
       if (quote) { if (s.through(quote, "string")) quote = ""; continue; }
       if (raw && !tag) {
-        const end = line.toLowerCase().indexOf(`</${raw.name}`, s.at);
+        const close = raw.name === "script" ? /<\/script/gi : /<\/style/gi;
+        close.lastIndex = s.at;
+        const end = close.exec(line)?.index ?? -1;
         for (const t of raw.read(line.slice(s.at, end < 0 ? undefined : end))) s.take(t.text, t.kind);
         if (end >= 0) raw = null;
         else break;
       }
       if (s.spaces()) continue;
       if (tag) {
+        if (beforeValue) {
+          beforeValue = false;
+          const mark = s.line[s.at];
+          if (mark === '"' || mark === "'") { if (!s.through(mark, "string", 1)) quote = mark; }
+          else s.match(/[^\s>]+/y, "string");
+          continue;
+        }
         if (s.peek(/\/?>/y)) {
           const name = tag;
           tag = "";
@@ -148,10 +165,7 @@ export function markupReader(script?: LineReader): LineReader {
           continue;
         }
         if (s.match(/=/y, "default")) {
-          s.spaces();
-          const mark = s.line[s.at];
-          if (mark === '"' || mark === "'") { if (!s.through(mark, "string", 1)) quote = mark; }
-          else s.match(/[^\s>]+/y, "string");
+          beforeValue = true;
           continue;
         }
         if (s.match(/[^\s=>\/"']+/y, "default")) continue;
