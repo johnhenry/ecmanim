@@ -360,6 +360,19 @@ export interface RenderParallelResult {
   timeline?: string;
 }
 
+/**
+ * End a worker. It is asked first, because only its own exit handler can stop its
+ * ffmpeg and remove the unfinished file; one that is too busy to answer is terminated.
+ */
+async function stopWorker(worker: Worker): Promise<void> {
+  if (worker.threadId === -1) return; // has ended
+  const ended = new Promise<void>((done) => worker.once("exit", () => done()));
+  worker.postMessage("stop");
+  const timer = setTimeout(() => void worker.terminate(), 2000);
+  await ended;
+  clearTimeout(timer);
+}
+
 /** The entries of `config` that can be sent to a worker. */
 function cloneable(config: Record<string, any>): Record<string, any> {
   return Object.fromEntries(Object.entries(config).filter(([, value]) => {
@@ -470,7 +483,7 @@ async function renderSegments(
   let totalReused = 0;
   let segmentsDone = 0;
   options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
-  const started: Array<{ worker: Worker; threadId: number }> = []; // a worker that has ended has no threadId any more
+  const started = new Map<number, Worker>(); // by threadId, which a worker that has ended no longer has
   const results = await Promise.all(jobs.map(({ indices }) =>
     new Promise<{ encoded: number; reused: number }>((res, rej) => {
       const w = new Worker(thisFileUrl, {
@@ -488,7 +501,7 @@ async function renderSegments(
           config: cloneable(manimConfig),
         },
       });
-      started.push({ worker: w, threadId: w.threadId });
+      started.set(w.threadId, w);
       w.once("message", (m: any) => {
         if (m && m.ok) {
           segmentsDone += indices.length;
@@ -503,8 +516,8 @@ async function renderSegments(
     }),
   )).catch(async (err) => {
     // Nobody needs the other workers now, and renderParallel() may remove their directory next.
-    await Promise.all(started.map(({ worker }) => worker.terminate()));
-    for (const { threadId } of started) removeTempFilesOf(threadId, r.cacheDir);
+    await Promise.all([...started.values()].map(stopWorker));
+    for (const thread of started.keys()) removeTempFilesOf(thread, r.cacheDir);
     throw err;
   });
   for (const res of results) totalReused += res.reused;
@@ -559,6 +572,9 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   // Re-create the main thread's registerFont() families before the scene is built (#137).
   restoreRegisteredFonts(wd.registeredFonts);
   Object.assign(manimConfig, wd.config);
+  // stopWorker(). The listener must not keep this worker alive.
+  parentPort!.on("message", () => process.exit(0));
+  parentPort!.unref();
   renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));

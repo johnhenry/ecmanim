@@ -36,10 +36,10 @@ export function tempPathFor(outPath: string): string {
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
-/** Remove the unfinished files that thread `threadId` of this process left in `dir`: a worker that is terminated cannot do it. */
-export function removeTempFilesOf(threadId: number, dir: string): void {
+/** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
+export function removeTempFilesOf(thread: number, dir: string): void {
   if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.includes(`.tmp-pid${process.pid}-t${threadId}-`)) rmSync(join(dir, f), { force: true });
+  for (const f of readdirSync(dir)) if (f.includes(`.tmp-pid${process.pid}-t${thread}-`)) rmSync(join(dir, f), { force: true });
 }
 
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
