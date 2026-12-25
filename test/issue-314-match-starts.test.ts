@@ -14,7 +14,7 @@ import { TransformMatchingShapes, TransformMatchingStrings, TransformMatchingTex
 import { bestTurn, turned } from "../src/core/math/outline_start.ts";
 import { Circle, Square } from "../src/mobject/geometry.ts";
 import { MathTex, initMathTex } from "../src/mobject/mathtex.ts";
-import { VMobject } from "../src/mobject/VMobject.ts";
+import { VGroup, VMobject } from "../src/mobject/VMobject.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
 import { render } from "../src/node.ts";
@@ -54,6 +54,26 @@ test("outlines that start on opposite sides keep their area half way, with the c
 test("where the target stands does not count", () => {
   const [a, b] = [ring(24, 0), ring(24, Math.PI).shift([40, -7, 3])];
   assert.ok(halfWay(a, b, on) > 0.95 * area(ring(24, 0)));
+  const far = ring(1000, Math.PI);
+  const turn = bestTurn(ring(1000, 0).points, far.points);
+  assert.equal(turn, 500);
+  assert.equal(bestTurn(ring(1000, 0).points, far.shift([400, -70, 3]).points), turn);
+});
+
+test("a shape to itself from another corner stands still, whichever side is left out, also in a group", () => {
+  const corners = [[2, 0, 0], [1, 2, 0], [-2, 1, 0], [-1, -2, 0], [1, -1, 0]];
+  const shape = (from: number, open: boolean): VMobject => {
+    const m = new VMobject({ fillOpacity: 1, strokeWidth: 0 }).startNewPath(corners[from]);
+    for (let i = 1; i < (open ? 5 : 6); i++) m.addLineTo(corners[(from + i) % 5]);
+    return m;
+  };
+  for (const openA of [false, true]) for (const openB of [false, true]) {
+    const a = new VGroup(shape(0, openA), shape(1, openA)), b = new VGroup(shape(2, openB), shape(4, openB));
+    const all = a.submobjects as VMobject[];
+    const before = [new VGroup(shape(0, false)), new VGroup(shape(1, false))].map(points);
+    new Transform(a, b, on).begin().interpolate(0.5);
+    all.forEach((m, i) => near(m.points, before[i], `${openA} ${openB} ${i}`));
+  }
 });
 
 test("the beginning is the source, the end the target, whose points start where they did", () => {
