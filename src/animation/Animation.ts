@@ -16,7 +16,7 @@ export interface AnimationConfig {
   remover?: boolean;
   introducer?: boolean;
   lagRatio?: number;
-  /** When true, wrap the rate function as t => rate(1 - t) (manim's reverse_rate_function). */
+  /** When true, wrap the rate function as t => rate(1 - t) (manim's reverse_rate_function). A group is played backwards as a whole; CE ignores it there. */
   reverseRateFunc?: boolean;
   /** Arc angle (radians) along which Transform-style animations move points. Default 0 (straight). */
   pathArc?: number;
