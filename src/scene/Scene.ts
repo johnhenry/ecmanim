@@ -1071,6 +1071,7 @@ export class Scene {
     // re-derives its target from the mobject's current state: the play then
     // behaves as if every animation passed to it was built when it starts.
     let runTimeOverride = config.runTime;
+    const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1080,7 +1081,6 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
-    const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       if (rateFunc) a.rateFunc = rateFunc;
