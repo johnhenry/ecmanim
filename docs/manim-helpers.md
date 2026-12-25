@@ -1,6 +1,6 @@
 ---
 title: "Manim helper methods"
-description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
+description: "Small Manim CE and ManimGL helpers on mobjects, updaters, matrices, tables, dot clouds, lines, arcs and circles, braces, boolean operations, 3D surfaces, VDict, Tex parts and templates, number lines, axes, the complex plane and bar charts, plus colour conversions, scene z-order, 3D camera accessors, fixInFrame, withConfig, Code line-number offsets and odeSolutionPoints, with what each one does and where it differs from manim."
 ---
 
 # Manim helper methods
@@ -95,11 +95,47 @@ labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that me
 ```
 
 Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
-and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects. The
-generic `putStartAndEndOn` is not ported; it is `Line`-only
-([#130](https://github.com/johnhenry/ecmanim/issues/130)). On an `Arrow`, `Vector` or
-`DoubleArrow` it puts the start and the tip point exactly on the two points: the tip moves
-along at its own size, and `buff` is not applied again.
+and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects.
+
+### `putStartAndEndOn(start, end)`
+
+Works on every mobject with points of its own: it is scaled, turned and moved, submobjects
+included, so that its first point is on `start` and its last on `end`. A closed shape is only
+moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have their own:
+
+- `Line` is laid straight between the two points, also when it was built with `pathArc`
+  (CE keeps the curve; use `setPointsByEnds` with `pathArc` for that).
+- `Arrow`, `Vector` and `DoubleArrow` put the start and the tip point exactly on the two
+  points: the tip moves along at its own size, and `buff` is not applied again.
+- `DashedLine` lays its dashes again.
+
+## Line, Arc and Circle
+
+| `Line` method | Does |
+|---|---|
+| `getVector()`, `getSlope()` | From start to end; rise over run. |
+| `getProjection(point)` | The nearest point on the endless line through the two ends. |
+| `setAngle(angle, { aboutPoint })` | Turns the line to `angle` radians, around its start by default. |
+| `setLength(length)` | Moves both ends so the line has that length; the middle stays. The tips of a straight arrow keep their size. |
+| `setPointsByEnds(start, end, { buff = 0, pathArc = 0 })` | Lays the line again between two points or mobjects. A mobject counts from the side of its bounding box that faces the other end. |
+
+| `Arc` method (also `Circle`, `Dot`, `ArcBetweenPoints`) | Does |
+|---|---|
+| `getArcCenter()`, `getRadius()` | The centre and radius of the arc as it is now. The fields `arcCenter` and `radius` keep what it was built with. |
+| `getStartAngle()`, `getStopAngle()` | Where it starts and ends, as angles around the centre from 0 to 2π. CE has the second as `stop_angle()`; the names are ManimGL's. |
+| `moveArcCenterTo(point)` | Moves the arc so its centre is on `point`. |
+
+| `Circle` method | Does |
+|---|---|
+| `pointAtAngle(angle)` | The point in that direction from the centre. After `rotate()` it is still the direction on screen, as in ManimGL; CE counts from the point the circle starts at. |
+| `surround(mobject, { bufferFactor = 1.2 })` | Goes around the mobject's bounding box: `bufferFactor` times the box's diagonal wide. `buff` adds a length instead, and `stretch: true` makes an ellipse with the box's proportions. |
+| `Circle.fromThreePoints(p1, p2, p3, config)` | The circle through three points. Throws a `RangeError` when they are on one line. |
+
+```ts
+const link = new Line().setPointsByEnds(boxA, boxB, { buff: 0.1 });
+const ring = new Circle({ color: YELLOW }).surround(formula);
+const mark = new Dot({ point: ring.pointAtAngle(PI / 4) });
+```
 
 ## Rounded corners
 

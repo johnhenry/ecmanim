@@ -133,6 +133,8 @@ compatibility rules" section of `AGENTS.md`.
   now out of the docs coverage baseline, apart from the names they re-export
   from the root.
 - Recorded narration in the browser (#251). `openaiBlobProvider()` and `elevenLabsBlobProvider()` (`ecmanim/browser`, `ecmanim/browser-three`) synthesize a clip as a Blob URL, through a route of your own server (`baseUrl`) or with a key the visitor supplies. `record()` and `recordMp4()` take `audio: true` to put `scene.sounds` into the WebM or MP4; without it recordings are unchanged. `play()` of `ecmanim/browser-three` plays sounds with `audio: true`. See `docs/voiceover.md`, also for how to handle the API key.
+- `Line`, `Arc` and `Circle` helpers (#133): `Line.getVector`, `getSlope`, `getProjection`, `setAngle`, `setLength` and `setPointsByEnds`; `Arc.getArcCenter`, `getRadius`, `getStartAngle`, `getStopAngle` and `moveArcCenterTo`; `Circle.pointAtAngle`, `Circle.fromThreePoints`, and a `Circle.surround` that goes around the mobject's corners.
+- `putStartAndEndOn(start, end)` on every mobject with points of its own (#130), not only on lines.
 
 ### Changed
 
@@ -147,6 +149,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `ArcBetweenPoints` without a `radius` reported a wrong `radius` and `getArcCenter()` (#133): 2.105 instead of 2.828 for a quarter circle between two points 4 apart. What it draws was right and does not change.
 - `SVGMobject` reads CSS colour names (`fill="red"`, `style="fill:steelblue"`, gradient stops) and `currentColor`, which is the inherited `color` property, or black without one (#257). They came out black, so files that use them look different. `fill="inherit"` is the parent's fill. `!important` in a `style` attribute is understood; the colour before it was misread.
 - `ArrowSquareTip` and `ArrowSquareFilledTip` sit centred on the end of the arrow whichever way it points (#258). Their `getTipPoint()` and `getBase()` were right only before the tip was turned or moved, so the square of an arrow that was not horizontal was up to half its width beside the end; it moves on those arrows.
 - A `Cylinder` built with `vRange` has its end caps, and a `Cone` its base, at the ends of that range instead of at full height (#269), and `getStart()` / `getEnd()` give those ends. A part of a turned one (`vRange` in the constructor, or `setVRange()`) sits where it is on the whole shape; without caps or a base, the constructor used to turn the part about its own middle, so `new Cone({ vRange: [0, 0.5] })` moves. With `point`, the middle of the part shown still goes there.
