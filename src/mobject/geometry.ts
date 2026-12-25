@@ -4,6 +4,7 @@
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
+import { outermostPoint } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
@@ -310,13 +311,14 @@ export class Line extends VMobject {
 
   /**
    * CE `set_points_by_ends(start, end, buff=0, path_arc=0)`: lay the line again
-   * between two points or mobjects. A mobject counts from the side of its
-   * bounding box that faces the other end. `buff` is cut off at both ends, and
-   * `pathArc` bends the line as in the constructor.
+   * between two points or mobjects. A mobject counts from the point of its
+   * outline that is furthest towards the other end, or from the middle of a
+   * side that faces it squarely. `buff` is cut off at both ends, and `pathArc`
+   * bends the line as in the constructor.
    */
   setPointsByEnds(start: number[] | Mobject, end: number[] | Mobject, { buff = 0, pathArc = 0 }: { buff?: number; pathArc?: number } = {}): this {
     const at = (x: number[] | Mobject, direction?: number[]): number[] =>
-      Array.isArray(x) ? V.clone(x) : direction ? x.getBoundaryPoint(direction) : x.getCenter();
+      Array.isArray(x) ? V.clone(x) : direction ? outermostPoint(x, direction) : x.getCenter();
     const direction = V.normalize(V.sub(at(end), at(start)));
     this.start = at(start, direction);
     this.end = at(end, V.scale(direction, -1));

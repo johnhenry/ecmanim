@@ -371,10 +371,7 @@ export class TransformAnimations extends Animation {
     const n = Math.min(live.length, starts.length);
     for (let i = 0; i < n; i++) {
       const a: any = starts[i], b: any = ends[i];
-      if (b && a.alignPointsWith && b.alignPointsWith) {
-        a.alignPointsWith(b);
-        b.alignPointsWith(a);
-      }
+      if (b && a.alignPointsWith && b.alignPointsWith) a._alignBoth(b);
       live[i].points = a.points.map((p: number[]) => [...p]);
       if (a.subpathStarts) live[i].subpathStarts = [...a.subpathStarts];
       for (const key of ["strokeStart", "strokeEnd"]) {
