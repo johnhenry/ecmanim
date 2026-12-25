@@ -368,6 +368,14 @@ resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored und
 JS-encoded. These bypass the partial-movie cache and `--workers` (sequential
 fallback); audio is not applied. See [encoders.md](encoders.md).
 
+With a background that is not opaque (`--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
+`apng` and `zip` keep the alpha of every pixel. In a `gif` a pixel is either
+transparent or opaque: from an alpha of 50 % up it is opaque, in its own colour.
+An `mp4` has no alpha (without `-t`), so its frames are blended over the colour of
+the background. Give the background to the render or its camera: `gif` and its
+cached segments follow the one the render starts with, not one that `construct()`
+sets later.
+
 Video encoding pipes `@napi-rs/canvas` PNG frames to `ffmpeg`; audio added via
 `scene.addSound(...)` is muxed in during encoding. `ffmpeg` and `ffprobe` must be
 on `PATH`.

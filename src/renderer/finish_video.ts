@@ -10,6 +10,7 @@ import type { Scene } from "../scene/Scene.ts";
 import { backgroundAlpha } from "../core/background.ts";
 import { applyWatermark } from "../core/watermark.ts";
 import type { WatermarkConfig } from "../core/watermark.ts";
+import { partialExtension } from "../core/render_format.ts";
 import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
@@ -31,7 +32,9 @@ export async function addSoundAndSections(scene: Scene, outPath: string, options
 async function writeSections(scene: Scene, outPath: string, format: string, verbose: boolean): Promise<void> {
   scene.finalizeSections();
   if (!scene.sections || scene.sections.length === 0) return;
-  const ext = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
+  // The sections of a gif are mp4 files, which cannot hold its alpha.
+  const clearGif = format === "gif" && hasAlpha(scene);
+  const ext = clearGif ? "gif" : partialExtension(format);
   const sectionsDir = join(dirname(outPath), "sections");
   mkdirSync(sectionsDir, { recursive: true });
   const sceneName = basename(outPath).replace(/\.[^.]+$/, "");
@@ -43,14 +46,14 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
     const start = sec.startFrame / fps;
     const dur = Math.max(0, (sec.endFrame - sec.startFrame) / fps);
     // Extract the section's time range from the full output (re-encode to be safe).
-    const alpha = hasAlpha(scene) ? keepAlphaArgs(outPath) : { input: [], output: [] };
-    const args = ["-y", ...alpha.input, "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), ...alpha.output, videoPath];
+    const alpha = hasAlpha(scene) ? keepAlphaArgs(outPath) : { input: [], output: [], filter: undefined };
+    const args = ["-y", ...alpha.input, "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), ...(alpha.filter ? ["-vf", alpha.filter] : []), ...alpha.output, videoPath];
     await runFfmpeg(args, verbose, false);
     index.push({
       name: sec.name,
       type: sec.type,
       video: videoName,
-      codec_name: format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
+      codec_name: clearGif ? "gif" : format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
       width: scene.camera?.pixelWidth ?? 0,
       height: scene.camera?.pixelHeight ?? 0,
       avg_frame_rate: `${fps}/1`,

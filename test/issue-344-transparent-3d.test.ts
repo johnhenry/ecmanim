@@ -11,6 +11,8 @@ import { renderParallel } from "../src/node-parallel.ts";
 import { ffmpegHasDrawtext } from "../src/core/watermark.ts";
 import { backgroundAlpha } from "../src/core/background.ts";
 import { ZBuffer } from "../src/renderer/zbuffer.ts";
+import { frameEncoding } from "../src/core/render_format.ts";
+import { flattenFrame } from "../src/renderer/raw_frames.ts";
 
 const W = 160, H = 90, CLEAR = "rgba(0,0,0,0)";
 const base = { pixelWidth: W, pixelHeight: H, fps: 10, verbose: false };
@@ -172,5 +174,93 @@ test("watermark and section files keep the alpha", { timeout: 240_000 }, async (
     const res: any = await render(Flat, { ...base, watermark, saveSections: true, output: join(dir, "opaque", "v.mp4") });
     assert.equal(codec(res.output), "h264");
     assert.equal(codec(join(dir, "opaque", "sections", "v_0000.mp4")), "h264");
+  });
+});
+
+const HALF = { fillOpacity: 0.7, strokeWidth: 0 } as any;
+class Flat2 extends Scene {
+  async construct() {
+    this.add(new Square({ sideLength: 2, fillColor: "#ff0000", ...HALF }));
+    await this.wait(0.2);
+    this.add(new Square({ sideLength: 2, fillColor: "#ffffff", fillOpacity: 0.3, strokeWidth: 0 } as any).shift([3, 0, 0]));
+    await this.wait(0.3);
+  }
+}
+class Solid2 extends ThreeDScene {
+  async construct() {
+    this.setCameraOrientation({ phi: 1.1, theta: 0.7 });
+    this.add(new Cube({ fillColor: "#ff0000", ...HALF }));
+    await this.wait(0.2);
+    this.add(new Cube({ fillOpacity: 0.3 } as any).shift([0, 3, 0]));
+    await this.wait(0.3);
+  }
+}
+
+test("a transparent background in formats without partial alpha", { timeout: 240_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-344-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const draw = async (scene: any, format: string, background: string, more: any = {}): Promise<Buffer> =>
+    rgba(((await render(scene, { ...base, format, background, output: join(dir, `${++n}`, `v.${format}`), ...more })) as any).output);
+  const size = W * H * 4, middle = ((H / 2) * W + W / 2) * 4;
+  const pixel = (data: Buffer, i: number) => [...data.subarray(i, i + 4)];
+
+  for (const [name, scene] of [["2D", Flat2], ["3D", Solid2]] as Array<[string, any]>) {
+    await t.test(`gif, ${name}: cache on and off give the same transparent picture`, async () => {
+      const off = await draw(scene, "gif", CLEAR, { disableCaching: true });
+      const out = join(dir, "cached", name, "v.gif");
+      const on = await draw(scene, "gif", CLEAR, { output: out });
+      assert.equal(on.length, 5 * size);
+      assert.ok(on.equals(off), "cache on and off");
+      const again: any = await render(scene, { ...base, format: "gif", background: CLEAR, output: out });
+      assert.equal(again.reusedPartials, 2);
+      assert.ok(rgba(out).equals(off), "all from the cache");
+      for (let f = 0; f < 5; f++) assert.equal(on[f * size + 3], 0, "the empty area is transparent");
+      const [r, g, b, a] = pixel(on, middle);
+      assert.ok(r > 60 && g < 20 && b < 20 && a === 255, `the face: ${[r, g, b, a]}`);
+    });
+
+    await t.test(`mp4, ${name}: blended over the background colour`, async () => {
+      for (const more of [{ crf: 0 }, { crf: 0, disableCaching: true }]) {
+        const clear = await draw(scene, "mp4", "rgba(20,60,200,0)", more);
+        const solid = await draw(scene, "mp4", "#143cc8", more);
+        assert.equal(clear.length, 5 * size);
+        // The same picture but for rounding.
+        assert.ok(overDifference(clear, solid, 0) <= 6, `${overDifference(clear, solid, 0)}`);
+        assert.ok(pixel(clear, 0)[2] > 180 && pixel(clear, 0)[1] < 80, String(pixel(clear, 0)));
+      }
+    });
+  }
+
+  await t.test("gif with workers", async () => {
+    const module = fileURLToPath(new URL("./fixtures/workers-options-scene.ts", import.meta.url));
+    const options = { ...base, format: "gif", background: CLEAR };
+    const two = await renderParallel(module, "Sized", { ...options, workers: 2, outPath: join(dir, "two", "v.gif") });
+    assert.equal(two.workers, 2);
+    const { Sized } = await import("./fixtures/workers-options-scene.ts");
+    assert.ok(rgba(two.outPath).equals(await draw(Sized, "gif", CLEAR)));
+    assert.equal(rgba(two.outPath)[3], 0);
+  });
+
+  await t.test("gif with a watermark and sections", async () => {
+    const mark = join(dir, "mark.png");
+    ffmpeg("-f", "lavfi", "-i", "color=red:size=20x20", "-frames:v", "1", mark);
+    const out = join(dir, "marked", "v.gif");
+    const marked = await draw(Flat, "gif", CLEAR, { watermark: { image: mark, opacity: 1, margin: 5 }, saveSections: true, output: out });
+    assert.equal(marked[3], 0);
+    assert.ok(marked[((H - 15) * W + (W - 15)) * 4] > 200);
+    assert.equal(rgba(join(dir, "marked", "sections", "v_0000.gif"))[3], 0);
+  });
+
+  await t.test("an opaque background keeps its cache keys and its cached codec", () => {
+    for (const format of ["mp4", "gif", "webm", "mov"]) {
+      const { salt, partialFormat, partialExt } = frameEncoding(format, false);
+      assert.deepEqual({ salt, partialFormat, partialExt }, { salt: "", partialFormat: format, partialExt: format === "gif" ? "mp4" : format });
+    }
+    const salts = ["mp4", "gif"].map((f) => frameEncoding(f, true).salt);
+    assert.ok(salts.every(Boolean) && salts[0] !== salts[1]);
+    const opaque = Uint8Array.from([1, 2, 3, 255, 4, 5, 6, 255]);
+    flattenFrame(opaque, "#ffffff");
+    assert.deepEqual([...opaque], [1, 2, 3, 255, 4, 5, 6, 255]);
   });
 });

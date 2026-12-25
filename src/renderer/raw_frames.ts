@@ -4,6 +4,7 @@ import type { FrameHandler } from "../scene/Scene.ts";
 import type { CanvasRenderer } from "./CanvasRenderer.ts";
 import { existsSync } from "node:fs";
 import { createFfmpegEncoder } from "./ffmpeg.ts";
+import { backgroundRgb } from "../core/background.ts";
 
 export function readRgbaFrame(ctx: any, width: number, height: number): Buffer {
   // data() flushes/consolidates @napi-rs/canvas's deferred draw recordings;
@@ -17,17 +18,31 @@ export function readRgbaFrame(ctx: any, width: number, height: number): Buffer {
   return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 }
 
+/** Puts the pixels that are not opaque over the background colour, in place. */
+export function flattenFrame(data: Uint8Array, background: any): void {
+  let under: [number, number, number] | undefined;
+  for (let i = 3; i < data.length; i += 4) {
+    const a = data[i];
+    if (a === 255) continue;
+    under ??= backgroundRgb(background);
+    for (let c = 0; c < 3; c++) data[i - 3 + c] = Math.round((data[i - 3 + c] * a + under[c] * (255 - a)) / 255);
+    data[i] = 255;
+  }
+}
+
 /** One retained RGBA buffer, reused only when Scene proves a static hold.
- * Writes remain awaited one frame at a time, preserving encoder backpressure. */
+ * Writes remain awaited one frame at a time, preserving encoder backpressure.
+ * `flatten`: for a video without alpha, see flattenFrame(). */
 export function createRgbaFrameHandler(
   renderer: CanvasRenderer, ctx: any, width: number, height: number,
-  write: (frame: Buffer) => Promise<void>, enabled: () => boolean = () => true,
+  write: (frame: Buffer) => Promise<void>, enabled: () => boolean = () => true, flatten = false,
 ): FrameHandler {
   let previous: Buffer | undefined;
   const handler: FrameHandler = async (mobjects) => {
     if (!enabled()) return;
     renderer.renderScene(mobjects);
     previous = readRgbaFrame(ctx, width, height);
+    if (flatten) flattenFrame(previous, renderer.camera.background);
     await write(previous);
   };
   handler.repeat = async (...args) => {
