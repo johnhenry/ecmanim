@@ -257,7 +257,7 @@ export class MovingCameraScene extends Scene {
       this.moveTo(point);
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -272,7 +272,7 @@ export class MovingCameraScene extends Scene {
     const roll = readFrameParams(frame).roll + angle;
     const anim = new CameraFrameTween(frame, { roll });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -290,7 +290,7 @@ export class MovingCameraScene extends Scene {
       center: [...init.center], width: init.width, height: init.height, roll: 0,
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -410,7 +410,7 @@ export class MovingCameraScene extends Scene {
       if (stop.zoom != null) this.scale(1 / stop.zoom);
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }

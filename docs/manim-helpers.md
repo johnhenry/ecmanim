@@ -371,6 +371,11 @@ begins (or a rate function like `thereAndBack`).
   children are copied too, so playing the copy leaves the original's mobject alone.
   Functions are shared, so a callback that closes over the original mobject still points
   at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
+- `reverseRateFunc: true` plays an animation backwards. `Uncreate`, `Unwrite`,
+  `RemoveTextLetterByLetter` and `UntypeWithCursor` have it built in, and keep it with a rate
+  function that is set later: by `setRateFunc()`, by `scene.play(anim, { rateFunc })` or by a
+  `Timeline`'s `defaults`. On a group (`AnimationGroup`, `Succession`, `LaggedStart`) it plays
+  the whole group backwards; Manim CE ignores it there.
 - `FadeIn` and `FadeOut` take `targetPosition`, a point or a mobject (its centre): `FadeIn`
   starts there and moves into place, `FadeOut` ends there. It replaces `shift`. Both
   take several mobjects before the optional config, as manim's `FadeIn(*mobjects)` does:
