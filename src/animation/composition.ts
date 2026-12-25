@@ -132,7 +132,11 @@ export class AnimationGroup extends Animation {
     }
     this.scaledTimings.forEach(({ anim, start, end }, i) => {
       if (!anim._handsOver) return;
-      if (stage[i] === "waiting" && !(waits[i] && t < start - EPS)) this._beginNow(stage, i);
+      if (stage[i] === "waiting" && !(waits[i] && t < start - EPS)) {
+        // What is over has to be at its end before this one looks at its mobject.
+        for (const other of this.scaledTimings) if (!other.anim._handsOver && t >= other.end - EPS) other.anim.interpolate(1);
+        this._beginNow(stage, i);
+      }
       if (stage[i] === "running" && t >= end - EPS && end < 1 - EPS) {
         anim.interpolate(1);
         anim.finish();

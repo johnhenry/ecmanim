@@ -480,7 +480,8 @@ await scene.play(new Succession([
 ```
 
 When they overlap in time instead, as with a `lagRatio` below 1, the picture in between shows
-both, and the end is that of the last one.
+both, and the end is that of the last one. In an overlapping `LaggedStart`,
+the next target appears part way through its own step.
 
 - Formula glyphs are compared by outline, at any size, so nothing has to be isolated.
   `TransformMatchingTex` still pairs whole parts by their TeX.
