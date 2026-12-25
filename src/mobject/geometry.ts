@@ -60,6 +60,13 @@ export class Dot extends Circle {
   }
 }
 
+/** A `Dot` of radius 0.04, half the usual size (ManimGL `SmallDot`). */
+export class SmallDot extends Dot {
+  constructor(config: DotConfig = {}) {
+    super({ ...config, radius: config.radius ?? 0.04 });
+  }
+}
+
 export interface EllipseConfig extends VMobjectConfig {
   width?: number;
   height?: number;
@@ -394,6 +401,17 @@ export class Polygon extends VMobject {
   }
 
   getVertices() { return this.vertices; }
+}
+
+/**
+ * An open path of straight segments through `vertices` (ManimGL `Polyline`).
+ * Like `Polygon` it is not filled unless `fillOpacity` is given.
+ */
+export class Polyline extends VMobject {
+  constructor(vertices: number[][] = [], config: VMobjectConfig = {}) {
+    super(config);
+    this.setPointsAsCorners(vertices);
+  }
 }
 
 export interface RegularPolygonConfig extends VMobjectConfig {
