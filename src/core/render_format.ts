@@ -29,7 +29,7 @@ export interface FrameEncoding {
   /** The `format` for ffmpegEncodeArgs() of a cached segment. */
   partialFormat: string;
   partialExt: "webm" | "mov" | "mp4";
-  /** Partial cache-key suffix; "" for an opaque background. */
+  /** Partial cache-key suffix. Segments that are encoded differently must not share a key. "" for an opaque mp4, webm or mov. */
   salt: string;
   /** The video cannot hold the alpha of a frame: blend it over the background colour first. */
   flatten: boolean;
@@ -43,7 +43,8 @@ export function frameEncoding(format: string, clear: boolean): FrameEncoding {
   const partialExt = partialExtension(format);
   if (partialExt !== "mp4") return { partialFormat: format, partialExt, salt: "", flatten: false };
   if (format === "gif" && clear) return { partialFormat: "rgba-mov", partialExt: "mov", salt: "-rgba", flatten: false };
-  return { partialFormat: format, partialExt, salt: clear ? "-flat" : "", flatten: true };
+  // The segments of an opaque gif are h264 .mp4 files too, but in yuv444p and through a palette: many players cannot show them.
+  return { partialFormat: format, partialExt, salt: format === "gif" ? "-gif" : clear ? "-flat" : "", flatten: true };
 }
 
 /** True when frames go through src/encoders instead of ffmpeg. */
