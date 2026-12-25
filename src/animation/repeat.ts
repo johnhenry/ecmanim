@@ -70,11 +70,6 @@ export class Repeat extends Animation {
     }
   }
 
-  setRateFunc(rateFunc: RateFunc | string): this {
-    this.easesWhole = true;
-    return super.setRateFunc(rateFunc);
-  }
-
   begin(): this {
     this.started = true;
     this.animation.begin();
@@ -120,6 +115,11 @@ export class Repeat extends Animation {
 
   getMobjectsToIntroduce(): Mobject[] {
     return this.animation.getMobjectsToIntroduce();
+  }
+
+  setRateFunc(rateFunc: RateFunc | string): this {
+    this.easesWhole = true;
+    return super.setRateFunc(rateFunc);
   }
 
   getMobjectsToRemove(): Mobject[] {
