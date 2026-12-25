@@ -444,6 +444,9 @@ class CodeSelectionAnimation extends Animation {
     if (config.runTime == null) this.runTime = 0.3;
   }
 
+  /** Cache-key text: this class is not exported, and its fields say all it does. */
+  _hashExtra(): string { return ""; }
+
   begin(): this {
     this._starts = this.mobject.submobjects.map((t: any) => t.opacity ?? 1);
     return super.begin();
@@ -686,14 +689,15 @@ export class Code extends VGroup {
     // assumption, which doesn't hold for these nested tokens.
     const fadeOutTokens = tokenAnims.filter((a: any) => a instanceof FadeOut).map((a: any) => a.mobject);
     const baseFinish = group.finish.bind(group);
-    group.finish = (): AnimationGroup => {
+    // hashExtra: it only hides tokens that are in the cache key as the mobjects of the fades.
+    group.finish = Object.assign((): AnimationGroup => {
       baseFinish();
       for (const tok of fadeOutTokens) {
         const fam = typeof tok.getFamily === "function" ? tok.getFamily() : [tok];
         for (const m of fam) { m.fillOpacity = 0; m.strokeOpacity = 0; if (m.opacity != null) m.opacity = 0; }
       }
       return group;
-    };
+    }, { hashExtra: () => "hide faded tokens" });
     return group;
   }
 
@@ -750,7 +754,8 @@ export class Code extends VGroup {
       // and add the real `target` (geometries coincide at alpha 1).
       const introduced = animation.getMobjectsToIntroduce();
       const self = this;
-      (animation as any).getMobjectsToRemove = () => [...introduced, self];
+      // hashExtra: both are in the cache key already, as fields of the animation.
+      (animation as any).getMobjectsToRemove = Object.assign(() => [...introduced, self], { hashExtra: () => "swap" });
       (animation as any).introduced = target;
       return { animation, target, before } as CodeEditResult & { before: string };
     };

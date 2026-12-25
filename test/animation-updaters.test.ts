@@ -150,3 +150,25 @@ test("mob.always and mob.fAlways", () => {
   assert.throws(() => dot.fAlways.setX(3), /must be a function/);
   assert.equal(dot.always.then, undefined);
 });
+
+test("many animations on one mobject are read once each for the cache key", async () => {
+  // Reading each one through all others grew with the factorial of their number: 6 s for eight.
+  const scene = new Scene({ fps: FPS, frameHandler: async () => {} } as any);
+  const dot = new Dot();
+  let samples = 0;
+  for (let i = 0; i < 12; i++) turnAnimationIntoUpdater(move(dot, [i, 0, 0], { runTime: 5, rateFunc: (t: number) => { samples++; return t; } }));
+  scene.add(dot);
+  samples = 0;
+  await scene.wait({ duration: 0.1 });
+  assert.equal(scene.playRecords[0].uncached, undefined);
+  // 65 values, read twice, for each animation, and the frames themselves.
+  assert.ok(samples < 12 * 2 * 65 + 100, `${samples} calls`);
+});
+
+test("a subclass with a field called always keeps it", () => {
+  class Old extends Square { constructor() { super(); (this as any).always = "mine"; } }
+  const old = new Old();
+  assert.equal(old.always, "mine");
+  assert.equal(old.copy().always, "mine");
+  assert.equal(typeof new Square().always.shift, "function");
+});

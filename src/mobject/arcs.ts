@@ -73,24 +73,6 @@ export class ArcBetweenPoints extends Arc {
     return this.points[this.points.length - 1] ?? [0, 0, 0];
   }
 
-  getArcCenter(): number[] {
-    // For an arc built from startAngle/angle, center = midpoint of chord offset
-    // toward the arc center. Approximate via the current start/end + points.
-    const s = this.getStart();
-    const e = this.getEnd();
-    const mid = V.midpoint(s, e);
-    // Sagitta direction: perpendicular to chord toward a sampled interior point.
-    const interior = this.pointFromProportion(0.5);
-    const dir = V.sub(interior, mid);
-    // center is on the opposite side of the chord from the arc bulge.
-    const halfChord = V.distance(s, e) / 2;
-    const r = this.radius || halfChord || 1;
-    const sag = V.length(dir);
-    if (sag < 1e-9) return mid;
-    const toCenter = V.scale(V.normalize(dir), -(r - sag));
-    return V.add(interior, toCenter);
-  }
-
   // Rotate/scale/translate the canonical arc so its endpoints land on s/e.
   private putStartAndEndOnArc(target0: number[], target1: number[]): void {
     const curr0 = this.points[0];

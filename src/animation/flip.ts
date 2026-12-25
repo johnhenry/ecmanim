@@ -58,6 +58,9 @@ class FlipTransform extends Animation {
     this.firstState = firstState;
   }
 
+  /** Cache-key text: this class is not exported, and its fields say all it does. */
+  _hashExtra(): string { return ""; }
+
   setup(): void {
     // "Last": the target's CURRENT geometry -- the layout change already
     // happened by the time flipFrom() is called.

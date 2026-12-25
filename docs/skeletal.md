@@ -217,8 +217,10 @@ nothing: the skeleton is not the animated mobject then, so its updater keeps
 running. `Skeleton.copy()` (and therefore `.animate`, `saveState`) does not copy
 updaters (base `Mobject.copy()` behaviour); recreate/`attach()` on the copy.
 `attach()` supplies a `hashExtra` so `wait()` caches see the target/pin/bend
-state, and `PoseTween` now salts its cache key with its target pose and IK
-fingerprint.
+state, and `PoseTween` salts its cache key with its target pose and rig. A
+segment with a target, pole, angle or `slide` given as a function, or with a
+`PoseTween` that has `ik`, is drawn on every render: what these do cannot be
+read from outside.
 
 Scope: without `effectorAngle` the effector's own children rotate with their
 parent (FK). There is no multi-chain solving yet.
@@ -391,6 +393,8 @@ Without `duration` there is nothing to wrap or hide against: local time is
 - **`copy()`** gives an independent clock and re-arms the driver (plain
   `Mobject.copy()` would drop the updater and freeze the copy); builders are shared.
 - `wait()` fingerprints include the clip's mode/speed/offset/clock via an updater `hashExtra`.
+  A segment with a builder function, or with content of a class of your own that has
+  `setTime()`, is drawn on every render unless the function has a `hashExtra`.
 - `isolate: true` renders the content into its own offscreen layer
   (`CompositeGroup` semantics: blend modes apply among siblings only; Canvas
   backends, degrades to unscoped drawing elsewhere).

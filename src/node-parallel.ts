@@ -42,7 +42,8 @@ import type { SegmentRecord } from "./scene/render_frame.ts";
 import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.ts";
 import { concatPartials, remuxCopy } from "./renderer/ffmpeg.ts";
 import { registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
-import { prunePartialCache, resolveMaxFilesCached } from "./renderer/partial_cache.ts";
+import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
+import "./scene/known_classes.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset, EncoderSettings } from "./core/encoder_settings.ts";
@@ -256,7 +257,7 @@ export async function renderSegmentRange(
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt());
-  const keyed = (h: string) => `${h}-${cacheConfigHash}`;
+  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
 
   mkdirSync(r.cacheDir, { recursive: true });
 
@@ -266,34 +267,35 @@ export async function renderSegmentRange(
   // this worker are skipped (frames not emitted) but time still advances — so the
   // scene state entering each assigned segment is identical to a full render.
   const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, verbose, encoderSettings: r.encoderSettings });
-  const segHashes = new Map<number, string>();
-  let activeSeg = -2; // -2 = no active assigned segment; -1 = init bucket
+  let segPath = "";
+  let activeSeg = -1; // the last segment that started; -1 = none yet
+  let drawing = false; // whether this worker renders it
+  // Frames drawn outside a segment (moveCamera()) belong to the worker of the
+  // segment before them; those before the first one to the worker of segment 0.
+  const ours = () => scene._inSegment ? drawing : assigned.has(Math.max(0, activeSeg));
   let reused = 0;
 
   scene.onSegment = (rec) => {
-    segHashes.set(rec.index, rec.hash);
-    if (!assigned.has(rec.index)) {
-      activeSeg = -2;
-      return { skip: true }; // not ours: advance time, no frames
-    }
+    activeSeg = rec.index;
+    drawing = false;
+    if (!assigned.has(rec.index)) return { skip: true }; // not ours: advance time, no frames
     // Ours: check the cache. If the partial already exists, skip re-encoding.
-    const partialPath = join(r.cacheDir, `${keyed(rec.hash)}.${r.partialExt}`);
-    // A hold with a stop condition is rendered every time: drop a partial an earlier render left under its key.
-    if (rec.uncached) rmSync(partialPath, { force: true });
-    if (existsSync(partialPath)) {
+    segPath = names.segment(rec);
+    // A segment that is rendered every time: drop the partial an earlier render left under its key.
+    if (rec.uncached) rmSync(segPath, { force: true });
+    if (existsSync(segPath)) {
       reused++;
-      activeSeg = -2;
       return { skip: true };
     }
-    activeSeg = rec.index;
+    drawing = true;
     return undefined; // emit frames for this segment
   };
 
   scene.writingFrames = true; // frames go to partial files: no scene.restoreState() here (#159)
   scene.frameHandler = createRgbaFrameHandler(renderer, ctx, r.pixelWidth, r.pixelHeight, async (frame) => {
-    const hash = segHashes.get(activeSeg) ?? `seg${activeSeg}`;
-    await segments.write(activeSeg, join(r.cacheDir, `${keyed(hash)}.${r.partialExt}`), frame);
-  }, () => activeSeg >= 0);
+    if (scene._inSegment) await segments.write(activeSeg, segPath, frame);
+    else await segments.write(`after${activeSeg}`, names.loose(activeSeg), frame);
+  }, ours);
 
   try {
     await run();
@@ -338,12 +340,13 @@ export async function renderParallel(
   const cacheConfigHash = computeRenderConfigHash({
     pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + fontSalt;
-  const keyed = (h: string) => `${h}-${cacheConfigHash}`;
+  const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath);
 
   const manifest: SegmentRecord[] = await discoverSegments(
     () => target,
     undefined,
-    { fps: r.fps, camera: options.camera, ...(params !== undefined ? { params } : {}) },
+    // With the workers' camera: it is part of every segment's key.
+    { fps: r.fps, camera: concatCamera, ...(params !== undefined ? { params } : {}) },
   );
   const segmentCount = manifest.length;
 
@@ -389,6 +392,8 @@ export async function renderParallel(
   const buckets = partitionSegments(manifest, workers);
 
   mkdirSync(r.cacheDir, { recursive: true });
+  // Frames drawn outside a segment are never reused, so none may be left over.
+  for (let i = -1; i < segmentCount; i++) rmSync(names.loose(i), { force: true });
 
   // 3. Spawn one worker per non-empty bucket; each renders its assigned segments.
   const thisFileUrl = new URL(import.meta.url);
@@ -449,16 +454,9 @@ export async function renderParallel(
   ));
   for (const res of results) totalReused += res.reused;
 
-  // 4. Concat partials in play order (init bucket, if any, would be segment -1;
-  //    with a segment-per-play manifest there is no separate init bucket, so the
-  //    concat list is simply the manifest's partials in order).
-  const concatList: string[] = [];
-  const initPartial = join(r.cacheDir, `${keyed("init")}.${r.partialExt}`);
-  if (existsSync(initPartial)) concatList.push(initPartial);
-  for (const rec of manifest) {
-    const p = join(r.cacheDir, `${keyed(rec.hash)}.${r.partialExt}`);
-    if (existsSync(p)) concatList.push(p);
-  }
+  // 4. Concat the manifest's partials in play order, each followed by the
+  //    frames drawn after it.
+  const concatList = names.inOrder(manifest);
 
   if (concatList.length === 0) {
     throw new Error("renderParallel: no partial files were produced");

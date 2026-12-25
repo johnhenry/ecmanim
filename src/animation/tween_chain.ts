@@ -10,6 +10,7 @@
 // entries resolved lazily at begin() so chains observe the live state when
 // they actually start (matching MC semantics, and composing with play()).
 
+import { Fingerprinter, functionFingerprint } from "../scene/fingerprint.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { smooth, linear } from "./rate_functions.ts";
@@ -104,8 +105,10 @@ function mobjectAdapter(mob: any): TweenAdapter {
     end: (v) => (mob.strokeEnd = v),
     start: (v) => (mob.strokeStart = v),
   };
+  // For the cache key: both only touch `mob`, and the values they work with are in the chain's segments.
+  const hashExtra = () => "mobject";
   return {
-    read: (props) => {
+    read: Object.assign((props: string[]) => {
       const s: State = {};
       for (const p of props) {
         const r = readers[p];
@@ -113,10 +116,10 @@ function mobjectAdapter(mob: any): TweenAdapter {
         s[p] = r();
       }
       return s;
-    },
-    apply: (state) => {
+    }, { hashExtra }),
+    apply: Object.assign((state: State) => {
       for (const [p, v] of Object.entries(state)) writers[p]?.(v);
-    },
+    }, { hashExtra }),
   };
 }
 
@@ -126,6 +129,18 @@ function signalAdapter(signal: any): TweenAdapter {
     read: () => ({ value: signal.peek ? signal.peek() : signal() }),
     apply: (state) => signal(state.value),
   };
+}
+
+// Keeps Animation happy where there is no mobject to animate.
+function noMobject(): any {
+  const hashExtra = () => "";
+  const none: any = {
+    copy: Object.assign(() => none, { hashExtra }),
+    getFamily: Object.assign(() => [], { hashExtra }),
+    submobjects: [],
+    update: Object.assign(() => {}, { hashExtra }),
+  };
+  return none;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,9 +263,7 @@ export function tweenTo(mob: any, target: State, duration: number, ease: Ease = 
  * follow automatically.
  */
 export function tweenSignal(signal: any, value: any, duration: number, ease: Ease = smooth): TweenChain {
-  // A signal has no mobject; a bare placeholder keeps Animation happy.
-  const placeholder = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => {} };
-  return new TweenChain(placeholder, signalAdapter(signal)).to({ value }, duration, ease);
+  return new TweenChain(noMobject(), signalAdapter(signal)).to({ value }, duration, ease);
 }
 
 /**
@@ -258,18 +271,13 @@ export function tweenSignal(signal: any, value: any, duration: number, ease: Eas
  * every frame for `duration` seconds.
  */
 export function tween(duration: number, cb: (t: number) => void, ease: Ease = linear): Animation {
-  const placeholder: any = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => {} };
   const anim = new (class extends Animation {
     interpolateMobject(alpha: number): void {
       cb(alpha);
     }
-    /** Closure-driven: the callback SOURCE is the only stable content
-     *  identity the partial-movie cache can use (deterministic across
-     *  re-runs, distinguishes different callbacks of equal duration). */
-    _hashExtra(): string {
-      return String(cb);
-    }
-  })(placeholder, { runTime: duration, rateFunc: ease });
+    // Not cached, unless `cb` has a `hashExtra`: what it does cannot be read.
+    _hashExtra(print = new Fingerprinter()): string { return print.value(cb); }
+  })(noMobject(), { runTime: duration, rateFunc: ease });
   return anim;
 }
 
@@ -301,12 +309,12 @@ export function springTween(
   const fps = 60;
   const settleFrames = Math.round((config.runTime ?? 2) * fps);
   const rate = springRate(preset, fps, settleFrames);
-  const placeholder: any = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => {} };
   return new (class extends Animation {
     interpolateMobject(alpha: number): void {
       cb(map(from, to, rate(alpha)));
     }
-  })(placeholder, { runTime: config.runTime ?? 2, rateFunc: linear, ...config });
+    _hashExtra(print = new Fingerprinter()): string { return `${from}:${to}:${functionFingerprint(rate)}:${print.value(cb)}`; }
+  })(noMobject(), { runTime: config.runTime ?? 2, rateFunc: linear, ...config });
 }
 
 // ---------------------------------------------------------------------------

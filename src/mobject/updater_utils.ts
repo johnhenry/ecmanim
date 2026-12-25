@@ -9,7 +9,7 @@
 import type { Mobject } from "./Mobject.ts";
 import type { Animation } from "../animation/Animation.ts";
 import * as V from "../core/math/vector.ts";
-import { Fingerprinter } from "../scene/fingerprint.ts";
+import { foreignOwner } from "../scene/fingerprint.ts";
 
 /**
  * CE `always_shift(mobject, direction=RIGHT, rate=0.1)`: move the mobject along
@@ -19,7 +19,7 @@ export function alwaysShift<T extends Mobject>(mobject: T, direction: number[] =
   const unit = V.normalize(direction);
   mobject.addUpdater((m: Mobject, dt: number) => {
     m.shift(V.scale(unit, dt * rate));
-  });
+  }, { hashExtra: () => `shift:${unit}:${rate}` });
   return mobject;
 }
 
@@ -34,7 +34,7 @@ export function alwaysRotate<T extends Mobject>(
 ): T {
   mobject.addUpdater((m: Mobject, dt: number) => {
     m.rotate(dt * rate, opts);
-  });
+  }, { hashExtra: (print) => `rotate:${rate}:${print.value(opts)}` });
   return mobject;
 }
 
@@ -69,6 +69,12 @@ export function always<T extends Mobject, K extends MethodName<T>>(mobject: T, m
   assertMethod(mobject, method, "always");
   mobject.addUpdater((m: Mobject) => {
     (m as any)[method](...(args as unknown[]));
+  }, {
+    hashExtra: (print) => {
+      const owner = foreignOwner(mobject, method);
+      if (owner) print.cannotRead(`${owner}.${method}() in always()`);
+      return `always:${method}:${print.value(args)}`;
+    },
   });
   return mobject;
 }
@@ -151,7 +157,6 @@ export function turnAnimationIntoUpdater(animation: Animation, { cycle = false, 
   anim.suspendMobjectUpdating = false;
   anim.begin();
   let elapsed = -delay;
-  let hashing = false;
   const update = (m: Mobject, dt: number): void => {
     elapsed += dt;
     if (elapsed < 0) return;
@@ -171,17 +176,9 @@ export function turnAnimationIntoUpdater(animation: Animation, { cycle = false, 
     anim.interpolate(turns % 1);
   };
   mobject.addUpdater(update, {
-    // For the cache key of a wait(): what the animation does and how far it is.
-    // It can hold its own mobject, and so this updater, again.
-    hashExtra: () => {
-      if (hashing) return "";
-      hashing = true;
-      try {
-        return `animation:${elapsed.toFixed(6)}:${cycle}:${new Fingerprinter().animation(anim)}`;
-      } finally {
-        hashing = false;
-      }
-    },
+    // What the animation does and how far it is. `print` reads each object once,
+    // so an animation that holds its own mobject, or shares it, is no loop.
+    hashExtra: (print) => `animation:${elapsed.toFixed(6)}:${cycle}:${print.animation(anim)}`,
   });
   return mobject;
 }

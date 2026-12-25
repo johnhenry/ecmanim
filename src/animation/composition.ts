@@ -1,6 +1,7 @@
 // Composite animations (AnimationGroup, LaggedStart, Succession) and the
 // ergonomic `.animate` builder that mirrors manim's `mob.animate.shift(...)`.
 
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
@@ -98,9 +99,9 @@ export class AnimationGroup extends Animation {
    *  same-shaped groups with different tween targets/closures hash apart
    *  (found by the D3 ports: grouped transitions silently replayed each
    *  other's cached clips). */
-  _hashExtra(): string {
+  _hashExtra(print = new Fingerprinter()): string {
     return this.animations
-      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra() : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
+      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra(print) : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
       .join(";");
   }
 }
