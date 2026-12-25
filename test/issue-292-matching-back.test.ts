@@ -18,6 +18,9 @@ import { Scene } from "../src/scene/Scene.ts";
 before(async () => { await loadVectorFont(); await initMathTex(); });
 
 const look = (m: any) => m.getFamily().map((p: any) => [p.points.map((q: number[]) => [...q]), p.fillColor.toHex(), p.fillOpacity, p.strokeOpacity, p.opacity]);
+/** The same mobjects in the same order. (A failing deepEqual would print them whole.) */
+const same = (found: any[], wanted: any[], message = ""): void =>
+  assert.ok(found.length === wanted.length && found.every((m, i) => m === wanted[i]), `${message}: other mobjects than expected (${found.length} of ${wanted.length})`);
 const quick = { runTime: 0.1 };
 const makers = { Text: (s: string) => new Text(s), MathTex: (s: string) => new MathTex(s) };
 
@@ -30,10 +33,10 @@ for (const Kind of [TransformMatchingTex, TransformMatchingShapes, TransformMatc
       scene.add(new Square(), a);
       for (const [from, to] of [[a, b], [b, a], [a, b], [b, c]]) {
         await scene.play(new Kind(from, to, quick));
-        assert.deepEqual(scene.mobjects.slice(1), [to]);
+        same(scene.mobjects.slice(1), [to]);
         [a, b, c].forEach((m, i) => assert.deepEqual(look(m), looks[i]));
       }
-      assert.deepEqual(a.submobjects, parts, "the same parts, not copies");
+      same(a.submobjects, parts, "the same parts, not copies");
     });
   }
 }
@@ -52,7 +55,7 @@ test("in a group of animations, and in a Succession with its way back", async ()
   const a = new Text("a+b"), b = new Text("b+c+a"), other = new Square(), was = look(a), scene = new Scene();
   scene.add(a);
   await scene.play(new AnimationGroup([new TransformMatchingShapes(a, b, quick)]));
-  assert.deepEqual(scene.mobjects, [b]);
+  same(scene.mobjects, [b]);
   await scene.play(new Succession([new TransformMatchingShapes(b, a, quick), new TransformMatchingShapes(other, new Square(), quick)]));
   assert.ok(scene.mobjects.includes(a) && !scene.mobjects.includes(b));
   assert.deepEqual(look(a), was);
@@ -66,7 +69,7 @@ test("a source that is part of a mobject in the scene: the target takes its plac
     const [top] = scene.mobjects;
     for (const [from, to] of [[a, b], [b, a], [a, b]]) {
       await scene.play(new Kind(from, to, quick));
-      assert.deepEqual(scene.mobjects, [top], "drawn once");
+      same(scene.mobjects, [top], "drawn once");
       assert.deepEqual(slide.submobjects, [to, other]);
       [a, b].forEach((m, i) => assert.deepEqual(look(m), looks[i]));
     }
@@ -94,8 +97,8 @@ for (const Kind of [TransformMatchingTex, TransformMatchingShapes, TransformMatc
           const steps = [...chain].slice(1).map((to, i) => new Kind(m[chain[i]], m[to], quick));
           await scene.play(wrap(steps));
           const last = m[chain.at(-1)!];
-          assert.deepEqual(scene.mobjects, [inGroup ? group : last], `${chain} ${inGroup}`);
-          if (inGroup) assert.deepEqual(group.submobjects, [last, other], chain);
+          same(scene.mobjects, [inGroup ? group : last], `${chain} ${inGroup}`);
+          if (inGroup) same(group.submobjects, [last, other], chain);
           Object.values(m).forEach((x, i) => assert.deepEqual(look(x), looks[i], `${chain} ${"abc"[i]}`));
         }
       }
@@ -127,7 +130,7 @@ test("a chain that goes there and back, and a yoyo, end with the first", async (
     assert.ok(last.includes(a) && !last.includes(b) && !last.includes(c));
     assert.deepEqual(lastLook.map((l: any) => l[1]), was.map((l: any) => l[1]));
     if (animation instanceof Repeat) {
-      assert.deepEqual(scene.mobjects, [a]);
+      same(scene.mobjects, [a]);
       assert.deepEqual(look(a).map((l) => l[2]), was.map((l) => l[2]));
     }
   }
@@ -136,17 +139,17 @@ test("a chain that goes there and back, and a yoyo, end with the first", async (
 test("between other animations of the same mobjects", async () => {
   const a = new Text("a+b"), b = new Text("b+c+a"), scene = new Scene();
   await scene.play(new Succession([new FadeIn(a, quick), new TransformMatchingShapes(a, b, quick)]));
-  assert.deepEqual(scene.mobjects, [b]);
+  same(scene.mobjects, [b]);
   await scene.play(new Succession([new TransformMatchingShapes(b, a, quick), new FadeOut(a, quick)]));
-  assert.deepEqual(scene.mobjects, []);
+  same(scene.mobjects, []);
 });
 
 test("a source in several places, or taken out while playing", async () => {
   const a = new Text("ab"), b = new Text("ba"), one = new VGroup(a), two = new VGroup(new Square(), a), scene = new Scene();
   scene.add(one, two, a);
   await scene.play(new TransformMatchingShapes(a, b, quick));
-  assert.deepEqual([one.submobjects[0], two.submobjects[1]], [b, b]);
-  assert.deepEqual(scene.mobjects, [one, two, b]);
+  same([one.submobjects[0], two.submobjects[1]], [b, b]);
+  same(scene.mobjects, [one, two, b]);
   const c = new Text("c"), group = new VGroup(c, new Square()), other = new Scene();
   other.add(group);
   other.frameHandler = (async () => { group.remove(c); }) as any;
