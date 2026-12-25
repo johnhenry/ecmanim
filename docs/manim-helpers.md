@@ -1090,6 +1090,36 @@ in `js`, `ts` and `python`, which are read one line at a time and have no block 
 new Code("fn main() {\n    let mut n = 1_000u32; // count\n}", { language: "rust" });
 ```
 
+## `Code` themes, background and files
+
+```js
+new Code(source, { theme: "github-dark" });
+new Code(source, {
+  theme: "solarized-light",
+  backgroundConfig: { buff: 0.5, cornerRadius: 0.2, strokeWidth: 1, strokeColor: "#93a1a1" },
+  paragraphConfig: { fontSize: 0.4, lineSpacing: 0.2 },
+});
+
+import { loadCode } from "@johnhenry/ecmanim/node";
+const code = await loadCode("src/main.rs", { theme: "nord" }); // language from .rs
+```
+
+- `theme` (CE's `formatter_style`) sets the token colours, the line numbers and the
+  background. `Code.themes` lists the names: `monokai`, `github-dark`, `dracula`, `nord`,
+  `one-dark`, `gruvbox-dark`, `solarized-dark`, `material`, `vim`, `default`,
+  `solarized-light`, `gruvbox-light`, `friendly`, `vs` and `xcode`. The colours are those of
+  Pygments, which CE uses; `Code` knows five kinds of token, so a theme has fewer colours
+  here. Any other name throws. Without `theme` the colours are as before: close to
+  `monokai`, with a darker comment.
+- `style`, `backgroundColor` and `backgroundConfig.fillColor` win over the theme. `style`
+  takes `lineNumber` too.
+- `backgroundConfig` (CE's `background_config`) has the options of the background's
+  `Rectangle`, and `buff`, the room around the code (default 0.3).
+- `paragraphConfig` (CE's `paragraph_config`) has the `Text` options; it is the same as
+  giving them directly, and wins over those. A colour in it is ignored, as in CE.
+- `loadCode(path, config)` (CE's `code_file`) reads a file in Node and fetches a URL in the
+  browser. `codeLanguageOf(fileName)` is how it picks the language.
+
 ## `Code` line numbers from an offset
 
 `lineNumbersFrom` (manim's `line_numbers_from`) sets the number shown beside
