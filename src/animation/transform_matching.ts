@@ -11,6 +11,7 @@
 import { Transform, FadeIn, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import { linear } from "./rate_functions.ts";
 import { FadeInFromPoint, FadeOutToPoint } from "./fading_extra.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
@@ -180,6 +181,7 @@ export class TransformMatchingShapes extends AnimationGroup {
     super(anims, config);
     this.introducer = true;
     this.remover = true;
+    this.rateFunc = linear; // the parts have the caller's
   }
 }
 
@@ -203,6 +205,7 @@ export class TransformMatchingTex extends AnimationGroup {
     super(anims, config);
     this.introducer = true;
     this.remover = true;
+    this.rateFunc = linear; // the parts have the caller's
   }
 }
 
