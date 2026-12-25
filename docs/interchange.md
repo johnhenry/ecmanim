@@ -57,6 +57,9 @@ await render(MyScene, { watermark: { text: "@channel", position: "bottom-right",
 // or standalone: import { applyWatermark } from "@johnhenry/ecmanim/node"; await applyWatermark("v.mp4", {...});
 ```
 
+`render()` keeps the alpha of a video with a transparent background. For a `.mov`
+or `.webm` of your own, pass it: `applyWatermark("v.mov", {...}, { transparent: true })`.
+
 Positions: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`.
 
 ## Real-TeX (dvisvgm) backend
