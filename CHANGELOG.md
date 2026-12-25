@@ -34,6 +34,11 @@ compatibility rules" section of `AGENTS.md`.
 What breaks or looks different comes first, each entry with a way to keep the
 old look where there is one.
 
+**Known problems:** with `--workers` (`renderParallel()`), a scene with sound
+gives a silent video (#335) and a 3D scene is drawn flat (#338), as in 0.20.0.
+Render those scenes without `--workers`, and once with `--flush_cache` if you
+used workers before.
+
 ### Changed (breaking)
 
 - `Code` has colours of their own for `html` (`htm`; `<script>` as JavaScript, `<style>` as CSS), `xml` (`svg`) and `css` (#154). These names used to be coloured as JavaScript, so scenes that pass them change colours, and their tokens are split differently (this includes fenced code in Markdown decks). To keep the old colours, pass `language: "js"`.
