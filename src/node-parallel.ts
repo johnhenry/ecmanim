@@ -284,7 +284,7 @@ export async function renderSegmentRange(
   // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
   // this worker are skipped (frames not emitted) but time still advances — so the
   // scene state entering each assigned segment is identical to a full render.
-  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings });
+  const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings, endWithWorker: !isMainThread });
   let segPath = "";
   let activeSeg = -1; // the last segment that started; -1 = none yet
   let drawing = false; // whether this worker renders it
