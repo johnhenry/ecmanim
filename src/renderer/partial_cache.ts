@@ -95,13 +95,14 @@ export function packageVersion(): string | undefined {
  * Where a render keeps its partial files. A cached segment is named by its key,
  * shared by every output in the directory. A segment that is drawn every time,
  * and the frames drawn outside any segment, are named by the output as well.
+ * With `everySegment` no two segments of a render share a file, whatever their keys.
  */
-export function partialNames(cacheDir: string, config: string, ext: string, outPath: string) {
+export function partialNames(cacheDir: string, config: string, ext: string, outPath: string, everySegment = false) {
   // A release can draw the same scene in another way.
   const configHash = `${config}-v${fnv1a(packageVersion() ?? "unknown")}`;
   const own = fnv1a(resolve(outPath));
-  const segment = (rec: { hash: string; uncached?: boolean }) =>
-    join(cacheDir, `${rec.hash}-${configHash}${rec.uncached ? `-${own}` : ""}.${ext}`);
+  const segment = (rec: { index: number; hash: string; uncached?: boolean }) =>
+    join(cacheDir, `${everySegment ? `${rec.index}-` : ""}${rec.hash}-${configHash}${rec.uncached ? `-${own}` : ""}.${ext}`);
   /** The frames drawn after segment `index` and before the next one (-1: before the first). */
   const loose = (index: number) => join(cacheDir, `after${index}-${configHash}-${own}.${ext}`);
   return {

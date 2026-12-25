@@ -584,6 +584,7 @@ async function cmdRender(args: any) {
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   const { from: fromAnimationNumber, upto: uptoAnimationNumber } =
     args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
+  // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
   const maxFilesCachedOpt = args.max_files_cached !== undefined && args.max_files_cached !== true
@@ -656,6 +657,7 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        ...(disableCaching ? { disableCaching } : {}),
         ...maxFilesCachedOpt,
         ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
@@ -678,7 +680,7 @@ async function cmdRender(args: any) {
       transparent,
       fromAnimationNumber,
       uptoAnimationNumber,
-      disableCaching,
+      ...(disableCaching ? { disableCaching } : {}),
       ...maxFilesCachedOpt,
       saveSections,
       ...(args.timeline ? { timeline: true } : {}),
