@@ -5,6 +5,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { SVGMobject } from "../src/mobject/svg_mobject.ts";
 import { VMobject, VGroup } from "../src/mobject/VMobject.ts";
 import { Circle, Line, Square } from "../src/mobject/geometry.ts";
+import { alwaysRedraw } from "../src/mobject/value_tracker.ts";
 import { Scene } from "../src/scene/Scene.ts";
 import { CanvasRenderer, Camera } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
@@ -189,14 +190,95 @@ test("lists that are not valid leave the line solid", () => {
   assert.equal(load('<path d="M0 0H90" stroke-dasharray="1" stroke-dashoffset="x"/>')[0].strokeDash!.offset, 0);
 });
 
+test("numbers too large for the canvas do not stop the render", () => {
+  const px = (attrs: string) => {
+    const [m] = load(`<path d="M0 50H100" stroke="#fff" stroke-linecap="butt" ${attrs}/>`);
+    m.strokeWidth = 80;
+    const runs = painted(m);
+    assert.doesNotMatch(new SVGRenderer(camera()).drawVMobject(m)!, /NaN|Infinity/);
+    return runs;
+  };
+  const solid = [[-50, 50]];
+  assert.deepEqual(px('stroke-dasharray="1e39 1e39"'), solid);
+  assert.deepEqual(px('stroke-dasharray="1e39%"'), solid);
+  assert.deepEqual(px('stroke-dasharray="1e308 1e308"'), solid);
+  assert.deepEqual(px('stroke-dasharray="5" pathLength="1e-40"'), solid);
+  assert.deepEqual(px('stroke-dasharray="30 1e39"'), [[-50, -20]], "one dash, then the gap");
+  assert.deepEqual(px('stroke-dasharray="1e12 30 10 20" stroke-dashoffset="1e12"'), [[-20, -10], [10, 50]], "starts at the end of the long dash");
+  assert.deepEqual(px('stroke-dasharray="1e12 30" stroke-dashoffset="-20"'), [[-30, 50]]);
+  for (const offset of ["1e39", "-1e39", "1e300"]) assert.ok(px(`stroke-dasharray="20" stroke-dashoffset="${offset}"`).length > 1, offset);
+  assert.deepEqual(px('stroke-dasharray="20" stroke-dashoffset="4e7"'), px('stroke-dasharray="20"'));
+  assert.doesNotThrow(() => px('stroke-miterlimit="1e39" stroke-dasharray="20"'));
+});
+
+test("an offset beyond a long pattern shows the same as within it", () => {
+  // Every start in a pattern longer than the line, against the plain sum of lengths.
+  const pattern = [3, 12, 14, 2], period = 31;
+  for (let offset = -40; offset < 70; offset += 1) {
+    const expected: number[][] = [];
+    for (let x = 0; x < 10; x++) {
+      let at = (((x + offset) % period) + period) % period, i = 0;
+      while (at >= pattern[i]) at -= pattern[i++];
+      if (i % 2) continue;
+      const last = expected[expected.length - 1];
+      if (last && last[1] === 10 * x - 50) last[1] += 10;
+      else expected.push([10 * x - 50, 10 * x - 40]);
+    }
+    assert.deepEqual(painted(line().setDash(pattern, offset)), expected, `offset ${offset}`);
+  }
+});
+
+test("dashes too fine to be seen are a solid line, also for a very wide stroke", () => {
+  assert.ok(attr(line({ strokeWidth: 4 }).setDash(0.03), "stroke-dasharray"), "0.6 px for a dash and its gap");
+  assert.equal(attr(line({ strokeWidth: 4 }).setDash(0.02), "stroke-dasharray"), undefined, "0.4 px");
+  const wide = line({ strokeWidth: 4000 });
+  assert.equal(attr(wide, "stroke-width"), "370.37", "px");
+  assert.ok(attr(wide.setDash(0.3), "stroke-dasharray"));
+  assert.equal(attr(wide.setDash(0.18), "stroke-dasharray"), undefined);
+  assert.deepEqual(painted(line().setDash(0.02)), [[-50, 50]]);
+});
+
+test("a shape that takes over another's style takes over that it is solid", async () => {
+  const plain = () => new Square(), set = (m: VMobject) => { m.setDash(0.2); m.miterLimit = 2; m.fillRule = "nonzero"; return m; };
+  const check = (m: any, how: string) => assert.deepEqual([m.strokeDash, m.miterLimit, m.fillRule], [undefined, undefined, undefined], how);
+  check(set(plain()).become(plain()), "become");
+  const saved = plain();
+  saved.saveState();
+  check(set(saved).restore(), "restore");
+  const scene = new Scene(), inScene = plain();
+  scene.add(inScene);
+  const state = scene.saveState();
+  set(inScene);
+  scene.restoreState(state);
+  check(inScene, "restoreState");
+  let dashed = true;
+  const redrawn = alwaysRedraw(() => (dashed ? set(plain()) : plain()));
+  dashed = false;
+  redrawn.update(0.1);
+  check(redrawn, "alwaysRedraw");
+  const other = plain().become(set(plain())) as VMobject;
+  assert.ok(other.strokeDash && other.miterLimit === 2 && other.fillRule === "nonzero", "and what it has");
+});
+
+test("miterLimit is a finite number from 1 up", () => {
+  for (const bad of [-1, 0, 0.5, NaN, Infinity]) assert.throws(() => new Square({ miterLimit: bad }), RangeError, String(bad));
+  assert.equal(new Square({ miterLimit: undefined }).miterLimit, undefined);
+  const m = line();
+  m.miterLimit = -1; // assigned later: not drawn
+  assert.equal(attr(m, "stroke-miterlimit"), undefined);
+});
+
 test("a hostile file cannot ask for dashes without end", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const tiny = load('<path id="p" d="M0 0H90" stroke-dasharray="1e-9"/><path d="M0 0H90" pathLength="1e300" stroke-dasharray="1"/><path d="M0 0H90" stroke-dasharray="1"/>');
-  assert.deepEqual(tiny.map((m) => !!m.strokeDash), [false, false, false]);
+  assert.deepEqual(tiny.map((m) => !!m.strokeDash), [false, false, true], "the normal line keeps its dashes");
   assert.equal(warn.mock.callCount(), 1);
   // Few per shape, but many shapes.
   const many = load('<path d="M0 0H90" stroke-dasharray="0.01"/>'.repeat(40)).filter((m) => m.strokeDash).length;
-  assert.equal(many, 22, "4500 each, 100,000 in all");
+  assert.equal(many, 4, "4500 each, 20,000 in all");
+  // Long lists that hardly dash at all.
+  const lists = load(`<g stroke-dasharray="${"9999 ".repeat(999)}">${'<path d="M0 0H90"/>'.repeat(1000)}</g>`).filter((m) => m.strokeDash).length;
+  assert.equal(lists, 250, "1998 numbers each, 500,000 in all");
   const from = performance.now();
   assert.equal(load(`<g stroke-dasharray="${"1 ".repeat(200_000)}">${'<path d="M0 0H90"/>'.repeat(5000)}</g>`).some((m) => m.strokeDash), false, "a list of 200,000");
   assert.ok(performance.now() - from < 5000);

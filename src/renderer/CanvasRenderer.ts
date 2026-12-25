@@ -6,7 +6,7 @@ import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
-import { dashInPixels } from "../core/stroke_dash.ts";
+import { dashInPixels, drawnMiterLimit } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.ts";
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
@@ -1357,7 +1357,7 @@ export class CanvasRenderer {
       ctx.lineWidth = bgWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      this._strokeOutline(mob, startProportion);
+      this._strokeOutline(mob, bgWidth * camera.strokeScale(), startProportion);
     }
 
     // Main stroke.
@@ -1370,22 +1370,23 @@ export class CanvasRenderer {
       ctx.lineWidth = strokeWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      this._strokeOutline(mob, startProportion);
+      this._strokeOutline(mob, strokeWidth * camera.strokeScale(), startProportion);
     }
   }
 
   // ctx.stroke() with the mobject's dashes and miter limit, when it has any.
   // Both are put back, as nothing else here sets them.
-  private _strokeOutline(mob: any, startProportion: number): void {
+  private _strokeOutline(mob: any, width: number, startProportion: number): void {
     const { ctx, camera } = this;
-    const dash = mob.strokeDash ? dashInPixels(mob, (p) => camera.toPixel(p), startProportion) : null;
+    const dash = mob.strokeDash ? dashInPixels(mob, (p) => camera.toPixel(p), width, startProportion) : null;
     if (dash) {
       ctx.setLineDash(dash.lengths);
       ctx.lineDashOffset = dash.offset;
     }
-    if (mob.miterLimit) ctx.miterLimit = mob.miterLimit;
+    const miterLimit = drawnMiterLimit(mob);
+    if (miterLimit) ctx.miterLimit = miterLimit;
     ctx.stroke();
-    if (mob.miterLimit) ctx.miterLimit = 10;
+    if (miterLimit) ctx.miterLimit = 10;
     if (dash) {
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;

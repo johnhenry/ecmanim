@@ -387,6 +387,9 @@ interface DashLength { value: number; percent: boolean }
 
 /** Longer `stroke-dasharray` lists than this are not read. */
 const MAX_DASH_ENTRIES = 1000;
+/** The most dashes of all shapes of a file, and the most numbers in their patterns. */
+const MAX_FILE_DASHES = 20_000;
+const MAX_FILE_DASH_ENTRIES = 500_000;
 
 function parseDashLength(token: string): DashLength | null {
   const value = parseFloat(token);
@@ -840,7 +843,7 @@ export class SVGMobject extends VGroup {
     // `stroke-dasharray` and `stroke-dashoffset` of a shape, measured in the
     // units of its own coordinates (or of its `pathLength`).
     const dashLists = new Map<string, DashLength[] | null>(); // a long list on a <g> is read once, not per shape
-    let dashes = 0, tooManyDashes = false;
+    let dashes = 0, dashEntries = 0, tooManyDashes = false;
     const readDash = (style: Record<string, string>, pathLength: string | undefined, subpaths: number[][][]): StrokeDash | null => {
       const value = style["stroke-dasharray"];
       if (value === undefined) return null;
@@ -855,9 +858,17 @@ export class SVGMobject extends VGroup {
       const offset = parseDashLength((style["stroke-dashoffset"] ?? "0").trim());
       const dash = makeStrokeDash(lengths, offset ? length(offset) : 0, stated > 0 ? stated : outlineLength(subpaths));
       if (!dash) return null;
-      dashes += dashCount(dash);
-      if (dashes <= MAX_DASHES) return dash;
-      if (!tooManyDashes) console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes; the rest of the lines are drawn solid.`);
+      // A line that is over a limit is not counted, so it does not cost the
+      // others their dashes.
+      const count = dashCount(dash), entries = dash.pattern.length;
+      if (count <= MAX_DASHES && dashes + count <= MAX_FILE_DASHES && dashEntries + entries <= MAX_FILE_DASH_ENTRIES) {
+        dashes += count;
+        dashEntries += entries;
+        return dash;
+      }
+      if (!tooManyDashes) {
+        console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
+      }
       tooManyDashes = true;
       return null;
     };

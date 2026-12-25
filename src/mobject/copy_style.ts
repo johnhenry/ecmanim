@@ -19,6 +19,11 @@ const BASE_EXCLUDE = [
   "updaters", "savedState", "target", "updatingSuspended",
 ];
 
+/** Styles a mobject has as a property only once they are set. When `src` lacks
+ *  one, that is its style too ("solid", "the renderer's own"), so it is taken
+ *  off `dest`. */
+const UNSET_BY_DEFAULT = ["strokeDash", "miterLimit", "fillRule"];
+
 /**
  * Copy every enumerable own property from `src` to `dest` except identity/
  * structural fields (see BASE_EXCLUDE) and any caller-supplied `extraExclude`.
@@ -30,5 +35,8 @@ export function copyMemberwiseStyle(dest: any, src: any, extraExclude: string[] 
   for (const key of Object.keys(src)) {
     if (exclude.has(key)) continue;
     dest[key] = src[key];
+  }
+  for (const key of UNSET_BY_DEFAULT) {
+    if (!exclude.has(key) && Object.hasOwn(dest, key) && !Object.hasOwn(src, key)) delete dest[key];
   }
 }

@@ -120,8 +120,10 @@ gradients, and:
 - `fill-rule`, `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit`.
 - `stroke-dasharray` and `stroke-dashoffset`, with `pathLength` and percentages.
   The dashes grow with the picture. Under a `transform` that stretches one axis
-  they stay equally long, where a browser stretches them too. One file can have
-  100,000 dashes; the lines after that are drawn solid, with a warning.
+  they stay equally long, where a browser stretches them too. One line can
+  have 10,000 dashes and one file 20,000; lines beyond that are drawn solid, with a
+  warning. So are dashes too fine to be seen: with their gap under half a pixel on
+  average, or under a hundredth of the stroke's width.
 
 The 3D camera's depth buffer and the Three.js renderer do not use these stroke
 and fill attributes.
@@ -163,7 +165,8 @@ scene.play(circle.animate.setDash([0.2, 0.1], 0.3)); // offset: the dashes run
 circle.setDash(null);                    // solid again
 ```
 
-`miterLimit` is a `VMobject` option next to `lineJoin`. For dashes that are
+More than 10,000 dashes throw. `miterLimit` is a `VMobject` option next to
+`lineJoin`, a number from 1 up. For dashes that are
 mobjects of their own, use `DashedVMobject`.
 
 ## What is not here

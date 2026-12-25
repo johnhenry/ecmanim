@@ -95,7 +95,12 @@ export class VMobject extends Mobject {
     this.lineJoin = config.lineJoin ?? "round";
     this.lineCap = config.lineCap ?? "round";
     if (config.fillRule) this.fillRule = config.fillRule;
-    if (config.miterLimit) this.miterLimit = config.miterLimit;
+    if (config.miterLimit !== undefined && config.miterLimit !== null) {
+      if (!(config.miterLimit >= 1 && Number.isFinite(config.miterLimit))) {
+        throw new RangeError(`miterLimit must be a finite number from 1 up, not ${config.miterLimit}.`);
+      }
+      this.miterLimit = config.miterLimit;
+    }
     // Fraction of the path drawn — used by Create/Write/ShowPartial.
     this.strokeStart = 0;
     this.strokeEnd = 1;
@@ -845,7 +850,8 @@ export class VMobject extends Mobject {
    * The lengths are measured on the mobject as it is now and grow with it when
    * it is scaled. `null`, or lengths that are all 0, make the stroke solid.
    * Applies to the whole family unless `family` is false. Drawn by the Canvas
-   * and SVG renderers; the 3D camera's depth buffer and the Three.js renderer
+   * and SVG renderers, which draw dashes too fine to be seen as a solid line;
+   * the 3D camera's depth buffer and the Three.js renderer
    * draw a solid line. For dashes that are mobjects of their own, use
    * `DashedVMobject`.
    */

@@ -13,7 +13,16 @@ export interface StrokeDash {
 }
 
 /** The most dashes one outline may have; more could not be told apart, and take long to draw. */
-export const MAX_DASHES = 100_000;
+export const MAX_DASHES = 10_000;
+
+// A dash and its gap, in pixels, have to be this long on average, and this part
+// of the stroke's width. Finer ones are drawn solid: they are below what the
+// picture can show, and the time to draw them grows with their number squared.
+const MIN_PERIOD = 0.5;
+const MIN_PERIOD_PER_WIDTH = 0.01;
+
+// The canvas keeps its numbers as 32-bit floats, and fails on larger ones.
+const LARGEST_PIXEL = 3e38;
 
 /** Length of all subpaths together, measured after `project`. `samples` straight pieces per curve. */
 export function outlineLength(
@@ -48,9 +57,11 @@ export function makeStrokeDash(lengths: readonly number[], offset: number, total
   return [dash.offset, ...dash.pattern].every(Number.isFinite) ? dash : null; // an outline of almost no length
 }
 
+const sumOf = (list: readonly number[]): number => list.reduce((sum, v) => sum + v, 0);
+
 /** How many dashes an outline has. */
 export function dashCount(dash: StrokeDash): number {
-  const period = dash.pattern.reduce((sum, v) => sum + v, 0);
+  const period = sumOf(dash.pattern);
   return period > 0 ? dash.pattern.length / 2 / period : Infinity;
 }
 
@@ -62,19 +73,51 @@ export function lerpStrokeDash(a: StrokeDash | undefined, b: StrokeDash | undefi
 }
 
 /**
- * The dash of `mob` in pixels, for a stroke that starts at `start` (0 to 1, by
- * curves) of the outline. Null for a solid line.
+ * The same dashes on an outline of length 1, written with small numbers: the
+ * offset within the pattern, and no dash or gap much longer than the outline.
+ * Null when the pattern is too long to add up.
+ */
+function withinOutline(dash: StrokeDash): StrokeDash | null {
+  const period = sumOf(dash.pattern);
+  if (!Number.isFinite(period) || !Number.isFinite(dash.offset)) return null;
+  let offset = dash.offset % period;
+  if (offset < 0) offset += period;
+  if (!dash.pattern.some((v) => v > 1)) return { pattern: dash.pattern, offset };
+  // The pattern is longer than the outline, which so meets every dash and gap
+  // once. Only the one it starts in can be met twice: its rest first, and its
+  // beginning at the end.
+  const pattern: number[] = [];
+  let at = 0, sum = 0, start = -1;
+  for (const v of dash.pattern) {
+    if (start < 0 && offset < at + v) {
+      const before = Math.min(offset - at, 1);
+      start = sum + before;
+      pattern.push(before + Math.min(at + v - offset, 1));
+    } else pattern.push(Math.min(v, 1));
+    at += v;
+    sum += pattern[pattern.length - 1];
+  }
+  return { pattern, offset: Math.max(start, 0) };
+}
+
+/**
+ * The dash of `mob` in pixels, for a stroke `width` pixels wide that starts at
+ * `start` (0 to 1, by curves) of the outline. Null for a solid line, also when
+ * the dashes are too fine to be seen.
  */
 export function dashInPixels(
   mob: { strokeDash?: StrokeDash; _straightPath?: boolean; getSubpaths(): number[][][] },
   project: (p: number[]) => number[],
+  width: number,
   start = 0,
 ): { lengths: number[]; offset: number } | null {
   const dash = mob.strokeDash;
   if (!dash || !(dashCount(dash) <= MAX_DASHES)) return null;
   const subpaths = mob.getSubpaths(), samples = mob._straightPath ? 1 : 16;
   const total = outlineLength(subpaths, samples, project);
-  if (!(total > 0)) return null;
+  if (!(total > 0 && total < LARGEST_PIXEL)) return null;
+  const period = (2 * sumOf(dash.pattern) * total) / dash.pattern.length;
+  if (!(period >= Math.max(MIN_PERIOD, MIN_PERIOD_PER_WIDTH * width))) return null;
   let skipped = 0;
   if (start > 0 && subpaths.length === 1) {
     // The dashes stay where they are when the start of the stroke moves on. With
@@ -90,5 +133,14 @@ export function dashInPixels(
       prev = p;
     }
   }
-  return { lengths: dash.pattern.map((v) => v * total), offset: dash.offset * total + skipped };
+  const near = withinOutline({ pattern: dash.pattern, offset: dash.offset + skipped / total });
+  if (!near) return null;
+  const lengths = near.pattern.map((v) => v * total);
+  return sumOf(lengths) < LARGEST_PIXEL ? { lengths, offset: near.offset * total } : null;
+}
+
+/** The miter limit to draw with; undefined for the renderer's own. A limit below 1 means nothing. */
+export function drawnMiterLimit(mob: { miterLimit?: number }): number | undefined {
+  const limit = mob.miterLimit;
+  return limit !== undefined && limit >= 1 && limit < LARGEST_PIXEL ? limit : undefined;
 }
