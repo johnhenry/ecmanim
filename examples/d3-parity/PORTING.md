@@ -9,7 +9,7 @@ the exemplar. The library ships d3-named equivalents, so ports read almost
 - The notebook's `_chart` cell is the scene; ignore md/howto/altplot cells.
 - `FileAttachment("x.csv").csv({typed: true})` → `loadCsv("x.csv")` (autoType
   included); `.json()` → `loadJson("x.json")`. Sanitized names: `^DJI@2.csv`
-  → `DJI-2.csv` (see data/ listing).
+  → `DJI-2.csv`, `^DJI.csv` → `DJI-0.csv` (see data/ listing).
 - Scene = `class X extends Scene { async construct() {...} }` +
   `await demoRender(X, import.meta.url)`. Charts that zoom/pan use
   `MovingCameraScene`.
