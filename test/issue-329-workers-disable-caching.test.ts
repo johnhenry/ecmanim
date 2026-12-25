@@ -80,3 +80,37 @@ test("disableCaching with workers", { timeout: 240_000 }, async (t) => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("into a folder that does not exist yet, in every format", { timeout: 240_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-329-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const format of ["mp4", "gif", "webm", "mov"]) {
+    const output = join(dir, format, "new", `v.${format}`);
+    const res = await renderParallel(scene, "Formulas", { ...options, format, output, disableCaching: true });
+    assert.deepEqual([res.workers, res.reused], [2, 0], format);
+    assert.deepEqual(readdirSync(join(dir, format, "new")), [`v.${format}`]);
+    assert.ok(statSync(output).size > 0, format);
+  }
+  // Numbered PNG files come from the render without workers; this used to stop with an error, with the cache too.
+  for (const disableCaching of [true, false]) {
+    const res = await renderParallel(scene, "Formulas", { ...options, format: "png", output: join(dir, `png-${disableCaching}`, "v.png"), disableCaching });
+    assert.equal(res.workers, 1);
+    assert.equal(readdirSync(res.outPath).length, 12);
+  }
+});
+
+test("the temporary directory does not come back when the workers fail", { timeout: 240_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-329-")), env = process.env.TMPDIR;
+  t.after(() => {
+    if (env === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = env;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  process.env.TMPDIR = join(dir, "temp");
+  mkdirSync(process.env.TMPDIR);
+  const failing = join(root, "test/fixtures/workers-throw-scene.ts");
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(renderParallel(failing, "ThrowsInWorkers", { ...options, workers: 4, output: join(dir, "v.mp4"), disableCaching: true }), /thrown in a worker/);
+  }
+  await new Promise((done) => setTimeout(done, 1500)); // a worker still starting would make it again
+  assert.deepEqual(readdirSync(process.env.TMPDIR), []);
+});

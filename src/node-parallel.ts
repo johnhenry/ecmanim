@@ -227,7 +227,7 @@ export async function renderSegmentRange(
   options: RenderParallelOptions,
   /** Registered-font cache salt of the main thread; default: this thread's own. */
   fontSalt?: string,
-  /** A directory for this render alone, used instead of the cache (`disableCaching`). */
+  /** An existing directory for this render alone, used instead of the cache (`disableCaching`). */
   partialDir?: string,
 ): Promise<{ encoded: number; reused: number }> {
   const r = resolveRender(options, partialDir);
@@ -264,7 +264,7 @@ export async function renderSegmentRange(
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
   const names = partialNames(r.cacheDir, cacheConfigHash, r.partialExt, r.outPath, partialDir !== undefined);
 
-  mkdirSync(r.cacheDir, { recursive: true });
+  if (partialDir === undefined) mkdirSync(r.cacheDir, { recursive: true });
 
   const { scene, run } = buildScene(target, { fps: r.fps, camera, ...(params !== undefined ? { params } : {}) });
 
@@ -330,7 +330,8 @@ export async function renderParallel(
   try {
     return await renderSegments(sceneModulePath, sceneExportName, { ...options, disableCaching: true }, partialDir);
   } finally {
-    rmSync(partialDir, { recursive: true, force: true });
+    // Retried: the ffmpeg of a stopped worker can still be closing its file.
+    rmSync(partialDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 }
 
@@ -378,7 +379,8 @@ async function renderSegments(
   // too few segments, or a single worker. Also covers segmentCount === 0, and
   // segments that are all too short to draw a frame.
   const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
-  if (workers <= 1 || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
+  // Numbered PNG files are written by the sequential render only.
+  if (workers <= 1 || r.format === "png-sequence" || segmentCount < 2 * workers || jsEncoded || manifest.every((s) => s.endFrame === s.startFrame)) {
     if (verbose) {
       console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
     }
@@ -417,6 +419,7 @@ async function renderSegments(
   const buckets = partitionSegments(manifest, workers);
 
   mkdirSync(r.cacheDir, { recursive: true });
+  mkdirSync(dirname(r.outPath), { recursive: true });
   // Frames drawn outside a segment are never reused, so none may be left over.
   for (let i = -1; i < segmentCount; i++) rmSync(names.loose(i), { force: true });
 
@@ -450,6 +453,7 @@ async function renderSegments(
   let totalReused = 0;
   let segmentsDone = 0;
   options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
+  const started: Worker[] = [];
   const results = await Promise.all(jobs.map(({ indices }) =>
     new Promise<{ encoded: number; reused: number }>((res, rej) => {
       const w = new Worker(thisFileUrl, {
@@ -467,6 +471,7 @@ async function renderSegments(
           frameRounding: manimConfig.frame_rounding,
         },
       });
+      started.push(w);
       w.once("message", (m: any) => {
         if (m && m.ok) {
           segmentsDone += indices.length;
@@ -477,7 +482,11 @@ async function renderSegments(
       w.once("error", rej);
       w.once("exit", (code) => { if (code !== 0) rej(new Error(`worker exited ${code}`)); });
     }),
-  ));
+  )).catch(async (err) => {
+    // renderParallel() removes the directory next: nobody may still write to it.
+    if (partialDir !== undefined) await Promise.all(started.map((w) => w.terminate()));
+    throw err;
+  });
   for (const res of results) totalReused += res.reused;
 
   // 4. Concat the manifest's partials in play order, each followed by the
