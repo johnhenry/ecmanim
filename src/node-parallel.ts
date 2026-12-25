@@ -35,6 +35,7 @@ import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from
 import { inSceneRun } from "./core/noise.ts";
 import { config as manimConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
+import { sceneExport } from "./scene/orchestrate.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
@@ -164,7 +165,7 @@ function resolveRender(options: RenderParallelOptions, partialDir?: string): Res
 async function loadSceneTarget(sceneModulePath: string, sceneExportName: string): Promise<any> {
   const url = pathToFileURL(resolve(sceneModulePath)).href;
   const mod = await import(url);
-  const exp = mod[sceneExportName] ?? (sceneExportName === "default" ? mod.default : undefined);
+  const exp = sceneExport(mod, sceneExportName);
   if (exp == null) {
     throw new Error(`Scene export "${sceneExportName}" not found in ${sceneModulePath}`);
   }
