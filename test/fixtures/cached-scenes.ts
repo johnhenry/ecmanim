@@ -67,6 +67,32 @@ export const scenes: Record<string, Base> = {
   alwaysRotate: after((m) => M.alwaysRotate(m, 2)),
   alwaysShift: after((m) => M.alwaysShift(m, [1, 0, 0], 4)),
   always: after((m) => M.always(m, "shift", [0.3, 0, 0])),
+  "mob.always and mob.fAlways": scene(async (s) => {
+    const m = box(), dot = new Circle({ radius: 0.2 }), x = new ValueTracker(0);
+    s.add(m, dot);
+    await s.wait(0.4);
+    m.always.shift([0.3, 0, 0]);
+    await s.wait(0.4);
+    dot.always.nextTo(m, [0, 1, 0]);
+    dot.fAlways.setX(() => x.getValue());
+    for (const to of [3, -3]) await s.play(x.animate.setValue(to), { runTime: 0.4 });
+  }),
+  "animations as updaters": scene(async (s) => {
+    const m = box();
+    s.add(m);
+    await s.wait(0.4);
+    M.cycleAnimation(new M.Rotate(m, 2, { runTime: 1, rateFunc: linear }));
+    M.turnAnimationIntoUpdater(new M.FadeOut(m, { runTime: 1.2 }));
+    for (let i = 0; i < 4; i++) await s.wait(0.4);
+  }),
+  "animation of the user's as updater": scene(async (s) => {
+    for (const by of [2, -2]) {
+      const m = box();
+      s.add(M.turnAnimationIntoUpdater(new Private(m, by)));
+      await s.wait(0.4);
+      s.remove(m);
+    }
+  }),
   "always with a method of the user's": scene(async (s) => {
     for (const by of [0.3, -0.3]) {
       const m = new (class Mine extends M.Square { step() { return this.shift([by, 0, 0]); } })({ fillOpacity: 1, color: "#ff0000" });

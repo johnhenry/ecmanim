@@ -65,7 +65,7 @@ function appendPiece(target: VMobject, curves: Curve[], from: number, to: number
 }
 
 export interface DashedVMobjectConfig extends VMobjectConfig {
-  /** How many dashes. Default 15. */
+  /** How many dashes, at most 10,000. Default 15. */
   numDashes?: number;
   /** How much of the outline is drawn, 0 to 1. Default 0.5. */
   dashedRatio?: number;
@@ -77,6 +77,9 @@ export interface DashedVMobjectConfig extends VMobjectConfig {
    */
   equalLengths?: boolean;
 }
+
+// Each dash is a mobject; 100,000 take seconds to build, and an endless number never ends.
+const MAX_DASHED_PIECES = 10_000;
 
 /**
  * Any outline as dashes (CE `DashedVMobject`). Each dash is a submobject with
@@ -91,6 +94,7 @@ export class DashedVMobject extends VMobject {
 
   constructor(vmobject: VMobject, config: DashedVMobjectConfig = {}) {
     const { numDashes = 15, dashedRatio = 0.5, dashOffset = 0, equalLengths = true, ...style } = config;
+    if (numDashes > MAX_DASHED_PIECES) throw new RangeError(`DashedVMobject: numDashes can be at most ${MAX_DASHED_PIECES}, not ${numDashes}.`);
     super(style);
     this.numDashes = Math.max(0, Math.floor(numDashes));
     this.dashedRatio = dashedRatio;
