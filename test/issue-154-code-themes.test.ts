@@ -40,7 +40,7 @@ function boxFont(): any {
   const glyphs = [new opentype.Glyph({ name: ".notdef", advanceWidth: 500, path: new opentype.Path() }), ...Array.from({ length: 95 }, (_, i) => glyph(32 + i))];
   return opentype.parse(new opentype.Font({ familyName: "Ecm Code Box", styleName: "Regular", unitsPerEm: 1000, ascender: 800, descender: -200, glyphs }).toArrayBuffer());
 }
-const RECORDED = [];
+const RECORDED = ["4866963aa70c", "ed6919503d65", "145402ba68bd"];
 
 test("theme: the colors of a named style, and its background", () => {
   const c = new Code(SOURCE, { theme: "github-dark" });
