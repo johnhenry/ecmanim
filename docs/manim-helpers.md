@@ -117,7 +117,7 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 | `getProjection(point)` | The nearest point on the endless line through the two ends. |
 | `setAngle(angle, { aboutPoint })` | Turns the line to `angle` radians, around its start by default. |
 | `setLength(length)` | Moves both ends so the line has that length; the middle stays. The tips of a straight arrow keep their size. |
-| `setPointsByEnds(start, end, { buff = 0, pathArc = 0 })` | Lays the line again between two points or mobjects. A mobject counts from the side of its bounding box that faces the other end. |
+| `setPointsByEnds(start, end, { buff = 0, pathArc = 0 })` | Lays the line again between two points or mobjects. A mobject counts from the point of its outline that is furthest towards the other end, or from the middle of a side that faces it squarely; over the 5 degrees beyond that the point moves on to the corner, so that it does not jump when something turns or slides past. For a group or a star, a side can span the gap between two parts. CE takes the furthest anchor, which on a circle is one of eight points, and a corner when a side faces the other end. |
 
 | `Arc` method (also `Circle`, `Dot`, `ArcBetweenPoints`) | Does |
 |---|---|

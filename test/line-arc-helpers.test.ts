@@ -4,8 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DoubleArrow, FunctionGraph, Line, Rectangle, Square, VGroup, VMobject, PI, OUT, RIGHT, UP,
+  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DotCloud, DoubleArrow, FunctionGraph, Line, Rectangle, Square, Triangle, VGroup, VMobject, PI, OUT, RIGHT, UP,
 } from "../src/index.ts";
+import { MathTex, initMathTex } from "../src/index.ts";
+import * as V from "../src/core/math/vector.ts";
 
 const near = (got: number[], want: number[], what = "", tol = 1e-9) =>
   want.forEach((w, i) => assert.ok(Math.abs((got[i] ?? 0) - w) < tol, `${what} [${got}] is not [${want}]`));
@@ -78,6 +80,69 @@ test("Line.setPointsByEnds takes points or mobjects, buff and pathArc", () => {
   const dashed = new DashedLine([0, 0, 0], [1, 0, 0], { numDashes: 5 }).setPointsByEnds([0, 0, 0], [0, 2, 0], { buff: 0.5 });
   assert.equal(dashed.points.length, 20);
   near(dashed.getEnd(), [0, 1.5, 0]);
+});
+
+test("Line.setPointsByEnds starts on the outline of a round mobject", () => {
+  const ends = (a: any, b: any, options = {}) => { const l = new Line().setPointsByEnds(a, b, options); return [l.getStart(), l.getEnd()]; };
+  // Level, nearly level and diagonal. CE gives the same for the anchors of its circle, every 45 degrees.
+  for (const to of [[3, 0, 0], [3, -0.01, 0], [3, 3, 0], [-1, 4, 0], [0, -5, 0]]) {
+    const unit = to.map((x) => x / Math.hypot(...to));
+    const [start, end] = ends(new Circle(), new Circle({ radius: 0.5 }).moveTo(to));
+    assert.ok(Math.hypot(start[0] - unit[0], start[1] - unit[1]) < 5e-3, `${to}: starts at ${start}`);
+    assert.ok(Math.hypot(end[0] - to[0] + unit[0] / 2, end[1] - to[1] + unit[1] / 2) < 5e-3, `${to}: ends at ${end}`);
+  }
+  const buffed = ends(new Circle(), [3, 3, 0], { buff: 0.5 });
+  assert.ok(Math.abs(Math.hypot(...buffed[0]) - 1.5) < 5e-3);
+  // Among several, the furthest one.
+  near(ends(new VGroup(new Circle(), new Circle().shift([0, 1, 0])), [0, 9, 0])[0], [0, 2, 0]);
+});
+
+test("Line.setPointsByEnds: corners, flat sides and mobjects without curves", () => {
+  const start = (a: any, to: number[]) => new Line().setPointsByEnds(a, to).getStart();
+  near(start(new Square(), [5, 0, 0]), [1, 0, 0], "the middle of a side");
+  near(start(new Square(), [5, 1, 0]), [1, 1, 0], "a corner, as in CE");
+  near(start(new Square().rotate(PI / 4), [5, 5, 0]), [Math.SQRT1_2, Math.SQRT1_2, 0], "the middle of a turned side");
+  const triangle = new Triangle(), right = triangle.getVertices().reduce((a: number[], b: number[]) => (b[0] > a[0] ? b : a));
+  near(start(triangle, [9, triangle.getCenter()[1], 0]), right, "a corner of a triangle, not a point beside it");
+  near(start(new VGroup(), [5, 0, 0]), [0, 0, 0]);
+  near(start(new Circle(), [0, 0, 0]), [0, 0, 0], "no direction");
+  const cloud = new DotCloud([[0, 0, 0], [1, 0, 0]], { radius: 0.2 });
+  near(start(cloud, [5, 0, 0]), cloud.getBoundaryPoint([1, 0, 0]));
+});
+
+test("Line.setPointsByEnds does not jump while a mobject turns or slides past", async () => {
+  await initMathTex();
+  const start = (m: any, to: number[]) => new Line().setPointsByEnds(m, to).getStart();
+  const shapes: Record<string, (size: number) => any> = {
+    square: (s) => new Square({ sideLength: 2 * s }),
+    "box with text": (s) => new VGroup(new Rectangle({ width: 4, height: 1 }), new MathTex("a + b")).scale(s),
+    triangle: (s) => new Triangle().scale(s),
+  };
+  // The largest step of the start, in sizes of the shape, over `n` equal steps of the motion.
+  const largest = (n: number, at: (i: number) => number[], size: number) => {
+    let max = 0, last = at(0);
+    for (let i = 1; i <= n; i++) { const p = at(i); max = Math.max(max, V.length(V.sub(p, last)) / size); last = p; }
+    return max;
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    for (const size of name === "square" ? [0.01, 1, 100] : [1]) {
+      const m = shape(size), width = Math.max(m.getWidth(), m.getHeight()), c = m.getCenter();
+      const turning = (n: number) => largest(n, (i) => start(m.copy().rotate((i / n) * 2 * PI, { aboutPoint: c }), V.add(c, [20 * width, 0, 0])), width);
+      const sliding = (n: number) => largest(n, (i) => start(m, V.add(c, [4 * width, (4 * i / n - 2) * width, 0])), width);
+      // Ten times the steps, a tenth of the way: it moves, and does not jump.
+      for (const [motion, f] of [["turning", turning], ["sliding", sliding]] as const) {
+        assert.ok(f(360) < 0.2, `${name} of size ${size}, ${motion}: ${f(360)}`);
+        assert.ok(f(3600) < 0.02, `${name} of size ${size}, ${motion} slowly: ${f(3600)}`);
+      }
+    }
+  }
+  // Facing it squarely is the middle, and from 5 degrees on it is the corner.
+  const at = (degrees: number) => start(new Square(), [1000 * Math.cos(degrees * PI / 180), 1000 * Math.sin(degrees * PI / 180), 0]);
+  near(at(0), [1, 0, 0]);
+  for (const d of [5.01, 20, 45, 84.99]) near(at(d), [1, 1, 0]);
+  near(at(-5.01), [1, -1, 0]);
+  const between = [1, 2, 3, 4].map((d) => at(d));
+  between.forEach((p, i) => assert.ok(Math.abs(p[0] - 1) < 1e-9 && p[1] > (between[i - 1]?.[1] ?? 0) && p[1] < 1, `${p}`));
 });
 
 test("Arc: centre, radius and angles follow the points", () => {
