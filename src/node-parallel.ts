@@ -33,7 +33,6 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.ts";
 import { inSceneRun } from "./core/noise.ts";
-import { findQuality, qualityOrMedium } from "./core/quality.ts";
 import { config as manimConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
