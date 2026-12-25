@@ -191,6 +191,58 @@ It takes a plain object, a `Map` or `[key, mobject]` pairs, and so does `add`. `
 `undefined` for an unknown key and `remove` throws. A string given to `remove` is always a
 key. `showKeys: true` puts a `Tex` of each key to the left of its mobject.
 
+## Dashes and curve pieces
+
+```ts
+new DashedVMobject(new Circle(), { numDashes: 20, dashedRatio: 0.5 });
+new CurvesAsSubmobjects(graph).setSubmobjectColorsByGradient(BLUE, RED);
+new Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]);   // open, unlike Polygon
+new SmallDot({ point: [1, 0, 0] });                // radius 0.04
+```
+
+- `DashedVMobject` (CE) draws the outline of any `VMobject` as dashes, each a submobject.
+  The dashes are equally long along the curve; `equalLengths: false` gives CE's older rule,
+  equal parts of the parameter. `dashOffset: 1` moves them by one dash and one gap.
+- It dashes the points of the mobject you pass, not those of its submobjects: for a `Text`
+  or a group, dash the parts. Arrow tips are kept, undashed.
+- It differs from CE in two ways. The dashes are never filled (CE keeps the fill, which shows
+  as a sliver on each dash), and a style given in the config is used (CE ignores it). A shape
+  with several outlines, such as an `Annulus`, has no strokes between them.
+- `CurvesAsSubmobjects` (CE) makes each curve of an outline a submobject. Its
+  `pointFromProportion` goes by length, not by curve.
+- `Polyline` and `SmallDot` are ManimGL's.
+
+## Arcs from lines and points
+
+```ts
+new TangentialArc(line1, line2, { radius: 1, corner: [1, -1] });
+new ArcPolygon([a, b, c], { radius: 2 });
+new ArcPolygonFromArcs([arc1, arc2], { fillOpacity: 1 });
+```
+
+- `TangentialArc` (CE) rounds a corner between two crossing lines. `corner` has a sign for
+  each line: 1 is the side it points to, -1 the side it comes from.
+- `ArcPolygon` (CE) joins the vertices with arcs of one `angle` (default 45 degrees) or
+  `radius`. `arcConfig` has options for the arcs, one object for all or one per side.
+- `ArcPolygonFromArcs` (CE) takes arcs you built, and closes gaps with straight lines.
+- As in CE the arcs of both are submobjects (`arcs`), drawn on top with their own style. So
+  `color` on an `ArcPolygon` colours its fill and the outline underneath; for the visible
+  line, set the colour in `arcConfig` or hide the arcs there with `strokeWidth: 0`.
+  `arcConfig` replaces `angle` and `radius`, so repeat them in it.
+- `ArcBetweenPoints` takes a negative `radius`, which bends the arc to the other side.
+
+## Labels
+
+- `new Label("text", { labelConfig, boxConfig, frameConfig })` (CE) is the framed label of a
+  `LabeledLine` on its own: `backgroundRect`, `renderedLabel` and `frame`. A string is drawn
+  as `Text` (CE uses `MathTex`); pass any mobject instead of a string. The outline is always
+  there, as in CE.
+- `new LabeledPolygram(rings, { label: "A", fillOpacity: 0.5 })` (CE) puts a `Label` where a
+  polygon has the most room, also with holes. `pole` is that point and `radius` the size of
+  the circle that fits there. `precision` is in scene units, default 0.01.
+- `polylabel(rings, precision)` finds the point for any rings, and returns
+  `{ point, distance }`.
+
 ## DotCloud
 
 `DotCloud` (ManimGL) is many dots as one mobject, for when separate `Dot`s are too many:
