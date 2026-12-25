@@ -333,7 +333,8 @@ export class Transform extends Animation {
   startCopy: any;
   pathArc: number;
   pathFunc: PathFunc | null;
-  private _aligned = false;
+  /** Only there when the families had to be made alike, so that other cache keys stay as they are. */
+  private declare _aligned?: true;
 
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig & { replace?: boolean } = {}) {
     super(mobject, config);
@@ -349,7 +350,7 @@ export class Transform extends Animation {
     if (this.mobject.alignPointsWith && this.target.alignPointsWith) {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
-      this._aligned = alignFamilies(this.mobject, this.startCopy, this.targetCopy);
+      if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
       this.startCopy.alignPointsWith(this.targetCopy);
       this.targetCopy.alignPointsWith(this.startCopy);
       // FAMILY members must align too: interpolate() walks the families in
