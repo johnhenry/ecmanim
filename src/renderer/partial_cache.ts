@@ -8,7 +8,7 @@
 // the limit still renders and keeps all of its own partials.
 
 /// <reference types="node" />
-import { existsSync, readdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fnv1a } from "../scene/fingerprint.ts";
 
@@ -77,12 +77,28 @@ export function prunePartialCache(cacheDir: string, maxFiles: number, keep: Iter
   return { total, removed };
 }
 
+let version: string | undefined;
+/** The version of ecmanim, or undefined when its package.json is not beside it (in a script made by a bundler). */
+export function packageVersion(): string | undefined {
+  if (version === undefined) {
+    version = "";
+    try {
+      const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+      // Next to a bundle there can be the package.json of another project.
+      if (pkg.name === "@johnhenry/ecmanim" && typeof pkg.version === "string") version = pkg.version as string;
+    } catch { /* not there */ }
+  }
+  return version || undefined;
+}
+
 /**
  * Where a render keeps its partial files. A cached segment is named by its key,
  * shared by every output in the directory. A segment that is drawn every time,
  * and the frames drawn outside any segment, are named by the output as well.
  */
-export function partialNames(cacheDir: string, configHash: string, ext: string, outPath: string) {
+export function partialNames(cacheDir: string, config: string, ext: string, outPath: string) {
+  // A release can draw the same scene in another way.
+  const configHash = `${config}-v${fnv1a(packageVersion() ?? "unknown")}`;
   const own = fnv1a(resolve(outPath));
   const segment = (rec: { hash: string; uncached?: boolean }) =>
     join(cacheDir, `${rec.hash}-${configHash}${rec.uncached ? `-${own}` : ""}.${ext}`);

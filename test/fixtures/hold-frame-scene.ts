@@ -27,7 +27,8 @@ export async function countedHoldScene(scene: Scene) {
   const read = prototype.getImageData, draw = CanvasRenderer.prototype.renderScene;
   let reads = 0, draws = 0;
   prototype.getImageData = function(...args: any[]) { reads++; return read.apply(this, args); };
-  CanvasRenderer.prototype.renderScene = function(...args) { draws++; return draw.apply(this, args); };
+  // hashExtra: counting changes no frame, so the segments may still be cached.
+  CanvasRenderer.prototype.renderScene = Object.assign(function(this: any, ...args: any[]) { draws++; return (draw as any).apply(this, args); }, { hashExtra: () => "" });
   const wait = scene.wait;
   scene.wait = async function(duration) {
     reads = draws = 0;

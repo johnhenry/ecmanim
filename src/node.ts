@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -16,7 +16,7 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
-import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
+import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
@@ -681,8 +681,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
     // draft partial never lands in a full-quality render.
     encoderCacheSalt(format, encoderSettings) +
     // Empty unless registerFont() was used (#137).
-    registeredFontsCacheSalt();
-
+    registeredFontsCacheSalt() + fontOptionCacheSalt(options.fonts);
 
   const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
 
@@ -790,18 +789,6 @@ export async function renderTimeline(
     { ...options, timeline: options.timeline || true },
   );
   return { timeline, frames: scene.frameCount, fps: prep.fps, pixelWidth: prep.pixelWidth, pixelHeight: prep.pixelHeight };
-}
-
-let _pkgVersion: string | undefined;
-function packageVersion(): string | undefined {
-  if (_pkgVersion !== undefined) return _pkgVersion || undefined;
-  try {
-    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    _pkgVersion = typeof pkg.version === "string" ? pkg.version : "";
-  } catch {
-    _pkgVersion = "";
-  }
-  return _pkgVersion || undefined;
 }
 
 type OnPrepared = (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void;

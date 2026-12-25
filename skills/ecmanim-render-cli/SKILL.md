@@ -117,7 +117,7 @@ mob.addUpdater(fn, { hashExtra: () => `${perceptionRadius}:${damping}` });
 A function given to an animation takes a `hashExtra` property
 (`Object.assign(fn, { hashExtra })`), an `Animation` class a `_hashExtra()`
 method. A value left out of that text shows stale frames when it changes, as
-does an edit of a function it calls or of the class (`--flush_cache`). `scene.onLog` reports
+does an edit of another function that the code calls (`--flush_cache`). `scene.onLog` reports
 the reason for every uncached segment at level `"cache"`. Rate functions must
 be pure: they are sampled for the key. The full list is in
 [../../docs/cli.md](../../docs/cli.md), "Segments that are drawn every time".
