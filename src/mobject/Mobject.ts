@@ -1383,6 +1383,33 @@ export class Mobject {
     return [p[0], p[1], p[2] ?? 0];
   }
 
+  /**
+   * CE `put_start_and_end_on(start, end)`: scale, turn and move this mobject,
+   * submobjects included, so that its own first point is on `start` and its last
+   * on `end`. A closed shape has no direction to turn, so it is only moved to
+   * `start`, as in CE. Throws when it has no points of its own (a group).
+   */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    if (!this.points.length) throw new Error(`${this.constructor.name}.putStartAndEndOn(): this mobject has no points of its own.`);
+    const from = V.clone(this.getStart());
+    const current = V.sub(this.getEnd(), from), target = V.sub(end, start);
+    const length = V.length(current);
+    if (length > 1e-9) {
+      const cross = V.cross(current, target);
+      const angle = Math.atan2(V.length(cross), V.dot(current, target));
+      let axis: number[] = cross;
+      if (V.length(cross) <= 1e-12 * length * V.length(target)) {
+        // Same or opposite direction: turn in the plane of the screen, or about
+        // any perpendicular axis when the mobject points along z.
+        const across = V.cross(current, V.cross(V.OUT, current));
+        axis = V.length(across) > 1e-9 * length * length ? across : V.UP;
+      }
+      this.scale(V.length(target) / length, { aboutPoint: from });
+      if (angle > 0) this.rotate(angle, { aboutPoint: from, axis: V.normalize(axis) });
+    }
+    return this.shift(V.sub(start, from));
+  }
+
   /** GL `get_bounding_box_point(direction)`: same as {@link getCriticalPoint}. */
   getBoundingBoxPoint(direction: number[]): Vec3 { return this.getBoundaryPoint(direction); }
 
