@@ -2,6 +2,7 @@
 // isomorphic: the same code drives a browser <canvas> and a Node
 // @napi-rs/canvas surface. It knows nothing about video or the DOM.
 
+import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
@@ -491,7 +492,7 @@ export class CanvasRenderer {
     if (!this._zb) this._zb = new ZBuffer(camera.pixelWidth, camera.pixelHeight, superSample);
     this._zb.resize(camera.pixelWidth, camera.pixelHeight, superSample);
     const bg = parseHexColor(camera.background);
-    this._zb.clear(bg[0], bg[1], bg[2]);
+    this._zb.clear(bg[0], bg[1], bg[2], Math.round(backgroundAlpha(camera.background) * 255));
 
     // Collect the drawable family; text and images are deferred to an overlay.
     // Fixed-in-frame / fixed-orientation mobjects are drawn last, in screen
