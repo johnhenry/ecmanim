@@ -113,6 +113,19 @@ edited("strokeScale() of the camera", `
     this.camera.strokeScale = () => K; this.add(new M.Square({ strokeWidth: 1, color: "#ffffff" })); await this.wait(0.3);
   } }`, replace("K = 30", "K = 2"));
 
+edited("what a replaced method says it depends on with hashExtra", `
+  const BY = 2;
+  export class S extends M.Scene { async construct() {
+    const m = new M.Square({ fillOpacity: 1, color: "#ffffff" }), own = m.getSubpaths;
+    m.getSubpaths = Object.assign(function () { return own.call(this).map((s) => s.map((p) => [p[0] + BY, p[1], p[2]])); }, { hashExtra: () => String(BY) });
+    this.add(m); await this.wait(0.3);
+  } }`, replace("BY = 2", "BY = -2"));
+edited("what a patch of the library says it depends on with hashExtra", `
+  const BY = 2, own = M.VMobject.prototype.getSubpaths;
+  M.VMobject.prototype.getSubpaths = Object.assign(function () { return own.call(this).map((s) => s.map((p) => [p[0] + BY, p[1], p[2]])); }, { hashExtra: () => String(BY) });
+  export class S extends M.Scene { async construct() { this.add(new M.Square({ fillOpacity: 1, color: "#ffffff" })); await this.wait(0.3); } }`,
+  replace("BY = 2", "BY = -2"));
+
 const systemFonts = ["/System/Library/Fonts/Supplemental", "/usr/share/fonts"].filter((d) => existsSync(d))
   .flatMap((d) => readdirSync(d, { recursive: true, encoding: "utf8" }).filter((f) => /(^|\/)(Arial|Courier New|DejaVuSans|DejaVuSansMono|LiberationSans-Regular|LiberationMono-Regular)\.ttf$/.test(f)).sort().map((f) => join(d, f)));
 if (systemFonts.length > 1) {

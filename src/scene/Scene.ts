@@ -754,7 +754,8 @@ export class Scene {
    */
   hashAnimations(anims: any[], kind: string, print = new Fingerprinter()): string {
     const parts: string[] = [kind, `mob:${this.mobjects.length}`, `fps:${this.fps}`];
-    print.library();
+    const patches = print.library();
+    if (patches) parts.push(patches);
     for (const a of anims) parts.push(print.animation(a));
     // Every mobject on screen in its draw order: by its place in `anims` when
     // one of them animates it (it is in that animation's text), else by its

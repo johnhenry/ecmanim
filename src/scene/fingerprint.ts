@@ -114,37 +114,49 @@ function foreignClass(v: any): ForeignClass {
   return found;
 }
 
-/** The source of the user's classes and functions that `v` is made of, "" when it is all the library's: an edit of a method is another key. */
+/** The source of the user's classes and functions that `v` is made of (a rate function is read by its values), "" when it is all the library's: an edit of a method is another key. */
 export function foreignSource(v: any): string {
   const parts = [foreignClass(v).source];
-  if (checkClasses) for (const k of Object.keys(v)) if (typeof v[k] === "function" && !known.has(v[k])) parts.push(fnv1a(String(v[k])));
+  if (checkClasses) for (const k of Object.keys(v)) if (k !== "rateFunc" && typeof v[k] === "function" && !known.has(v[k])) parts.push(fnv1a(String(v[k])));
   return parts.filter(Boolean).join(",");
 }
 
-/** A method of the library that a class of the user's, or `v` itself, replaces: what it does to the frames is unknown. */
-function overridden(v: any): string | undefined {
-  if (!checkClasses) return undefined;
+/**
+ * Tells `print` about a method of the library that a class of the user's, or
+ * `v` itself, replaces: what it does to the frames is unknown. Returns what
+ * the replaced ones with `hashExtra` say.
+ */
+function overridden(v: any, print: Fingerprinter): string {
+  if (!checkClasses) return "";
+  const unknown = (method: string) => print.cannotRead(`${method}, a method of the library that was replaced`);
   const c = foreignClass(v);
-  if (c.override && !c.described) return c.override;
+  if (c.override && !c.described) return unknown(c.override);
+  let said = "";
   const proto = Object.getPrototypeOf(v);
   // for-in is much faster than Object.keys() here, and a prototype's methods are not enumerable.
   for (const k in v) {
     const field = v[k];
-    if (typeof field === "function" && typeof field.hashExtra !== "function" && !HARMLESS.has(k) && proto && k in proto) return `${v.constructor?.name ?? "object"}.${k}()`;
+    if (typeof field !== "function" || HARMLESS.has(k) || !proto || !(k in proto)) continue;
+    if (typeof field.hashExtra !== "function") return unknown(`${v.constructor?.name ?? "object"}.${k}()`);
+    said += `;${k}=${print.value(field)}`;
   }
-  return undefined;
+  return said;
 }
 
 // The methods of the library's classes as they were when it was loaded.
 const originals: Array<[proto: object, name: string, method: unknown]> = [];
-/** A method that was replaced on a prototype of the library since then. */
-function patched(): string | undefined {
+/** The same for a method that was replaced on a prototype of the library since then. */
+function patched(print: Fingerprinter): string {
+  let said = "";
   for (const [proto, name, method] of originals) {
     const now = Object.getOwnPropertyDescriptor(proto, name);
     const value = now && (now.value ?? now.get);
-    if (value !== method && typeof (value as any)?.hashExtra !== "function") return `${(proto as any).constructor?.name}.prototype.${name}, which was replaced`;
+    if (value === method) continue;
+    const where = `${(proto as any).constructor?.name}.prototype.${name}`;
+    if (typeof (value as any)?.hashExtra !== "function") return print.cannotRead(`${where}, which was replaced`);
+    said += `;${where}=${print.value(value)}`;
   }
-  return undefined;
+  return said;
 }
 
 /** The class of the user's that defines `method` for `v`, or undefined when the library does. */
@@ -224,11 +236,7 @@ function ownFingerprint(m: any, print: Fingerprinter): string {
   // State the fields above cannot show (a DotCloud's radii and per-dot
   // colours). Mobjects without the hook contribute nothing.
   if (typeof m?._fingerprintExtra === "function") parts.push(m._fingerprintExtra() + foreignClass(m).source);
-  if (m) {
-    const method = overridden(m);
-    if (method) print.cannotRead(`${method}, a method of the library that was replaced`);
-  }
-  return parts.join(";");
+  return parts.join(";") + (m ? overridden(m, print) : "");
 }
 
 // Animation fields that are in the key another way, or say nothing about the frames.
@@ -257,11 +265,8 @@ export class Fingerprinter {
   /** `frozen`: a hold in which only the `after-placement` updaters run. */
   constructor({ frozen = false }: { frozen?: boolean } = {}) { this.frozen = frozen; }
 
-  /** Whether the library is as it was loaded; a patched method can change any frame. */
-  library(): void {
-    const method = patched();
-    if (method) this.cannotRead(method);
-  }
+  /** "" when the library is as it was loaded; a patched method can change any frame. */
+  library(): string { return patched(this); }
 
   /** Note that `what` cannot be read. */
   cannotRead(what: string): string {
@@ -307,9 +312,7 @@ export class Fingerprinter {
   /** A camera: every field that places the view, and its frame mobject. Its effects are not here (`effectsFingerprint()`). */
   camera(c: any, fitted = !!c?.frame): string {
     return this.once(c, () => {
-      const method = overridden(c);
-      if (method) this.cannotRead(`${method}, a method of the camera that was replaced`);
-      return Object.keys(c).filter((k) => !DRAWN.has(k) && !(fitted && FROM_FRAME.has(k))).map((k) => `${k}:${
+      return overridden(c, this) + Object.keys(c).filter((k) => !DRAWN.has(k) && !(fitted && FROM_FRAME.has(k))).map((k) => `${k}:${
         // A MultiCamera fits its cameras to their images while it draws.
         k === "imageMobjects" ? c[k].map((e: any) => `${this.value(e.imageMobject)}@${this.camera(e.camera, true)}`) : this.value(c[k], k)}`).join(",");
     });

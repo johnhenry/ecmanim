@@ -424,7 +424,7 @@ still reused. That goes for a segment with
 - a stop condition (`wait()` with `stopCondition`, `waitUntil`).
 
 A method replaced on a class of the library (`VMobject.prototype.getSubpaths =
-...`) makes every segment one of these.
+...`) makes every segment one of these, unless the new function has `hashExtra`.
 
 `scene.onLog` gets a message of level `"cache"` with the reason for each. To
 have such a segment cached, say what the code depends on:
