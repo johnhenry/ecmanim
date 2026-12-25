@@ -497,7 +497,9 @@ async function renderSegments(
         } else rej(new Error(m?.error ?? "worker failed"));
       });
       w.once("error", rej);
-      w.once("exit", (code) => { if (code !== 0) rej(new Error(`worker exited ${code}`)); });
+      // Its message comes before this event, so after a result this does nothing.
+      // Code 0 too: process.exit(0) in the scene, or an await that never resolves.
+      w.once("exit", (code) => rej(new Error(`a worker ended before its segments were done (exit code ${code})`)));
     }),
   )).catch(async (err) => {
     // renderParallel() removes the directory next: nobody may still write to it.
