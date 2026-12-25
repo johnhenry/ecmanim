@@ -6,6 +6,7 @@ import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
+import { dashInPixels } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.ts";
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
@@ -863,6 +864,8 @@ export class CanvasRenderer {
     const fill = mob.fillColor?.toRGBAString?.() ?? String(mob.fillColor);
     const stroke = mob.strokeColor?.toRGBAString?.() ?? String(mob.strokeColor);
     s += `|${fill}|${stroke}|${mob.strokeWidth}|${mob.fillOpacity}|${mob.strokeOpacity}|${mob.strokeEnd ?? 1}|${mob.strokeStart ?? 0}`;
+    if (mob.strokeDash) s += `|dash:${mob.strokeDash.pattern.join(",")}@${mob.strokeDash.offset}`;
+    if (mob.miterLimit) s += `|miter:${mob.miterLimit}`;
     return s;
   }
 
@@ -1354,7 +1357,7 @@ export class CanvasRenderer {
       ctx.lineWidth = bgWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      ctx.stroke();
+      this._strokeOutline(mob, startProportion);
     }
 
     // Main stroke.
@@ -1367,7 +1370,25 @@ export class CanvasRenderer {
       ctx.lineWidth = strokeWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      ctx.stroke();
+      this._strokeOutline(mob, startProportion);
+    }
+  }
+
+  // ctx.stroke() with the mobject's dashes and miter limit, when it has any.
+  // Both are put back, as nothing else here sets them.
+  private _strokeOutline(mob: any, startProportion: number): void {
+    const { ctx, camera } = this;
+    const dash = mob.strokeDash ? dashInPixels(mob, (p) => camera.toPixel(p), startProportion) : null;
+    if (dash) {
+      ctx.setLineDash(dash.lengths);
+      ctx.lineDashOffset = dash.offset;
+    }
+    if (mob.miterLimit) ctx.miterLimit = mob.miterLimit;
+    ctx.stroke();
+    if (mob.miterLimit) ctx.miterLimit = 10;
+    if (dash) {
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
     }
   }
 }

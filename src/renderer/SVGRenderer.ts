@@ -11,6 +11,7 @@
 
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
+import { dashInPixels } from "../core/stroke_dash.ts";
 import type { Camera } from "./CanvasRenderer.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -377,6 +378,18 @@ export class SVGRenderer {
     return `<g${uniform ? " " + shared : ""}>${circles.join("")}</g>`;
   }
 
+  // Attributes for a stroke's dashes and miter limit, "" when it has neither.
+  private strokeExtras(mob: any, startProportion = 0): string {
+    let out = "";
+    if (mob.miterLimit) out += ` stroke-miterlimit="${this.n(mob.miterLimit)}"`;
+    const dash = mob.strokeDash ? dashInPixels(mob, (p) => this.camera.toPixel(p), startProportion) : null;
+    if (dash) {
+      out += ` stroke-dasharray="${dash.lengths.map((v) => this.n(v)).join(" ")}"`;
+      if (dash.offset) out += ` stroke-dashoffset="${this.n(dash.offset)}"`;
+    }
+    return out;
+  }
+
   drawVMobject(mob: any): string | null {
     if (!mob.points || mob.points.length === 0) return null;
 
@@ -422,7 +435,7 @@ export class SVGRenderer {
       attrs.push(`stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}"`);
       attrs.push(`stroke-opacity="${this.n(strokeOpacity * opacity)}"`);
       attrs.push(`stroke-linejoin="${escapeXml(lineJoin)}"`);
-      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"`);
+      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"${this.strokeExtras(mob)}`);
       const d = this.tracePathData(mob, 1);
       if (!d) return null;
       return `<path ${attrs.join(" ")} d="${d}"/>`;
@@ -450,7 +463,7 @@ export class SVGRenderer {
           `stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}" ` +
           `stroke-opacity="${this.n(strokeOpacity * opacity)}" ` +
           `stroke-linejoin="${escapeXml(lineJoin)}" ` +
-          `stroke-linecap="${escapeXml(lineCap)}" d="${dStroke}"/>`,
+          `stroke-linecap="${escapeXml(lineCap)}"${this.strokeExtras(mob, startProportion)} d="${dStroke}"/>`,
         );
       }
     }

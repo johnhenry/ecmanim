@@ -117,10 +117,16 @@ gradients, and:
   `.a`, `#b`, `rect.a`). Rules with other selectors (`g .a`, `[x]`, `:hover`) and
   anything inside `@media` are skipped. The properties used are the ones on this
   list.
-- `fill-rule`, `stroke-linecap` and `stroke-linejoin`. The 3D camera's depth
-  buffer and the Three.js renderer do not use them.
+- `fill-rule`, `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit`.
+- `stroke-dasharray` and `stroke-dashoffset`, with `pathLength` and percentages.
+  The dashes grow with the picture. Under a `transform` that stretches one axis
+  they stay equally long, where a browser stretches them too. One file can have
+  100,000 dashes; the lines after that are drawn solid, with a warning.
 
-Dashes, `stroke-miterlimit`, radial gradients, masks, patterns and text are not
+The 3D camera's depth buffer and the Three.js renderer do not use these stroke
+and fill attributes.
+
+Radial gradients, masks, patterns and text are not
 read.
 
 ### `fidelity: "svg"`
@@ -140,11 +146,25 @@ const icon = await loadSVG("assets/icon.svg", { height: 2, fidelity: "svg" });
 |---|---|---|
 | `stroke-linecap` | round | butt |
 | `stroke-linejoin` | round | miter |
+| `stroke-miterlimit` | Canvas 10, SVG output 4 | 4 |
 | `stroke-width` | 4 | 1 |
 | `fill-rule` | the renderer's own | `nonzero` |
 | `height` / `width` / `point` apply to | the drawn shapes | the `viewBox` |
 
 Stroke widths stay in ecmanim's units; they are not scaled with the picture.
+
+### Dashes on any mobject
+
+`setDash()` gives every `VMobject` the same dashes, in scene units:
+
+```js
+circle.setDash([0.2, 0.1]);              // dash, gap
+scene.play(circle.animate.setDash([0.2, 0.1], 0.3)); // offset: the dashes run
+circle.setDash(null);                    // solid again
+```
+
+`miterLimit` is a `VMobject` option next to `lineJoin`. For dashes that are
+mobjects of their own, use `DashedVMobject`.
 
 ## What is not here
 
