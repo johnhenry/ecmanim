@@ -437,7 +437,7 @@ async function cmdInspect(): Promise<number> {
   const beforeFile = (flag["before"] as string | undefined) ?? file;
   if (comparing && !existsSync(resolve(beforeFile))) return fail(`Scene file not found: ${beforeFile}`);
 
-  const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
+  const { isSceneLike, sceneExport } = await import(nodePath("../src/scene/orchestrate.ts"));
   const measure: any = await import(nodePath("../src/measure/index.ts"));
   await import(nodePath("../src/node.ts")); // registers the system-font auto-loader
   let sampling: any = { mode: "segments" };
@@ -450,11 +450,12 @@ async function cmdInspect(): Promise<number> {
   const load = async (path: string, name: string | undefined): Promise<{ scene: any } | { error: string }> => {
     let mod: any;
     try { mod = await import(pathToFileURL(resolve(path)).href); } catch (e: any) { return { error: `Could not load ${path}: ${e?.message ?? e}` }; }
-    if (name && !isSceneLike(mod[name])) {
+    const named = name && sceneExport(mod, name);
+    if (name && !isSceneLike(named)) {
       const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
       return { error: `No scene named ${name} in ${path}` + (names.length ? ` (found: ${names.join(", ")})` : "") };
     }
-    const scene = (name && mod[name]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
+    const scene = named || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
     return scene ? { scene } : { error: "No scene found in " + path };
   };
   const sceneName = (flag["scene"] as string | undefined) ?? pos[1];
@@ -557,14 +558,15 @@ async function cmdRender(args: any) {
   const isScene = isSceneLike;
 
   // Build the list of targets.
-  let targets: Array<{ name: string; target: any }> = [];
+  let targets: Array<{ name: string; target: any; exportName?: string }> = [];
   if (args.write_all) {
     for (const [k, v] of Object.entries(mod)) if (isScene(v)) targets.push({ name: k, target: v });
     if (!targets.length && isScene(mod.default)) targets.push({ name: "default", target: mod.default });
   } else if (sceneName && mod[sceneName]) {
     targets.push({ name: sceneName, target: mod[sceneName] });
   } else if (mod.default) {
-    targets.push({ name: sceneName ?? "default", target: mod.default });
+    // The name is for the output file; the workers load the export by its own (#330).
+    targets.push({ name: sceneName ?? "default", target: mod.default, exportName: "default" });
   } else {
     for (const [k, v] of Object.entries(mod)) {
       if (isScene(v)) { targets.push({ name: k, target: v }); break; }
@@ -626,7 +628,7 @@ async function cmdRender(args: any) {
 
   const workers = args.workers ? Number(args.workers) : 0;
 
-  for (const { name, target } of targets) {
+  for (const { name, target, exportName = name } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
     const defaultOut = join("media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
@@ -646,7 +648,7 @@ async function cmdRender(args: any) {
     }
     if (workers > 1 && !ranged) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
-      const res = await renderParallel(resolve(file), name, {
+      const res = await renderParallel(resolve(file), exportName, {
         outPath: output,
         quality,
         format,

@@ -90,7 +90,7 @@ file may:
   Scene and returns).
 
 Scene selection order: `--scene`/positional name if it matches an export → the
-default export → the first exported `Scene` subclass found. With `-a` /
+default export (whatever its name, so a mistyped name renders it too) → the first exported `Scene` subclass found. With `-a` /
 `--write_all`, every exported `Scene` subclass is rendered.
 
 ### Options

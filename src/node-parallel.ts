@@ -36,6 +36,7 @@ import { inSceneRun } from "./core/noise.ts";
 import { findQuality, qualityOrMedium } from "./core/quality.ts";
 import { config as manimConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
+import { sceneExport } from "./scene/orchestrate.ts";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
 import type { SegmentRecord } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
@@ -151,7 +152,7 @@ function resolveRender(options: RenderParallelOptions): Resolved {
 async function loadSceneTarget(sceneModulePath: string, sceneExportName: string): Promise<any> {
   const url = pathToFileURL(resolve(sceneModulePath)).href;
   const mod = await import(url);
-  const exp = mod[sceneExportName] ?? (sceneExportName === "default" ? mod.default : undefined);
+  const exp = sceneExport(mod, sceneExportName);
   if (exp == null) {
     throw new Error(`Scene export "${sceneExportName}" not found in ${sceneModulePath}`);
   }
