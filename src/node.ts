@@ -11,9 +11,9 @@ import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
-import { QUALITIES } from "./index.ts";
+import { findQuality, qualityOrMedium } from "./core/quality.ts";
 import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
-import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
+import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
@@ -568,7 +568,7 @@ export async function renderStill(
   sceneOrConstruct: any,
   options: RenderOptions & { frame?: number; time?: number } = {},
 ) {
-  const fps = options.fps ?? (options.quality ? QUALITIES[options.quality]?.fps : undefined) ?? QUALITIES.medium.fps;
+  const fps = options.fps ?? qualityOrMedium(options.quality).fps;
   const frame = options.frame ?? Math.round((options.time ?? 0) * fps);
   return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", stillFrame: frame });
 }
@@ -602,13 +602,13 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // Resolve dimensions / fps: resolution > pixel* > quality preset. We use the
   // layered config so a loaded manim.config file's defaults participate, but
   // explicit options always win.
-  const quality = options.quality ?? "medium";
-  const q = QUALITIES[quality] ?? QUALITIES.medium;
+  const preset = findQuality(options.quality);
+  const q = preset ?? qualityOrMedium();
   let pixelWidth = options.pixelWidth ?? sceneMeta.width ?? manimConfig.pixelWidth ?? q.pixelWidth;
   let pixelHeight = options.pixelHeight ?? sceneMeta.height ?? manimConfig.pixelHeight ?? q.pixelHeight;
-  if (options.quality && QUALITY_PRESETS[options.quality]) {
-    pixelWidth = options.pixelWidth ?? QUALITY_PRESETS[options.quality].pixelWidth;
-    pixelHeight = options.pixelHeight ?? QUALITY_PRESETS[options.quality].pixelHeight;
+  if (preset) {
+    pixelWidth = options.pixelWidth ?? preset.pixelWidth;
+    pixelHeight = options.pixelHeight ?? preset.pixelHeight;
   }
   if (options.resolution) { [pixelWidth, pixelHeight] = options.resolution; }
   // Phase 1: style/aspect presets. Aspect ratio overrides dimensions; the style
@@ -622,7 +622,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
       pixelHeight = options.pixelHeight ?? ar.pixelHeight;
     }
   }
-  const fps = options.fps ?? (options.quality && QUALITY_PRESETS[options.quality]?.fps) ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
+  const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
 
   const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
   const transparent = options.transparent ?? false;

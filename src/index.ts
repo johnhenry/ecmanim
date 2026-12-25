@@ -488,13 +488,8 @@ export { compileExpr, evalExpr } from "./plugins/expr.ts";
 export { use, registry, Registry } from "./plugins/registry.ts";
 export type { Plugin, PluginLike, RegistryKind } from "./plugins/registry.ts";
 
-// Quality presets mirroring manim's -ql / -qm / -qh flags.
-export const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number; fps: number }> = {
-  low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-  medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-  high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-  fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-};
+// Quality presets mirroring manim's -ql / -qm / -qh / -qp / -qk flags.
+export { QUALITIES } from "./core/constants.ts";
 
 // Measurement (epic #200): only the three scene-facing entry points live on the
 // root. The generic geometry vocabulary and helpers (Point/Size/Rect/Insets,

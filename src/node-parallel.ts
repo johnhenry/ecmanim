@@ -33,8 +33,8 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.ts";
 import { inSceneRun } from "./core/noise.ts";
-import { QUALITIES } from "./index.ts";
-import { QUALITY_PRESETS, config as manimConfig } from "./_config.ts";
+import { findQuality, qualityOrMedium } from "./core/quality.ts";
+import { config as manimConfig } from "./_config.ts";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.ts";
 import type { SegmentRecord } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
@@ -119,17 +119,17 @@ interface Resolved {
 }
 
 function resolveRender(options: RenderParallelOptions): Resolved {
-  const quality = options.quality ?? "medium";
-  const q = (QUALITIES as any)[quality] ?? (QUALITIES as any).medium;
+  const preset = findQuality(options.quality);
+  const q = preset ?? qualityOrMedium();
   let pixelWidth = options.pixelWidth ?? manimConfig.pixelWidth ?? q.pixelWidth;
   let pixelHeight = options.pixelHeight ?? manimConfig.pixelHeight ?? q.pixelHeight;
-  if (options.quality && QUALITY_PRESETS[options.quality]) {
-    pixelWidth = options.pixelWidth ?? QUALITY_PRESETS[options.quality].pixelWidth;
-    pixelHeight = options.pixelHeight ?? QUALITY_PRESETS[options.quality].pixelHeight;
+  if (preset) {
+    pixelWidth = options.pixelWidth ?? preset.pixelWidth;
+    pixelHeight = options.pixelHeight ?? preset.pixelHeight;
   }
   if (options.resolution) [pixelWidth, pixelHeight] = options.resolution;
   const fps = options.fps
-    ?? (options.quality ? QUALITY_PRESETS[options.quality]?.fps : undefined)
+    ?? preset?.fps
     ?? manimConfig.fps ?? q.fps;
 
   const background = options.background ?? manimConfig.background ?? "#000000";

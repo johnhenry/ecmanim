@@ -192,3 +192,7 @@ library is done with its options, not here.
 | `medium` (default) | 1280 x 720 | 30 |
 | `high` | 1920 x 1080 | 60 |
 | `fourk` | 3840 x 2160 | 60 |
+| `production` | 2560 x 1440 | 60 |
+
+Every backend reads this table: Node, the browser, `renderGL()` and the `Player`.
+A name that is not in it is ignored, with one warning on the console.
