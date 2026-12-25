@@ -8,6 +8,7 @@
 
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import type { RateFunc } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 export interface RepeatConfig extends AnimationConfig {
@@ -25,16 +26,19 @@ interface CycleWindow {
   reversed: boolean;
 }
 
-// NOTE: a Repeat's own `rateFunc`/easing config is NOT used to drive playback
+// NOTE: a `rateFunc` in the constructor's config is NOT used to drive playback
 // -- interpolate() dispatches directly to the wrapped animation's own timing
 // per cycle, to avoid double-easing confusion (the wrapped animation already
-// has its own rateFunc).
+// has its own rateFunc). One set later, by setRateFunc(), scene.play() or a
+// Timeline's defaults, eases all cycles as a whole, as in an AnimationGroup (#325).
 export class Repeat extends Animation {
   animation: any;
   count: number;
   yoyo: boolean;
   repeatDelay: number;
   private cycles: CycleWindow[];
+  /** Set by setRateFunc(). Declared only: a Repeat without it has no such field. */
+  declare private easesWhole?: boolean;
 
   constructor(animation: any, config: RepeatConfig) {
     if (!Number.isFinite(config.count) || config.count < 1) {
@@ -66,6 +70,11 @@ export class Repeat extends Animation {
     }
   }
 
+  setRateFunc(rateFunc: RateFunc | string): this {
+    this.easesWhole = true;
+    return super.setRateFunc(rateFunc);
+  }
+
   begin(): this {
     this.started = true;
     this.animation.begin();
@@ -87,7 +96,8 @@ export class Repeat extends Animation {
   }
 
   interpolate(alpha: number): void {
-    const t = Math.max(0, Math.min(1, alpha));
+    let t = Math.max(0, Math.min(1, alpha));
+    if (this.easesWhole) t = Math.max(0, Math.min(1, this.rateFunc(t)));
     const win = this.windowAt(t);
     const span = win.end - win.start || 1e-9;
     let local = Math.max(0, Math.min(1, (t - win.start) / span));
