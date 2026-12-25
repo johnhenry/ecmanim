@@ -219,10 +219,36 @@ fAlways(dot, "setX", () => x.getValue());                // CE: f_always(dot.set
 
 Both add an ordinary updater and return the mobject. As in CE the method is not called
 at once; it first runs on the next frame. The updater calls the method on the mobject it
-is run for, so it keeps working on a copy made with `keepUpdaters` (below). ManimGL's
-`mob.always.nextTo(...)` form is not ported yet, and neither are
-`turnAnimationIntoUpdater` and `cycleAnimation`
-([#131](https://github.com/johnhenry/ecmanim/issues/131)).
+is run for, so it keeps working on a copy made with `keepUpdaters` (below).
+
+ManimGL's form works too: `label.always.nextTo(dot, UP)` and
+`dot.fAlways.setX(() => x.getValue())`. Every call adds one updater and gives the builder
+back, so calls can be chained. TypeScript does not check these (as with `mob.animate`).
+
+### `turnAnimationIntoUpdater` and `cycleAnimation`
+
+```ts
+import { turnAnimationIntoUpdater, cycleAnimation, Rotate, Write, FadeIn } from "@johnhenry/ecmanim";
+
+scene.add(turnAnimationIntoUpdater(new Write(title, { runTime: 3 })));
+scene.add(cycleAnimation(new Rotate(gear, 2 * Math.PI, { runTime: 4, rateFunc: (t) => t })));
+await scene.play(new FadeIn(chart));   // both go on during this and what follows
+```
+
+The animation runs as an updater of its mobject, which is returned, while the scene plays or
+waits. `turnAnimationIntoUpdater(animation, { cycle = false, delay = 0 })` stops at the end;
+`cycleAnimation(animation, { delay })` starts again, so give it a motion that ends where it
+begins (or a rate function like `thereAndBack`).
+
+- The scene is not changed: add the mobject yourself. After a `FadeOut` it is still in the
+  scene, transparent.
+- An `AnimationGroup` and its relatives have no mobject of their own and throw a
+  `TypeError`: turn the animations inside into updaters one by one.
+- Every frame shows the animation at that frame's time, as `play()` does. Manim is one frame
+  behind here.
+- The position depends only on the time passed, not on the number of frames, so seeking
+  (`createFrameSeeker`, `renderFrameAt`), `--workers` and the segment cache give the same
+  frames as playing through.
 
 ### Reading and copying updaters
 
