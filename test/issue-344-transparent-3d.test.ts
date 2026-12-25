@@ -252,10 +252,10 @@ test("a transparent background in formats without partial alpha", { timeout: 240
     assert.equal(rgba(join(dir, "marked", "sections", "v_0000.gif"))[3], 0);
   });
 
-  await t.test("an opaque background keeps its cache keys and its cached codec", () => {
+  await t.test("an opaque mp4, webm or mov keeps its cache keys, and every format its cached codec", () => {
     for (const format of ["mp4", "gif", "webm", "mov"]) {
       const { salt, partialFormat, partialExt } = frameEncoding(format, false);
-      assert.deepEqual({ salt, partialFormat, partialExt }, { salt: "", partialFormat: format, partialExt: format === "gif" ? "mp4" : format });
+      assert.deepEqual({ salt, partialFormat, partialExt }, { salt: format === "gif" ? "-gif" : "", partialFormat: format, partialExt: format === "gif" ? "mp4" : format });
     }
     const salts = ["mp4", "gif"].map((f) => frameEncoding(f, true).salt);
     assert.ok(salts.every(Boolean) && salts[0] !== salts[1]);
