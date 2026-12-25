@@ -13,10 +13,11 @@ import { registerKnownClasses, registerReaders } from "./fingerprint.ts";
 registerKnownClasses(library);
 registerKnownClasses(skeletal);
 
-// The canvas module is optional, so it is loaded at the first bitmap.
-const require = createRequire(import.meta.url);
+// The canvas module is optional, so it is looked for at the first bitmap. When
+// that fails (a CommonJS bundle has no import.meta.url) the bitmap is not read,
+// and what shows it is not cached.
 function pixels(image: any): string {
-  const { createCanvas } = require("@napi-rs/canvas");
+  const { createCanvas } = createRequire(import.meta.url)("@napi-rs/canvas");
   const canvas = createCanvas(image.width, image.height);
   canvas.getContext("2d").drawImage(image, 0, 0);
   return createHash("sha1").update(canvas.data()).digest("hex");

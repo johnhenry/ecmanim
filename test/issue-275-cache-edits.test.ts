@@ -4,7 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, copyFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, copyFileSync, cpSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,6 +107,11 @@ edited("a method of the library that the scene file replaces", `
   M.VMobject.prototype.getSubpaths = function () { return getSubpaths.call(this).map((s) => s.map((p) => [p[0] + BY, p[1], p[2]])); };
   export class S extends M.Scene { async construct() { this.add(new M.Square({ fillOpacity: 1, color: "#ffffff" })); await this.wait(0.3); } }`,
   replace("BY = 2", "BY = -2"));
+edited("a method that a library class only inherits, replaced on that class", `
+  const BY = 2;
+  M.FadeIn.prototype.interpolate = function (alpha) { this.mobject.moveTo([BY * alpha, 0, 0]); };
+  export class S extends M.Scene { async construct() { await this.play(new M.FadeIn(new M.Square({ fillOpacity: 1, color: "#ffffff" }), { runTime: 0.4 })); } }`,
+  replace("BY = 2", "BY = -2"));
 edited("strokeScale() of the camera", `
   const K = 30;
   export class S extends M.Scene { async construct() {
@@ -161,6 +166,37 @@ test("another file for a font of the `fonts` option gives other partial files", 
     names.push(readdirSync(join(dir, `fonts-${bytes}`, "partial")));
   }
   assert.notDeepEqual(names[0], names[1]);
+});
+
+test("a new method on a library class, which the library does not know, leaves segments cached", () => {
+  const why = () => { const print = new Fingerprinter(); print.library(); return print.opaque; };
+  const proto = M.Square.prototype as any;
+  try {
+    proto.wobble = () => {};
+    assert.equal(why(), undefined);
+    proto.getSubpaths = () => [];
+    assert.match(why()!, /Square\.prototype\.getSubpaths/);
+  } finally { delete proto.wobble; delete proto.getSubpaths; }
+  assert.equal(why(), undefined);
+});
+
+test("render() works and caches without the package.json of the library, as in a bundled script", () => {
+  // The source alone, below the package.json of another project.
+  const app = join(dir, "bundled"), root = fileURLToPath(new URL("..", import.meta.url));
+  cpSync(join(root, "src"), join(app, "lib", "src"), { recursive: true });
+  symlinkSync(join(root, "node_modules"), join(app, "node_modules"), "junction");
+  const render = () => execFileSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `
+    import * as M from ${JSON.stringify(new URL(`file://${join(app, "lib", "src", "node.ts")}`).href)};
+    class S extends M.Scene { async construct() { this.add(new M.Square()); await this.wait(0.1); } }
+    const r = await M.render(S, { output: ${JSON.stringify(join(app, "out", "v.mp4"))}, pixelWidth: ${W}, pixelHeight: ${H}, fps: 10, verbose: false });
+    console.log(r.reusedPartials);`], { cwd: app, encoding: "utf8" }).trim();
+  assert.equal(render(), "0");
+  assert.equal(render(), "1");
+  // A package.json that is there but belongs to the app says nothing about the library.
+  const names = readdirSync(join(app, "out", "partial"));
+  writeFileSync(join(app, "lib", "package.json"), JSON.stringify({ name: "app", version: "9.9.9", type: "module" }));
+  assert.equal(render(), "1");
+  assert.deepEqual(readdirSync(join(app, "out", "partial")), names);
 });
 
 test("the partial files are named by the version of the library", async () => {

@@ -69,11 +69,7 @@ export function registerKnownClasses(exports: Record<string, unknown>): void {
     if (typeof v !== "function" || known.has(v)) continue;
     known.add(v);
     const proto = v.prototype;
-    if (!proto) continue;
-    for (const name of Object.getOwnPropertyNames(proto)) {
-      const d = Object.getOwnPropertyDescriptor(proto, name)!;
-      if (name !== "constructor" && typeof (d.value ?? d.get) === "function") originals.push([proto, name, d.value ?? d.get]);
-    }
+    if (proto) originals.set(proto, new Map(Object.getOwnPropertyNames(proto).map((name) => [name, ownMethod(proto, name)])));
   }
 }
 /** Whether `a` is of a class of the user's that does not say, with `_hashExtra()`, what it does. */
@@ -143,18 +139,25 @@ function overridden(v: any, print: Fingerprinter): string {
   return said;
 }
 
-// The methods of the library's classes as they were when it was loaded.
-const originals: Array<[proto: object, name: string, method: unknown]> = [];
+function ownMethod(proto: object, name: string): unknown {
+  const d = Object.getOwnPropertyDescriptor(proto, name);
+  return d && (d.value ?? d.get);
+}
+// What the prototypes of the library's classes had when it was loaded.
+const originals = new Map<object, Map<string, unknown>>();
 /** The same for a method that was replaced on a prototype of the library since then. */
 function patched(print: Fingerprinter): string {
   let said = "";
-  for (const [proto, name, method] of originals) {
-    const now = Object.getOwnPropertyDescriptor(proto, name);
-    const value = now && (now.value ?? now.get);
-    if (value === method) continue;
-    const where = `${(proto as any).constructor?.name}.prototype.${name}`;
-    if (typeof (value as any)?.hashExtra !== "function") return print.cannotRead(`${where}, which was replaced`);
-    said += `;${where}=${print.value(value)}`;
+  for (const [proto, methods] of originals) {
+    const names = Object.getOwnPropertyNames(proto);
+    const replaced = [...methods.keys()].filter((name) => ownMethod(proto, name) !== methods.get(name));
+    // One that the class only inherited is a new name here. A helper that no class of the library has is not used by it.
+    if (names.length !== methods.size) replaced.push(...names.filter((name) => !methods.has(name) && name in Object.getPrototypeOf(proto)));
+    for (const name of replaced) {
+      const value: any = ownMethod(proto, name), where = `${(proto as any).constructor?.name}.prototype.${name}`;
+      if (typeof value?.hashExtra !== "function") return print.cannotRead(`${where}, which was replaced`);
+      said += `;${where}=${print.value(value)}`;
+    }
   }
   return said;
 }

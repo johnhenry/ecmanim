@@ -397,7 +397,8 @@ animations playing (target, angle, child animations), the values of the rate
 function, the camera, the length, the frame rate, the resolution, the
 background, the scene parameters, the files of registered fonts and the
 version of ecmanim. It has no object ids in it, so the same `construct()` gives
-the same keys in another process.
+the same keys in another process. A script made by a bundler does not know the
+version: use `--flush_cache` or `flushCache()` after an update there.
 
 ### Segments that are drawn every time
 

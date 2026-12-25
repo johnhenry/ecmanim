@@ -16,7 +16,7 @@ import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts"
 import { config as manimConfig, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.ts";
 import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
-import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
+import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
 import "./scene/known_classes.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
@@ -789,18 +789,6 @@ export async function renderTimeline(
     { ...options, timeline: options.timeline || true },
   );
   return { timeline, frames: scene.frameCount, fps: prep.fps, pixelWidth: prep.pixelWidth, pixelHeight: prep.pixelHeight };
-}
-
-let _pkgVersion: string | undefined;
-function packageVersion(): string | undefined {
-  if (_pkgVersion !== undefined) return _pkgVersion || undefined;
-  try {
-    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    _pkgVersion = typeof pkg.version === "string" ? pkg.version : "";
-  } catch {
-    _pkgVersion = "";
-  }
-  return _pkgVersion || undefined;
 }
 
 type OnPrepared = (scene: Scene, prep: { pixelWidth: number; pixelHeight: number; fps: number; output: string }) => void;
