@@ -202,7 +202,7 @@ export class Fingerprinter {
   private updaters(m: any): string[] {
     if (!m || m.updatingSuspended) return [];
     const texts = (m.updaters ?? []).filter((u: any) => !this.frozen || u?.stage === "after-placement").map((u: any) => typeof u?.hashExtra === "function"
-      ? String(u.hashExtra(this)) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`));
+      ? this.described(u) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`));
     const owner = this.frozen || m._isMediaLayer || !m.update ? undefined : foreignOwner(m, "update");
     if (owner) texts.push(this.cannotRead(`${owner}.update()`));
     for (const child of m.submobjects ?? []) texts.push(...this.updaters(child));
@@ -288,8 +288,13 @@ export class Fingerprinter {
     });
   }
 
+  // What a function says it depends on, and its source: an edit of it is another key.
+  private described(fn: any): string {
+    return `${fn.hashExtra(this)}@${this.once(fn, () => String(fn))}`;
+  }
+
   private func(fn: any, key: string): string {
-    if (typeof fn.hashExtra === "function") return `${fn.hashExtra(this)}`;
+    if (typeof fn.hashExtra === "function") return this.described(fn);
     if (known.has(fn)) return fn.name || "function"; // a class or a function of the library
     if (EASINGS.has(key)) return this.easing(fn);
     return this.cannotRead(`a function${key ? ` in "${key}"` : ""} without hashExtra`);

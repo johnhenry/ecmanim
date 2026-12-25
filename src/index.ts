@@ -40,7 +40,9 @@ export { VMobject, VGroup } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
   Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
+  Polyline, SmallDot,
 } from "./mobject/geometry.ts";
+export * from "./mobject/dashed.ts";
 export type { VectorizedPointConfig } from "./mobject/geometry.ts";
 export { DotCloud } from "./mobject/dot_cloud.ts";
 export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
@@ -342,6 +344,7 @@ export type { Topology } from "./loaders/topojson.ts";
 export { dataJoin, interpolateFrames, rankFrame } from "./animation/data_join.ts";
 
 // --- 3b1b campaign (v0.5.0) ---------------------------------------------------
+export { polylabel } from "./core/math/polylabel.ts";
 export { sieve, primesUpTo, isPrime, eigen2x2 } from "./core/math/primes.ts";
 export { hilbertCurve, lsystem } from "./layout/hilbert.ts";
 export { FourierPath, dftOfPath, samplePath } from "./mobject/fourier_path.ts";

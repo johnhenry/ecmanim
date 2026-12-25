@@ -276,7 +276,7 @@ export function tween(duration: number, cb: (t: number) => void, ease: Ease = li
       cb(alpha);
     }
     // Not cached, unless `cb` has a `hashExtra`: what it does cannot be read.
-    _hashExtra(print = new Fingerprinter()): string { return print.value(cb); }
+    _hashExtra(print = new Fingerprinter()): string { return `${cb}:${print.value(cb)}`; }
   })(noMobject(), { runTime: duration, rateFunc: ease });
   return anim;
 }
