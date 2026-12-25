@@ -736,6 +736,21 @@ c.contrasting(0.4, "#eee", "#111"); // threshold, light and dark choices
 interpolateColorByHsl("#ff0000", "#0000ff", 0.5); // #00ff00
 ```
 
+Reading and building colours, as in CE's `ManimColor`:
+
+```js
+const c = Color.fromIntRgb([51, 102, 153], 0.5); // 0 to 255; alpha is 0 to 1
+Color.fromRgb([0.2, 0.4, 0.6], 0.5);             // the same, 0 to 1
+c.toRgb();                      // [0.2, 0.4, 0.6]; toRgba() has the alpha too
+c.toIntRgb();                   // [51, 102, 153]; toIntRgba() has the alpha too
+c.toHex(true);                  // "#33669980"; toHex() leaves the alpha out
+Color.fromIntRgba([51, 102, 153, 128]);
+```
+
+CE tells integers and floats apart by their type. JavaScript cannot (`1` and
+`1.0` are the same number), so there are two functions. `toIntRgb()` and
+`toHex()` round to the nearest integer; CE rounds down.
+
 `contrasting()` compares the luminance `0.2126 r + 0.7152 g + 0.0722 b` with
 the threshold (default 0.5), as Manim Community's `ManimColor.contrasting`
 does. `interpolateColorByHsl` moves hue, saturation and lightness linearly, as
