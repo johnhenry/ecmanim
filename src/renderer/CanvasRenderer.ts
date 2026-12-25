@@ -374,6 +374,8 @@ export class CanvasRenderer {
   clear(): void {
     const { ctx, camera } = this;
     ctx.save();
+    // A transparent background does not cover the frame before.
+    ctx.clearRect(0, 0, camera.pixelWidth, camera.pixelHeight);
     ctx.fillStyle = camera.background as string;
     ctx.fillRect(0, 0, camera.pixelWidth, camera.pixelHeight);
     ctx.restore();
@@ -428,7 +430,8 @@ export class CanvasRenderer {
   // frame effects: one filtered drawImage (blur/colorAdjust/glow/shadow),
   // then vignette and grain drawn on top.
   private _compositeFrame(sourceCanvas: any, frameFx: any[]): void {
-    const { ctx } = this;
+    const { ctx, camera } = this;
+    ctx.clearRect(0, 0, camera.pixelWidth, camera.pixelHeight); // see clear()
     const effects = frameFx.filter((e) => e.type !== "vignette");
     const plan = splitEffects(effects);
     // Frame-level noise is handled as an overlay (the frame is opaque --

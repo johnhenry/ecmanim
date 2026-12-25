@@ -11,7 +11,10 @@ import { runFfmpeg } from "./ffmpeg.ts";
 
 export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; verbose: boolean }): Promise<void> {
   const { format, saveSections, verbose } = options;
-  if (scene.sounds?.length) await muxAudio(outPath, scene.sounds, format, verbose);
+  if (scene.sounds?.length) {
+    if (format === "gif") console.warn("note: a gif has no sound; the sounds of the scene are left out.");
+    else await muxAudio(outPath, scene.sounds, format, verbose);
+  }
   if (saveSections) await writeSections(scene, outPath, format, verbose);
 }
 

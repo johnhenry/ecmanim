@@ -178,6 +178,7 @@ and `workers` in the result is then 1: `saveLastFrame`, `stillFrame` /
 `stillTime`, `fromAnimationNumber` / `uptoAnimationNumber`, the formats `png`,
 `svg`, `apng`, `zip` and `encoder: "js"`, a `camera` that is a `Camera` instance
 rather than options, and a scene with fewer than two segments per worker.
+A `gif` has no sound: a scene with sound gives a note.
 
 Each worker runs the scene's module, not your script. Register plugins, custom
 voices and the like in that module.
