@@ -17,6 +17,15 @@ interface Timing {
   end: number;
 }
 
+type Stage = "waiting" | "running" | "over";
+// Kept beside the animations, as their fields are part of the cache key.
+const scenes = new WeakMap<object, any>();
+const stages = new WeakMap<object, { stage: Stage[]; waits: boolean[] }>();
+const EPS = 1e-9;
+
+/** @internal The scene an animation was told it plays in. */
+export const sceneOf = (anim: object): any => scenes.get(anim);
+
 export class AnimationGroup extends Animation {
   animations: any[];
   groupRunTime: number | null;
@@ -55,13 +64,35 @@ export class AnimationGroup extends Animation {
   }
 
   /** @internal Called by the scene before `begin()`. */
-  _enterScene(scene: { mobjects: Mobject[] }): void {
+  _enterScene(scene: any): void {
+    scenes.set(this, scene);
     for (const anim of this.animations) anim._enterScene?.(scene);
+  }
+
+  /**
+   * @internal Whether this puts one mobject in the scene in the place of
+   * another when it ends (the matching transforms). In a group such an
+   * animation ends when its time is over, and one that comes after everything
+   * before it begins only then: the next one may go on with its target.
+   */
+  get _handsOver(): boolean {
+    return this.animations.some((a) => a?._handsOver === true);
   }
 
   begin(): this {
     this.started = true;
-    for (const { anim } of this.timings) anim.begin();
+    this.finished = false;
+    let end = 0;
+    const inTurn = scenes.has(this) && this._handsOver;
+    const waits = this.timings.map((t) => {
+      const after = inTurn && t.anim._handsOver && t.start > EPS && t.start >= end - EPS;
+      end = Math.max(end, t.end);
+      return after;
+    });
+    const stage = waits.map((w): Stage => (w ? "waiting" : "running"));
+    if (inTurn) stages.set(this, { stage, waits });
+    else stages.delete(this);
+    this.timings.forEach(({ anim }, i) => { if (stage[i] === "running") anim.begin(); });
     // Rescale timings into [0,1] against the span of the built timings. This is
     // correct whether or not an explicit group runTime was given: with no
     // groupRunTime, runTime === maxEnd so windows map 1:1 to seconds; with one,
@@ -79,21 +110,71 @@ export class AnimationGroup extends Animation {
   interpolate(alpha: number): void {
     // Apply the group's rate function, then dispatch to each child by its window.
     const t = this.rateFunc(Math.max(0, Math.min(1, alpha)));
-    for (const { anim, start, end } of this.scaledTimings) {
+    const turns = stages.get(this), stage = turns?.stage;
+    if (turns) this._takeTurns(turns, t);
+    this.scaledTimings.forEach(({ anim, start, end }, i) => {
+      if (stage?.[i] === "waiting" || stage?.[i] === "over") return;
       const span = end - start || 1e-9;
       const local = Math.max(0, Math.min(1, (t - start) / span));
       anim.interpolate(local);
+    });
+  }
+
+  private _takeTurns({ stage, waits }: { stage: Stage[]; waits: boolean[] }, t: number): void {
+    // The time can also go back, with a rate function such as thereAndBack.
+    for (let i = stage.length - 1; i >= 0; i--) {
+      const { anim, start, end } = this.scaledTimings[i];
+      if (stage[i] === "waiting" || !anim._handsOver) continue;
+      const early = waits[i] && t < start - EPS;
+      if (!early && !(stage[i] === "over" && t < end - EPS)) continue;
+      anim._rewind();
+      stage[i] = "waiting";
     }
+    this.scaledTimings.forEach(({ anim, start, end }, i) => {
+      if (!anim._handsOver) return;
+      if (stage[i] === "waiting" && !(waits[i] && t < start - EPS)) this._beginNow(stage, i);
+      if (stage[i] === "running" && t >= end - EPS && end < 1 - EPS) {
+        anim.interpolate(1);
+        anim.finish();
+        stage[i] = "over";
+      }
+    });
+  }
+
+  private _beginNow(stage: Stage[], i: number): void {
+    const { anim } = this.timings[i], scene = scenes.get(this);
+    anim._enterScene(scene); // what it finds now, not when the group began
+    anim.begin();
+    scene.add(...anim.getMobjectsToIntroduce());
+    stage[i] = "running";
+  }
+
+  /** @internal Everything as before `begin()`. */
+  _rewind(): void {
+    const stage = stages.get(this)?.stage;
+    for (let i = this.timings.length - 1; i >= 0; i--) {
+      const { anim } = this.timings[i];
+      if (!anim._handsOver) anim.interpolate(0);
+      else if (stage?.[i] !== "waiting") anim._rewind();
+    }
+    this.finished = false;
   }
 
   finish(): this {
-    for (const { anim } of this.timings) anim.finish();
+    const stage = stages.get(this)?.stage;
+    this.timings.forEach(({ anim }, i) => {
+      if (stage?.[i] === "over") return;
+      if (stage?.[i] === "waiting") this._beginNow(stage, i);
+      anim.finish();
+      if (stage) stage[i] = "over";
+    });
     this.finished = true;
     return this;
   }
 
   getMobjectsToIntroduce(): Mobject[] {
-    return this.animations.flatMap((a) => a.getMobjectsToIntroduce());
+    const stage = stages.get(this)?.stage;
+    return this.animations.flatMap((a, i) => (stage?.[i] === "waiting" ? [] : a.getMobjectsToIntroduce()));
   }
 
   getMobjectsToRemove(): Mobject[] {

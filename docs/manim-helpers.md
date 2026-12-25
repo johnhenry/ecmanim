@@ -465,7 +465,22 @@ it.
 After any matching animation (`TransformMatchingTex`, `Shapes`, `Auto` and `Strings`) the target
 is in the scene and the source is not, and the source looks as it did before, as in CE. Go on
 with the target: moving or fading the source changes nothing on screen. When the source is part
-of a group in the scene, the target takes its place in that group; CE takes the group apart.
+of groups in the scene, the target takes its place in each of them; CE takes the group apart. A
+field of the group that names the source, such as `group.title`, still names the source, so set
+it yourself: `group.title = b`.
+
+They can follow each other in one play. In a `Succession`, `AnimationGroup` or `LaggedStart`, one
+that comes after the others starts from what the one before it left:
+
+```ts
+await scene.play(new Succession([
+  new TransformMatchingShapes(a, b),
+  new TransformMatchingShapes(b, a),   // ends with a
+]));
+```
+
+When they overlap in time instead, as with a `lagRatio` below 1, the picture in between shows
+both, and the end is that of the last one.
 
 - Formula glyphs are compared by outline, at any size, so nothing has to be isolated.
   `TransformMatchingTex` still pairs whole parts by their TeX.

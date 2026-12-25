@@ -295,6 +295,7 @@ export class ThreeDScene extends Scene {
 
     const anims = (addedAnims ?? []).flat().filter(Boolean).map((a: any) =>
       a && a._isAnimateBuilder ? a.build() : a);
+    for (const a of anims) a._enterScene?.(this);
     for (const a of anims) {
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();
       a.begin();

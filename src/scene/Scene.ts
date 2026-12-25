@@ -1070,6 +1070,7 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
+    for (const a of anims) a._enterScene?.(this);
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
@@ -1082,7 +1083,6 @@ export class Scene {
       // Suspend the target's updaters while the animation runs so an updater and
       // the animation don't fight over the same mobject (manim's default).
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();
-      a._enterScene?.(this);
       a.begin();
       for (const m of a.getMobjectsToIntroduce()) this.add(m);
     }
