@@ -8,14 +8,14 @@ import { VGroup } from "../VMobject.ts";
 import { Text } from "./Text.ts";
 import type { TextConfig } from "./Text.ts";
 import { Rectangle, Dot } from "../geometry.ts";
-import { cssReader, markupReader } from "./code_markup.ts";
-import type { LineReader } from "./code_markup.ts";
 import * as V from "../../core/math/vector.ts";
 import { Transform, Animation, FadeOut } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
 import { AnimationGroup } from "../../animation/composition.ts";
 import { TransformMatchingAuto } from "../../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
+import { cssReader, markupReader } from "./code_markup.ts";
+import type { LineReader } from "./code_markup.ts";
 
 export interface CodeConfig extends TextConfig {
   /**
