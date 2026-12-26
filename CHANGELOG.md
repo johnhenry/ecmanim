@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 - The corner where a closed shape begins is drawn like its other corners (#425). With `butt` caps, as in an SVG file with `fidelity: "svg"`, a notch was missing there, and with `lineJoin: "miter"` it was round. With round caps and joins, the default, nothing changes.
 - `strokeWidth`, `strokeOpacity` and `fillOpacity` work with `mathTex(tex, { renderer: "latex" })` and `mathTexDvisvgm()` as they do with MathJax (#422). They were ignored.
 - A `Transform`, a `ReplacementTransform` and `.animate` take over the gradient of the target, or its flat color when it has none (#421). The colors blend on the way. Before, the mobject kept what it had: a plain square became a square of one color, and a gradient never went away. **Scenes with such a `Transform` look different.**
+- An SVG file can no longer use up the memory with gradients (#409). Its shapes may use 200,000 gradient stops together; the ones after that have the first color of their gradient, with one warning. Shapes with the same gradient now share one `gradientColors` list, so change it with `setColorByGradient()` and not in place.
 
 ## 0.23.0 — 2026-12-26
 
