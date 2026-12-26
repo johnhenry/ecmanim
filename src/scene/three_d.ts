@@ -484,6 +484,12 @@ export interface ThreeDAxesConfig {
   xAxisConfig?: NumberLineConfig;
   yAxisConfig?: NumberLineConfig;
   zAxisConfig?: NumberLineConfig;
+  /**
+   * CE `z_normal`: turn the ticks of the z-axis about the axis, to the angle of
+   * this direction. `[0, -1, 0]`, CE's default, lays them along x, to be seen
+   * from the front; without it they lie along y.
+   */
+  zNormal?: number[];
   [key: string]: any;
 }
 
@@ -528,6 +534,8 @@ export class ThreeDAxes extends VGroup {
     this.yAxis.rotate(Math.PI / 2, { axis: V.OUT, aboutPoint: V.ORIGIN });
     // z-axis: rotate +90deg about -Y so its local +x maps to world +z.
     this.zAxis.rotate(Math.PI / 2, { axis: [0, -1, 0], aboutPoint: V.ORIGIN });
+
+    if (config.zNormal) this.zAxis.rotate(V.angleOf(config.zNormal), { axis: V.OUT, aboutPoint: V.ORIGIN });
 
     // Shift each axis so its crossing REFERENCE sits at the world origin --
     // not unconditionally data-value 0 (issue #31: when a range doesn't
@@ -682,6 +690,14 @@ export class ThreeDAxes extends VGroup {
     graph.tMax = graph.t_max = xRange[1];
     return graph;
   }
+
+  /** CE `input_to_graph_point(x, graph)`: the point of a graph of {@link ThreeDAxes.plot} at `x`. Also `i2gp`. */
+  inputToGraphPoint(x: number, graph: any): number[] {
+    const fn = typeof graph === "function" ? graph : graph?.underlyingFunction;
+    if (typeof fn !== "function") throw new Error("graph has no underlyingFunction");
+    return this.coordsToPoint(x, fn(x), 0);
+  }
+  i2gp(x: number, graph: any): number[] { return this.inputToGraphPoint(x, graph); }
 
   /**
    * CE `plot_surface(function, u_range, v_range, colorscale, colorscale_axis=2)`:

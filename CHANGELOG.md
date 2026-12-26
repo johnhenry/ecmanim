@@ -32,6 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
+- On `PolarPlane` (#140): the options `azimuthOffset`, `azimuthDirection`, `azimuthCompactFraction`, `azimuthLabelBuff` and `radiusConfig`, and `getCoordinateLabels`, `addCoordinates`, `getRadianLabel`, `plotPolarGraph`, `getArea` and `inputToGraphPoint`. Also the option `zNormal` and `inputToGraphPoint` on `ThreeDAxes`, and ManimGL's `getLinesParallelToAxis` on `NumberPlane`.
 
 ## 0.22.1 — 2026-12-26
 

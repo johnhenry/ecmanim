@@ -1392,6 +1392,28 @@ export class NumberPlane extends Axes {
     return new Arrow(this.coordsToPoint(0, 0), this.coordsToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
   }
 
+  /**
+   * GL `get_lines_parallel_to_axis(axis1, axis2)`: a new set of lines along
+   * `axis1`, one for each step of `axis2` but 0, and the lines between them
+   * (none unless `fadedLineRatio` is above 1). They have the style of the grid
+   * and are not added to the plane.
+   */
+  getLinesParallelToAxis(axis1: NumberLine, axis2: NumberLine): [VGroup, VGroup] {
+    const lines = new VGroup(), between = new VGroup();
+    const range = [axis2.xMin, axis2.xMax, axis2.xStep], ratio = this.fadedLineRatio;
+    const [start, end] = [axis1.axisLine.getStart(), axis1.axisLine.getEnd()], zero = axis2.numberToPoint(0);
+    const first = ceTickRange(range)[0] ?? 0;
+    for (const v of ceTickRange([range[0], range[1], range[2] / ratio])) {
+      if (Math.abs(v) < 1e-8) continue;
+      const by = V.sub(axis2.numberToPoint(v), zero);
+      const line = this._faintLine(V.add(start, by), V.add(end, by));
+      const inBetween = Math.round((v - first) * ratio / range[2]) % ratio !== 0;
+      if (inBetween) { line.strokeWidth /= 2; line.strokeOpacity /= 2; }
+      (inBetween ? between : lines).add(line);
+    }
+    return [lines, between];
+  }
+
   /** CE `_get_lines_parallel_to_axis`: `ratio - 1` lines inside every grid step. */
   private _buildFadedLines(style: NonNullable<NumberPlaneConfig["fadedLineStyle"]>): VGroup {
     const group = new VGroup();
@@ -1451,6 +1473,21 @@ export class NumberPlane extends Axes {
   }
 }
 
+/** A number as C's `%g` writes it, near enough: six digits, no zeros at the end. */
+function short(x: number): string {
+  return String(Number(x.toPrecision(6)));
+}
+
+/** The fraction nearest to `x` with a denominator of at most `limit`. */
+function fraction(x: number, limit: number): [number, number] {
+  let best: [number, number] = [Math.round(x), 1];
+  for (let q = 2; q <= limit; q++) {
+    const p = Math.round(x * q);
+    if (Math.abs(x - p / q) < Math.abs(x - best[0] / best[1]) - 1e-12) best = [p, q];
+  }
+  return best;
+}
+
 /** Config for PolarPlane. */
 export interface PolarPlaneConfig {
   size?: number;
@@ -1465,6 +1502,20 @@ export interface PolarPlaneConfig {
   faintColor?: ColorLike;
   includeAzimuthLabels?: boolean;
   fontSize?: number;
+  /**
+   * CE `azimuth_offset`: turn the lines and the azimuth labels by this angle in
+   * radians. As in CE the coordinates do not turn: `polarToPoint(r, 0)` is on
+   * the right.
+   */
+  azimuthOffset?: number;
+  /** CE `azimuth_direction`: `"CW"` counts the azimuth labels clockwise. Default `"CCW"`. The coordinates stay as they are. */
+  azimuthDirection?: "CW" | "CCW" | (string & {});
+  /** CE `azimuth_compact_fraction`: with radians, write π above the bar of a fraction (default) or, with false, behind it. For `addCoordinates()`. */
+  azimuthCompactFraction?: boolean;
+  /** CE `azimuth_label_buff`: the gap between the circle and the azimuth labels. Without it the labels of the constructor are where they always were; `addCoordinates()` uses 0.1. */
+  azimuthLabelBuff?: number;
+  /** CE `radius_config`: `NumberLine` options for the radius labels of `addCoordinates()`, e.g. `fontSize`, `color`, `labelDirection`. */
+  radiusConfig?: NumberLineConfig;
   [key: string]: any;
 }
 
@@ -1485,6 +1536,13 @@ export class PolarPlane extends VGroup {
   circles!: VGroup;
   radialLines!: VGroup;
   azimuthLabels!: VGroup;
+  azimuthOffset: number;
+  azimuthDirection: string;
+  azimuthCompactFraction: boolean;
+  azimuthLabelBuff: number | null;
+  radiusConfig: NumberLineConfig;
+  /** What `getCoordinateLabels()` built last: the radius labels and the azimuth labels. */
+  coordinateLabels?: VGroup;
 
   constructor(config: PolarPlaneConfig = {}) {
     super();
@@ -1497,6 +1555,13 @@ export class PolarPlane extends VGroup {
     this.lineColor = (config.color ?? "#FFFFFF") as any;
     this.faintColor = (config.faintColor ?? "#888888") as any;
     this.fontSize = config.fontSize ?? 0.3;
+
+    this.azimuthOffset = config.azimuthOffset ?? 0;
+    this.azimuthDirection = config.azimuthDirection ?? "CCW";
+    if (this.azimuthDirection !== "CW" && this.azimuthDirection !== "CCW") throw new RangeError(`PolarPlane: azimuthDirection must be "CW" or "CCW", got ${JSON.stringify(this.azimuthDirection)}`);
+    this.azimuthCompactFraction = config.azimuthCompactFraction ?? true;
+    this.azimuthLabelBuff = config.azimuthLabelBuff ?? null;
+    this.radiusConfig = config.radiusConfig ?? {};
 
     // World units per radius unit.
     this._unit = this.radiusMax === 0 ? 1 : this.size / 2 / this.radiusMax;
@@ -1542,7 +1607,7 @@ export class PolarPlane extends VGroup {
     for (let i = 0; i < n; i++) {
       const theta = (2 * Math.PI * i) / n;
       this.radialLines.add(
-        new Line(V.ORIGIN, this.polarToPoint(this.radiusMax, theta), {
+        new Line(V.ORIGIN, this.polarToPoint(this.radiusMax, theta + this.azimuthOffset), {
           color: this.faintColor,
           strokeColor: this.faintColor,
         })
@@ -1555,18 +1620,112 @@ export class PolarPlane extends VGroup {
     if (includeLabels) {
       for (let i = 0; i < n; i++) {
         const theta = (2 * Math.PI * i) / n;
-        const p = this.polarToPoint(this.radiusMax + 0.5, theta);
-        this.azimuthLabels.add(
-          new Text(this._azimuthLabel(theta, n, i), {
-            fontSize: this.fontSize,
-            color: this.lineColor,
-            point: p,
-          })
-        );
+        const p = this.polarToPoint(this.radiusMax + 0.5, this._labelAngle(theta));
+        const label = new Text(this._azimuthLabel(theta, n, i), {
+          fontSize: this.fontSize,
+          color: this.lineColor,
+          point: p,
+        });
+        if (this.azimuthLabelBuff !== null) this._besideCircle(label, theta, this.azimuthLabelBuff);
+        this.azimuthLabels.add(label);
       }
       this.add(this.azimuthLabels);
     }
   }
+
+  /** Where on the circle the label for azimuth `theta` goes. */
+  private _labelAngle(theta: number): number {
+    return (this.azimuthDirection === "CW" ? -theta : theta) + this.azimuthOffset;
+  }
+
+  private _besideCircle<T extends Mobject>(label: T, theta: number, buff: number): T {
+    const at = this.polarToPoint(this.radiusMax, this._labelAngle(theta));
+    // cos(π/2) is not quite 0, and the sign alone would choose a corner of the label.
+    return label.nextTo(at, V.normalize(at).map((c) => (Math.abs(c) < 1e-9 ? 0 : c)), buff);
+  }
+
+  /**
+   * CE `get_coordinate_labels(r_values, a_values)`: a group of the radius labels
+   * and the azimuth labels, not added to the plane. The defaults are every
+   * radius step from 0, and every azimuth line; `aValues` are parts of a full
+   * turn, 0 to 1. The azimuth labels are TeX, in the units of the plane.
+   */
+  getCoordinateLabels(rValues?: number[] | null, aValues?: number[] | null): VGroup {
+    const line = new NumberLine({
+      xRange: [-this.radiusMax, this.radiusMax, this.radiusStep], length: this.size, includeTicks: false,
+      labelDirection: V.DL, lineToNumberBuff: 0.1, fontSize: 0.25, ...this.radiusConfig, includeNumbers: false, rotation: 0,
+    });
+    const n = this.azimuthStep;
+    const radii = (rValues ?? line.getTickRange().filter((r) => r >= 0)).map((r) => line.getNumberMobject(r));
+    const azimuths = (aValues ?? Array.from({ length: Math.ceil(n - 1e-9) }, (_, i) => i / n)).map((a) => {
+      const label = this.azimuthUnits === "PI radians" || this.azimuthUnits === "TAU radians"
+        ? this.getRadianLabel(a)
+        : this._tex(this.azimuthUnits === "degrees" ? `${short(360 * a)}^{\\circ}` : this.azimuthUnits === "gradians" ? `${short(400 * a)}^{g}` : short(a), this.fontSize);
+      return this._besideCircle(label, a * 2 * Math.PI, this.azimuthLabelBuff ?? 0.1);
+    });
+    this.coordinateLabels = new VGroup(new VGroup(...(radii as any[])), new VGroup(...(azimuths as any[])));
+    // The plane may have been moved since it was built.
+    const spoke = this.radialLines.submobjects[0] as Line | undefined;
+    return spoke ? this.coordinateLabels.shift(spoke.getStart()) : this.coordinateLabels;
+  }
+
+  /** CE `add_coordinates(r_values, a_values)`: add {@link getCoordinateLabels}, in place of the azimuth labels there are. */
+  addCoordinates(rValues?: number[] | null, aValues?: number[] | null): this {
+    if (this.coordinateLabels) this.remove(this.coordinateLabels);
+    this.remove(this.azimuthLabels);
+    const labels = this.getCoordinateLabels(rValues, aValues);
+    this.azimuthLabels = labels.submobjects[1] as VGroup;
+    return this.add(labels);
+  }
+
+  /** CE `get_radian_label(number)`: `number` turns as a multiple of π, or of τ for a plane in `"TAU radians"`. */
+  getRadianLabel(number: number, { fontSize = this.fontSize }: { fontSize?: number } = {}): MathTex {
+    const tau = this.azimuthUnits === "TAU radians";
+    if (!tau && this.azimuthUnits !== "PI radians") throw new Error(`PolarPlane.getRadianLabel: the plane is in ${this.azimuthUnits}, not in radians.`);
+    const constant = tau ? "\\tau" : "\\pi";
+    const [p, q] = fraction(tau ? number : 2 * number, 100);
+    const times = p === 1 ? "" : p === -1 ? "-" : String(p);
+    if (p === 0) return this._tex("0", fontSize);
+    if (q === 1) return this._tex(times + constant, fontSize);
+    return this._tex(this.azimuthCompactFraction ? `\\tfrac{${times}${constant}}{${q}}` : `\\tfrac{${p}}{${q}}${constant}`, fontSize);
+  }
+
+  /** TeX in which a digit is as tall as one of a `Text` of `fontSize`. (The `fontSize` of `MathTex` is the height of the whole formula.) */
+  private _tex(tex: string, fontSize: number): MathTex {
+    const label = new MathTex(tex, "0", { color: this.lineColor });
+    const digit = label.submobjects[1];
+    label.scale((0.73 * fontSize) / digit.getHeight());
+    label.remove(digit);
+    return label;
+  }
+
+  /** The curve r = `rFn(azimuth)`. `thetaRange` is `[min, max, step]`, by default a full turn. */
+  plotPolarGraph(rFn: (theta: number) => number, { thetaRange = [0, 2 * Math.PI, 0.02], color = "#FFFF00" }: { thetaRange?: number[]; color?: ColorLike } = {}): VMobject {
+    const [start, stop, step = (stop - start) / 200] = thetaRange;
+    if (!(step > 0) || !Number.isFinite(stop - start)) throw new RangeError(`plotPolarGraph: thetaRange must be [min, max, step > 0], got ${JSON.stringify(thetaRange)}`);
+    const angles = Array.from({ length: Math.floor((stop - start) / step + 1e-6) + 1 }, (_, i) => start + i * step);
+    if (stop - angles[angles.length - 1] > 1e-9) angles.push(stop); // so that a full turn closes
+    const graph = new VMobject({ strokeColor: color, color, fillOpacity: 0 });
+    graph.setPointsAsCorners(angles.map((a) => this.polarToPoint(rFn(a), a)).filter((p) => Number.isFinite(p[0] + p[1])));
+    (graph as any).underlyingFunction = rFn;
+    return graph;
+  }
+
+  /** The area between the origin and a graph of {@link plotPolarGraph} (or a function r(azimuth)) for the azimuths of `thetaRange`, by default a full turn. */
+  getArea(graph: any, { thetaRange = [0, 2 * Math.PI], color = "#58C4DD", opacity = 0.75 }: { thetaRange?: number[]; color?: ColorLike; opacity?: number } = {}): Polygon {
+    const [start, stop] = thetaRange;
+    const n = Math.max(60, Math.ceil(Math.abs(stop - start) / 0.02));
+    const edge = Array.from({ length: n + 1 }, (_, i) => this.inputToGraphPoint(start + ((stop - start) * i) / n, graph));
+    return new Polygon([this.polarToPoint(0, 0), ...edge], { color, fillColor: color, strokeWidth: 0, fillOpacity: opacity });
+  }
+
+  /** The point at azimuth `theta` of a graph of {@link plotPolarGraph}, or of a function r(azimuth). */
+  inputToGraphPoint(theta: number, graph: any): Vec3 {
+    const r = typeof graph === "function" ? graph : graph?.underlyingFunction;
+    if (typeof r !== "function") throw new Error("graph has no underlyingFunction");
+    return this.polarToPoint(r(theta), theta);
+  }
+  i2gp(theta: number, graph: any): Vec3 { return this.inputToGraphPoint(theta, graph); }
 
   _azimuthLabel(theta: number, n: number, i: number): string {
     if (this.azimuthUnits === "degrees") return `${Math.round((theta * 180) / Math.PI)}`;
