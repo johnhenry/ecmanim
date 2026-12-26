@@ -294,6 +294,9 @@ alwaysRotate(square, PI / 4);                         // 45 degrees per second
   normalized `direction` at `rate` units per second.
 - `alwaysRotate(mobject, rate = 20 degrees, { axis, aboutPoint })` rotates it at `rate`
   radians per second.
+- An updater is called as `(mobject, dt)`, also when it takes one parameter: in
+  `addUpdater((dt) => …)` the `dt` is the mobject, and arithmetic with it gives `NaN`. Write
+  `addUpdater((_m, dt) => …)`.
 - `addUpdater(fn, { index, callUpdater })`: `index` inserts the updater at that position
   instead of appending it; `callUpdater: true` also runs it once straight away with
   `dt = 0`.
