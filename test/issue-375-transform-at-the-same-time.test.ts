@@ -30,10 +30,11 @@ const targets: Record<string, () => any> = {
   Annulus: () => new E.Annulus(),
 };
 const outline = (m: any): number[][][] => m.getFamily().map((x: any) => x.points.map((p: number[]) => [...p]));
+/** The same points. Their order may differ: where a Transform pairs outlines goes by the shape it starts from, and GrowFromCenter starts as a point. */
 function same(got: number[][][], want: number[][][], what: string) {
   assert.deepEqual(got.map((points) => points.length), want.map((points) => points.length), what);
-  const flat = want.flat(2);
-  assert.ok(got.flat(2).every((v, i) => Math.abs(v - flat[i]) < 1e-9), what);
+  const within = (some: number[][], all: number[][]) => some.every((p) => all.some((q) => p.every((v, k) => Math.abs(v - q[k]) < 1e-9)));
+  got.forEach((points, i) => assert.ok(within(points, want[i]) && within(want[i], points), `${what}, part ${i}`));
 }
 
 for (const [name, make] of Object.entries(copying)) {
