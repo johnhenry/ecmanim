@@ -34,6 +34,7 @@ compatibility rules" section of `AGENTS.md`.
 - `record({ audio: true })` keeps the end of the scene on a slow machine (#379). It stopped the recorder while frames were still being encoded, and those were lost: up to 3 of 4.8 s under heavy load.
 - `record()` without sound writes the right duration into the file (#382). In Chromium it said 0.001 s, so a player could not seek. The same on `ecmanim/browser-three`.
 - `record()` of the 2D renderer without sound records all frames when the page needs longer than a frame to draw one (#382). Only the first was in the file.
+- In a file from `record({ audio: true })` a sound starts with its picture, however slow the page is (#380). A sound added ahead of time (`addSound(file, { timeOffset })`) came too early on a page that could not draw every frame in time, by seconds in a long scene. A new sound that comes while another is playing is no longer cut at its start there.
 
 ## 0.22.1 — 2026-12-26
 

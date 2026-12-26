@@ -202,7 +202,8 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
 
     let base = 0; // ctx time of scene time 0
     let frame = 0;
-    let soundEnd = 0; // ctx time at which the last sound so far is over
+    let drawing = 0; // how long the last frame took to draw (seconds)
+    let waiting: PlacedSound[] = []; // sounds the scene has not reached yet
     const seen = new Set<PlacedSound>();
     const decoded = new Map<string, AudioBuffer>();
     // Suspending is asynchronous, so pauses and resumes queue up behind each other.
@@ -238,34 +239,37 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
         pause();
         for (const s of added) if (!decoded.has(s.file)) decoded.set(s.file, await loadSound(s.file));
       }
+      for (const s of added) { seen.add(s); waiting.push(s); }
+      // A sound is only started by the frame it belongs to, when it is known how late the picture is.
+      const due = waiting.filter((s) => (s.time ?? 0) < (frame + 1) / fps - 1e-9);
+      waiting = waiting.filter((s) => !due.includes(s));
       if (frame === 0) {
         rec.start();
         base = ctx.currentTime;
       }
       const cold = frame === 0 || paused;
       await resume();
-      if (cold && added.length) base += LEAD;
-      if (added.length) {
-        // construct() kept the page busy, so no timer could pause the clock:
-        // move the scene on to now instead of cutting the start off the new
-        // sounds. Not past a sound that is still playing, which the picture
-        // has to catch up with.
-        const start = base + Math.max(frame / fps, Math.min(...added.map((s) => Math.max(0, s.time ?? 0))));
-        base += Math.max(0, ctx.currentTime - Math.max(start, soundEnd));
+      if (cold && due.length) base += LEAD;
+      if (due.length) {
+        // Drawing may have kept the page busy, and the clock is only right again after a turn of the event loop.
+        if (!cold) await new Promise<void>((r) => setTimeout(r, 0));
+        // The picture is late when construct() or drawing took longer than a
+        // frame. Then the scene moves on to when this frame can be seen, so
+        // that the sound starts with it and nothing is cut off its start.
+        const start = base + Math.max(frame / fps, Math.min(...due.map((s) => Math.max(0, s.time ?? 0))));
+        base += Math.max(0, ctx.currentTime + drawing - start);
       }
-      for (const s of added) {
-        seen.add(s);
-        soundEnd = Math.max(soundEnd, base + Math.max(0, s.time ?? 0) + decoded.get(s.file)!.duration);
-        startSound(ctx, out, decoded.get(s.file)!, s.gain, base + Math.max(0, s.time ?? 0));
-      }
+      for (const s of due) startSound(ctx, out, decoded.get(s.file)!, s.gain, base + Math.max(0, s.time ?? 0));
       // Wait first and draw then: construct() runs a frame ahead, which gives a
       // sound that starts on this frame time to be scheduled, and a WebGL
       // canvas is captured right after it was drawn.
       if (frame > 0) await until(base + frame / fps);
+      const drawFrom = performance.now();
       render(mobjects);
       (video as any).requestFrame?.();
       lastAt = performance.now() - pausedFor;
       if (frame === 0) firstAt = lastAt;
+      drawing = (performance.now() - drawFrom) / 1000;
       frame++;
       stallTimer = setTimeout(pause, STALL_MS);
     };
