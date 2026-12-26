@@ -10,15 +10,17 @@ import type { Mobject } from "./Mobject.ts";
 import type { Animation } from "../animation/Animation.ts";
 import * as V from "../core/math/vector.ts";
 import { foreignOwner } from "../scene/fingerprint.ts";
+import { byName, isNamed, numberArg } from "../core/number_arg.ts";
 
 /**
  * CE `always_shift(mobject, direction=RIGHT, rate=0.1)`: move the mobject along
  * `direction` (normalized) at `rate` scene units per second.
  */
-export function alwaysShift<T extends Mobject>(mobject: T, direction: number[] = V.RIGHT, rate = 0.1): T {
+export function alwaysShift<T extends Mobject>(mobject: T, direction: number[] = V.RIGHT, rate: number | { rate: number } = 0.1): T {
+  rate = numberArg(byName<number>(rate, "rate"), "alwaysShift(): the rate");
   const unit = V.normalize(direction);
   mobject.addUpdater((m: Mobject, dt: number) => {
-    m.shift(V.scale(unit, dt * rate));
+    m.shift(V.scale(unit, dt * (rate as number)));
   }, { hashExtra: () => `shift:${unit}:${rate}` });
   return mobject;
 }
@@ -29,11 +31,16 @@ export function alwaysShift<T extends Mobject>(mobject: T, direction: number[] =
  */
 export function alwaysRotate<T extends Mobject>(
   mobject: T,
-  rate: number = 20 * V.DEGREES,
+  rate: number | { rate?: number; axis?: number[]; aboutPoint?: number[] } = 20 * V.DEGREES,
   opts: { axis?: number[]; aboutPoint?: number[] } = {},
 ): T {
+  if (isNamed(rate)) {
+    const { rate: value = 20 * V.DEGREES, ...rest } = rate;
+    return alwaysRotate(mobject, value, { ...rest, ...opts });
+  }
+  numberArg(rate, "alwaysRotate(): the rate");
   mobject.addUpdater((m: Mobject, dt: number) => {
-    m.rotate(dt * rate, opts);
+    m.rotate(dt * (rate as number), opts);
   }, { hashExtra: (print) => `rotate:${rate}:${print.value(opts)}` });
   return mobject;
 }

@@ -58,6 +58,14 @@ test("validateJobSpec: normalizes defaults; segments parallelism reserved", () =
   assert.match(wh.errors.join(), /webhook\.url/);
   assert.equal(artifactExtension({ scene: "x", render: { format: "webm" } } as any), "webm");
   assert.equal(artifactExtension({ scene: "x", render: { saveLastFrame: true } } as any), "png");
+  // #341: render() writes a transparent mp4 as .mov.
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: true } } as any), "mov");
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: true, format: "mp4" } } as any), "mov");
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: true, format: "webm" } } as any), "webm");
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: true, format: "gif" } } as any), "gif");
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: true, saveLastFrame: true } } as any), "png");
+  assert.equal(artifactExtension({ scene: "x", render: { transparent: false } } as any), "mp4");
+  assert.equal(artifactExtension({ scene: "x" } as any), "mp4");
   // epic #61 #70: JS-encoded formats
   assert.equal(artifactExtension({ scene: "x", render: { format: "apng" } } as any), "apng");
   assert.equal(artifactExtension({ scene: "x", render: { format: "zip" } } as any), "zip");
