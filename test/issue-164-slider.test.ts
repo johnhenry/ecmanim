@@ -23,6 +23,21 @@ test("the tip and the number follow the tracker", async () => {
   near(slider.tip.getTipPoint(), slider.numberLine.numberToPoint(1.5));
 });
 
+test("a slider that was scaled keeps its proportions", () => {
+  for (const varName of [undefined, "x"]) {
+    const x = new ValueTracker(1), slider = new Slider(x, { varName });
+    const size = () => [slider.decimal.getHeight(), slider.label.getWidth(), slider.label.getBottom()[1] - slider.tip.getTop()[1], slider.tip.getHeight()];
+    const before = size();
+    slider.scale(2);
+    slider.update(0.1);
+    slider.update(0.1);
+    near(size(), before.map((s) => 2 * s));
+    slider.scale(0.5);
+    slider.update(0.1);
+    near(size(), before);
+  }
+});
+
 test("the same value gives the same picture, however it got there", () => {
   const points = (m: Slider) => m.getFamily().map((k) => k.points);
   const x = new ValueTracker(0), a = new Slider(x);
