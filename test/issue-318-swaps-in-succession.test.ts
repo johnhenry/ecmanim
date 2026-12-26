@@ -94,7 +94,7 @@ const BEFORE: Record<string, (a: any) => any> = {
   FadeIn: (a) => new FadeIn(a, quick),
   "FadeIn in a group": (a) => new AnimationGroup([new FadeIn(a, quick)]),
   GrowFromCenter: (a) => new GrowFromCenter(a, quick),
-  Rotate: (a) => new Rotate(a, { angle: 1, ...quick }),
+  Rotate: (a) => new Rotate(a, 1, quick),
   Indicate: (a) => new Indicate(a, quick),
   Wiggle: (a) => new Wiggle(a, quick),
   Homotopy: (a) => new Homotopy((x: number, y: number, z: number, t: number) => [x + t, y, z], a, quick),
