@@ -1,6 +1,7 @@
 // Specialized animations mirroring ManimCommunity manim/animation/specialized.py
 // (Broadcast) and manim/animation/speedmodifier.py (ChangeSpeed).
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation, _groupOf, _isMobjectLike } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { LaggedStart, AnimationGroup } from "./composition.ts";
@@ -30,6 +31,7 @@ export class Broadcast extends LaggedStart {
   broadcastCopies: any[];
 
   constructor(mobject: Mobject, config: BroadcastConfig = {}) {
+    numberOptions("Broadcast", config, "nMobjects", "initialOpacity", "finalOpacity", "initialWidth", "finalWidth");
     const focalPoint = config.focalPoint ?? V.ORIGIN;
     const nMobjects = config.nMobjects ?? 5;
     const initialOpacity = config.initialOpacity ?? 1;
@@ -267,6 +269,7 @@ export class MaintainPositionRelativeTo extends Animation {
  */
 export class Wait extends Animation {
   constructor(runTime?: number | AnimationConfig, config: AnimationConfig = {}) {
+    if (typeof runTime !== "object") numberOptions("Wait", { runTime }, "runTime");
     const cfg: AnimationConfig = typeof runTime === "number"
       ? { ...config, runTime }
       : { ...config, ...(runTime ?? {}) };

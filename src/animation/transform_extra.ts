@@ -6,7 +6,7 @@
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
 
-import { isNamed, numberArg } from "../core/number_arg.ts";
+import { isNamed, numberArg, numberOptions } from "../core/number_arg.ts";
 import { alignFamilies, blendRest } from "./align_families.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -209,6 +209,7 @@ export class FadeTransform extends Transform {
     this.toFadeOut = mobject;
     this.toFadeIn = target;
     this.stretch = config.stretch ?? true;
+    numberOptions(this.constructor.name, config, "dimToMatch");
     this.dimToMatch = config.dimToMatch ?? 1;
     this.introducer = true;
     this.remover = true;

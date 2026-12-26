@@ -95,6 +95,7 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
 
   constructor(vmobject: Mobject, config: PassingFlashConfig = {}) {
     super(vmobject, config);
+    numberOptions(this.constructor.name, config, "nSegments");
     this.nSegments = config.nSegments ?? 10;
     this.startWidths = [];
   }
@@ -527,6 +528,7 @@ export class FlashyFadeIn extends AnimationGroup {
   fadeLag: number;
 
   constructor(vmobject: Mobject, config: FlashyFadeInConfig = {}) {
+    numberOptions("FlashyFadeIn", config, "strokeWidth", "fadeLag", "timeWidth");
     const { strokeWidth = 2, fadeLag = 0, timeWidth = 1, rateFunc: rate = rf.smooth, ...rest } = config;
     if (!(fadeLag >= 0 && fadeLag < 1)) throw new RangeError(`FlashyFadeIn: fadeLag must be at least 0 and less than 1 (got ${fadeLag})`);
     const outline: any = vmobject.copy();

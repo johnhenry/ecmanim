@@ -672,10 +672,12 @@ const eq = await mathTex("x^2", { renderer: "latex", texTemplate: TexFontTemplat
 
 `"mathjax"`, the default, gives a `MathTex`; `"latex"` gives a `MathTexDvisvgm`, and throws when
 LaTeX or `dvisvgm` is not installed. `mathTexDvisvgmOrFallback` falls back to MathJax, and warns
-when LaTeX is there but failed. Without a `color` the formula is white, except what `\textcolor` colors in it. TeX runs without shell escape. The
+when LaTeX is there but failed. The formula has the `color`, white by default, except
+what `\textcolor` colors in it, as in CE. TeX runs without shell escape. The
 compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
-with its `outputFormat`; the default `latex` uses `pdflatex` when only that is there. CE's list
-of several compilers is not built.
+with its `outputFormat`. Without `latex`, the default, `pdflatex` is taken. `luatex` is plain TeX,
+which knows neither `\documentclass` nor `\[`, so it needs a template with a `body` that does
+without the one and defines the other. CE's list of several compilers is not built.
 
 `MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
 same string as the `tex` field. `Text.getText()` returns the `text` field.

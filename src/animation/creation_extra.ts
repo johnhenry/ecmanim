@@ -254,6 +254,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
   isRaster: boolean;
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const nChars = glyphs ? glyphs.length : (text as any)._plainText?.length ?? 1;
     const timePerChar = config.timePerChar ?? 0.1;
@@ -328,6 +329,7 @@ export class AddTextWordByWord extends Animation {
   startOpacities!: number[][];
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const plain: string = (text as any)._plainText ?? (text as any).text ?? "";
     const timePerChar = config.timePerChar ?? 0.1;

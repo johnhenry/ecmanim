@@ -2,7 +2,7 @@
 // lines between cells, plus optional row/column labels. Ported from
 // ManimCommunity's manim/mobject/table.py.
 
-import { isNamed } from "../core/number_arg.ts";
+import { isNamed, numberOptions } from "../core/number_arg.ts";
 import { VMobject, VGroup } from "./VMobject.ts";
 import { Mobject, Group } from "./Mobject.ts";
 import { Text } from "./text/Text.ts";
@@ -452,6 +452,7 @@ export class Table extends VGroup {
       entryAnimation = FadeIn, elementZIndex, ...animConfig
     } = options;
     const body = this.getEntriesWithoutLabels();
+    numberOptions("Table.create()", options, "elementZIndex");
     if (elementZIndex != null) body.setZIndex(elementZIndex);
     const animations: Animation[] = [
       buildTableAnimation(lineAnimation, new VGroup(this.vertical_lines, this.horizontal_lines), { ...animConfig }),

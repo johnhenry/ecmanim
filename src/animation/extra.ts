@@ -346,6 +346,7 @@ export class Rotate extends Animation {
   constructor(mobject: any, angle?: number | (ExtraConfig & { angle?: number }), config: ExtraConfig = {}) {
     if (isNamed(angle)) {
       config = { ...config, ...angle };
+      numberOptions("Rotate", config, "angle", "radians");
       angle = config.angle ?? config.radians;
     }
     super(mobject, { rateFunc: config.rateFunc ?? rf.smooth, ...config });

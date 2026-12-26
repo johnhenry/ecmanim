@@ -115,7 +115,15 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     program("dvisvgm", `while [ "$1" != -o ]; do shift; done\necho "<svg version='1.1'><g id='page1'><path d='M0 0H1V1Z'/><g fill='#f00'><path d='M2 0H3V1Z'/></g></g></svg>" > "$2"\n`);
     const colors = async (config: any) => (await mathTex("y\\textcolor{red}{x}", { renderer: "latex", ...config })).submobjects.map((m: any) => m.fillColor.toHex().toLowerCase());
     assert.deepEqual(await colors({}), ["#ffffff", "#ff0000"]);
-    assert.deepEqual(await colors({ color: "#00ff00" }), ["#00ff00", "#00ff00"], "an explicit color covers everything");
+    assert.deepEqual(await colors({ color: "#00ff00" }), ["#00ff00", "#ff0000"], "as in CE, the color is for what is black");
+    assert.deepEqual(await colors({ fillColor: "#0000ff" }), ["#0000ff", "#ff0000"]);
+    // From a PDF dvisvgm draws a fraction bar as a stroke.
+    program("dvisvgm", `while [ "$1" != -o ]; do shift; done\necho "<svg version='1.1'><g id='page1'><path d='M0 0H1V1Z'/><path d='M0 2H3' stroke='#000' fill='none' stroke-width='.4'/><path d='M0 3H3' stroke='#f00' fill='none'/></g></svg>" > "$2"\n`);
+    const pdf = { texTemplate: new TexTemplate({ texCompiler: "lualatex", outputFormat: ".pdf" }) };
+    const strokes = async (config: any) => (await mathTex("\\frac{1}{2}", { renderer: "latex", ...pdf, ...config })).submobjects.map((m: any) => [m.fillOpacity > 0 ? m.fillColor.toHex().toLowerCase() : "none", m.strokeColor.toHex().toLowerCase()].join(" "));
+    assert.deepEqual((await strokes({})).slice(1), ["none #ffffff", "none #ff0000"]);
+    assert.deepEqual((await strokes({ color: "#00ff00" })).slice(1), ["none #00ff00", "none #ff0000"]);
+    assert.deepEqual(await strokes({ color: "#00ff00", strokeColor: "#0000ff" }), ["#00ff00 #0000ff", "none #00ff00", "none #ff0000"], "strokeColor is the outline of the glyphs");
     // The fallback says why, once, when TeX is there.
     await initMathTex();
     const said: string[] = [], warn = console.warn;
@@ -124,6 +132,10 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
       for (let i = 0; i < 2; i++) assert.ok(await mathTexDvisvgmOrFallback("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }) instanceof MathTex);
       assert.equal(said.length, 1);
       assert.match(said[0], /MathJax instead.*outputFormat cannot be "\.dvi"/);
+      program("lualatex", "echo 'This is LuaTeX'; echo '! Undefined control sequence.'; echo 'l.7 more'; exit 1\n");
+      await mathTexDvisvgmOrFallback("w", pdf);
+      assert.match(said[1], /lualatex failed: ! Undefined control sequence\.$/);
+      said.length = 1;
       rmSync(join(dir, "dvisvgm"));
       assert.ok(await mathTexDvisvgmOrFallback("x") instanceof MathTex);
       assert.equal(said.length, 1, "no TeX is what the fallback is for");

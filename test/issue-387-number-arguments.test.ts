@@ -162,6 +162,107 @@ test("the number options of animations", () => {
   assert.throws(() => new e.FadeIn(shape(), { runTime: NaN }), /FadeIn: runTime must be a finite number, got NaN/);
 });
 
+// Every animation with the number options it uses, besides runTime and lagRatio ("-": it has not both).
+// Not here: FadeToColor, Shift, MoveTo and ScaleAnim, which take no notice of any option (#420).
+const sq = () => new e.Square(), other = () => new e.Circle().shift([2, 0, 0]), at = [1, 0, 0];
+const OPTIONS: Array<[string, (config: any) => any, string]> = [
+  ["FadeIn", (c) => new e.FadeIn(sq(), c), "scale"],
+  ["FadeOut", (c) => new e.FadeOut(sq(), c), "scale"],
+  ["Transform", (c) => new e.Transform(sq(), other(), c), "pathArc"],
+  ["ReplacementTransform", (c) => new e.ReplacementTransform(sq(), other(), c), "pathArc"],
+  ["TransformFromCopy", (c) => new e.TransformFromCopy(sq(), other(), c), "pathArc"],
+  ["ClockwiseTransform", (c) => new e.ClockwiseTransform(sq(), other(), c), "pathArc"],
+  ["CounterclockwiseTransform", (c) => new e.CounterclockwiseTransform(sq(), other(), c), "pathArc"],
+  ["MoveToTarget", (c) => { const m = sq(); m.generateTarget(); return new e.MoveToTarget(m, c); }, "pathArc"],
+  ["Restore", (c) => new e.Restore(sq().saveState(), c), "pathArc"],
+  ["ApplyFunction", (c) => new e.ApplyFunction((m: any) => m.shift(at), sq(), c), "pathArc"],
+  ["ApplyPointwiseFunction", (c) => new e.ApplyPointwiseFunction((p: any) => p, sq(), c), "pathArc"],
+  ["ApplyPointwiseFunctionToCenter", (c) => new e.ApplyPointwiseFunctionToCenter((p: any) => p, sq(), c), "pathArc"],
+  ["ApplyMatrix", (c) => new e.ApplyMatrix([[1, 1], [0, 1]], sq(), c), "pathArc"],
+  ["ApplyComplexFunction", (c) => new e.ApplyComplexFunction((z: any) => z, sq(), c), "pathArc"],
+  ["ScaleInPlace", (c) => new e.ScaleInPlace(sq(), 2, c), "pathArc"],
+  ["FadeTransform", (c) => new e.FadeTransform(sq(), other(), c), "pathArc dimToMatch"],
+  ["FadeTransformPieces", (c) => new e.FadeTransformPieces(shape(), shape(), c), "pathArc dimToMatch"],
+  ["CyclicReplace", (c) => new e.CyclicReplace(sq(), other(), c), "pathArc"],
+  ["Swap", (c) => new e.Swap(sq(), other(), c), "pathArc"],
+  ["TransformMatchingShapes", (c) => new e.TransformMatchingShapes(shape(), shape(), c), "pathArc"],
+  ["TransformMatchingAuto", (c) => new e.TransformMatchingAuto([sq()], [other()], c), "pathArc"],
+  ["TurnInsideOut", (c) => new e.TurnInsideOut(sq(), c), "pathArc"],
+  ["GrowFromPoint", (c) => new e.GrowFromPoint(sq(), at, c), ""],
+  ["GrowFromCenter", (c) => new e.GrowFromCenter(sq(), c), ""],
+  ["GrowFromEdge", (c) => new e.GrowFromEdge(sq(), at, c), ""],
+  ["GrowArrow", (c) => new e.GrowArrow(new e.Arrow([0, 0, 0], [2, 0, 0]), c), ""],
+  ["SpinInFromNothing", (c) => new e.SpinInFromNothing(sq(), c), "angle"],
+  ["ShrinkToCenter", (c) => new e.ShrinkToCenter(sq(), c), ""],
+  ["Rotating", (c) => new e.Rotating(sq(), c), "angle radians"],
+  ["Rotate", (c) => new e.Rotate(sq(), c), "angle radians"],
+  ["MoveAlongPath", (c) => new e.MoveAlongPath(sq(), other(), c), "autoRotateOffset"],
+  ["Indicate", (c) => new e.Indicate(sq(), c), "scaleFactor"],
+  ["Flash", (c) => new e.Flash(at, c), "numLines lineLength flashRadius lineStrokeWidth timeWidth"],
+  ["Wiggle", (c) => new e.Wiggle(sq(), c), "scaleValue rotationAngle nWiggles"],
+  ["WiggleOutThenIn", (c) => new e.WiggleOutThenIn(sq(), c), "scaleValue rotationAngle nWiggles"],
+  ["Circumscribe", (c) => new e.Circumscribe(sq(), c), "buff strokeWidth timeWidth"],
+  ["FocusOn", (c) => new e.FocusOn(at, c), "startRadius flashRadius fillOpacity strokeWidth"],
+  ["ClockPassesTime", (c) => new e.ClockPassesTime(new e.Clock(), c), "hoursPassed"],
+  ["DrawBorderThenFill", (c) => new e.DrawBorderThenFill(sq(), c), "strokeWidth"],
+  ["AddTextLetterByLetter", (c) => new e.AddTextLetterByLetter(new e.Text("ab"), c), "timePerChar"],
+  ["RemoveTextLetterByLetter", (c) => new e.RemoveTextLetterByLetter(new e.Text("ab"), c), "timePerChar"],
+  ["AddTextWordByWord", (c) => new e.AddTextWordByWord(new e.Text("ab"), c), "timePerChar"],
+  ["TypeWithCursor", (c) => new e.TypeWithCursor(new e.Text("ab"), sq(), c), "timePerChar"],
+  ["Untype", (c) => new e.Untype(new e.Text("ab"), c), "timePerChar"],
+  ["UntypeWithCursor", (c) => new e.UntypeWithCursor(new e.Text("ab"), sq(), c), "timePerChar"],
+  ["SpiralIn", (c) => new e.SpiralIn(shape(), c), "scaleFactor fadeInFraction"],
+  ["PhaseFlow", (c) => new e.PhaseFlow((p: any) => p, sq(), c), "virtualTime"],
+  ["ShowPassingFlash", (c) => new e.ShowPassingFlash(sq(), c), "timeWidth"],
+  ["ShowPassingFlashWithThinningStrokeWidth", (c) => new e.ShowPassingFlashWithThinningStrokeWidth(sq(), c), "timeWidth nSegments"],
+  ["ApplyWave", (c) => new e.ApplyWave(sq(), c), "amplitude wavelength timeWidth ripples"],
+  ["Blink", (c) => new e.Blink(sq(), c), "timeOn timeOff blinks"],
+  ["FlashAround", (c) => new e.FlashAround(sq(), c), "buff strokeWidth timeWidth"],
+  ["FlashUnder", (c) => new e.FlashUnder(sq(), c), "buff strokeWidth timeWidth"],
+  ["ShowCreationThenDestruction", (c) => new e.ShowCreationThenDestruction(sq(), c), "timeWidth"],
+  ["ShowPassingFlashAround", (c) => new e.ShowPassingFlashAround(sq(), c), "buff strokeWidth timeWidth"],
+  ["ShowCreationThenDestructionAround", (c) => new e.ShowCreationThenDestructionAround(sq(), c), "buff strokeWidth timeWidth"],
+  ["ShowCreationThenFadeAround", (c) => new e.ShowCreationThenFadeAround(sq(), c), "buff strokeWidth"],
+  ["CircleIndicate", (c) => new e.CircleIndicate(sq(), c), "scaleFactor buff strokeWidth"],
+  ["FlashyFadeIn", (c) => new e.FlashyFadeIn(sq(), c), "strokeWidth fadeLag timeWidth"],
+  ["Broadcast", (c) => new e.Broadcast(sq(), c), "nMobjects initialOpacity finalOpacity initialWidth finalWidth"],
+  ["Repeat", (c) => new e.Repeat(new e.FadeIn(sq()), { count: 2, ...c }), "count repeatDelay"],
+  ["Succession", (c) => new e.Succession([new e.FadeIn(sq())], c), ""],
+  ["AnimationGroup", (c) => new e.AnimationGroup([new e.FadeIn(sq())], c), ""],
+  ["LaggedStart", (c) => new e.LaggedStart([new e.FadeIn(sq())], c), ""],
+  ["LaggedStartMap", (c) => new e.LaggedStartMap((m: any) => new e.FadeIn(m), [sq()], c), ""],
+  ["ChangeSpeed", (c) => new e.ChangeSpeed(new e.FadeIn(sq()), { 0.5: 2 }, c), ""],
+  ["CameraFrameTween", (c) => new e.CameraFrameTween(new e.Rectangle(), { width: 3 }, c), ""],
+  ["tweenTo", (c) => e.tweenTo(sq(), { x: 1 }, c.duration), "duration -"],
+  ["TweenChain.wait", (c) => e.tweenTo(sq(), { x: 1 }, 1).wait(c.duration ?? 1).back(1), "duration -"],
+  ["TweenChain.back", (c) => e.tweenTo(sq(), { x: 1 }, 1).back(c.duration ?? 1), "duration -"],
+  ["tweenSignal", (c) => e.tweenSignal(() => 0, 1, c.duration), "duration -"],
+  ["CameraFrameTween to", (c) => new e.CameraFrameTween(new e.Rectangle(), c), "width height roll -"],
+  ["Wait", (c) => new e.Wait(c.runTime), "runTime -"],
+  ["SequenceAnimation", (c) => new e.SequenceAnimation(new e.FadeIn(sq()), c), "from durationInFrames fps -"],
+  ["crossFade", (c) => e.crossFade(sq(), other(), c), "runTime overlap fps -"],
+  ["Slide", (c) => new e.Slide(sq(), other(), c), "runTime overlap fps -"],
+  ["Wipe", (c) => new e.Wipe(sq(), other(), c), "runTime overlap fps -"],
+  ["springTween", (c) => e.springTween({ mass: 1, stiffness: 5, damping: 1, ...c }, 0, 1, () => {}), "mass stiffness damping -"],
+  ["Wait", (c) => new e.Wait(c), ""],
+  ["flipFrom", (c) => e.flipFrom(e.flipGetState([sq()]), [other()], c), ""],
+];
+
+test("every number option of every animation refuses what is not a number", () => {
+  // These two refused it before, with a RangeError.
+  const already = ["Repeat count", "ClockPassesTime hoursPassed"], missing: string[] = [];
+  for (const [name, make, own] of OPTIONS) {
+    const keys = own.split(" ").filter((k) => k && k !== "-");
+    if (!own.endsWith("-")) keys.push("runTime", "lagRatio");
+    try { make({}); } catch (x) { missing.push(`${name}: ${x}`); continue; }
+    for (const key of keys) for (const bad of ["x", NaN]) {
+      try { make({ [key]: bad }); missing.push(`${name} ${key} ${bad}`); }
+      catch (x: any) { if (!(x instanceof TypeError && x.message.includes(`${key} must be a finite number, got`)) && !already.includes(`${name} ${key}`)) missing.push(`${name} ${key} ${bad}: ${x.name}: ${x.message}`); }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
 test("play() and wait() refuse a length that is not a number", async () => {
   const s = new e.Scene();
   await assert.rejects(s.play(new e.FadeIn(shape()), { runTime: NaN }), /play\(\): runTime/);

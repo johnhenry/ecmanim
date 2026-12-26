@@ -17,7 +17,7 @@
 import { VGroup } from "./VMobject.ts";
 import { SVGMobject } from "./svg_mobject.ts";
 import { MathTex, initMathTex } from "./mathtex.ts";
-import { WHITE } from "../core/color.ts";
+import { Color, WHITE } from "../core/color.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import type { MathTexConfig } from "./mathtex.ts";
 import type { TexTemplate } from "./tex_template.ts";
@@ -306,8 +306,11 @@ export async function mathTexDvisvgmOrFallback(
     return await mathTexDvisvgm(tex, config);
   } catch (error) {
     const reason = String((error as Error)?.message ?? error);
+    // Of a failed TeX run the lines that say what is wrong, not the whole log.
+    const errors = reason.split("\n").filter((l) => l.startsWith("!"));
+    const why = errors.length ? [reason.split("\n")[0], ...errors].join(" ") : reason.slice(0, 300);
     if (isNode() && !reason.startsWith("TeX toolchain not found")) {
-      warnOnce("dvisvgm-fallback:" + reason, `mathTexDvisvgmOrFallback(): typeset with MathJax instead, because the LaTeX renderer failed. ${reason}`);
+      warnOnce("dvisvgm-fallback:" + reason, `mathTexDvisvgmOrFallback(): typeset with MathJax instead, because the LaTeX renderer failed. ${why}`);
     }
     // Toolchain missing or render failed — degrade to the MathJax path. Note
     // MathTex is synchronous but requires initMathTex(); callers that use this
@@ -326,17 +329,25 @@ export interface MathTexFactoryConfig extends MathTexConfig {
  * Typeset `tex` with the renderer you choose. It waits for MathJax by itself.
  * With `renderer: "latex"` and no LaTeX or dvisvgm installed it throws; for a
  * fallback to MathJax see {@link mathTexDvisvgmOrFallback}. White when no
- * color is given, with either renderer; with LaTeX, what `\textcolor` colors
- * in the formula keeps its color then.
+ * color is given, with either renderer. With LaTeX, what `\textcolor` colors
+ * in the formula keeps its color, also beside a `color`, as in Manim CE.
  */
 export async function mathTex(tex: string, config: MathTexFactoryConfig & { renderer: "latex" }): Promise<MathTexDvisvgm>;
 export async function mathTex(tex: string, config?: MathTexFactoryConfig & { renderer?: "mathjax" }): Promise<MathTex>;
 export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): Promise<MathTex | MathTexDvisvgm> {
   const { renderer = "mathjax", ...rest } = config;
   if (renderer === "latex") {
-    // dvisvgm writes a fill only where TeX sets a color, so a fill on the root is for all other glyphs.
-    const svg = (await texToSVGViaDvisvgm(tex, rest)).replace(/<svg\b/, `<svg fill="${WHITE}"`);
-    return fromSVG(tex, svg, rest);
+    // As CE: the color is for what is black, and what TeX colored stays. dvisvgm writes no fill for
+    // black glyphs, so theirs comes from the root; from a PDF it draws fraction bars as black strokes.
+    const { color, fillColor, strokeColor, ...others } = rest;
+    const base = Color.parse(color ?? fillColor ?? WHITE), hex = base.toHex(base.a < 1);
+    const svg = (await texToSVGViaDvisvgm(tex, rest))
+      .replace(/\b(fill|stroke)=(['"])#0{3}(?:0{3})?\2/g, `$1="${hex}"`)
+      .replace(/<svg\b/, `<svg fill="${hex}"`);
+    const mob = fromSVG(tex, svg, others);
+    // The outline of the glyphs, as in MathTex; a bar that is a stroke has its color from `base`.
+    if (strokeColor != null) for (const m of mob.getFamily() as any[]) if (m.fillOpacity > 0) m.strokeColor = Color.parse(strokeColor);
+    return mob;
   }
   if (renderer !== "mathjax") throw new TypeError(`mathTex: renderer must be "mathjax" or "latex", got ${JSON.stringify(renderer)}.`);
   await initMathTex();
