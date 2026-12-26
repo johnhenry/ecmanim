@@ -5,7 +5,7 @@ export type WatermarkPosition =
   | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "center";
 
 export interface WatermarkConfig {
-  /** Watermark text (drawtext). */
+  /** Watermark text, drawn as it is. One with `%{`, such as `%{pts}`, is expanded by ffmpeg's drawtext. */
   text?: string;
   /** Watermark image path (overlay). Takes precedence over text if both set. */
   image?: string;
@@ -53,7 +53,8 @@ function posExpr(position: WatermarkPosition, margin: number, kind: "text" | "im
  */
 export async function applyWatermark(videoPath: string, config: WatermarkConfig, options: { transparent?: boolean } = {}): Promise<void> {
   const { spawn } = await import("node:child_process");
-  const { renameSync, existsSync } = await import("node:fs");
+  const { renameSync, existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { resolve: absolute, join } = await import("node:path");
   const position = config.position ?? "bottom-right";
   const opacity = config.opacity ?? 0.6;
   const margin = config.margin ?? 24;
@@ -65,6 +66,7 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
   const keepsAlpha = alpha.output.length > 0 || alpha.filter !== undefined;
   const last = alpha.filter ? `,${alpha.filter}` : "";
   let args: string[];
+  let cwd: string | undefined;
   if (config.image) {
     const { x, y } = posExpr(position, margin, "image");
     // Scale the logo alpha by opacity, then overlay.
@@ -80,17 +82,30 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
       return;
     }
     const { x, y } = posExpr(position, margin, "text");
-    const text = (config.text ?? "").replace(/[\\:']/g, (c) => "\\" + c);
+    const text = config.text ?? "";
+    // The text goes through a file, so that no character of it is read as a
+    // part of the filter. ffmpeg runs in the folder of that file: a path in the
+    // filter would have to be escaped as well.
+    // ffmpeg expands %{...}. What stands inside keeps its own escapes, as in
+    // %{localtime:%H\:%M}; outside, a backslash and a lone % are plain characters.
+    const expand = text.includes("%{");
+    cwd = mkdtempSync(join((await import("node:os")).tmpdir(), "ecmanim-watermark-"));
+    (await import("../renderer/leftovers.ts")).isTemporary(cwd);
+    writeFileSync(join(cwd, "text.txt"), expand ? text.replace(/%\{[^{}]*\}|[\\%]/g, (m) => (m.length > 1 ? m : `\\${m}`)) : text);
     const color = config.color ?? "white";
     const fontSize = config.fontSize ?? 36;
-    const draw = `drawtext=text='${text}':fontcolor=${color}@${opacity}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
-    args = ["-y", ...alpha.input, "-i", videoPath, "-vf", draw + last, ...alpha.output, "-c:a", "copy", tmp];
+    const draw = `drawtext=textfile=text.txt:expansion=${expand ? "normal" : "none"}:fontcolor=${color}@${opacity}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
+    args = ["-y", ...alpha.input, "-i", absolute(videoPath), "-vf", draw + last, ...alpha.output, "-c:a", "copy", absolute(tmp)];
   }
 
-  await new Promise<void>((resolve, reject) => {
-    const ff = spawn("ffmpeg", ["-v", "error", ...args], { stdio: ["ignore", "inherit", "inherit"] });
-    ff.on("error", reject);
-    ff.on("close", (code: number) => (code === 0 ? resolve() : reject(new Error("watermark ffmpeg exited " + code))));
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const ff = spawn("ffmpeg", ["-v", "error", ...args], { stdio: ["ignore", "inherit", "inherit"], cwd });
+      ff.on("error", reject);
+      ff.on("close", (code: number) => (code === 0 ? resolve() : reject(new Error("watermark ffmpeg exited " + code))));
+    });
+  } finally {
+    if (cwd) rmSync(cwd, { recursive: true, force: true });
+  }
   if (existsSync(tmp)) renameSync(tmp, videoPath);
 }

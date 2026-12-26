@@ -49,6 +49,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `new Rotate(a, { angle: PI })` rotates (#387), as `Rotate(a, angle=PI)` in Manim CE. It gave NaN points, so the mobject was gone and the video black, without an error. The other options can stand in the same object, and without an angle it is `PI`. Also by name now, which is what `py2ts` writes for a Python keyword: `ScaleInPlace(a, { scaleFactor })`, `ChangeDecimalToValue(d, { targetNumber })`, `CountInFrom(d, { sourceNumber })`, `rotate({ angle, axis, aboutPoint })`, `rotateAboutOrigin({ angle })`, `scale({ scaleFactor })`, `setX({ x })`, `setWidth({ width })`, `scaleToFitWidth({ width })` and the same for the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `toEdge(UP, { buff })`, `toCorner`, `alignOnBorder`, `setAngle({ angle })` and `setLength({ length })` of a line, and `rate` of `alwaysShift` and `alwaysRotate`.
+- A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
 - A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
 
 ## 0.22.1 — 2026-12-26
