@@ -132,6 +132,15 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     assert.ok(Math.abs(bar - 0.4 * (0.7 / 3) * (1080 / 8)) < 1e-9, String(bar));
     assert.ok(Math.abs((await widths({ fontSize: 1.4 }))[1] - 2 * bar) < 1e-9);
     assert.deepEqual((await mathTexDvisvgm("\\frac{1}{2}", pdf)).submobjects.map((m: any) => m.strokeWidth), [0, 0.4, 4], "mathTexDvisvgm is as it was");
+    // #422: the outline and the opacity, as with MathJax. A bar is as thick as it was.
+    const drawn = async (config: any, make: any = mathTex) => (await make("\\frac{1}{2}", { renderer: "latex", ...pdf, fontSize: 0.7, ...config })).submobjects.slice(0, 2)
+      .map((m: any) => [m.fillOpacity, m.strokeOpacity, +m.strokeWidth.toFixed(3), m.strokeColor.toHex().toLowerCase()].join(" "));
+    assert.deepEqual(await drawn({}), ["1 0 0 #000000", "0 1 12.6 #ffffff"]);
+    assert.deepEqual(await drawn({ strokeWidth: 2, strokeColor: "#0000ff" }), ["1 1 2 #0000ff", "0 1 12.6 #ffffff"]);
+    assert.deepEqual(await drawn({ strokeWidth: 2, strokeOpacity: 0.5, color: "#00ff00" }), ["1 0.5 2 #00ff00", "0 1 12.6 #00ff00"]);
+    assert.deepEqual(await drawn({ fillOpacity: 0, strokeWidth: 2, strokeColor: "#0000ff" }), ["0 1 2 #0000ff", "0 0 12.6 #ffffff"]);
+    assert.deepEqual(await drawn({ fillOpacity: 0.3 }), ["0.3 0 0 #000000", "0 0.3 12.6 #ffffff"]);
+    assert.deepEqual(await drawn({ strokeWidth: 2 }, mathTexDvisvgm), ["1 1 2 #000000", "0 1 0.4 #000000"]);
     // The fallback says why, once, when TeX is there.
     await initMathTex();
     const said: string[] = [], warn = console.warn;
