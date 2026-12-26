@@ -152,6 +152,16 @@ function reversed(base: RateFunc): RateFunc {
   return rate;
 }
 
+/**
+ * The eased value an animation ends at: `rateFunc(1)`. Exactly 0 or 1 when a
+ * rate function only misses it by rounding, so that the end is exact.
+ * @internal
+ */
+export function endAlpha(anim: { rateFunc: RateFunc }): number {
+  const end = anim.rateFunc(1);
+  return Math.abs(end - 1) < 1e-9 ? 1 : Math.abs(end) < 1e-9 ? 0 : end;
+}
+
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -457,6 +467,11 @@ export class ReplacementTransform extends Transform {
     this.introduced = target;
   }
 
+  /** @internal What it does to the scene at its end (hand_over.ts). */
+  get _swap(): { source: Mobject; target: Mobject } | undefined {
+    return this.introduced ? { source: this.mobject, target: this.introduced } : undefined;
+  }
+
   finish(): this {
     super.finish();
     // Leave the target geometry in place under the original mobject.
@@ -542,6 +557,7 @@ export class Create extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {
       if (m._isText) { m.revealFraction = 1; return; }
@@ -617,6 +633,7 @@ export class Write extends Create {
 
   finish(): this {
     super.finish();
+    if (endAlpha(this) !== 1) return this;
     this.mobject.getFamily().forEach((m: any, i: number) => {
       const o = this.orig?.[i];
       if (!o) return;
@@ -635,6 +652,7 @@ export class Uncreate extends Create {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.mobject.getFamily().forEach((m: any) => (m.strokeEnd = 0));
     this.finished = true;
     return this;
@@ -781,6 +799,7 @@ export class FadeIn extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     // Force the fully-faded-in end state regardless of lag windows.
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => this.fadeMember(m, i, 1));

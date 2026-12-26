@@ -99,11 +99,11 @@ default export (with a warning, when the name is not its own) → the first expo
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
 | `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production`, or Manim's letters: `-ql`, `-qm`, `-qh`, `-qk`, `-qp` |
-| `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` (overrides quality dims) |
+| `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` or `1920,1080` (overrides quality dims) |
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
 | `-f` | `--format` | fmt | `mp4` | `mp4` \| `webm` \| `gif` \| `mov` \| `png` \| `apng` \| `zip` |
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
-| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
+| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
@@ -157,7 +157,7 @@ ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--w
 
 Prints the resolved default config as JSON (defaults < loaded config file <
 overrides). `--write` saves it to `manim.config.json` in the current directory
-instead of printing.
+instead of printing; give it to `render` with `-c manim.config.json`.
 
 ---
 
@@ -290,8 +290,9 @@ exposing the coordinator beyond loopback.
 
 ## Config file format
 
-`render` and `cfg` can load a `manim.config.{js,mjs,json}` (auto-discovered in the
-cwd, or an explicit `--config <file>`). It feeds the **middle layer** of a
+`render` and `cfg` load the file you give with `--config <file>` (`-c`). A file
+in the current folder is not loaded by itself, whatever its name; in code,
+`loadConfigFile()` without a path takes `manim.config.{js,mjs,json}` from there. It feeds the **middle layer** of a
 three-tier config (hard-coded defaults < config file < CLI/per-call overrides).
 
 A JSON file is the settings object directly; a JS/MJS module may `export default`
@@ -336,7 +337,11 @@ The format does not follow the name in `-o`: with `"format": "gif"` in the file,
 `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer`, a
 value of the wrong type stops the render with an error that names the key, and
 so does an unknown `renderer`. A value that is not used, because an option
-overrides it, is not checked. The same holds for `config` in code.
+overrides it, is not checked. The same holds for `config` in code. On the command
+line, `pixelWidth`, `pixelHeight` and `fps` are checked too.
+
+A given `-q` replaces `quality`, `pixelWidth`, `pixelHeight` and `fps` of the file
+together. `-r` replaces the size only, and `--fps` the frame rate only.
 
 A given `-n` replaces `from_animation_number` and `upto_animation_number`
 together.

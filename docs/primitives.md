@@ -59,6 +59,11 @@ await scene.play(new Repeat(new Indicate(circle), { count: 3, yoyo: true, repeat
 repeat is out of scope (there's no infinite-time concept in this render
 model) — `count: Infinity` throws.
 
+A `rateFunc` in these options is not used: each cycle runs with the wrapped
+animation's own. One given to `scene.play(repeat, { rateFunc })`, to a
+`Timeline`'s `defaults` or to `setRateFunc()` eases all cycles as a whole. `Sequence`
+does the same with its time before, during and after the window.
+
 `cycle()`/`staggerRange()` (`ecmanim`) are composable value-transform helpers
 for `LaggedStartMap`'s `(mobject, index, total)` factory signature:
 

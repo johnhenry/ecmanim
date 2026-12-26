@@ -38,6 +38,8 @@ export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from 
 export interface ThreeOptions {
   canvas?: any;
   background?: string;
+  /** false: draw a background that is not opaque without its alpha. By default the canvas, and what record() makes of it, keep the alpha. */
+  alpha?: boolean;
   loop?: boolean;
   quality?: string;
   pixelWidth?: number;
@@ -102,7 +104,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   canvas.height = pixelHeight;
 
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, alpha: options.alpha, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   const playing: HTMLAudioElement[] = [];
@@ -157,7 +159,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true, lit: options.lit });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, alpha: options.alpha, antialias: options.antialias ?? true, lit: options.lit });
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   if (options.audio) {
@@ -215,7 +217,8 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 // the file has exactly one frame per scene frame at exactly `fps`, and the
 // recording takes as long as drawing and encoding take, not as long as the
 // scene runs. H.264 where the browser can encode it, else VP9; the Blob's
-// type names the codec (`video/mp4; codecs="avc1..."`). Needs WebCodecs and
+// type names the codec (`video/mp4; codecs="avc1..."`). Neither has an alpha channel
+// here, so a transparent background is drawn opaque, in its colour. Needs WebCodecs and
 // the `mp4-muxer` package (or pass the module as `options.mp4Muxer`).
 export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {}): Promise<Blob> {
   const THREE = await loadThree(options);
@@ -233,7 +236,7 @@ export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {
     ...(options.audio ? { audio: await requireAudioCodec() } : {}),
   });
   const camera = resolveCamera(options, pixelWidth, pixelHeight, background);
-  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, antialias: options.antialias ?? true });
+  const renderer = new ThreeRenderer(THREE, { canvas, camera, background, alpha: false, antialias: options.antialias ?? true });
   try {
     if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
     const scene = makeScene(sceneOrConstruct, { fps, camera });

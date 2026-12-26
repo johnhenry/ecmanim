@@ -70,7 +70,7 @@ function parseArgs(argv: string[]) {
         if (SHORT_VALUE[ch]) {
           const rest = chars.slice(c + 1).join("");
           // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
-          if (rest && ((ch === "q" && QUALITY_LETTER[rest]) || !/^[stavh]+$/.test(rest))) {
+          if (rest && ((ch === "q" && QUALITY_LETTER[rest.toLowerCase()]) || !/^[stavh]+$/.test(rest))) {
             args[SHORT_VALUE[ch]] = rest;
             break;
           }
@@ -85,7 +85,8 @@ function parseArgs(argv: string[]) {
       args._.push(a);
     }
   }
-  if (Object.hasOwn(QUALITY_LETTER, args.quality)) args.quality = QUALITY_LETTER[args.quality];
+  const letter = String(args.quality).toLowerCase();
+  if (Object.hasOwn(QUALITY_LETTER, letter)) args.quality = QUALITY_LETTER[letter];
   return args;
 }
 
@@ -211,7 +212,7 @@ function nodePath(rel: string): string {
 }
 
 function parseResolution(s: string): [number, number] | undefined {
-  const m = /^(\d+)\s*[xX]\s*(\d+)$/.exec(String(s).trim());
+  const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
   return m ? [Number(m[1]), Number(m[2])] : undefined;
 }
 
@@ -562,6 +563,8 @@ async function cmdRender(args: any) {
     console.error(`Scene file not found: ${file}`);
     process.exit(1);
   }
+  // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
+  if (args._.length > 3) console.error(`warning: not used: ${args._.slice(3).join(" ")}`);
 
   const nodeMod: any = await import(nodePath("../src/node.ts"));
   const { render, flushCache } = nodeMod;
@@ -607,13 +610,14 @@ async function cmdRender(args: any) {
   }
 
   // Resolve common options.
-  const quality = args.quality ?? "medium";
   // What the command line leaves out comes from the config file.
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
   const { renderConfig } = await import(nodePath("../src/_config.ts"));
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
+  const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   let filled: any, outputDir = "", renderer: string;
+  let size: { quality?: string; pixelWidth?: number; pixelHeight?: number; fps?: number };
   try {
     // Only what is not given is read, so a value that is overridden cannot fail.
     const configured = renderConfig();
@@ -626,12 +630,18 @@ async function cmdRender(args: any) {
     });
     if (ownOutput === undefined) outputDir = configured.output_dir;
     renderer = args.renderer ?? configured.renderer;
+    // Always one of the two, also without a config file: a scene's own size and
+    // frame rate (calculateMetadata) do not apply on the command line.
+    size = args.quality ? { quality: args.quality } : {
+      ...(resolution ? {} : { pixelWidth: configured.pixelWidth, pixelHeight: configured.pixelHeight }),
+      ...(args.fps ? {} : { fps: configured.fps }),
+    };
+    if (args.fps) size.fps = Number(args.fps);
   } catch (e: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);
   }
   const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
-  const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -675,6 +685,15 @@ async function cmdRender(args: any) {
 
   const workers = args.workers ? Number(args.workers) : 0;
 
+  /** Say when the file has another name than the one given with -o. */
+  const noteName = (written: string) => {
+    if (ownOutput === undefined || resolve(written) === resolve(ownOutput)) return;
+    const other = ownOutput.match(/\.(webm|gif|apng)$/i)?.[1].toLowerCase();
+    console.error(transparent && format === "mp4" && /\.mov$/i.test(written)
+      ? `note: a transparent mp4 is written as ${written}, not ${ownOutput}` + (other ? `; give --format ${other} for ${other === "apng" ? "an" : "a"} ${other}` : "")
+      : `note: written to ${written}, not ${ownOutput}`);
+  };
+
   for (const { name, target, exportName = name } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
@@ -705,13 +724,12 @@ async function cmdRender(args: any) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), exportName, {
         outPath: output,
-        quality,
+        ...size,
         format,
         ...encoderOpt,
         ...encoderSettingsOpt,
         resolution,
         background: args.bg ?? undefined,
-        fps: args.fps ? Number(args.fps) : undefined,
         workers,
         transparent,
         ...(disableCaching ? { disableCaching } : {}),
@@ -722,18 +740,18 @@ async function cmdRender(args: any) {
       });
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
       if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
+      noteName(res.outPath);
       continue;
     }
 
-    await render(target, {
+    const res = await render(target, {
       output,
-      quality,
+      ...size,
       format,
       ...encoderOpt,
       ...encoderSettingsOpt,
       resolution,
       background: args.bg ?? undefined,
-      fps: args.fps ? Number(args.fps) : undefined,
       saveLastFrame,
       transparent,
       fromAnimationNumber,
@@ -744,6 +762,7 @@ async function cmdRender(args: any) {
       ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,
     });
+    noteName(res.output);
   }
 }
 
@@ -913,7 +932,11 @@ async function main() {
   if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
   switch (cmd) {
-    case "render": return cmdRender(args);
+    case "render": {
+      // A scene may wait for something that does not keep Node running (#346).
+      const awake = setInterval(() => {}, 60_000);
+      try { return await cmdRender(args); } finally { clearInterval(awake); }
+    }
     case "serve": return cmdServe(args);
     case "worker": return cmdWorker(args);
     case "submit": return cmdSubmit(args);

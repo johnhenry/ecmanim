@@ -84,8 +84,8 @@ default export → the first exported `Scene` subclass found (or `-a` for all).
 
 ### Config file
 
-`ecmanim cfg --write` seeds `manim.config.json` in the cwd; `render`/`cfg`
-auto-discover it (or take `--config <file>`). Field names may be snake_case
+`ecmanim cfg --write` seeds `manim.config.json` in the cwd; `render` and `cfg`
+read a config file only when it is given with `-c`/`--config <file>`. Field names may be snake_case
 or camelCase; a `quality` preset expands to `pixelWidth`/`pixelHeight`/`fps`
 unless those are set explicitly. Precedence is hard-coded defaults < config
 file < CLI/per-call overrides. Full field list:

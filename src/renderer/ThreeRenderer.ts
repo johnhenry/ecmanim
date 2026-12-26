@@ -8,6 +8,7 @@
 // and can be unit-tested with a mock.
 
 import * as V from "../core/math/vector.ts";
+import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { collectBuffers } from "./geometry_util.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
@@ -20,6 +21,10 @@ export interface ThreeRendererOptions {
   background?: string;
   canvas?: any;
   antialias?: boolean;
+  // false: draw a background that is not opaque in its colour without the alpha,
+  // for a canvas that is recorded into a file without an alpha channel. By
+  // default the canvas is as transparent as the background.
+  alpha?: boolean;
   // Stroke rendering path. 'line' (default) = thin 1px THREE.LineSegments,
   // matching the original behavior. 'sdf' = thick, anti-aliased screen-space
   // signed-distance strokes via the bezier shader material.
@@ -55,6 +60,8 @@ export class ThreeRenderer {
   strokeMode: "line" | "sdf";
   strokeWidth: number;
   lit: boolean;
+  // Whether the canvas has an alpha channel, because the background is not opaque.
+  private _clear: boolean;
   private _post: BuiltComposer | null = null;
   private _postConfig?: PostProcessingConfig;
   // Mobjects already warned about (see _warnUnsupported() below) -- a WeakSet
@@ -81,12 +88,22 @@ export class ThreeRenderer {
     // WebGL output matches the CPU renderer.
     if (THREE.ColorManagement) THREE.ColorManagement.enabled = false;
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true });
+    const see = backgroundAlpha(this.background);
+    this._clear = see < 1 && opts.alpha !== false;
+    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true, ...(this._clear ? { alpha: true } : {}) });
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.background);
+    if (see < 1) {
+      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
+      const [r, g, b] = backgroundRgb(this.background);
+      const color = new THREE.Color(r / 255, g / 255, b / 255);
+      this.scene.background = this._clear ? null : color;
+      if (this._clear) this.renderer.setClearColor(color, see);
+    } else {
+      this.scene.background = new THREE.Color(this.background);
+    }
     this.group = new THREE.Group();
     this.scene.add(this.group);
     if (this.lit) this._addLights();
@@ -411,10 +428,10 @@ export class ThreeRenderer {
   async enablePostProcessing(config?: PostProcessingConfig, injectedModules?: PostModules): Promise<void> {
     const cfg = config ?? this._postConfig ?? {};
     this.disablePostProcessing();
-    const modules = injectedModules ?? await loadPostModules(cfg);
+    const modules = injectedModules ?? await loadPostModules(cfg, this._clear);
     this._post = buildComposer(
       this.THREE, modules, this.renderer, this.scene, this.threeCamera, cfg,
-      { width: this.camera.pixelWidth, height: this.camera.pixelHeight },
+      { width: this.camera.pixelWidth, height: this.camera.pixelHeight }, this._clear,
     );
   }
 

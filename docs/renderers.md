@@ -277,6 +277,21 @@ if (await probeCDP("http://localhost:9222")) {
 }
 ```
 
+### Transparent background
+
+A `background` with an alpha below 1 (`"transparent"`, `"rgba(0, 0, 0, 0)"`,
+`"#00000000"`) makes the canvas transparent in `play()`, `record()` and
+`ThreeRenderer`. The webm of `record()` and the webm and mov of `renderGL()` keep
+the alpha. `recordMp4()`, `renderGL()` to mp4 and `capture: "webcodecs"` have no
+alpha channel to write and draw the colour of the background without it; `alpha: false`
+does the same anywhere else.
+
+The canvas holds premultiplied colours, and so does the texture that a `custom`
+post-processing pass reads: hand its alpha on in `gl_FragColor.a`. The LUT and
+output passes get the colours without the alpha multiplied in. The glitch pass
+together with the output pass gives a picture that differs strongly from the one
+on an opaque background.
+
 ### Determinism
 
 GPU output varies by driver/rasterizer, so `renderGL` output is **not** fed into

@@ -23,6 +23,7 @@ export class B extends Two {}
     ["-s s.ts B -qm", "1280x720"], ["-s s.ts B -qh", "1920x1080"], ["-s s.ts B -qp", "2560x1440"], ["-s s.ts B -qk", "3840x2160"],
     ["-s s.ts B -ql -o x.png", "854x480", "x.png"], ["-s s.ts B -ql -ox.png", "854x480", "x.png"],
     ["-s s.ts B -q l", "854x480"], ["-s s.ts B --quality l", "854x480"], ["-s s.ts B -qlow", "854x480"], ["-s s.ts B -r64x36", "64x36"],
+    ["-s s.ts B -qL", "854x480"], ["-s s.ts B -q L", "854x480"], ["-s s.ts B -r 64,36", "64x36"],
     // As before.
     ["-s s.ts B -q low", "854x480"], ["s.ts B -sq low", "854x480"], ["s.ts B -qs low", "854x480"], ["s.ts B -st --quality low", "854x480"], ["-s s.ts B", "1280x720"],
   ];
@@ -31,11 +32,20 @@ export class B extends Two {}
       for (const old of ["media", "x.png"]) rmSync(join(dir, old), { recursive: true, force: true });
       const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", ...line.split(" ")], { cwd: dir, encoding: "utf8" });
       assert.equal(res.status, 0, res.stderr);
-      assert.doesNotMatch(res.stderr, /quality/);
+      assert.doesNotMatch(res.stderr, /quality|not used/);
       const png = readFileSync(join(dir, file));
       assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, size, readdirSync(dir).join(" "));
     });
   }
+  await t.test("an argument that is not used gives a warning", () => {
+    for (const [line, unused, file, size] of [["-s s.ts B -qp low", "low", "media/B.png", "2560x1440"], ["-s s.ts B -r64x36 -op x.png", "x.png", "p.png", "64x36"], ["-s s.ts B -rq 64x36 low", "64x36 low", "media/B.png", "1280x720"]]) {
+      const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", ...line.split(" ")], { cwd: dir, encoding: "utf8" });
+      assert.equal(res.status, 0, res.stderr);
+      assert.ok(res.stderr.includes(`warning: not used: ${unused}\n`), res.stderr);
+      const png = readFileSync(join(dir, file));
+      assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, size, line);
+    }
+  });
   await t.test("-h is still the help", () => {
     const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", "-h"], { encoding: "utf8" });
     assert.match(res.stdout, /Usage:/);

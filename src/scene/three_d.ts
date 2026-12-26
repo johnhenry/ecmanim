@@ -4,6 +4,7 @@
 // draws 3D with zero renderer changes (the same technique manim's Cairo renderer
 // uses). ThreeDScene adds camera-orientation animation and ambient rotation.
 
+import { activeSwap } from "../animation/hand_over.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import type { CameraConfig } from "../renderer/CanvasRenderer.ts";
 import { Scene } from "./Scene.ts";
@@ -333,7 +334,7 @@ export class ThreeDScene extends Scene {
       if (anim.suspendMobjectUpdating !== false) anim.mobject?.resumeUpdating?.();
       for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
       for (const m of anim.getMobjectsToRemove?.() ?? []) this.remove(m);
-      if (anim.introduced) this.add(anim.introduced);
+      if (anim.introduced && !activeSwap(anim)?.own) this.add(anim.introduced);
     }
     return this;
   }
