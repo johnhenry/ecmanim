@@ -17,10 +17,13 @@ const sceneOf = (build: () => any[]) => class extends Scene {
   }
 };
 
-const CASES: Array<{ name: string; scene: any }> = [
+// `arm64: true`: a golden of its own for arm64. Skia rounds many faint layers on
+// top of each other differently there, by up to 22 of 255 for this smoke, while
+// the particles themselves are exactly the same. x64 keeps the first golden.
+const CASES: Array<{ name: string; scene: any; arm64?: boolean }> = [
   { name: "particles-aura", scene: sceneOf(() => [new Aura({ style: "arcane", seed: 3, autoAdvance: false, radius: 1.3 }).setTime(1.8)]) },
   { name: "particles-explosion", scene: sceneOf(() => [new Explosion({ style: "fire", seed: 5, autoAdvance: false, size: 1.2 }).setTime(0.55)]) },
-  { name: "particles-smoke", scene: sceneOf(() => [new Smoke({ style: "billow", seed: 2, autoAdvance: false, center: [0, -3, 0], width: 0.8 }).setTime(3.5)]) },
+  { name: "particles-smoke", arm64: true, scene: sceneOf(() => [new Smoke({ style: "billow", seed: 2, autoAdvance: false, center: [0, -3, 0], width: 0.8 }).setTime(3.5)]) },
   { name: "particles-beam", scene: sceneOf(() => [new Beam({ style: "plasma", seed: 4, autoAdvance: false, from: [-4, -1, 0], to: [4, 1, 0], width: 0.4 }).setTime(1.2)]) },
   {
     name: "particles-materials",
@@ -40,7 +43,7 @@ for (const c of CASES) {
     let lit = 0;
     for (let i = 0; i < cap.data.length; i += 4) if (cap.data[i] + cap.data[i + 1] + cap.data[i + 2] > 30) lit++;
     assert.ok(lit > 200, `${c.name}: frame is not blank (lit=${lit})`);
-    const failure = await matchSnapshot(`${c.name}.static`, cap);
+    const failure = await matchSnapshot(`${c.name}.static${c.arm64 && process.arch === "arm64" ? ".arm64" : ""}`, cap);
     assert.equal(failure, null, failure ?? undefined);
   });
 }
