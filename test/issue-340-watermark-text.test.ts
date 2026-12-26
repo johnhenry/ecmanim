@@ -48,6 +48,13 @@ test("text watermarks with ' : \\ % , ; [ ] and new lines", { skip: canDraw ? fa
     assert.equal(await ours("Hello 1"), direct(`drawtext=text='Hello 1':${STYLE}`));
     assert.equal(await ours("t %{pts}"), direct(`drawtext=text='t %{pts}':${STYLE}`));
     assert.notEqual(await ours("t %{pts}"), await ours("t %{n}"));
+
+    // Escapes inside %{...} are ffmpeg's; a % or \\ outside is itself.
+    const empty = frames(clip);
+    assert.notEqual(await ours("%{localtime:%H\\:%M}"), empty);
+    assert.equal(await ours("%{localtime:%Y\\:%m}"), await ours(`${new Date().getFullYear()}:${String(new Date().getMonth() + 1).padStart(2, "0")}`));
+    assert.notEqual(await ours("50% at %{pts}"), empty);
+    assert.equal(await ours("50% a\\b at %{localtime:%Y}"), await ours(`50% a\\b at ${new Date().getFullYear()}`));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

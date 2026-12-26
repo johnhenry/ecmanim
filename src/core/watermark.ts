@@ -86,10 +86,12 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
     // The text goes through a file, so that no character of it is read as a
     // part of the filter. ffmpeg runs in the folder of that file: a path in the
     // filter would have to be escaped as well.
+    // ffmpeg expands %{...}. What stands inside keeps its own escapes, as in
+    // %{localtime:%H\:%M}; outside, a backslash and a lone % are plain characters.
     const expand = text.includes("%{");
     cwd = mkdtempSync(join((await import("node:os")).tmpdir(), "ecmanim-watermark-"));
     (await import("../renderer/leftovers.ts")).isTemporary(cwd);
-    writeFileSync(join(cwd, "text.txt"), expand ? text.replace(/\\/g, "\\\\") : text);
+    writeFileSync(join(cwd, "text.txt"), expand ? text.replace(/%\{[^{}]*\}|[\\%]/g, (m) => (m.length > 1 ? m : `\\${m}`)) : text);
     const color = config.color ?? "white";
     const fontSize = config.fontSize ?? 36;
     const draw = `drawtext=textfile=text.txt:expansion=${expand ? "normal" : "none"}:fontcolor=${color}@${opacity}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
