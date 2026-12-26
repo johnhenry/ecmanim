@@ -13,7 +13,7 @@ import type { Mobject } from "./Mobject.ts";
 import { LinearBase } from "./graphing_scale.ts";
 import type { _ScaleBase } from "./graphing_scale.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
-import { Color } from "../core/color.ts";
+import { Color, colorGradient, invertColor } from "../core/color.ts";
 import { FRAME_X_RADIUS, FRAME_Y_RADIUS } from "../core/constants.ts";
 
 /** A "graph" is a VMobject that carries the function that generated it. */
@@ -549,6 +549,14 @@ export function makeAxesLabel(label: any, color?: ColorLike): VMobject {
   if (typeof label === "string") return new MathTex(label, { color: color as any }) as unknown as VMobject;
   return new Text(String(label), { color: color as any }) as unknown as VMobject;
 }
+/** The parts of `Axes.getSecantSlopeGroup()`; those that were not asked for are missing. */
+export interface SecantSlopeParts {
+  dxLine: Line;
+  dfLine: Line;
+  secantLine?: Line;
+  dxLabel?: VMobject;
+  dfLabel?: VMobject;
+}
 
 export class Axes extends VGroup {
   xRange: number[];
@@ -1077,6 +1085,11 @@ export class Axes extends VGroup {
   }
 
   // --- Riemann rectangles --------------------------------------------------
+  /**
+   * CE `get_riemann_rectangles`. The defaults are not CE's: `dx` is the step
+   * of the x-axis, the color is blue, and several colors take turns unless
+   * `gradient` is on.
+   */
   getRiemannRectangles(
     graph: any,
     opts: {
@@ -1087,7 +1100,18 @@ export class Axes extends VGroup {
       strokeWidth?: number;
       fillOpacity?: number;
       color?: ColorLike | ColorLike[];
+      /** Invert the color of rectangles that go down. Default false (CE: true). */
       showSignedArea?: boolean;
+      /** Spread the colors of an array evenly over the rectangles, as CE does, instead of taking turns. */
+      gradient?: boolean;
+      /** The color of the borders. Default: that of the rectangle. */
+      strokeColor?: ColorLike;
+      /** Borders in the color of the rectangle, whatever `strokeColor` says. */
+      blend?: boolean;
+      /** Measure from this graph (or function) instead of the x-axis: the area between two curves. */
+      boundedGraph?: any;
+      /** Make each rectangle this much wider, to the right. CE's 1.001 hides the gaps between them. Default 1. */
+      widthScaleFactor?: number;
     } = {}
   ): VGroup {
     const f = this._funcOf(graph);
@@ -1096,23 +1120,33 @@ export class Axes extends VGroup {
     const sample = opts.inputSampleType ?? "left";
     const strokeWidth = opts.strokeWidth ?? opts.stroke ?? 1;
     const fillOpacity = opts.fillOpacity ?? 1;
-    const colors: ColorLike[] = Array.isArray(opts.color)
+    const eps = 1e-9;
+    let colors: ColorLike[] = Array.isArray(opts.color)
       ? (opts.color as ColorLike[])
       : [(opts.color as ColorLike) ?? "#58C4DD"];
+    if (opts.gradient) {
+      let count = 0;
+      for (let x = xr[0]; x < xr[1] - eps; x += dx) count++;
+      colors = colorGradient(colors, count);
+    }
+    const bound = opts.boundedGraph == null ? null : this._funcOf(opts.boundedGraph);
+    const widen = opts.widthScaleFactor ?? 1;
     const group = new VGroup();
-    const eps = 1e-9;
     let i = 0;
     for (let x = xr[0]; x < xr[1] - eps; x += dx, i++) {
       const xr2 = Math.min(x + dx, xr[1]);
       const sx = sample === "left" ? x : sample === "right" ? xr2 : (x + xr2) / 2;
       const y = f(sx);
-      const p0 = this.coordsToPoint(x, 0);
-      const p1 = this.coordsToPoint(xr2, y);
+      const base = bound ? bound(sx) : 0;
+      const p0 = this.coordsToPoint(x, base);
+      const p1 = this.coordsToPoint(widen === 1 ? xr2 : x + widen * (xr2 - x), y);
       const w = Math.abs(p1[0] - p0[0]);
       const h = Math.abs(p1[1] - p0[1]);
       if (w === 0 || h === 0) continue;
-      const color = colors[i % colors.length];
+      let color = colors[i % colors.length];
+      if (opts.showSignedArea && y < base) color = invertColor(color);
       const rect = new Rectangle({ width: w, height: h, color, fillColor: color, strokeWidth });
+      if (opts.strokeColor != null && !opts.blend) rect.setStroke(opts.strokeColor);
       rect.fillOpacity = fillOpacity;
       rect.moveTo([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, 0]);
       group.add(rect);
@@ -1121,6 +1155,11 @@ export class Axes extends VGroup {
   }
 
   // --- Secant slope group --------------------------------------------------
+  /**
+   * CE `get_secant_slope_group`: the dx and dy lines, the secant and the
+   * labels, which are also `group.dxLine`, `dfLine`, `secantLine`, `dxLabel`
+   * and `dfLabel`.
+   */
   getSecantSlopeGroup(
     x: number,
     graph: any,
@@ -1130,22 +1169,30 @@ export class Axes extends VGroup {
       secantLineColor?: ColorLike;
       dxLineColor?: ColorLike;
       dfLineColor?: ColorLike;
+      /** CE's name for `dfLineColor`. */
+      dyLineColor?: ColorLike;
       dxLabel?: any;
       dfLabel?: any;
+      /** CE's name for `dfLabel`. */
+      dyLabel?: any;
+      /** Default true. */
+      includeSecantLine?: boolean;
     } = {}
-  ): VGroup {
+  ): VGroup & SecantSlopeParts {
     const f = this._funcOf(graph);
     const dx = opts.dx ?? 0.1;
     const secantColor = opts.secantLineColor ?? "#83C167";
     const p1 = this.coordsToPoint(x, f(x));
     const p2 = this.coordsToPoint(x + dx, f(x + dx));
-    const group = new VGroup();
+    const group = new VGroup() as VGroup & SecantSlopeParts;
 
     // dx segment (horizontal) and df segment (vertical) forming the triangle.
     const corner = [p2[0], p1[1], 0];
     const dxLine = new Line(p1, corner, { color: opts.dxLineColor ?? "#8888ff" });
-    const dfLine = new Line(corner, p2, { color: opts.dfLineColor ?? "#8888ff" });
+    const dfLine = new Line(corner, p2, { color: opts.dfLineColor ?? opts.dyLineColor ?? "#8888ff" });
     group.add(dxLine, dfLine);
+    group.dxLine = dxLine;
+    group.dfLine = dfLine;
 
     // Extend the secant to the requested length.
     const len = opts.secantLineLength ?? 3;
@@ -1154,17 +1201,23 @@ export class Axes extends VGroup {
     const a = V.sub(mid, V.scale(dir, len / 2));
     const b = V.add(mid, V.scale(dir, len / 2));
     const secant = new Line(a, b, { color: secantColor });
-    group.add(secant);
+    if (opts.includeSecantLine ?? true) {
+      group.add(secant);
+      group.secantLine = secant;
+    }
 
     if (opts.dxLabel != null) {
       const lbl = this._mkLabel(opts.dxLabel);
       lbl.nextTo(dxLine, V.DOWN, 0.1);
       group.add(lbl);
+      group.dxLabel = lbl;
     }
-    if (opts.dfLabel != null) {
-      const lbl = this._mkLabel(opts.dfLabel);
+    const dfLabel = opts.dfLabel ?? opts.dyLabel;
+    if (dfLabel != null) {
+      const lbl = this._mkLabel(dfLabel);
       lbl.nextTo(dfLine, V.RIGHT, 0.1);
       group.add(lbl);
+      group.dfLabel = lbl;
     }
     return group;
   }

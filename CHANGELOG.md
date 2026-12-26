@@ -33,6 +33,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
 - On `PolarPlane` (#140): the options `azimuthOffset`, `azimuthDirection`, `azimuthCompactFraction`, `azimuthLabelBuff` and `radiusConfig`, and `getCoordinateLabels`, `addCoordinates`, `getRadianLabel`, `plotPolarGraph`, `getArea` and `inputToGraphPoint`. Also the option `zNormal` and `inputToGraphPoint` on `ThreeDAxes`, and ManimGL's `getLinesParallelToAxis` on `NumberPlane`.
+- Options from CE for `Axes.getRiemannRectangles` (`gradient`, `strokeColor`, `blend`, `boundedGraph`, `widthScaleFactor`) and `getSecantSlopeGroup` (`includeSecantLine`, `dyLineColor`, `dyLabel`), whose parts are now also properties of the group (#139). `showSignedArea: true` was accepted without effect and now inverts the color of rectangles that go down.
 
 ## 0.22.1 — 2026-12-26
 
