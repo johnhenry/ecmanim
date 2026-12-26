@@ -91,6 +91,8 @@ export class LiveVideoProvider implements VideoFrameProvider {
  * are rounded, WebM's to whole milliseconds, and the one before is there until then.
  */
 const INTO_FRAME = 1e-3;
+/** How long to wait for the first picture of a clip, at most (ms). */
+const FIRST_PICTURE_MS = 3000;
 
 // ---------------------------------------------------------------------------
 // PreCapturedProvider
@@ -193,10 +195,17 @@ export class PreCapturedProvider implements VideoFrameProvider {
 
     const total = Math.max(1, Math.round(duration * this.fps));
     const frames: any[] = [];
+    let seen = false; // whether a picture has come; a clip may also begin transparent
+    const emptyUntil = performance.now() + FIRST_PICTURE_MS;
     for (let i = 0; i < total; i++) {
       const t = Math.min(i / this.fps + INTO_FRAME, Math.max(0, duration - 1e-4));
       await seekTo(v, t);
       ctx.drawImage(v, 0, 0, w, h);
+      // On a busy machine there may be nothing to draw yet, although the seek is over.
+      while (!seen && !(seen = !isEmpty(canvas)) && performance.now() < emptyUntil) {
+        await new Promise<void>((r) => setTimeout(r, 10));
+        ctx.drawImage(v, 0, 0, w, h);
+      }
       frames.push(await snapshot(canvas, ctx, w, h));
     }
     this.frames = frames;
@@ -249,6 +258,19 @@ function seekTo(video: any, t: number): Promise<void> {
       resolve();
     }
   });
+}
+
+/** Whether nothing is drawn on `canvas`. False when its pixels may not be read (a clip from another site). */
+function isEmpty(canvas: any): boolean {
+  const small: any = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(16, 16) : document.createElement("canvas");
+  small.width = small.height = 16;
+  const ctx = small.getContext("2d");
+  try {
+    ctx.drawImage(canvas, 0, 0, 16, 16);
+    return !ctx.getImageData(0, 0, 16, 16).data.some((v: number) => v > 0);
+  } catch {
+    return false;
+  }
 }
 
 // Snapshot the drawn canvas into a stable drawable. Prefer createImageBitmap

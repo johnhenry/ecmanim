@@ -10,8 +10,13 @@ import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 const html = `<!doctype html><script type="importmap">{"imports":{"mp4box":"/node_modules/mp4box/dist/mp4box.all.mjs"}}</script><script type="module">
 import { loadVideo } from "/src/video-browser.ts";
 const c = new OffscreenCanvas(8, 8).getContext("2d", { willReadFrequently: true });
-const grey = (picture) => { c.drawImage(picture, 0, 0, 8, 8); return c.getImageData(4, 4, 1, 1).data[0]; };
-window.run = async (mode, fps, clip) => {
+const grey = (picture) => { c.clearRect(0, 0, 8, 8); c.drawImage(picture, 0, 0, 8, 8); const p = c.getImageData(4, 4, 1, 1).data; return p[3] ? p[0] : -1; };
+// A busy browser has no picture yet right after a seek: the first \`missing\` draws of a video do nothing.
+let missing = 0;
+const proto = OffscreenCanvasRenderingContext2D.prototype, draw = proto.drawImage;
+proto.drawImage = function (picture, ...rest) { if (picture instanceof HTMLVideoElement && missing-- > 0) return; return draw.call(this, picture, ...rest); };
+window.run = async (mode, fps, clip, late = 0) => {
+  missing = late;
   // From memory, so that the clip can be sought without a server that knows ranges.
   const url = URL.createObjectURL(await (await fetch(clip)).blob());
   const mob = await loadVideo(url, { fps, mode, height: 2 }), p = mob.provider;
@@ -59,6 +64,8 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
       assert.ok(r.swapped && r.sought === r.greys[fps / 2] && r.first < 4, what);
     }
+    const late = await page.evaluate(() => (window as any).run("precapture", 10, "/10.webm", 3));
+    assert.ok(late.greys[0] >= 0 && late.greys[0] < 4 && Math.abs(late.greys[1] - 23) < 4, `picture that comes late: ${JSON.stringify(late)}`);
     assert.equal((await run("live", 10, "/10.webm")).kind, "HTMLVideoElement");
   } finally {
     await b.close();
