@@ -693,6 +693,28 @@ export class Code extends VGroup {
     }
   }
 
+  // Be the code of `other`, whose tokens `pairs` maps to those of this one. Returns what undoes it.
+  private _takeOver(other: Code, pairs: Map<Mobject, Mobject>): () => void {
+    const { codeString, language, tabWidth, style, _config, _tokenLoc } = this;
+    const lines = this.codeLines.submobjects, tokens = this.codeTokens.submobjects, parts = lines.map((l) => l.submobjects);
+    const now = other.codeTokens.submobjects.map((t) => pairs.get(t) ?? t.copy());
+    this.codeTokens.submobjects = now;
+    this._tokenLoc = other._tokenLoc.slice();
+    this.codeLines.submobjects = other.codeLines.submobjects.map((_, n) => {
+      const line = lines[n] ?? new VGroup();
+      line.submobjects = now.filter((_t, i) => this._tokenLoc[i].line === n);
+      return line;
+    });
+    Object.assign(this, { codeString: other.codeString, language: other.language, tabWidth: other.tabWidth, style: other.style });
+    this._config = { ...other._config, lineNumbers: this.showLineNumbers };
+    return () => {
+      lines.forEach((l, n) => { l.submobjects = parts[n]; });
+      this.codeLines.submobjects = lines;
+      this.codeTokens.submobjects = tokens;
+      Object.assign(this, { codeString, language, tabWidth, style, _config, _tokenLoc });
+    };
+  }
+
   /**
    * Morph this Code's tokens into `other`'s via TransformMatchingAuto (the
    * Reveal.js Auto-Animate / Framer Motion layoutId idea), reusing the
@@ -707,10 +729,12 @@ export class Code extends VGroup {
    * not a bug to fix here; a true diff/patience-alignment algorithm would be
    * a separate, larger feature.
    *
-   * Tokens that are only in `other` (e.g. a newly inserted argument) fade in as
-   * mobjects of the scene. When `this` is in the scene they belong to it once
-   * the animation is over (`this.submobjects`, not `this.codeTokens`), so
-   * removing or fading out `this` takes them along.
+   * When `this` is in the scene it is the code of `other` once the animation is
+   * over: it has the tokens (its own where they matched, copies of the new
+   * ones), the lines, the source and the style of `other`, and the next
+   * `diffTo()` starts from there. Make that one after this one was played.
+   * `other` is not in the scene then, and what is done to one of the two does
+   * not reach the other. The line numbers stay those of `this`.
    *
    * In one `Succession` with another diff that goes on from `other`
    * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
@@ -769,7 +793,8 @@ export class Code extends VGroup {
     // assumption, which doesn't hold for these nested tokens.
     const fadeOutTokens = tokenAnims.filter((a: any) => a instanceof FadeOut).map((a: any) => a.mobject);
     const baseFinish = group.finish.bind(group), baseRemove = group.getMobjectsToRemove.bind(group), baseRewind = group._rewind.bind(group);
-    let taken: Mobject[] = []; // the new tokens that `this` has taken from the scene
+    let loose: Mobject[] = []; // the new tokens of `other`, which come in one by one and leave at the end
+    let undo: (() => void) | null = null;
     // hashExtra: it only hides tokens that are in the cache key as the mobjects of the fades.
     group.finish = Object.assign((): AnimationGroup => {
       baseFinish();
@@ -780,18 +805,19 @@ export class Code extends VGroup {
       // With a swap, `other` takes the place of `this` as a whole.
       const scene = sceneOf(group);
       if (scene && !activeSwap(group) && scene.mobjects.some((m: Mobject) => m.getFamily().includes(this))) {
-        const own = new Set(this.getFamily());
-        taken = group.getMobjectsToIntroduce().filter((m) => !own.has(m));
-        this.add(...(taken as any[]));
+        loose = group.getMobjectsToIntroduce();
+        const pairs = new Map(tokenAnims.filter((a: any) => a instanceof Transform).map((a: any) => [a.target, a.mobject]));
+        if (config.fadeTransformMismatches !== false) undo = this._takeOver(other, pairs);
       }
       return group;
     }, { hashExtra: () => "hide faded tokens" });
     // Not enumerable: the cache key is made of the fields, and the frames are the same.
     const define = (name: string, value: unknown) => Object.defineProperty(group, name, { value, writable: true, configurable: true });
-    define("getMobjectsToRemove", () => [...baseRemove(), ...taken]);
+    define("getMobjectsToRemove", () => [...baseRemove(), ...loose]);
     define("_rewind", () => {
-      this.remove(...(taken as any[]));
-      taken = [];
+      undo?.();
+      undo = null;
+      loose = [];
       baseRewind();
     });
     // Alone, `this` stays in the scene in the shape of `other`; when another one goes on from `other`, that takes over.
