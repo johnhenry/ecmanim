@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VMobject } from "../src/mobject/VMobject.ts";
-import { Circle } from "../src/mobject/geometry.ts";
+import { Circle, Square } from "../src/mobject/geometry.ts";
+import { VMobjectFromSVGPath } from "../src/mobject/svg_mobject.ts";
 import * as V from "../src/core/math/vector.ts";
 
 test("setPointsSmoothly passes through the given anchors", () => {
@@ -116,4 +117,28 @@ test("makeJagged then makeSmooth preserves anchor positions", () => {
   for (let i = 0; i < anchors.length; i++) {
     assert.ok(V.equals(got[i], anchors[i] as number[], 1e-6));
   }
+});
+
+test("a part of an outline up to 1 ends where the outline ends (#440)", () => {
+  const square = new Square(), end = square.points.at(-1)!;
+  assert.deepEqual(square.getSubcurve(0, 1).points, square.points);
+  for (const a of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+    const part = square.getSubcurve(a, 1);
+    const near = (p: number[], q: number[]) => assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9, `${a}: ${p} and ${q}`);
+    near(part.points[0], square.pointFromProportion(a));
+    near(part.points.at(-1)!, end);
+    assert.equal(part.getNumCurves(), Math.ceil(4 * (1 - a)), `${a}`);
+  }
+  assert.equal(new VMobject().setPointsAsCorners([[0, 0, 0], [1, 0, 0]]).getSubcurve(0.5, 1).points.at(-1)![0], 1, "one curve");
+});
+
+test("the whole of an outline stays open or closed as it was", () => {
+  // Both return to their start; only the second has a Z, and so a corner there.
+  const [open, shut] = ["M0 0H4V4L0 0", "M0 0H4V4L0 0Z"].map((d) => new VMobjectFromSVGPath(d));
+  assert.deepEqual([open.getSubcurve(0, 1)._closed, shut.getSubcurve(0, 1)._closed], [[false], [true]]);
+  assert.equal(shut.getSubcurve(0, 0.5)._closed, undefined);
+  assert.equal(new Square().getSubcurve(0, 1)._closed, undefined);
+  const again = open.getSubcurve(0, 1);
+  again.pointwiseBecomePartial(shut, 0.2, 0.7);
+  assert.equal(again._closed, undefined);
 });

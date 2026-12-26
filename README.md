@@ -272,7 +272,7 @@ extension. `@modelcontextprotocol/server` and `zod` are optional peers, installe
 
 ```bash
 npm install @johnhenry/ecmanim @modelcontextprotocol/server zod
-npx ecmanim mcp --project .
+npx -p @johnhenry/ecmanim ecmanim mcp --project .
 ```
 
 Scene code is not sandboxed, so enabling renders means trusting the scene files in that directory. Details:
