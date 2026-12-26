@@ -189,6 +189,8 @@ export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.ts";
 export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.ts";
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
+export { Slider } from "./mobject/slider.ts";
+export type { SliderConfig } from "./mobject/slider.ts";
 export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.ts";
 export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
 export type { IndexLabelsOptions } from "./mobject/debug.ts";
