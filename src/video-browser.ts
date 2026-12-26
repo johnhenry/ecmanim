@@ -91,8 +91,8 @@ export class LiveVideoProvider implements VideoFrameProvider {
  * are rounded, WebM's to whole milliseconds, and the one before is there until then.
  */
 const INTO_FRAME = 1e-3;
-/** How long to wait for the first picture of a clip, at most (ms). */
-const FIRST_PICTURE_MS = 3000;
+/** How long to wait for the browser to show a frame (ms), and how often in a row it may not come: a hidden page shows none. */
+const SHOWN_MS = 1000, MAX_NOT_SHOWN = 3;
 
 // ---------------------------------------------------------------------------
 // PreCapturedProvider
@@ -195,17 +195,13 @@ export class PreCapturedProvider implements VideoFrameProvider {
 
     const total = Math.max(1, Math.round(duration * this.fps));
     const frames: any[] = [];
-    let seen = false; // whether a picture has come; a clip may also begin transparent
-    const emptyUntil = performance.now() + FIRST_PICTURE_MS;
+    let notShown = 0;
     for (let i = 0; i < total; i++) {
       const t = Math.min(i / this.fps + INTO_FRAME, Math.max(0, duration - 1e-4));
-      await seekTo(v, t);
+      // "seeked" can come before the new picture can be drawn: then the one before is drawn, or none.
+      const shown = notShown < MAX_NOT_SHOWN ? nextShown(v) : null;
+      if (await seekTo(v, t) && shown) notShown = (await shown()) ? 0 : notShown + 1;
       ctx.drawImage(v, 0, 0, w, h);
-      // On a busy machine there may be nothing to draw yet, although the seek is over.
-      while (!seen && !(seen = !isEmpty(canvas)) && performance.now() < emptyUntil) {
-        await new Promise<void>((r) => setTimeout(r, 10));
-        ctx.drawImage(v, 0, 0, w, h);
-      }
       frames.push(await snapshot(canvas, ctx, w, h));
     }
     this.frames = frames;
@@ -240,37 +236,39 @@ export class PreCapturedProvider implements VideoFrameProvider {
 
 // Seek a <video> to `t` and resolve once the `seeked` event fires. Resolves
 // immediately if the element is already at (near) that time.
-function seekTo(video: any, t: number): Promise<void> {
-  return new Promise<void>((resolve) => {
+function seekTo(video: any, t: number): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
     if (Math.abs((video.currentTime ?? 0) - t) < 1e-4 && video.readyState >= 2) {
-      resolve();
+      resolve(false);
       return;
     }
     const onSeeked = () => {
       video.removeEventListener("seeked", onSeeked);
-      resolve();
+      resolve(true);
     };
     video.addEventListener("seeked", onSeeked);
     try {
       video.currentTime = t;
     } catch {
       video.removeEventListener("seeked", onSeeked);
-      resolve();
+      resolve(false);
     }
   });
 }
 
-/** Whether nothing is drawn on `canvas`. False when its pixels may not be read (a clip from another site). */
-function isEmpty(canvas: any): boolean {
-  const small: any = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(16, 16) : document.createElement("canvas");
-  small.width = small.height = 16;
-  const ctx = small.getContext("2d");
-  try {
-    ctx.drawImage(canvas, 0, 0, 16, 16);
-    return !ctx.getImageData(0, 0, 16, 16).data.some((v: number) => v > 0);
-  } catch {
-    return false;
-  }
+/** Listen for the next frame the browser shows, from now on. The result waits for it, and says whether it came. */
+function nextShown(video: any): (() => Promise<boolean>) | null {
+  if (typeof video.requestVideoFrameCallback !== "function") return null;
+  let id = 0;
+  const frame = new Promise<boolean>((resolve) => { id = video.requestVideoFrameCallback(() => resolve(true)); });
+  return async () => {
+    let timer: any;
+    const late = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), SHOWN_MS); });
+    const came = await Promise.race([frame, late]);
+    clearTimeout(timer);
+    if (!came) video.cancelVideoFrameCallback?.(id);
+    return came;
+  };
 }
 
 // Snapshot the drawn canvas into a stable drawable. Prefer createImageBitmap

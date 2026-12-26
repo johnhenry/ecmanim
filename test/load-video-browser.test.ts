@@ -11,12 +11,17 @@ const html = `<!doctype html><script type="importmap">{"imports":{"mp4box":"/nod
 import { loadVideo } from "/src/video-browser.ts";
 const c = new OffscreenCanvas(8, 8).getContext("2d", { willReadFrequently: true });
 const grey = (picture) => { c.clearRect(0, 0, 8, 8); c.drawImage(picture, 0, 0, 8, 8); const p = c.getImageData(4, 4, 1, 1).data; return p[3] ? p[0] : -1; };
-// A busy browser has no picture yet right after a seek: the first \`missing\` draws of a video do nothing.
-let missing = 0;
+// "busy": a video can only be drawn once its frame was shown. "hidden": no frame is ever said to be shown.
+let page = "", shown = false;
 const proto = OffscreenCanvasRenderingContext2D.prototype, draw = proto.drawImage;
-proto.drawImage = function (picture, ...rest) { if (picture instanceof HTMLVideoElement && missing-- > 0) return; return draw.call(this, picture, ...rest); };
-window.run = async (mode, fps, clip, late = 0) => {
-  missing = late;
+proto.drawImage = function (picture, ...rest) {
+  if (page === "busy" && picture instanceof HTMLVideoElement) { if (!shown) return; shown = false; this.clearRect(0, 0, 1e4, 1e4); }
+  return draw.call(this, picture, ...rest);
+};
+const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+HTMLVideoElement.prototype.requestVideoFrameCallback = function (f) { return page === "hidden" ? 0 : request.call(this, (...a) => { shown = true; f(...a); }); };
+window.run = async (mode, fps, clip, how = "") => {
+  page = how; shown = false;
   // From memory, so that the clip can be sought without a server that knows ranges.
   const url = URL.createObjectURL(await (await fetch(clip)).blob());
   const mob = await loadVideo(url, { fps, mode, height: 2 }), p = mob.provider;
@@ -64,8 +69,12 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
       assert.ok(r.swapped && r.sought === r.greys[fps / 2] && r.first < 4, what);
     }
-    const late = await page.evaluate(() => (window as any).run("precapture", 10, "/10.webm", 3));
-    assert.ok(late.greys[0] >= 0 && late.greys[0] < 4 && Math.abs(late.greys[1] - 23) < 4, `picture that comes late: ${JSON.stringify(late)}`);
+    for (const how of ["busy", "hidden"]) {
+      const from = performance.now();
+      const r = await page.evaluate((h: string) => (window as any).run("precapture", 10, "/10.webm", h), how), what = `${how}: ${JSON.stringify(r)}`;
+      if (how === "busy") r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (20 * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+      else assert.ok(r.greys.length === 10 && performance.now() - from < 8000, what); // it ends, after a few tries
+    }
     assert.equal((await run("live", 10, "/10.webm")).kind, "HTMLVideoElement");
   } finally {
     await b.close();
