@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed
