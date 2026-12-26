@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- An SVG file can no longer use up the memory with gradients (#409). Its shapes may use 200,000 gradient stops together; the ones after that have the first color of their gradient, with one warning. Shapes with the same gradient now share one `gradientColors` list, so change it with `setColorByGradient()` and not in place.
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**
