@@ -1548,6 +1548,50 @@ time").
 - `copy()` gives the copy its own time and its own time updater.
 - ManimGL's constructor takes a coordinate system as its second argument; here
   the second argument is the `ArrowVectorField` options.
-- Not done yet (tracked in #164): `moveAlongVectorField` and its relatives,
-  and `AnimatedStreamLines`.
+
+## Moving along a vector field
+
+ManimGL's three functions. Each adds an updater to the mobject and returns the mobject:
+
+```js
+import { moveAlongVectorField, moveSubmobjectsAlongVectorField, movePointsAlongVectorField } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y]) => [-y, x, 0];
+moveAlongVectorField(dot, swirl);               // the dot moves with velocity swirl(its center)
+moveSubmobjectsAlongVectorField(dots, swirl);   // each child of the group on its own
+movePointsAlongVectorField(square, (x, y) => [-y, x], axes); // every point: the shape changes
+this.add(dot, dots, square);
+await this.wait(3);
+```
+
+- The function of the first two gets a point `[x, y, z]`, like that of `ArrowVectorField`.
+  That of `movePointsAlongVectorField` gets and returns coordinates of the axes.
+- Each frame is one step of `velocity * dt`, as in ManimGL. A higher frame rate follows the
+  field more closely.
+- **Not seek-safe:** the place depends on every earlier frame, so seeking to a time means
+  replaying from the start.
+- Children more than a frame width or height away from the origin stop. Where the field has no
+  finite value nothing moves.
+- `mobject.clearUpdaters()` stops it.
+
+## `AnimatedStreamLines`
+
+ManimGL's stream lines that keep flowing by themselves:
+
+```js
+import { StreamLines, AnimatedStreamLines } from "@johnhenry/ecmanim";
+
+const lines = new StreamLines(([x, y]) => [-y, x, 0], { virtualTime: 2 });
+this.add(new AnimatedStreamLines(lines, { lagRange: 1 }));   // not `lines` itself
+await this.wait(4);
+```
+
+Options: `lagRange` (4: each line first waits up to that many seconds), `rateMultiple` (1, the
+speed) and `lineAnimConfig` (options of the flash of each line, default
+`{ rateFunc: linear, timeWidth: 1 }`). One run of a line takes `virtualTime / rateMultiple`
+seconds. The waits are the same on every render. The picture depends only on `elapsed`, the
+seconds it has been flowing; that is counted by an updater, so seeking means replaying.
+
+`StreamLines.startAnimation()` is Manim CE's form of the same idea. ManimGL thins the flash
+towards its ends; here it has one width.
 

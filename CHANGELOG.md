@@ -43,6 +43,7 @@ compatibility rules" section of `AGENTS.md`.
 - A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
 - `reorient(theta, phi, gamma, center, height)` on `ThreeDScene` and `ThreeDCamera`, and `setEulerAngles()` on the camera, from ManimGL (#148). They take ManimGL's angles, in which `theta` is 0 in the front view.
 - `SpecialThreeDScene` from Manim CE (#148), with `getAxes()`, `getSphere()`, `getDefaultCameraPosition()` and `setCameraToDefaultPosition()`.
+- `moveAlongVectorField`, `moveSubmobjectsAlongVectorField`, `movePointsAlongVectorField` and `AnimatedStreamLines` from ManimGL (#164).
 
 ## 0.22.1 — 2026-12-26
 
