@@ -29,6 +29,13 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.22.2 — 2026-12-26
+
+### Changed
+
+- In a watermark text, ffmpeg expands only `%{pts}`, `%{n}`, `%{localtime}`, `%{gmtime}` and `%{pict_type}`. Others, such as `%{eif:n:d}`, `%{e:...}`, `%{expr...}` and `%{metadata:...}`, were expanded before and are now drawn as they are written.
+- The margin and the font size of a watermark must be numbers, as their types say. An ffmpeg expression such as `"w/10"` worked before and is an error now.
+
 ### Fixed
 
 - `record({ audio: true })` keeps the end of the scene on a slow machine (#379). It stopped the recorder while frames were still being encoded, and those were lost: up to 3 of 4.8 s under heavy load.
