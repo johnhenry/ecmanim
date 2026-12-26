@@ -11,6 +11,8 @@
 // coordinator ALSO path-resolves + prefix-checks + realpath-checks against the
 // project root before touching the filesystem.
 
+import { resolveOutputFormat } from "../core/render_format.ts";
+
 export const JOB_STATES = ["queued", "claimed", "running", "uploading", "done", "failed", "canceled"] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
