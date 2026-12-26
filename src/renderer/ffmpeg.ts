@@ -11,6 +11,15 @@ import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
 import type { EncoderSettings } from "../core/encoder_settings.ts";
 
+// The encoders that keep an alpha channel.
+const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
+const PRORES_ALPHA = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
+// Lossless, for the cached segments of a transparent gif.
+const RGBA_MOV = ["-c:v", "qtrle", "-pix_fmt", "argb"];
+/** One palette for the whole gif, with a transparent entry when a frame needs it. */
+const GIF_PALETTE = "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
+export const gifFilter = (fps: number): string => `fps=${fps},${GIF_PALETTE}`;
+
 // Process- and thread-unique, monotonically-increasing suffix for temp partial
 // files (see encodeFrames() below). worker_threads share one process.pid, so
 // pid alone can't distinguish concurrent workers -- threadId does (0 = main
@@ -34,6 +43,12 @@ export function tempPathFor(outPath: string): string {
   const ext = extname(outPath);
   const stem = basename(outPath, ext);
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
+}
+
+/** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
+export function removeTempFilesOf(thread: number, dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir)) if (f.includes(`.tmp-pid${process.pid}-t${thread}-`)) rmSync(join(dir, f), { force: true });
 }
 
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
@@ -60,12 +75,14 @@ export function ffmpegEncodeArgs(
   ];
   if (format === "webm") {
     // VP9 with alpha (yuva420p) — transparent by default.
-    args.push("-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30");
+    args.push(...VP9_ALPHA);
   } else if (format === "gif") {
-    args.push("-vf", `fps=${fps},split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`);
+    args.push("-vf", gifFilter(fps));
+  } else if (format === "rgba-mov") {
+    args.push(...RGBA_MOV);
   } else if (format === "mov") {
     // ProRes 4444 preserves an alpha channel — the transparent-capable path.
-    args.push("-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le");
+    args.push(...PRORES_ALPHA);
   } else {
     // mp4 / h264. h264 cannot store alpha; transparency uses the .mov fallback.
     args.push(
@@ -78,6 +95,19 @@ export function ffmpegEncodeArgs(
   if (settings.threads !== undefined) args.push("-threads", String(settings.threads));
   args.push(outPath);
   return args;
+}
+
+/**
+ * ffmpeg arguments to encode a finished video again with its alpha: `input` goes
+ * before its `-i` (ffmpeg's own VP9 decoder drops alpha), `output` before the
+ * output file, `filter` at the end of its video filter. Empty for a file type
+ * that has no alpha.
+ */
+export function keepAlphaArgs(file: string): { input: string[]; output: string[]; filter?: string } {
+  if (/\.gif$/i.test(file)) return { input: [], output: [], filter: GIF_PALETTE };
+  if (/\.webm$/i.test(file)) return { input: ["-c:v", "libvpx-vp9"], output: VP9_ALPHA };
+  if (/\.mov$/i.test(file)) return { input: [], output: PRORES_ALPHA };
+  return { input: [], output: [] };
 }
 
 // Start an ffmpeg process for ffmpegEncodeArgs(). `transparent` is accepted for
@@ -107,11 +137,23 @@ export function createFfmpegEncoder(opts: any) {
   let error: Error | undefined;
   let exited = false;
   let finished = false;
+  // process.exit() in a scene, or a worker that ends early: nobody calls abort().
+  const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
+  process.once("exit", onExit);
+  // In a worker of renderParallel(), ffmpeg does not keep the thread alive between
+  // two frames, so a worker whose scene waits for something that never comes can
+  // end, and be noticed. Any other render must live on: its scene may wait for
+  // something that does not keep the process alive, such as an unref'd timer.
+  const keepAlive = (on: boolean) => {
+    if (!opts.endWithWorker) return;
+    for (const handle of [ff, ff.stdin as any]) on ? handle.ref?.() : handle.unref?.();
+  };
   ff.on("error", (e) => { error ??= e; });
   ff.stdin.on("error", (e) => { error ??= e; });
   const closed = new Promise<Error | undefined>((resolve) => {
     ff.once("close", (code) => {
       exited = true;
+      process.off("exit", onExit);
       if (code !== 0) error ??= new Error("ffmpeg partial exited " + code);
       resolve(error);
     });
@@ -123,10 +165,12 @@ export function createFfmpegEncoder(opts: any) {
       if (opts.inputFormat === "rgba" && frame.byteLength !== opts.pixelWidth * opts.pixelHeight * 4) {
         throw new Error("RGBA frame size must equal pixelWidth * pixelHeight * 4");
       }
-      await writeToStream(ff.stdin, frame);
+      keepAlive(true);
+      try { await writeToStream(ff.stdin, frame); } finally { keepAlive(false); }
     },
     async finish() {
       if (finished) return;
+      keepAlive(true);
       ff.stdin.end();
       const failure = await closed;
       if (failure) throw failure;
@@ -136,6 +180,7 @@ export function createFfmpegEncoder(opts: any) {
     async abort() {
       // SIGTERM can leave ffmpeg blocked on stdin on macOS. This output is
       // being discarded, so use unconditional termination and wait for close.
+      keepAlive(true);
       if (!exited) ff.kill("SIGKILL");
       await closed;
       rmSync(tempPath, { force: true });
@@ -189,19 +234,28 @@ export function runFfmpeg(args: string[], verbose: boolean, throwOnFail = false)
 
 // Concatenate partial movie files into the final output using ffmpeg's concat
 // demuxer (stream copy — no re-encode). Falls back to a re-encode concat if
-// stream-copy fails (e.g. mismatched partials).
-export async function concatPartials(partials: string[], outPath: string, verbose: boolean): Promise<void> {
+// stream-copy fails (e.g. mismatched partials). With `filter` they are always
+// encoded, through that video filter.
+export async function concatPartials(partials: string[], outPath: string, verbose: boolean, filter?: string): Promise<void> {
   const listPath = outPath.replace(/\.[^.]+$/, "") + ".concat.txt";
   const body = partials.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n";
   writeFileSync(listPath, body);
-  const args = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", outPath];
-  const ok = await runFfmpeg(args, verbose);
+  const args = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...(filter ? ["-vf", filter] : ["-c", "copy"]), outPath];
+  const ok = await runFfmpeg(args, verbose, filter !== undefined);
   if (!ok) {
     // Re-encode fallback.
     const args2 = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, outPath];
     await runFfmpeg(args2, verbose, true);
   }
   if (existsSync(listPath)) rmSync(listPath);
+}
+
+/** The finished video from the cached segments of a render, in play order. */
+export async function joinPartials(partials: string[], outPath: string, options: { partialFormat: string; fps: number; verbose: boolean }): Promise<void> {
+  const { partialFormat, fps, verbose } = options;
+  if (partialFormat === "rgba-mov") await concatPartials(partials, outPath, verbose, gifFilter(fps));
+  else if (partials.length === 1) await remuxCopy(partials[0], outPath, verbose);
+  else await concatPartials(partials, outPath, verbose);
 }
 
 // Copy/remux a single partial to the final output (stream copy).

@@ -70,7 +70,8 @@ const defaultRenderImpl: RenderImpl = async (job, ctx) => {
   const { pathToFileURL } = await import("node:url");
   const mod = await import(pathToFileURL(ctx.scenePath).href);
   const exportName = spec.exportName ?? "default";
-  const target = mod[exportName] ?? (exportName === "default" ? mod.default : undefined);
+  const { sceneExport } = await import("../scene/orchestrate.ts");
+  const target = sceneExport(mod, exportName);
   if (target == null) throw new Error(`scene export "${exportName}" not found in ${spec.scene}`);
   const res: any = await render(target, {
     ...renderOpts,
