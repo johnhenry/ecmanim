@@ -1127,8 +1127,15 @@ export class CanvasRenderer {
     ctx.save();
     let style: string | null = null;
     for (const d of dots) {
-      const next = d.color.toRGBAString(d.alpha);
-      if (next !== style) ctx.fillStyle = style = next;
+      const gradient = mob._dotGradient(d.color, d.alpha);
+      if (gradient) {
+        const paint = ctx.createRadialGradient(d.x + gradient.focus[0] * d.r, d.y + gradient.focus[1] * d.r, 0, d.x, d.y, d.r);
+        for (const s of gradient.stops) paint.addColorStop(s.offset, s.color.toRGBAString(s.alpha));
+        ctx.fillStyle = paint;
+      } else {
+        const next = d.color.toRGBAString(d.alpha);
+        if (next !== style) ctx.fillStyle = style = next;
+      }
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       ctx.fill();

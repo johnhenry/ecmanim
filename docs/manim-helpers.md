@@ -252,7 +252,15 @@ const cloud = new DotCloud(points, { radius: 0.04, color: BLUE });
 cloud.setColors([BLUE, RED]);     // one per dot; a shorter list is blended along the dots
 cloud.setRadii([0.02, 0.1]);      // likewise
 new DotCloud().toGrid(20, 30);    // 600 dots
+new GlowDot([1, 2, 0]);           // yellow, radius 0.2, fades out to its rim
+new TrueDot([0, 0, 0], { radius: 1, color: BLUE }).make3d(); // a ball
 ```
+
+`GlowDots(points)` is a cloud that glows and `GlowDot(center)` one such dot. Any cloud glows
+with the option `glowFactor` or `setGlowFactor(n)`: 0 is a plain dot, and a larger number makes
+the bright core smaller. `TrueDot(center)` is a cloud of one dot. `make3d({ reflectiveness,
+gloss, shadow })` shades every dot as a ball with the light at the upper left. It is a gradient
+that imitates ManimGL's light, and it does not show on dots that glow.
 
 The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
@@ -262,7 +270,7 @@ number of `Dot`s.
   particles are: a surface in front does not hide it.
 - The Three.js renderer does not draw it yet and warns once.
 - A `Transform` between clouds with different numbers of dots does not match the dots up.
-- `GlowDot`, `TrueDot` and CE's `PMobject` family are not built.
+- CE's `PMobject` family is not built.
 
 ## Updaters
 

@@ -44,7 +44,7 @@ export {
 } from "./mobject/geometry.ts";
 export * from "./mobject/dashed.ts";
 export type { VectorizedPointConfig } from "./mobject/geometry.ts";
-export { DotCloud } from "./mobject/dot_cloud.ts";
+export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.ts";
 export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
 export { VDict } from "./mobject/vdict.ts";
 export type { VDictConfig, VDictKey, VDictMapping } from "./mobject/vdict.ts";

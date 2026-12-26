@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `GlowDot`, `GlowDots` and `TrueDot` from ManimGL, and `glowFactor`, `setGlowFactor`, `getGlowFactor` and `make3d` on every `DotCloud` (#162).
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed
