@@ -190,7 +190,7 @@ function applyAffine(m: Affine, x: number, y: number): number[] {
 export function parseTransform(str: string): Affine {
   if (!str) return IDENTITY.slice() as Affine;
   let m = IDENTITY.slice() as Affine;
-  const re = /(translate|scale|rotate|matrix)\s*\(([^)]*)\)/g;
+  const re = /(translate|scale|rotate|matrix)\s*\(([^()]*)\)/g;
   let match;
   while ((match = re.exec(str)) !== null) {
     const kind = match[1];
@@ -893,7 +893,15 @@ function applyClipPath(
     }
   }
   if (clipMob.points.length === 0) return mob;
-  return new Intersection(mob, clipMob);
+  // Numbers out of range, for which there is no intersection.
+  if (![mob, clipMob].every((m) => m.points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])))) return mob;
+  try {
+    return new Intersection(mob, clipMob);
+  } catch (e: any) {
+    if (/^Boolean ops require/.test(e?.message)) throw e;
+    console.warn("[ecmanim] SVGMobject: a clip-path that cannot be computed is left out.");
+    return mob;
+  }
 }
 
 // ---------------------------------------------------------------------------

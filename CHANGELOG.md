@@ -54,6 +54,8 @@ Only fixes, but some of them change what existing scenes look like.
 - `record(Scene, { audio: true })` with a scene of one frame gives a file that plays, in a fraction of a second (#411). At times it was empty, and the call took 10 seconds. Its picture is now seen about 0.1 s, as two frames.
 - `loadVideo()` in the browser shows every frame of a clip at its time (#435). Some were there twice in place of the next one, at 30 frames a second every third one. On a busy machine others were too, and the first one could be empty. Reading a clip by seeking now takes about 17 ms for each frame: 30 s for a minute at 30 frames a second. That is `mode: "precapture"`, and in `auto` mode a `<video>` element, a clip that is not MP4 or MOV, or one that WebCodecs cannot decode (no WebCodecs in the browser, `mp4box` not installed, or an unsupported codec). When the browser reports an error while the clip is read, or its source is removed or replaced, `loadVideo()` stops with an error; it never returned.
 - An SVG path that goes on after `Z` without a new `M`, as in `M10 10H22V22H10Z l5 5`, is read as SVG says: the next part begins where the closed one began. It was an error.
+- A path that goes on with numbers after `Z` is read up to there, as SVG says. The same for a path in which a number is missing or that does not begin with `M`, which was an error for the whole file. Long color and `transform` values that are not valid are read faster, and a `clip-path` that cannot be computed is left out.
+- A Lottie file with missing keyframe values or points is drawn; it was an error. Repeaters, stars and nested precomps have limits (20,000 repeated shapes in a frame, 10,000 points, 10,000 layers), and going over them is in `warnings`.
 
 ## 0.23.0 — 2026-12-26
 

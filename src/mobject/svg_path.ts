@@ -135,6 +135,9 @@ export function parsePathToSubpaths(d: string): number[][][] {
   return parsePath(d).subpaths;
 }
 
+/** Thrown where path data is not valid: SVG draws what comes before. */
+const NOT_VALID = Symbol();
+
 /** The subpaths of `d`, and for each whether it was closed with Z: one that only ends where it began is open. */
 export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[] } {
   const tokens = tokenize(d);
@@ -146,13 +149,19 @@ export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[
   let lastCmd = "";
 
   let i = 0;
-  const nextNum = (): number => tokens[i++].num as number;
+  const nextNum = (): number => {
+    const value = tokens[i]?.num;
+    if (value === undefined) throw NOT_VALID;
+    i++;
+    return value;
+  };
   const hasNum = () => i < tokens.length && tokens[i].num !== undefined;
 
   const pushCubic = (c1: number[], c2: number[], end: number[]) => {
     // After Z, a path goes on where the closed subpath began.
-    if (!current && start) current = [cursor];
-    current!.push(c1, c2, end);
+    if (!current && !start) throw NOT_VALID; // a path begins with M
+    current ??= [cursor];
+    current.push(c1, c2, end);
     cursor = end;
   };
   const lineTo = (end: number[]) => {
@@ -165,10 +174,11 @@ export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[
     current = null;
   };
 
-  while (i < tokens.length) {
+  const readCommand = (): void => {
     let cmd: string;
     const tok = tokens[i];
     if (tok.cmd !== undefined) { cmd = tok.cmd; i++; }
+    else if (/[Zz]/.test(lastCmd)) throw NOT_VALID; // numbers after Z
     else cmd = /[Mm]/.test(lastCmd) ? (lastCmd === "M" ? "L" : "l") : lastCmd; // implicit repeat
     const rel = cmd === cmd.toLowerCase();
     const abs = (x: number, y: number): number[] => (rel ? [cursor[0] + x, cursor[1] + y, 0] : [x, y, 0]);
@@ -258,6 +268,11 @@ export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[
         if (hasNum()) nextNum();
     }
     lastCmd = cmd;
+  };
+  try {
+    while (i < tokens.length) readCommand();
+  } catch (e) {
+    if (e !== NOT_VALID) throw e;
   }
   finishSubpath();
   return { subpaths, closed };
