@@ -14,6 +14,7 @@ import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
+import { stayAwake } from "./renderer/stay_awake.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
 import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
@@ -736,7 +737,7 @@ export async function renderTimeline(
   scene.onSegment = () => ({ skip: true });
   const recorder = new TimelineRecorder(scene);
   try {
-    await runConstruct(sceneOrConstruct, scene, prep.resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, prep.resolvedParams));
   } finally {
     recorder.detach();
   }
@@ -799,7 +800,7 @@ async function renderPrepared(
         captured = canvas.toBuffer("image/png");
       }
     };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (captured == null) { renderer.renderScene(scene.mobjects); captured = canvas.toBuffer("image/png"); }
     writeFileSync(pngPath, captured);
     if (verbose) console.log(`✓ Saved still frame ${target} -> ${pngPath}`);
@@ -816,7 +817,7 @@ async function renderPrepared(
       const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
       let last = "";
       scene.frameHandler = async (mobjects: any[]) => { last = svg.renderToString(mobjects); };
-      await runConstruct(sceneOrConstruct, scene, resolvedParams);
+      await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
       if (!last) last = svg.renderToString(scene.mobjects);
       writeFileSync(svgPath, last);
       if (verbose) console.log(`✓ Saved SVG -> ${svgPath}`);
@@ -829,7 +830,7 @@ async function renderPrepared(
       emitted++;
       writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.svg`, svg.renderToString(mobjects));
     };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (verbose) console.log(`✓ Wrote ${emitted} SVG frames -> ${frameDir}`);
     return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
   }
@@ -843,7 +844,7 @@ async function renderPrepared(
       renderer.renderScene(mobjects);
       lastBuf = canvas.toBuffer("image/png");
     };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (!lastBuf) { renderer.renderScene(scene.mobjects); lastBuf = canvas.toBuffer("image/png"); }
     writeFileSync(pngPath, lastBuf);
     if (verbose) console.log(`✓ Saved last frame -> ${pngPath}`);
@@ -861,7 +862,7 @@ async function renderPrepared(
       emitted++;
       writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.png`, canvas.toBuffer("image/png"));
     };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (emitted === 0) await scene.emitFrame();
     if (verbose) console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${frameDir}`);
     return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
@@ -883,7 +884,7 @@ async function renderPrepared(
       jsEmitted++;
       enc.addFrame(ctx.getImageData(0, 0, pixelWidth, pixelHeight).data);
     };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (jsEmitted === 0) await scene.emitFrame();
     // Atomic write, same pattern as the ffmpeg single-stream path.
     const tmp = tempPathFor(outPath);
@@ -942,7 +943,7 @@ async function renderPrepared(
     }, undefined, encoding.flatten);
 
     try {
-      await runConstruct(sceneOrConstruct, scene, resolvedParams);
+      await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
       // A fully reused scene already has its frames on disk. Only a scene
       // without any segments or explicit frames needs the still fallback.
       if (emitted === 0 && scene.frameCount === 0) await scene.emitFrame();
@@ -981,7 +982,7 @@ async function renderPrepared(
   }, undefined, encoding.flatten);
 
   try {
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (emitted === 0) await scene.emitFrame();
     await encoder.finish();
   } catch (err) {

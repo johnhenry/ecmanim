@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderParallel } from "../src/node-parallel.ts";
 
+// A worker that waits is given up after this time, instead of 30 seconds (#346).
+process.env.ECMANIM_WAIT_NOTE_SECONDS = "1";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const scenes = join(root, "test/fixtures/workers-exit-scene.ts");
 const cli = (...args: string[]) => spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), ...args], { encoding: "utf8", timeout: 60_000 });

@@ -43,6 +43,7 @@ import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/re
 import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.ts";
+import { stayAwake } from "./renderer/stay_awake.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
 import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.ts";
@@ -241,6 +242,8 @@ export async function renderSegmentRange(
   fontSalt?: string,
   /** An existing directory for this render alone, used instead of the cache (`disableCaching`). */
   partialDir?: string,
+  /** The longest time, in seconds, that the main thread's run of the scene went without a frame. */
+  waited = 0,
 ): Promise<{ encoded: number; reused: number }> {
   const target = await loadSceneTarget(sceneModulePath, sceneExportName);
   const resolved = await resolveOptions(target, options);
@@ -317,7 +320,7 @@ export async function renderSegmentRange(
   }, ours, encoding.flatten);
 
   try {
-    await run();
+    await stayAwake(scene, run, isMainThread ? undefined : waited);
     await segments.finish();
   } catch (err) {
     await segments.abort();
@@ -414,10 +417,11 @@ async function renderSegments(
   }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + encoding.salt + fontSalt + fontOptionCacheSalt(options.fonts);
   const names = partialNames(r.cacheDir, cacheConfigHash, encoding.partialExt, r.outPath, partialDir !== undefined);
 
+  let waited = 0;
   const { scene, segments: manifest } = await discoverScene(
     () => target,
     // With the workers' camera: it is part of every segment's key.
-    { fps: r.fps, camera: concatCamera, prepare: (s) => adoptSceneCamera(s, concatCamera, r), ...(params !== undefined ? { params } : {}) },
+    { fps: r.fps, camera: concatCamera, prepare: (s) => adoptSceneCamera(s, concatCamera, r), around: async (s, run) => { waited = await stayAwake(s, run); }, ...(params !== undefined ? { params } : {}) },
   );
   const segmentCount = manifest.length;
 
@@ -499,6 +503,7 @@ async function renderSegments(
           registeredFonts,
           fontSalt,
           partialDir,
+          waited,
           // A worker has its own `config`; the scene must read the same values in every thread.
           config: cloneable(manimConfig),
         },
@@ -573,7 +578,7 @@ if (!isMainThread && workerData && (workerData as any).__manimParallel) {
   // stopWorker(). The listener must not keep this worker alive.
   parentPort!.on("message", () => process.exit(0));
   parentPort!.unref();
-  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir)
+  renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir, wd.waited)
     .then((r) => parentPort!.postMessage({ ok: true, ...r }))
     .catch((e) => parentPort!.postMessage({ ok: false, error: e?.stack ?? String(e) }));
 }

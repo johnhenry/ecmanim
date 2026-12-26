@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- A render whose scene waits for something that does not keep Node running, such as a timer with `.unref()`, `AbortSignal.timeout()` or `Atomics.waitAsync()`, goes on when it comes (#346). With `--workers`, with `-s`, with other formats than a video and before the first animation the command ended without a video, without a message and with exit code 0.
+- A scene that gives no new frame for 30 seconds because it waits prints a note with the number of the last animation (#346), and the render goes on waiting. It hung without a message. A scene that waits forever in a worker only is an error, as before, now after 30 seconds.
+
 ## 0.21.1 — 2026-12-25
 
 ### Fixed
