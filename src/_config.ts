@@ -220,6 +220,45 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   return config;
 }
 
+/** What a render takes from `config`, checked. */
+export interface RenderConfig {
+  format: string;
+  transparent: boolean;
+  save_last_frame: boolean;
+  from_animation_number?: number;
+  upto_animation_number?: number;
+  output_dir: string;
+  renderer: string;
+}
+
+/**
+ * The values of `config` that decide what a render writes. `null` means not
+ * set, and an `upto_animation_number` of -1 means to the end, as in Manim CE.
+ * Reading a value that cannot be used throws a TypeError that names the key, so
+ * a render does not stop for one it does not need.
+ */
+export function renderConfig(): RenderConfig {
+  const read = (key: string, allowed: string, ok: (value: any) => boolean): any => {
+    const value = config[key] ?? undefined;
+    if (value === undefined || ok(value)) return value;
+    const got = typeof value === "number" ? String(value) : JSON.stringify(value) ?? typeof value;
+    throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
+  };
+  const flag = (key: string): boolean => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
+  return {
+    get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
+    get transparent() { return flag("transparent"); },
+    get save_last_frame() { return flag("save_last_frame"); },
+    get from_animation_number() { return read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0); },
+    get upto_animation_number() {
+      const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
+      return upto === -1 ? undefined : upto;
+    },
+    get output_dir() { return read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir; },
+    get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
+  };
+}
+
 /** Serialize the current default config to a JSON string (for `cfg` CLI). */
 export function configToJSON(cfg: ManimConfig = config): string {
   return JSON.stringify(cfg, null, 2);
