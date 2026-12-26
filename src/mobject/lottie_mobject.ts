@@ -833,7 +833,7 @@ export class LottieMobject extends Group {
     frame: number,
   ): void {
     if (!scope.length) return;
-    const asked = Math.max(0, Math.round(evalScalar(item.c, frame)));
+    const asked = Math.max(0, Math.round(evalScalar(item.c, frame)) || 0);
     const points = scope.reduce((n, leaf) => n + leaf.mob.points.length, 0);
     const made = this._repeated;
     const copies = Math.min(asked, Math.floor((MAX_REPEATED_SHAPES - made.shapes) / scope.length), Math.floor((MAX_REPEATED_POINTS - made.points) / Math.max(1, points)));
