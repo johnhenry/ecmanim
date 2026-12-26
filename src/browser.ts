@@ -230,7 +230,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  await drainRecorder(recorder, frame, { until: lastAt - firstAt - 500 / fps });
+  await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return await webmFrom(chunks, 1000 / fps);
 }

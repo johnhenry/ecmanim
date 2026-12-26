@@ -178,7 +178,7 @@ export async function webmFrom(chunks: Blob[], frameMs: number): Promise<Blob> {
   const file = new WebMFrameCounter();
   for (const c of chunks) file.push(new Uint8Array(await c.arrayBuffer()));
   const { duration, info } = file, end = Math.max(file.last, file.lastFrame + frameMs);
-  if (!file.frames || (duration ? duration.value >= file.last : !info)) return blob;
+  if (!file.frames || (duration ? duration.value >= (file.last || frameMs) : !info)) return blob;
   const value = new DataView(new ArrayBuffer(duration?.bytes ?? 4));
   if (value.byteLength === 4) value.setFloat32(0, end); else value.setFloat64(0, end);
   if (duration) return new Blob([blob.slice(0, duration.at), value, blob.slice(duration.at + duration.bytes)], { type: "video/webm" });
