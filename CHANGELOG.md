@@ -29,8 +29,13 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Changed
+
+- `ecmanim render` follows `transparent`, `format`, `save_last_frame`, `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer` of the config file (#343). They did nothing. `render()` and `renderParallel()` follow the first five from `config` too. An option you give still wins. A value of the wrong type and an unknown `renderer` are an error that names the key; see "Config file format" in `docs/cli.md`.
+
 ### Fixed
 
+- `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - The WebGL renderer keeps a transparent `background` transparent (#348), on a page, in the webm of `record()` and in the webm and mov of `renderGL()`, with post-processing too. It drew the colour without the alpha, and white for `"#00000000"`. Files without an alpha channel (`recordMp4()`, `renderGL()` to mp4 or with `capture: "webcodecs"`) still get the colour, now black for `"#00000000"` as in `render()`. For the old picture give an opaque `background`, or `alpha: false`. A `custom` post-processing pass gets premultiplied colours and has to hand on the alpha. With `bloom`, opaque objects look as on an opaque background; half-transparent ones come out darker than with `bloom` on an opaque background.
 
 ## 0.21.1 — 2026-12-25
