@@ -33,6 +33,10 @@ compatibility rules" section of `AGENTS.md`.
 
 - `ecmanim render` follows `transparent`, `format`, `save_last_frame`, `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer` of the config file (#343). They did nothing. `render()` and `renderParallel()` follow the first five from `config` too. An option you give still wins. A value of the wrong type and an unknown `renderer` are an error that names the key; see "Config file format" in `docs/cli.md`.
 
+### Changed (breaking)
+
+- `Repeat` and `Sequence` use a `rateFunc` from `scene.play()`, from the `defaults` of a `Timeline` or from `setRateFunc()` (#325). It was ignored without a warning, so **a scene that passes one looks different now**: it eases the whole, all cycles or the time before the start included, and the wrapped animation keeps its own inside it, as in an `AnimationGroup`. A `rateFunc` in the options of `new Repeat()` is still not used. To keep the old motion, leave the option out; under a `Timeline` with a default `rateFunc`, call `setRateFunc(linear)` on the `Repeat` or `Sequence` after adding it.
+
 ### Fixed
 
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.

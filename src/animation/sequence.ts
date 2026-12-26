@@ -87,9 +87,10 @@ export class SequenceAnimation extends AnimationGroup {
   // its start state before the window and at its end state after it. We bypass
   // the group's per-window local-alpha remap (which would clamp to [0,1] over the
   // child's timing entry) and hand the child the raw timeline alpha; the squish
-  // does the windowing.
+  // does the windowing. The Sequence's own rate function is linear unless one is
+  // set by setRateFunc(), scene.play() or a Timeline's defaults (#325).
   interpolate(alpha: number): void {
-    const t = Math.max(0, Math.min(1, alpha));
+    const t = this.rateFunc(Math.max(0, Math.min(1, alpha)));
     // Single child; feed the whole-timeline alpha so squishRateFunc windows it.
     this.animations[0].interpolate(t);
   }
