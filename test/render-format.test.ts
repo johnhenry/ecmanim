@@ -35,6 +35,8 @@ const OUTPUTS = [undefined, "out.mp4", "a/b/out.MP4", "out.webm", "out.mov", "ou
 test("resolveOutputFormat matches the legacy node.ts logic for every existing format/output/transparent combo", () => {
   for (const format of FORMATS) for (const output of OUTPUTS) for (const transparent of [undefined, false, true]) {
     const want = legacyNode({ format, output, transparent });
+    // It wrote out.webm.mov and out.gif.mov (#355).
+    want.output = want.output.replace(/\.(webm|gif)\.mov$/, ".mov");
     const got = resolveOutputFormat({ format, output, transparent });
     assert.deepEqual(got, want, JSON.stringify({ format, output, transparent }));
   }
@@ -83,4 +85,19 @@ test("a picture keeps the file name it was given (#342)", () => {
   for (const output of ["A.png", "media/A.png", "A.mp4", "A"]) for (const format of [undefined, "mp4", "mov"]) {
     assert.equal(resolveOutputFormat({ format, output, transparent: true, picture: true }).output, output);
   }
+});
+
+test("a transparent mp4 becomes a .mov, whatever kind of video the name says (#355)", () => {
+  const name = (output: string, format?: string) => resolveOutputFormat({ format, output, transparent: true }).output;
+  for (const ext of ["mp4", "m4v", "webm", "gif", "apng", "mkv", "avi", "mov", "WEBM"]) {
+    for (const format of [undefined, "mp4"]) assert.equal(name(`a.b/A.${ext}`, format), "a.b/A.mov", ext);
+  }
+  // Not the name of a video: kept, with .mov added.
+  assert.equal(name("a.b/A"), "a.b/A.mov");
+  assert.equal(name("v1.2"), "v1.2.mov");
+  assert.equal(name("webm"), "webm.mov");
+  // A format that has alpha, and opaque renders, keep the name.
+  assert.equal(name("A.webm", "webm"), "A.webm");
+  assert.equal(name("A.gif", "gif"), "A.gif");
+  assert.deepEqual(resolveOutputFormat({ output: "A.webm" }), { format: "mp4", output: "A.webm" });
 });

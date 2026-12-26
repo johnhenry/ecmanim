@@ -660,6 +660,15 @@ async function cmdRender(args: any) {
 
   const workers = args.workers ? Number(args.workers) : 0;
 
+  /** Say when the file has another name than the one given with -o. */
+  const noteName = (written: string) => {
+    if (ownOutput === undefined || resolve(written) === resolve(ownOutput)) return;
+    const other = ownOutput.match(/\.(webm|gif|apng)$/i)?.[1].toLowerCase();
+    console.error(transparent && format === "mp4" && /\.mov$/i.test(written)
+      ? `note: a transparent mp4 is written as ${written}, not ${ownOutput}` + (other ? `; give --format ${other} for ${other === "apng" ? "an" : "a"} ${other}` : "")
+      : `note: written to ${written}, not ${ownOutput}`);
+  };
+
   for (const { name, target, exportName = name } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
@@ -707,10 +716,11 @@ async function cmdRender(args: any) {
       });
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
       if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
+      noteName(res.outPath);
       continue;
     }
 
-    await render(target, {
+    const res = await render(target, {
       output,
       quality,
       format,
@@ -729,6 +739,7 @@ async function cmdRender(args: any) {
       ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,
     });
+    noteName(res.output);
   }
 }
 
