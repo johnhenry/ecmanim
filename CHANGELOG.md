@@ -31,6 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `Rotate` and a `Transform` of the same mobject can run at the same time when the target has more points or parts (#375), such as a `Star`, a `Text` or a `VGroup`. It stopped with "Cannot read properties of undefined". The same for `Rotating`, `Indicate`, `Wiggle`, `ApplyWave`, `Homotopy`, `GrowFromPoint` and its kinds, `ShrinkToCenter`, `FadeIn`, `FadeOut`, `SpiralIn` and `Blink`. As with other pairs, the one given last sets the shape.
 - Ctrl-C or another signal during `ecmanim render` leaves no unfinished files (#370). It left `.tmp-` files beside the output or in `partial/`, and with `--workers --disable_caching` the folder with the segments in the temporary folder. They are removed by a small `sh` process that waits for the end of the render, so the signal still ends it at once; about a second can pass before it is done. Not on Windows, and not for a program that calls `render()` itself.
 
 ## 0.22.0 — 2026-12-25
