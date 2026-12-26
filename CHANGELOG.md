@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
+- A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`.
 
 ## 0.21.1 — 2026-12-25
 

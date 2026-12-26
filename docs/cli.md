@@ -103,7 +103,7 @@ default export (with a warning, when the name is not its own) → the first expo
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
 | `-f` | `--format` | fmt | `mp4` | `mp4` \| `webm` \| `gif` \| `mov` \| `png` \| `apng` \| `zip` |
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
-| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
+| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
