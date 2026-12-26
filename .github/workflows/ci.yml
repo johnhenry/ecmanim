@@ -120,7 +120,7 @@ jobs:
   browser-measure:
     # Painted-pixel comparison of measured text ink in real Chromium (#201,
     # test/measure-browser.test.ts) and the Studio correction panel (#208,
-    # test/studio-corrections-browser.test.ts). The main gate skips those tests with a
+    # test/studio-corrections-browser.test.ts), and others. The main gate skips those tests with a
     # printed reason when no browser launches; here a missing browser is a failure.
     runs-on: ubuntu-latest
     permissions:
@@ -132,7 +132,7 @@ jobs:
         with:
           node-version: "24"
 
-      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
       - run: npm ci
 
@@ -142,7 +142,7 @@ jobs:
       - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
         env:
           ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts
+        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts
 
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1

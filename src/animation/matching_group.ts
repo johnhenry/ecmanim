@@ -2,37 +2,12 @@
 
 import { AnimationGroup, sceneOf } from "./composition.ts";
 import type { AnimationConfig } from "./Animation.ts";
-import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
+import { exchange, isGone, lookOf, putBack, takeOut } from "./hand_over.ts";
+import type { Look, Swap } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
-
-interface Look { copy: Mobject; children: Map<Mobject, Mobject[]> }
 
 // Kept beside the animations, as their fields are part of the cache key.
 const looks = new WeakMap<object, Array<[Mobject, Look]>>();
-/** By scene: what a matching transform took out and none has put in since. */
-const gone = new WeakMap<object, WeakSet<Mobject>>();
-
-function lookOf(m: Mobject): Look {
-  return {
-    copy: preserveMobjectIds(() => m.copy()),
-    children: new Map(m.getFamily().map((part) => [part, part.submobjects.slice()])),
-  };
-}
-
-/** Put `next` wherever `old` is: in the scene, and in every group there. In the scene when `old` is nowhere. */
-function exchange(scene: any, old: Mobject, next: Mobject): void {
-  let found = false;
-  const own = new Set([...old.getFamily(), ...next.getFamily()]);
-  for (const group of new Set<Mobject>(scene.mobjects.flatMap((m: Mobject) => m.getFamily()))) {
-    if (own.has(group) || !group.submobjects.includes(old)) continue;
-    const parts = group.submobjects.filter((m) => m !== old || !group.submobjects.includes(next));
-    group.submobjects = parts.map((m) => (m === old ? next : m));
-    found = true;
-  }
-  if (scene.mobjects.includes(old)) scene.remove(old);
-  else if (found) return;
-  scene.add(next);
-}
 
 /**
  * A group of animations that turns the parts of `source` into those of
@@ -55,13 +30,13 @@ export class MatchingGroup extends AnimationGroup {
   }
 
   /** @internal */
-  get _handsOver(): boolean {
-    return true;
+  get _swap(): Swap {
+    return { source: this._source, target: this._target, own: true };
   }
 
   /** @internal */
-  _enterScene(scene: any): void {
-    super._enterScene(scene);
+  _enterScene(scene: any, again = false): void {
+    super._enterScene(scene, again);
     // Now, as another animation that begins at the same time may hide parts.
     this._noteLooks();
   }
@@ -77,12 +52,8 @@ export class MatchingGroup extends AnimationGroup {
     const scene = sceneOf(this);
     if (scene && this._source !== this._target) {
       const loose = this._loose();
-      scene.remove(...loose.filter((m) => m !== this._source));
+      takeOut(scene, loose.filter((m) => m !== this._source));
       exchange(scene, this._source, this._target);
-      const out = gone.get(scene) ?? new WeakSet<Mobject>();
-      gone.set(scene, out);
-      for (const m of [this._source, ...loose]) out.add(m);
-      out.delete(this._target);
     }
     return this;
   }
@@ -94,7 +65,7 @@ export class MatchingGroup extends AnimationGroup {
 
   private _restoreLooks(): void {
     if (this._source !== this._target) {
-      for (const [m, look] of looks.get(this) ?? []) transplantFamilyState(m, look.copy, look.children);
+      putBack(looks.get(this) ?? []);
     }
     looks.delete(this);
   }
@@ -108,7 +79,6 @@ export class MatchingGroup extends AnimationGroup {
       scene?.remove(...this._loose().filter((m) => m !== this._source));
     } else if (scene && this._source !== this._target) {
       exchange(scene, this._target, this._source);
-      gone.get(scene)?.delete(this._source);
     }
     this.finished = false;
   }
@@ -126,7 +96,7 @@ export class MatchingGroup extends AnimationGroup {
   getMobjectsToRemove(): Mobject[] {
     // Not finished: played backwards at the end (Repeat with yoyo).
     if (!this.finished) return this._loose().filter((m) => m !== this._source);
-    const scene = sceneOf(this), out = scene && gone.get(scene);
-    return [this._source, ...this._loose()].filter((m) => (out ? out.has(m) : m !== this._target));
+    const scene = sceneOf(this);
+    return [this._source, ...this._loose()].filter((m) => (scene ? isGone(scene, m) : m !== this._target));
   }
 }

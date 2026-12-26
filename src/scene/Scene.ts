@@ -18,6 +18,7 @@ import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
+import { activeSwap } from "../animation/hand_over.ts";
 import { SceneState } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
@@ -1180,7 +1181,7 @@ export class Scene {
       for (const m of a.getMobjectsToIntroduce()) this.add(m);
       for (const m of a.getMobjectsToRemove()) this.remove(m);
       // ReplacementTransform introduces its target explicitly.
-      if (a.introduced) this.add(a.introduced);
+      if (a.introduced && !activeSwap(a)?.own) this.add(a.introduced);
     }
     this._settle();
     return this;

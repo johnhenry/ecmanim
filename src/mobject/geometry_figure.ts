@@ -20,7 +20,7 @@ import { Line, DashedLine, Dot, Polygon, Arc } from "./geometry.ts";
 import { MathTex } from "./mathtex.ts";
 import { Text } from "./text/Text.ts";
 import { Tetrahedron, Octahedron, Icosahedron, Dodecahedron } from "./polyhedra.ts";
-import { Animation, Create, Write, FadeIn } from "../animation/Animation.ts";
+import { Animation, Create, Write, FadeIn, endAlpha } from "../animation/Animation.ts";
 import { GrowFromCenter } from "../animation/extra.ts";
 import { AnimationGroup, LaggedStart, Succession } from "../animation/composition.ts";
 import { thereAndBack } from "../animation/rate_functions.ts";
@@ -564,7 +564,7 @@ class SolidFade extends Animation {
   constructor(fig: GeometryFigure) { super(fig as any, { runTime: 1.2, suspendMobjectUpdating: false }); }
   begin(): this { this.started = true; this.interpolate(0); return this; }
   interpolateMobject(a: number): void { (this.mobject as GeometryFigure).setRevealProgress(a); }
-  finish(): this { (this.mobject as GeometryFigure).setRevealProgress(1); this.finished = true; return this; }
+  finish(): this { (this.mobject as GeometryFigure).setRevealProgress(endAlpha(this)); this.finished = true; return this; }
   _hashExtra(): string { return "solidfade"; }
 }
 

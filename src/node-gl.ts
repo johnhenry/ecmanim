@@ -32,6 +32,7 @@ import { readFile } from "node:fs/promises";
 import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs";
 import { resolve, join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
+import { backgroundAlpha } from "./core/background.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.ts";
 import { connectCDP, probeCDP } from "./renderer/cdp.ts";
@@ -141,7 +142,8 @@ export function resolveGLDims(opts: RenderGLOptions): {
 // requested container. Pure (returns null when a plain remux/copy suffices).
 //   mp4 -> H.264 / yuv420p
 //   mov -> ProRes 4444 (prores_ks profile 4)
-export function transcodeArgs(tmpWebm: string, output: string, format: string): string[] | null {
+// `alpha`: the WebM has an alpha channel, which ffmpeg's own VP9 decoder drops.
+export function transcodeArgs(tmpWebm: string, output: string, format: string, alpha = false): string[] | null {
   if (format === "webm") return null; // native; caller copies/moves the file
   if (format === "mp4") {
     return [
@@ -153,8 +155,8 @@ export function transcodeArgs(tmpWebm: string, output: string, format: string): 
   }
   if (format === "mov") {
     return [
-      "-y", "-i", tmpWebm,
-      "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuv422p10le",
+      "-y", ...(alpha ? ["-c:v", "libvpx-vp9"] : []), "-i", tmpWebm,
+      "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", alpha ? "yuva444p10le" : "yuv422p10le",
       output,
     ];
   }
@@ -340,6 +342,9 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
     mode: options.mode,
     antialias: options.antialias ?? true,
   };
+  // Only a WebM from MediaRecorder has an alpha channel, for "webm" and "mov".
+  const alpha = backgroundAlpha(background) < 1 && !webcodecs && (format === "webm" || format === "mov");
+  if (backgroundAlpha(background) < 1 && !alpha) recordOptions.alpha = false;
   if (options.camera !== undefined) recordOptions.camera = options.camera;
   if (options.lit !== undefined) recordOptions.lit = options.lit;
   if (options.postProcessing !== undefined) recordOptions.postProcessing = options.postProcessing;
@@ -441,7 +446,7 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
       // Native: just move the bytes into place.
       writeFileSync(outPath, buf);
     } else {
-      const args = transcodeArgs(tmpWebm, outPath, format);
+      const args = transcodeArgs(tmpWebm, outPath, format, alpha);
       if (args) {
         const ok = await runFfmpeg(args, verbose, false);
         if (!ok) {

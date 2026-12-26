@@ -11,6 +11,8 @@ export type EncoderKind = "ffmpeg" | "js";
 const JS_ONLY_FORMATS = new Set(["apng", "zip"]);
 /** Formats that need ffmpeg (video codecs); rejected with encoder: "js". */
 const FFMPEG_ONLY_FORMATS = new Set(["mp4", "webm", "mov"]);
+/** The end of a file name that names a kind of video. */
+const VIDEO_NAME = /\.(mp4|m4v|webm|gif|apng|mkv|avi)$/i;
 
 /** Default format ("mp4") and the "png" -> "png-sequence" alias. */
 export function normalizeFormat(format?: string): string {
@@ -63,7 +65,8 @@ export interface ResolveFormatInput {
 
 /**
  * Resolve the effective { format, output }. transparent mp4 has no clean path,
- * so it falls back to a .mov/prores4444 container (manim's behaviour).
+ * so it falls back to a .mov/prores4444 container (manim's behaviour). A name
+ * for another kind of video gets the extension .mov too, any other name has it added.
  */
 export function resolveOutputFormat(input: ResolveFormatInput): { format: string; output: string } {
   const encoder = input.encoder ?? "ffmpeg";
@@ -82,7 +85,7 @@ export function resolveOutputFormat(input: ResolveFormatInput): { format: string
   if (transparent && format === "mp4") {
     format = "mov";
     if (!input.picture) {
-      output = output.replace(/\.mp4$/i, ".mov");
+      output = output.replace(VIDEO_NAME, ".mov");
       if (!/\.mov$/i.test(output)) output += ".mov";
     }
   }

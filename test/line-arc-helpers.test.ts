@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DotCloud, DoubleArrow, FunctionGraph, Line, Rectangle, Square, Triangle, VGroup, VMobject, PI, OUT, RIGHT, UP,
+  Arc, ArcBetweenPoints, Arrow, Circle, CurvedArrow, Cylinder, DashedLine, DashedVMobject, DotCloud, DoubleArrow, FunctionGraph, Line, Rectangle, Square, Star, Triangle, VGroup, VMobject, PI, OUT, RIGHT, UP,
 } from "../src/index.ts";
 import { MathTex, initMathTex } from "../src/index.ts";
 import * as V from "../src/core/math/vector.ts";
@@ -143,6 +143,44 @@ test("Line.setPointsByEnds does not jump while a mobject turns or slides past", 
   near(at(-5.01), [1, -1, 0]);
   const between = [1, 2, 3, 4].map((d) => at(d));
   between.forEach((p, i) => assert.ok(Math.abs(p[0] - 1) < 1e-9 && p[1] > (between[i - 1]?.[1] ?? 0) && p[1] < 1, `${p}`));
+});
+
+test("Line.setPointsByEnds with a group of separate parts ends on one of them (#321)", () => {
+  // From far above, `degrees` to the right of the vertical.
+  const start = (m: any, degrees: number) => new Line().setPointsByEnds(m, [1e9 * Math.sin(degrees * PI / 180), 1e9 * Math.cos(degrees * PI / 180), 0]).getStart();
+  const circles = new VGroup(new Circle().shift([-2, 0, 0]), new Circle().shift([2, 0, 0]));
+  for (const degrees of [0.01, 0.5, 2, 4, 6]) for (const sign of [1, -1]) {
+    const angle = degrees * PI / 180;
+    near(start(circles, sign * degrees), [sign * (2 + Math.sin(angle)), Math.cos(angle), 0], `${sign * degrees} degrees`, 5e-3);
+  }
+  near(start(circles, 0), [0, 1, 0], "both equally far: the middle, as before");
+  near(start(new VGroup(new Circle().shift([-0.7, 0, 0]), new Circle().shift([0.7, 0, 0])), 1), [0.7 + Math.sin(PI / 180), Math.cos(PI / 180), 0], "circles that overlap", 5e-3);
+
+  const box = (x: number, width = 2) => new Rectangle({ width, height: 1 }).moveTo([x, 0, 0]);
+  // Boxes that touch are one side, like a box of their size.
+  for (const degrees of [-4, -1, -0.01, 0, 0.01, 1, 4, 6]) {
+    near(start(new VGroup(box(-1), box(1)), degrees), start(box(0, 4), degrees), `touching, ${degrees} degrees`, 1e-6);
+    near(start(new VGroup(box(-1.5, 1), box(0), box(1.5, 1)), degrees), start(box(0, 4), degrees), `three, ${degrees} degrees`, 1e-6);
+  }
+  // Boxes with a gap: on the nearer one, towards the middle of its own side.
+  const apart = new VGroup(box(-2), box(2));
+  near(start(apart, 0), [0, 0.5, 0], "both equally far");
+  for (const degrees of [0.001, 1, 3, 6]) {
+    const [right, left] = [start(apart, degrees), start(apart, -degrees)];
+    near(right, [start(box(2), degrees)[0], 0.5, 0], `apart, ${degrees} degrees`, 1e-6);
+    near(left, [-right[0], 0.5, 0], `apart, ${-degrees} degrees`, 1e-6);
+  }
+  // A third part behind the gap changes nothing for the first.
+  near(start(new VGroup(new Circle().shift([-3, 0, 0]), box(3, 2).shift([0, 0.4, 0])), -2), start(new Circle().shift([-3, 0, 0]), -2), "a box lower than the circle", 1e-6);
+
+  // One shape is one part: between the points of a star, and along dashes, it moves on as before.
+  const star = new Star(4, { innerRadius: 0.5 }).rotate(PI / 4), dashes = new DashedVMobject(new Square());
+  for (const m of [star, dashes]) {
+    let last = start(m, -6), furthest = 0;
+    for (let i = 1; i <= 1200; i++) { const p = start(m, -6 + i / 100); furthest = Math.max(furthest, V.length(V.sub(p, last))); last = p; }
+    assert.ok(furthest < 0.02, `${m.constructor.name}: ${furthest}`);
+    assert.ok(start(m, 6)[0] - start(m, -6)[0] > 1, m.constructor.name);
+  }
 });
 
 test("Arc: centre, radius and angles follow the points", () => {
