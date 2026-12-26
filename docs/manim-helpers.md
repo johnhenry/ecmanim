@@ -1438,8 +1438,26 @@ Limits:
   function tracks, markers and camera effects.
 - `saveState()` copies every mobject, so call it at checkpoints, not every
   frame. The copies do not use up mobject ids.
-- Not done yet (tracked in #159): `undo()` / `redo()`, named
-  `checkpoint(name)` and the Studio cell mode.
+- Not done yet (tracked in #159): the Studio cell mode.
+
+`scene.checkpoint(name)` takes a snapshot under a name, and `scene.restoreState(name)` goes
+back to it. Any number of them can exist; the same name again replaces the old one.
+
+`scene.undo()` rewinds to where the last `play()` or `wait()` started, and `scene.redo()` takes
+that back until the next `play()` or `wait()`. Both return whether there was anything to do.
+They need a number of steps first, because each step copies every mobject:
+
+```js
+scene.undoDepth = 20;
+await scene.play(new Create(circle));
+await scene.play(circle.animate.shift(RIGHT));
+scene.undo();   // circle is back in the middle, and so is the clock
+scene.undo();   // circle is gone
+scene.redo();
+```
+
+A `play()` that waits for an anchor (`at`) counts as two steps, the wait and the play. What
+`restoreState()` does not restore, `undo()` does not either.
 
 ## `TimeVaryingVectorField`
 

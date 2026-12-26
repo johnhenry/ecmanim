@@ -996,9 +996,23 @@ export class Scene {
    * Throws while a render is writing frames (`writingFrames`): the frames
    * already written cannot be rewound. Not restored: sections, background
    * tasks (`spawn`), observers, function tracks and markers.
+   *
+   * A string is the name of a {@link Scene.checkpoint}. The history of
+   * {@link Scene.undo} keeps what lies before the state; `redo()` has nothing
+   * left after this.
    */
-  restoreState(state?: SceneState): this {
-    const st = state ?? this._savedState;
+  restoreState(state?: SceneState | string): this {
+    if (typeof state === "string" && !this._checkpoints.has(state)) {
+      const names = [...this._checkpoints.keys()].map((n) => JSON.stringify(n)).join(", ");
+      throw new Error(`restoreState(): no checkpoint ${JSON.stringify(state)}; ${names ? `there are ${names}` : "call scene.checkpoint(name) first"}`);
+    }
+    this._rewind(typeof state === "string" ? this._checkpoints.get(state) : state ?? this._savedState);
+    this._undoStack = this._undoStack.filter((s) => s.playCount < this.playCount);
+    this._redoStack = [];
+    return this;
+  }
+
+  private _rewind(st: SceneState | null | undefined): void {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
     if (this.writingFrames) {
@@ -1018,7 +1032,59 @@ export class Scene {
     this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
     this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
     this._anchorFrames = null;
-    return this;
+  }
+
+  /**
+   * How many steps `undo()` can go back. Default 0: nothing is remembered,
+   * since every `play()` and `wait()` would copy every mobject of the scene.
+   */
+  undoDepth = 0;
+  private _undoStack: SceneState[] = [];
+  private _redoStack: SceneState[] = [];
+  private _checkpoints = new Map<string, SceneState>();
+
+  // Before every segment.
+  private _remember(): void {
+    if (!(this.undoDepth > 0)) return;
+    this._redoStack = [];
+    this._undoStack.push(new SceneState(this, this._foreground));
+    while (this._undoStack.length > this.undoDepth) this._undoStack.shift();
+  }
+
+  /**
+   * ManimGL `undo()`: rewind the scene to where the last `play()` or `wait()`
+   * started, as `restoreState()` does. Returns false when there is nothing to
+   * undo. Set {@link Scene.undoDepth} first. Throws while a render is writing
+   * frames.
+   */
+  undo(): boolean {
+    return this._step(this._undoStack, this._redoStack);
+  }
+
+  /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new `play()` or `wait()`. */
+  redo(): boolean {
+    return this._step(this._redoStack, this._undoStack);
+  }
+
+  private _step(from: SceneState[], to: SceneState[]): boolean {
+    if (from.length === 0) return false;
+    const now = new SceneState(this, this._foreground);
+    this._rewind(from[from.length - 1]);
+    from.pop();
+    to.push(now);
+    return true;
+  }
+
+  /**
+   * Take a snapshot under a name, for `restoreState(name)`; the same name
+   * again replaces it. It leaves the state that `restoreState()` without a
+   * name goes back to as it is.
+   */
+  checkpoint(name: string): SceneState {
+    if (typeof name !== "string" || name === "") throw new TypeError("checkpoint(): the name must be a string that is not empty");
+    const state = new SceneState(this, this._foreground);
+    this._checkpoints.set(name, state);
+    return state;
   }
 
   // Override in subclasses (or pass config.construct) to define the animation.
@@ -1103,6 +1169,7 @@ export class Scene {
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
       if (this.time !== before) for (const a of given) retargetAfterHold(a);
     }
+    this._remember();
     const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
 
     const playIndex = this.playCount++;
@@ -1255,6 +1322,7 @@ export class Scene {
     const nFrames = this._segmentFrames(duration, stopCondition ? 1 : 0);
     const dt = duration / nFrames;
 
+    this._remember();
     const playIndex = this.playCount++;
     const startFrame = this.frameCount;
     // A wait's frames depend on what is on screen (hashAnimations() reads every
