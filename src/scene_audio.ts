@@ -10,6 +10,8 @@
 // Import-safe anywhere: Web Audio, WebCodecs and MediaRecorder are only touched
 // when a function runs.
 
+import { WebMFrameCounter, drainRecorder, isWebM, readSoFar, webmFrom } from "./recorder_drain.ts";
+
 /** One entry of `scene.sounds`. */
 export interface PlacedSound {
   file: string;
@@ -152,6 +154,8 @@ export interface RecordSceneOptions {
 
 /** How long construct() may leave the recorder without a frame before the recording is paused. */
 const STALL_MS = 40;
+/** How often to look what the recorder has written, and how far it may be behind (ms). */
+const LOOK_MS = 500, BEHIND_MS = 1000;
 /** Chromium's MediaRecorder drops up to this much sound (seconds) after it starts or resumes, so a new sound waits that long, and the picture with it. */
 const LEAD = 0.12;
 
@@ -206,10 +210,29 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     // Suspending is asynchronous, so pauses and resumes queue up behind each other.
     let clock: Promise<void> = Promise.resolve();
     let paused = false;
+    let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
+    let pausedAt = 0, pausedFor = 0;
+    const file = new WebMFrameCounter(); // what the recorder has written so far
+    let looking = false, lookedAt = performance.now(), behind = false;
+    // The last frame that has had BEHIND_MS to be written, and those after it. A
+    // newer one says nothing: the page may have been hidden or busy before it.
+    const captured: { at: number; time: number }[] = [];
+    const look = async (): Promise<void> => {
+      looking = true;
+      const now = performance.now();
+      while (captured.length > 1 && captured[1].at <= now - BEHIND_MS) captured.shift();
+      const upTo = captured.length && captured[0].at <= now - BEHIND_MS ? captured[0].time : 0;
+      await readSoFar(rec, file);
+      // Several frames wait: a page that takes a second for each frame is slow, not behind.
+      behind = captured.length > 3 && upTo - file.lastFrame > 500 / fps;
+      looking = false;
+      lookedAt = performance.now();
+    };
     const pause = (): void => {
       if (paused || rec.state !== "recording") return;
       paused = true;
       rec.pause();
+      pausedAt = performance.now();
       clock = clock.then(() => ctx.suspend());
       clock.catch(() => {}); // the next resume() reports it
     };
@@ -218,6 +241,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       clock = clock.then(() => ctx.resume());
       await clock;
       rec.resume();
+      pausedFor += performance.now() - pausedAt;
       paused = false;
     };
     const until = async (time: number): Promise<void> => {
@@ -227,6 +251,19 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
     scene.frameHandler = async (mobjects: any) => {
       clearTimeout(stallTimer);
+      // Chromium drops frames once about ten wait to be encoded. On a machine
+      // that is too busy to encode, stop the clock until it has caught up.
+      if (frame > 0 && !looking && !paused && isWebM(rec) && performance.now() - lookedAt > LOOK_MS) {
+        const looked = look().catch(() => { looking = false; }); // a recorder that has failed: its end says so
+        // A page that is late may have no time for the recorder's events either: then wait for them.
+        if (ctx.currentTime > base + frame / fps) await looked;
+      }
+      if (behind && !looking) {
+        pause();
+        await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
+        behind = false;
+        captured.length = 0;
+      }
       const added = (scene.sounds as PlacedSound[]).filter((s) => !seen.has(s));
       if (added.some((s) => !decoded.has(s.file))) {
         pause();
@@ -258,6 +295,9 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       if (frame > 0) await until(base + frame / fps);
       render(mobjects);
       (video as any).requestFrame?.();
+      lastAt = performance.now() - pausedFor;
+      if (frame === 0) firstAt = lastAt;
+      captured.push({ at: performance.now(), time: lastAt - firstAt });
       frame++;
       stallTimer = setTimeout(pause, STALL_MS);
     };
@@ -266,9 +306,14 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     if (frame === 0) throw new Error("record() produced no frames");
     await resume();
     await until(base + frame / fps); // the last frame's own duration
+    // Stopping loses what is still on the way (#379). Without the clock there is
+    // no more sound, so the file does not get longer while it waits for the frames.
+    await ctx.suspend();
+    while (looking) await new Promise<void>((r) => setTimeout(r, 5));
+    await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
     rec.stop();
     await stopped;
-    return new Blob(chunks, { type: "video/webm" });
+    return await webmFrom(chunks, 1000 / fps);
   } finally {
     clearTimeout(stallTimer);
     scene.writingFrames = false;
