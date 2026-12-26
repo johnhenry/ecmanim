@@ -35,6 +35,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `ecmanim render -ql`, `-qm`, `-qh`, `-qk` and `-qp` give the quality, as in Manim (#371), also as `-pql`. They did not, and took the next argument as the quality; `-qh` printed the help. A value can also follow other flags at once, as in `-n2,5`. `-q l` and `--quality l` work too.
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 
 ## 0.21.1 — 2026-12-25

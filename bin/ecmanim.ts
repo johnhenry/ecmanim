@@ -39,6 +39,14 @@ const SHORT_BOOL: Record<string, string> = {
   v: "verbose",
   h: "help",
 };
+// Manim's letters for the quality, as in -ql.
+const QUALITY_LETTER: Record<string, string> = {
+  l: "low",
+  m: "medium",
+  h: "high",
+  p: "production",
+  k: "fourk",
+};
 
 function parseArgs(argv: string[]) {
   const args: any = { _: [] };
@@ -60,7 +68,12 @@ function parseArgs(argv: string[]) {
       for (let c = 0; c < chars.length; c++) {
         const ch = chars[c];
         if (SHORT_VALUE[ch]) {
-          // consumes the next argv token (only valid as the last char of a bundle)
+          const rest = chars.slice(c + 1).join("");
+          // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
+          if (rest && ((ch === "q" && QUALITY_LETTER[rest]) || !/^[stavh]+$/.test(rest))) {
+            args[SHORT_VALUE[ch]] = rest;
+            break;
+          }
           args[SHORT_VALUE[ch]] = argv[++i];
         } else if (SHORT_BOOL[ch]) {
           args[SHORT_BOOL[ch]] = true;
@@ -72,6 +85,7 @@ function parseArgs(argv: string[]) {
       args._.push(a);
     }
   }
+  if (Object.hasOwn(QUALITY_LETTER, args.quality)) args.quality = QUALITY_LETTER[args.quality];
   return args;
 }
 
@@ -104,7 +118,8 @@ Usage:
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
-  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium)
+  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
+                             -ql -qm -qh -qk -qp for short, as in Manim
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
       --fps <n>              Frames per second (overrides preset)
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)

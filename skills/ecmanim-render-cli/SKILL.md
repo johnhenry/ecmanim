@@ -67,7 +67,7 @@ subset:
 
 | Flag | Meaning |
 |---|---|
-| `-q` / `--quality` | `low` (854×480@15) \| `medium` (1280×720@30, default) \| `high` (1920×1080@60) \| `fourk` (3840×2160@60) \| `production` (2560×1440@60) |
+| `-q` / `--quality` | `low` (854×480@15) \| `medium` (1280×720@30, default) \| `high` (1920×1080@60) \| `fourk` (3840×2160@60) \| `production` (2560×1440@60); `-ql`, `-qm`, `-qh`, `-qk`, `-qp` for short |
 | `-s` / `--save_last_frame` | final frame only, as PNG — the cheapest render, use this first per the root skill's loop |
 | `-f` / `--format` | `mp4` (default, H.264) \| `webm` \| `gif` \| `mov` \| `png` (frame-sequence directory) |
 | `-o` / `--output` | output path; only honored when a single scene target is rendered, else `media/<Scene>.<ext>` |
