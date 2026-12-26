@@ -32,6 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `ScaleInPlace`, `.animate` and the like inside a `ChangeSpeed` or `TransformAnimations` go on from where the mobject is after the wait of a `play()` with `at` or `offset` (#423).
+- Each ring of a `Broadcast` is eased with `smooth`, as in Manim CE (#424). It changed at a constant speed. `{ rateFunc: linear }` gives the old picture.
 
 ## 0.23.0 — 2026-12-26
 

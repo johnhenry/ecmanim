@@ -7,7 +7,7 @@ import type { AnimationConfig } from "./Animation.ts";
 import { LaggedStart, AnimationGroup } from "./composition.ts";
 import { Transform } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
-import { linear } from "./rate_functions.ts";
+import { linear, smooth } from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc, Vec3 } from "../core/types.ts";
 
@@ -24,7 +24,8 @@ export interface BroadcastConfig extends AnimationConfig {
 /**
  * Broadcast: concentric copies of `mobject` expand outward from `focalPoint`
  * while fading out, like a ripple. Built as a LaggedStart of Transforms, each
- * growing a small copy into a large faded one. Remover: all temporary copies
+ * growing a small copy into a large faded one, eased with `smooth` as in CE unless
+ * `rateFunc` is given. Remover: all temporary copies
  * are removed when the animation finishes.
  */
 export class Broadcast extends LaggedStart {
@@ -55,7 +56,7 @@ export class Broadcast extends LaggedStart {
       target.setOpacity?.(finalOpacity);
 
       copies.push(start);
-      anims.push(new Transform(start, target, { runTime: config.runTime ?? 3, rateFunc: config.rateFunc ?? linear }));
+      anims.push(new Transform(start, target, { runTime: config.runTime ?? 3, rateFunc: config.rateFunc ?? smooth }));
     }
 
     super(anims, { lagRatio: config.lagRatio ?? 0.2, ...config });
