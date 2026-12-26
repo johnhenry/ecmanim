@@ -90,9 +90,34 @@ test("back again: with thereAndBack the frames come in reverse order", async () 
   for (let i = 0; i < 9; i++) assert.deepEqual(out[18 - i], out[i], `frame ${i}`);
 });
 
-test("only such a Succession gets another cache key", () => {
-  const key = (Group: any, make: (a: any, b: any) => any[]) => new Group(make(new E.Square(), new E.Circle()))._hashExtra() as string;
-  assert.match(key(E.Succession, (a) => [new E.Rotate(a, 1), new E.FadeOut(a)]), /^one by one;/);
-  assert.match(key(E.Succession, (a, b) => [new E.Create(a), new E.Create(b)]), /^0:/);
-  assert.match(key(E.AnimationGroup, (a) => [new E.Rotate(a, 1), new E.FadeOut(a)]), /^0:/);
+test("an animation that measures a mobject when it begins finds it where it is by then", async () => {
+  const run = async (together: boolean) => {
+    const scene: any = new E.Scene({ fps: 10 }), a: any = new E.Square(), out: any[] = [];
+    scene.add(a);
+    scene.frameHandler = async () => { out.push(scene.mobjects.map(look)); };
+    const all = [a.animate(q).shift([2, 0, 0]).build(), new E.Circumscribe(a, q)];
+    if (together) await scene.play(new E.Succession(all));
+    else for (const x of all) await scene.play(x);
+    return out;
+  };
+  assert.deepEqual((await run(true)).slice(4, 7), (await run(false)).slice(4, 7));
+});
+
+test("a Succession of different mobjects draws what it drew before", async () => {
+  // An AnimationGroup with lagRatio 1 begins them all together, as a Succession did.
+  const run = async (Group: any) => {
+    const scene: any = new E.Scene({ fps: 10 }), a: any = new E.Square(), b = new E.Circle(), c = new E.Triangle(), out: any[] = [];
+    scene.add(a);
+    scene.frameHandler = async () => { out.push(scene.mobjects.map(look).filter((l: any[]) => l.length)); };
+    await scene.play(new Group([a.animate(q).shift([2, 0, 0]), new E.Create(b, q), new E.FadeIn(c, q)], { lagRatio: 1 }));
+    return out;
+  };
+  assert.deepEqual(await run(E.Succession), await run(E.AnimationGroup));
+});
+
+test("the cache key of a Succession says so, that of an AnimationGroup is as before", () => {
+  const key = (Group: any, n: number) => new Group([new E.Rotate(new E.Square(), 1), new E.Create(new E.Circle())].slice(0, n))._hashExtra() as string;
+  assert.match(key(E.Succession, 2), /^one by one;/);
+  assert.match(key(E.Succession, 1), /^0:/);
+  assert.match(key(E.AnimationGroup, 2), /^0:/);
 });

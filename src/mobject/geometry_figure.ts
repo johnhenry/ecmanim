@@ -575,6 +575,8 @@ export class GeometryReveal extends Succession {
     super(stages, runTime !== undefined ? { runTime } : {});
     this.figure = figure;
   }
+  /** The whole figure is in the scene from the start, so every stage hides its part from the start. */
+  get _oneByOne(): boolean { return false; }
   getMobjectsToIntroduce(): any[] { return [this.figure]; }
   getMobjectsToRemove(): any[] { return []; }
   _hashExtra(): string { return `geo:${this.figure.spec.type}:${JSON.stringify(this.figure.spec)}`; }

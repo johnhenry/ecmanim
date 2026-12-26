@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Changed (breaking)
+
+- Each animation of a `Succession` begins when the one before it is over, as in Manim CE, so it draws the same as separate `scene.play()` calls (#381). Before, all of them began together and the last one hid the others on the same mobject: of `new Succession([new Rotate(a, 1), new FadeOut(a)])` only the `FadeOut` was seen. With different mobjects it looks as before, except when an animation measures something that an earlier one moves, or when a mobject that comes in later is in the scene already: it is seen until its `FadeIn` or `Create` begins. An `AnimationGroup` with `lagRatio: 1` still begins all of them together, as in Manim CE; use it for the old pictures.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

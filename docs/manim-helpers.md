@@ -398,9 +398,9 @@ begins (or a rate function like `thereAndBack`).
   `ValueTracker` from `sourceNumber` to the value it has now.
 - `Wait(runTime = 1)` does nothing for that long, for a pause inside a `Succession`.
   `Add(...mobjects)` adds mobjects without animating them (run time 0), for a "now show
-  this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A group adds
-  its children's mobjects to the scene when the group starts, so `Add` keeps its mobjects
-  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
+  this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A `Succession`
+  adds them when their turn comes. Another group adds its children's mobjects to the scene when
+  the group starts, so `Add` keeps its mobjects invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
   animation are not taken; `scene.wait()` has both (see below).
 - Rate functions: ManimGL's `overshoot(t, pullFactor = 1.5)` (also by name,
   `rateFunc: "overshoot"`), and `rushInto(t, inflection = 10)` / `rushFrom(t, inflection = 10)`
