@@ -33,6 +33,8 @@ Two more places reuse this same matching engine:
   ```js
   await scene.play(oldCode.diffTo(newCode));
   ```
+  `oldCode` stays in the scene and looks like `newCode`. The tokens that are new
+  belong to it, so `new FadeOut(oldCode)` clears all of it.
 - **`scene.autoAnimateToNextSection(name, buildNext, config?)`** — an opt-in
   Reveal.js Auto-Animate-style section transition. `buildNext()` mutates
   `this.mobjects` into the next section's state (moves, additions, removals);

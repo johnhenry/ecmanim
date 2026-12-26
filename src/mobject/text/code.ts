@@ -6,6 +6,7 @@
 
 import { VGroup } from "../VMobject.ts";
 import type { VMobjectConfig } from "../VMobject.ts";
+import type { Mobject } from "../Mobject.ts";
 import { Text } from "./Text.ts";
 import type { TextConfig } from "./Text.ts";
 import { Rectangle, Dot } from "../geometry.ts";
@@ -13,8 +14,8 @@ import { RoundedRectangle } from "../polygram.ts";
 import * as V from "../../core/math/vector.ts";
 import { Transform, Animation, FadeOut } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
-import { AnimationGroup } from "../../animation/composition.ts";
-import { setSwap } from "../../animation/hand_over.ts";
+import { AnimationGroup, sceneOf } from "../../animation/composition.ts";
+import { activeSwap, setSwap } from "../../animation/hand_over.ts";
 import { TransformMatchingAuto } from "../../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
 import { cssReader, markupReader } from "./code_markup.ts";
@@ -706,16 +707,10 @@ export class Code extends VGroup {
    * not a bug to fix here; a true diff/patience-alignment algorithm would be
    * a separate, larger feature.
    *
-   * Cleanup gotcha (confirmed via a real end-to-end scene render, not just
-   * this file's own unit tests): tokens present ONLY in `other` (e.g. a
-   * newly-inserted argument) are real children of `other`, individually
-   * `FadeIn`-ed by the underlying `TransformMatchingAuto` -- `Scene.play()`
-   * auto-adds any animation's introduced mobjects directly to the scene,
-   * even though `other` itself was never explicitly added. Fading out only
-   * `this` afterward leaves those new-token mobjects behind as permanent,
-   * untracked scene members. Fade out `other` too (in addition to `this`)
-   * to fully clear the diff's result -- same pattern real manim's
-   * `TransformMatchingTex` callers already have to follow.
+   * Tokens that are only in `other` (e.g. a newly inserted argument) fade in as
+   * mobjects of the scene. When `this` is in the scene they belong to it once
+   * the animation is over (`this.submobjects`, not `this.codeTokens`), so
+   * removing or fading out `this` takes them along.
    *
    * In one `Succession` with another diff that goes on from `other`
    * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
@@ -773,7 +768,8 @@ export class Code extends VGroup {
     // group is done, undoing FadeOut.finish()'s scene-level "it was removed"
     // assumption, which doesn't hold for these nested tokens.
     const fadeOutTokens = tokenAnims.filter((a: any) => a instanceof FadeOut).map((a: any) => a.mobject);
-    const baseFinish = group.finish.bind(group);
+    const baseFinish = group.finish.bind(group), baseRemove = group.getMobjectsToRemove.bind(group), baseRewind = group._rewind.bind(group);
+    let taken: Mobject[] = []; // the new tokens that `this` has taken from the scene
     // hashExtra: it only hides tokens that are in the cache key as the mobjects of the fades.
     group.finish = Object.assign((): AnimationGroup => {
       baseFinish();
@@ -781,8 +777,23 @@ export class Code extends VGroup {
         const fam = typeof tok.getFamily === "function" ? tok.getFamily() : [tok];
         for (const m of fam) { m.fillOpacity = 0; m.strokeOpacity = 0; if (m.opacity != null) m.opacity = 0; }
       }
+      // With a swap, `other` takes the place of `this` as a whole.
+      const scene = sceneOf(group);
+      if (scene && !activeSwap(group) && scene.mobjects.some((m: Mobject) => m.getFamily().includes(this))) {
+        const own = new Set(this.getFamily());
+        taken = group.getMobjectsToIntroduce().filter((m) => !own.has(m));
+        this.add(...(taken as any[]));
+      }
       return group;
     }, { hashExtra: () => "hide faded tokens" });
+    // Not enumerable: the cache key is made of the fields, and the frames are the same.
+    const define = (name: string, value: unknown) => Object.defineProperty(group, name, { value, writable: true, configurable: true });
+    define("getMobjectsToRemove", () => [...baseRemove(), ...taken]);
+    define("_rewind", () => {
+      this.remove(...(taken as any[]));
+      taken = [];
+      baseRewind();
+    });
     // Alone, `this` stays in the scene in the shape of `other`; when another one goes on from `other`, that takes over.
     setSwap(group, { source: this, target: other, restore: true, onlyInChain: true });
     return group;
@@ -842,6 +853,7 @@ export class Code extends VGroup {
       const introduced = animation.getMobjectsToIntroduce();
       const self = this;
       // hashExtra: both are in the cache key already, as fields of the animation.
+      delete (animation as any).getMobjectsToRemove; // to be a field of the cache key again
       (animation as any).getMobjectsToRemove = Object.assign(() => [...introduced, self], { hashExtra: () => "swap" });
       (animation as any).introduced = target;
       setSwap(animation, { source: self, target, restore: true });

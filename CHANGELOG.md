@@ -33,6 +33,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
 - A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
+- The tokens that `Code.diffTo()` adds belong to the code afterwards (#403), so removing or fading out the code takes them along. They stayed on the screen until the end of the video, also when the other code was faded out too.
 
 ## 0.22.1 — 2026-12-26
 
