@@ -29,6 +29,12 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## Unreleased
+
+### Fixed
+
+- `getSubcurve(a, 1)` and `pointwiseBecomePartial(mob, a, 1)` go to the end of the outline (#440). They left out its last curve, so `new Square().getSubcurve(0, 1)` had three sides. The fading outline of `AnimatedBoundary` now has all its sides, which changes its picture.
+
 ## 0.24.0 — 2026-12-26
 
 Only fixes, but some of them change what existing scenes look like.

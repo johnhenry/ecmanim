@@ -531,13 +531,13 @@ export class VMobject extends Mobject {
       return this;
     }
     const lowerIndex = Math.floor(a * nc);
-    const upperIndex = Math.floor(b * nc);
+    const upperIndex = Math.min(Math.floor(b * nc), nc - 1); // b = 1 is the end of the last curve
     const lowerResidue = a * nc - lowerIndex;
     const upperResidue = b * nc - upperIndex;
 
     const newPoints: number[][] = [];
     const li = Math.min(lowerIndex, nc - 1);
-    const ui = Math.min(upperIndex, nc - 1);
+    const ui = upperIndex;
 
     if (li === ui) {
       const [p0, p1, p2, p3] = curves[li];
@@ -556,7 +556,7 @@ export class VMobject extends Mobject {
         newPoints.push(V.clone(p1), V.clone(p2), V.clone(p3));
       }
       // Last (partial) curve: [0, upperResidue].
-      if (ui < nc && upperResidue > 0) {
+      if (upperResidue > 0) {
         const [p0, p1, p2, p3] = curves[ui];
         const seg = partialBezier(p0, p1, p2, p3, 0, upperResidue);
         newPoints.push(V.clone(seg[1]), V.clone(seg[2]), V.clone(seg[3]));
