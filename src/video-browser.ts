@@ -86,6 +86,12 @@ export class LiveVideoProvider implements VideoFrameProvider {
   }
 }
 
+/**
+ * A frame is looked up this long after its start (seconds): the times in a file
+ * are rounded, WebM's to whole milliseconds, and the one before is there until then.
+ */
+const INTO_FRAME = 1e-3;
+
 // ---------------------------------------------------------------------------
 // PreCapturedProvider
 // ---------------------------------------------------------------------------
@@ -188,7 +194,7 @@ export class PreCapturedProvider implements VideoFrameProvider {
     const total = Math.max(1, Math.round(duration * this.fps));
     const frames: any[] = [];
     for (let i = 0; i < total; i++) {
-      const t = Math.min(i / this.fps, Math.max(0, duration - 1e-4));
+      const t = Math.min(i / this.fps + INTO_FRAME, Math.max(0, duration - 1e-4));
       await seekTo(v, t);
       ctx.drawImage(v, 0, 0, w, h);
       frames.push(await snapshot(canvas, ctx, w, h));
@@ -436,7 +442,7 @@ async function demuxAndDecode(
   const frames: any[] = [];
   let cursor = 0;
   for (let i = 0; i < total; i++) {
-    const tUs = (i / targetFps) * 1e6;
+    const tUs = (i / targetFps + INTO_FRAME) * 1e6;
     while (cursor + 1 < decoded.length && decoded[cursor + 1].timestamp <= tUs) cursor++;
     frames.push(await createImageBitmap(decoded[Math.min(cursor, decoded.length - 1)]));
   }

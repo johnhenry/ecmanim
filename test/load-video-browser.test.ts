@@ -1,4 +1,4 @@
-// loadVideo() in a real Chromium: every frame of a clip is the frame of its time (#418).
+// loadVideo() in a real Chromium: every frame of a clip is the frame of its time (#418, #435).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,18 +7,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 
-const FPS = 10, FRAMES = 10;
-const html = `<!doctype html><script type="module">
+const html = `<!doctype html><script type="importmap">{"imports":{"mp4box":"/node_modules/mp4box/dist/mp4box.all.mjs"}}</script><script type="module">
 import { loadVideo } from "/src/video-browser.ts";
 const c = new OffscreenCanvas(8, 8).getContext("2d", { willReadFrequently: true });
 const grey = (picture) => { c.drawImage(picture, 0, 0, 8, 8); return c.getImageData(4, 4, 1, 1).data[0]; };
-window.run = async (mode) => {
+window.run = async (mode, fps, clip) => {
   // From memory, so that the clip can be sought without a server that knows ranges.
-  const url = URL.createObjectURL(await (await fetch("/clip.webm")).blob());
-  const mob = await loadVideo(url, { fps: ${FPS}, mode, height: 2 }), p = mob.provider;
+  const url = URL.createObjectURL(await (await fetch(clip)).blob());
+  const mob = await loadVideo(url, { fps, mode, height: 2 }), p = mob.provider;
   const out = { duration: p.duration, width: p.width, height: p.height, aspect: mob.aspect, first: grey(mob.image), kind: p.frameAt(0).constructor.name };
   if (mode === "live") return out;
-  out.greys = Array.from({ length: ${FRAMES} }, (_, i) => grey(p.frameAt(i / ${FPS})));
+  out.greys = Array.from({ length: fps }, (_, i) => grey(p.frameAt(i / fps)));
   const first = mob.image;
   mob.seekTo(0.5);
   out.sought = grey(mob.image);
@@ -29,7 +28,7 @@ window.run = async (mode) => {
 window.ready = true;
 </script>`;
 
-test("loadVideo: precapture and auto have every frame in its place, live has the element", async (t) => {
+test("loadVideo: every frame is in its place, and live has the element", async (t) => {
   const b = await launchBrowser();
   if (!b.ok) {
     if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
@@ -39,22 +38,28 @@ test("loadVideo: precapture and auto have every frame in its place, live has the
   const dir = mkdtempSync(join(tmpdir(), "load-video-"));
   let server: Awaited<ReturnType<typeof startSourceServer>> | undefined;
   try {
-    const clip = join(dir, "clip.webm");
-    // Frame n is a plain grey that gets lighter with n.
-    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=black:s=96x64:r=${FPS}:d=${FRAMES / FPS},format=yuv420p,geq=lum='16+20*N':cb=128:cr=128`, "-c:v", "libvpx", "-b:v", "1M", clip]);
-    server = await startSourceServer({ "/": { body: html, type: "text/html" }, "/clip.webm": { body: readFileSync(clip), type: "video/webm" } });
+    // One second in which frame n is a plain grey that gets lighter with n.
+    const step = (fps: number) => (fps === 10 ? 20 : 7);
+    const files: Record<string, { body: Buffer; type: string }> = {};
+    for (const fps of [10, 30]) for (const [ext, codec] of [["webm", "libvpx"], ["mp4", "libvpx-vp9"]]) {
+      const clip = join(dir, `${fps}.${ext}`);
+      execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=black:s=96x64:r=${fps}:d=1,format=yuv420p,geq=lum='16+${step(fps)}*N':cb=128:cr=128`, "-c:v", codec, "-b:v", "1M", clip]);
+      files[`/${fps}.${ext}`] = { body: readFileSync(clip), type: `video/${ext}` };
+    }
+    server = await startSourceServer({ "/": { body: html, type: "text/html" }, ...files });
     const page = await b.browser.newPage();
     await page.goto(server.url);
     await page.waitForFunction("window.ready");
-    for (const mode of ["precapture", "auto"]) {
-      const r = await page.evaluate((m: string) => (window as any).run(m), mode), what = `${mode}: ${JSON.stringify(r)}`;
-      assert.ok(Math.abs(r.duration - FRAMES / FPS) < 0.11, what);
+    const run = (mode: string, fps: number, clip: string) => page.evaluate(([m, f, c]: any) => (window as any).run(m, f, c), [mode, fps, clip]);
+    for (const fps of [10, 30]) for (const [mode, ext] of [["precapture", "webm"], ["auto", "webm"], ["precapture", "mp4"], ["webcodecs", "mp4"]]) {
+      const r = await run(mode, fps, `/${fps}.${ext}`), what = `${mode} ${fps} ${ext}: ${JSON.stringify(r)}`;
+      assert.ok(Math.abs(r.duration - 1) < 0.11, what);
       assert.deepEqual([r.width, r.height, r.aspect], [96, 64, 1.5], what);
       assert.equal(r.kind, "ImageBitmap", what);
-      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (20 * i * 255) / 219) < 8, `frame ${i} of ${what}`));
-      assert.ok(r.swapped && Math.abs(r.sought - r.greys[5]) < 2 && r.first < 8, what);
+      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+      assert.ok(r.swapped && r.sought === r.greys[fps / 2] && r.first < 4, what);
     }
-    assert.equal((await page.evaluate(() => (window as any).run("live"))).kind, "HTMLVideoElement");
+    assert.equal((await run("live", 10, "/10.webm")).kind, "HTMLVideoElement");
   } finally {
     await b.close();
     await server?.close();
