@@ -31,7 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Changed (breaking)
 
-- `setPointsByEnds()` of `Line`, `Arrow` and `DashedLine` starts on the nearest part of a group (#321), such as two circles next to each other or the letters of a formula. Within 5 degrees of facing the group squarely it started in the gap between two parts, on neither, so **a line to a group can end elsewhere now**. When two parts are equally near it is still the middle between them, and a single shape, boxes that touch and a dashed outline are as before. To get a line to the middle of the group's side, give the point, for example `group.getTop()`.
+- `setPointsByEnds()` of `Line`, `Arrow` and `DashedLine` starts on the nearest part of a group (#321), such as two circles next to each other or the letters of a formula. Within 5 degrees of facing the group squarely it started in the gap between two parts, on neither, so **a line to a group can end elsewhere now**. When two parts are equally near it is still the middle between them, and a single shape, boxes that touch and a dashed outline are as before. The exception is the open side of a `Brace`, which is drawn as two outlines: a line to it starts on the nearer end. To get the old line to the middle of a side, give the point, for example `group.getTop()`.
 
 ## 0.21.1 — 2026-12-25
 
