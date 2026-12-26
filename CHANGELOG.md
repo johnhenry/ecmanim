@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Changed (breaking)
+
+- An animation ends where its rate function ends (#319), as in Manim CE. `Create`, `Write`, `FadeIn`, `GrowFromCenter`, `DrawBorderThenFill`, `SpiralIn`, `ShowIncreasingSubsets`, `AddTextLetterByLetter`, `Homotopy` and the others with an ending of their own jumped to the complete shape after the last frame. **A scene that gives one of them a rate function that does not end at 1, such as `thereAndBack`, or `reverseRateFunc: true`, looks different after that animation**: with `thereAndBack` the mobject is in the scene and nothing of it is drawn. Rate functions that end at 1 give the same result as before. To get the complete shape at the end again, use a rate function that ends at 1: `rateFunc: (t) => (t < 1 ? thereAndBack(t) : 1)`.
+
 ## 0.21.1 — 2026-12-25
 
 ### Fixed
