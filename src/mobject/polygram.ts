@@ -2,6 +2,7 @@
 // star polygrams, rounded rectangles, cutouts, and convex hulls. Mirrors
 // ManimCommunity's manim/mobject/geometry/polygram.py.
 
+import { byName } from "../core/number_arg.ts";
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { Polygon } from "./geometry.ts";
@@ -82,12 +83,14 @@ export class Polygram extends VMobject {
    * An array of radii, one per corner, draws true arcs: see
    * {@link VMobject.roundCorners}, which also gives the order.
    */
-  roundCorners(radius: number | number[] = 0.5): this {
+  roundCorners(given: number | number[] | { radius: number | number[] } = 0.5): this {
+    const radius = byName<number | number[]>(given, "radius");
     if (Array.isArray(radius)) {
       super.roundCorners(radius);
       this.vertexGroups = this.getVertexGroups();
       return this;
     }
+    this._checkNumber(radius, "roundCorners(): the radius");
     const groups = this.getVertexGroups();
     const newGroups: number[][][] = [];
     for (const verts of groups) {

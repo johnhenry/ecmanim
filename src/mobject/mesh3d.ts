@@ -11,6 +11,7 @@
 // applying `transform` as the THREE.Mesh's own matrix -- CanvasRenderer has
 // no CPU path for this tier (see its renderScene3D()'s explicit skip).
 
+import { isNamed } from "../core/number_arg.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
@@ -121,16 +122,21 @@ export class Mesh3D extends Mobject {
     return this;
   }
 
-  scale(factor: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
-    const center = aboutPoint ?? this.getCenter();
-    this.transform = multiply4(aboutPoint4(scale4(factor), center), this.transform);
+  scale(factor: number | { scaleFactor: number; aboutPoint?: number[] }, opts: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
+    this._checkNumber(factor, "scale(): the factor");
+    const center = opts.aboutPoint ?? this.getCenter();
+    this.transform = multiply4(aboutPoint4(scale4(factor as number), center), this.transform);
     this._syncBoundsPoints();
     return this;
   }
 
-  rotate(angle: number, { axis = V.OUT, aboutPoint }: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+  rotate(angle: number | { angle: number; axis?: number[]; aboutPoint?: number[] }, opts: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+    if (isNamed(angle) && angle.angle !== undefined) return this.rotate(angle.angle, { ...angle, ...opts });
+    this._checkNumber(angle, "rotate(): the angle");
+    const { axis = V.OUT, aboutPoint } = opts;
     const center = aboutPoint ?? this.getCenter();
-    const r = rotation4From3x3(V.rotationMatrix(angle, axis));
+    const r = rotation4From3x3(V.rotationMatrix(angle as number, axis));
     this.transform = multiply4(aboutPoint4(r, center), this.transform);
     this._syncBoundsPoints();
     return this;
