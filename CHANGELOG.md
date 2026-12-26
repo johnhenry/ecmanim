@@ -33,9 +33,9 @@ compatibility rules" section of `AGENTS.md`.
 
 - `scene.undo()` and `scene.redo()` from ManimGL, off until `scene.undoDepth` is set, one step for each `play()`, `wait()` and `moveCamera()`, and named snapshots: `scene.checkpoint(name)` and `scene.restoreState(name)` (#159).
 
-### Changed
+### Changed (breaking)
 
-- `scene.restoreState()` throws during a `play()`, `wait()` or `moveCamera()` that has not ended (#159), instead of mixing two states. It also puts back whether an ambient camera rotation of a `ThreeDScene` is on.
+- `scene.restoreState()` throws during a `play()`, `wait()` or `moveCamera()` that has not ended (#159), instead of mixing two states. The `stopCondition` of a `wait()` may still call it. It also puts back whether an ambient camera rotation of a `ThreeDScene` is on.
 
 ### Fixed
 

@@ -221,3 +221,25 @@ test("no snapshots while a file is written; a lower undoDepth drops the older on
   s.undoDepth = 0;
   assert.deepEqual([s.redo(), s._redoStack.length], [false, 0]);
 });
+
+test("a subclass sets undoDepth as a field", async () => {
+  class Mine extends Scene { undoDepth = 5; }
+  const s = new Mine({ fps: 10, camera: new Camera({ pixelWidth: 160, pixelHeight: 90 }) });
+  s.frameHandler = async () => {};
+  await s.wait(0.2);
+  assert.equal(s.undo(), true);
+  near([s.time], [0]);
+});
+
+test("the stopCondition of a wait() may call restoreState(), but not undo()", async () => {
+  const s = quiet(5), c = new Circle();
+  s.add(c);
+  const state = s.saveState();
+  c.shift([1, 0, 0]);
+  await s.waitUntil(() => { s.restoreState(state); return true; }, 1);
+  near(c.getCenter(), [0, 0, 0]);
+  near([s.time], [0]);
+  await assert.rejects(s.waitUntil(() => s.undo(), 1), /still running/);
+  // Not when a play() runs beside the wait().
+  await assert.rejects(Promise.all([s.play(right(c), quick), s.waitUntil(() => { s.restoreState(state); return true; }, 1)]), /still running/);
+});

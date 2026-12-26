@@ -994,8 +994,9 @@ export class Scene {
    * save leave the scene; removed ones come back.
    *
    * Throws while a render is writing frames (`writingFrames`): the frames
-   * already written cannot be rewound. Also during a `play()` that has not
-   * ended. Not restored: a mobject that is not in the scene (add a
+   * already written cannot be rewound. Also during a `play()`, `wait()` or
+   * `moveCamera()` that has not ended, except from the `stopCondition` of a
+   * `wait()`. Not restored: a mobject that is not in the scene (add a
    * `ValueTracker` to it to have it saved), sections, background
    * tasks (`spawn`), observers, function tracks and markers.
    *
@@ -1008,7 +1009,7 @@ export class Scene {
       const names = [...this._checkpoints.keys()].map((n) => JSON.stringify(n)).join(", ");
       throw new Error(`restoreState(): no checkpoint ${JSON.stringify(state)}; ${names ? `there are ${names}` : "call scene.checkpoint(name) first"}`);
     }
-    this._mayRewind("restoreState");
+    this._mayRewind("restoreState", this._inStopCondition);
     this._rewind(typeof state === "string" ? this._checkpoints.get(state) : state ?? this._savedState);
     this._undoStack = this._undoStack.filter((s) => s._steps < this._steps);
     this._redoStack = [];
@@ -1033,8 +1034,8 @@ export class Scene {
     this._anchorFrames = null;
   }
 
-  private _mayRewind(method: string): void {
-    if (this._running > 0) throw new Error(`${method}(): a play(), wait() or moveCamera() of this scene is still running; await it first.`);
+  private _mayRewind(method: string, betweenFrames = false): void {
+    if (this._running > (betweenFrames ? 1 : 0)) throw new Error(`${method}(): a play(), wait() or moveCamera() of this scene is still running; await it first.`);
     if (this.writingFrames) {
       throw new Error(
         method + "(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
@@ -1046,15 +1047,11 @@ export class Scene {
   /**
    * How many steps `undo()` can go back. Default 0: nothing is remembered,
    * since every `play()`, `wait()` and `moveCamera()` would copy every mobject
-   * of the scene. A lower number drops the older steps at once. While frames
-   * are written to a file nothing is remembered either.
+   * of the scene. With a lower number the older steps are dropped at the next
+   * step, `undo()` or `redo()`. While frames are written to a file nothing is
+   * remembered either. A subclass can set it as a field: `undoDepth = 20`.
    */
-  get undoDepth(): number { return this._undoDepth; }
-  set undoDepth(depth: number) {
-    this._undoDepth = depth > 0 ? Math.floor(depth) : 0;
-    for (const stack of [this._undoStack, this._redoStack]) stack.splice(0, stack.length - this._undoDepth);
-  }
-  private _undoDepth = 0;
+  undoDepth: number = 0;
   private _undoStack: SceneState[] = [];
   private _redoStack: SceneState[] = [];
   private _checkpoints = new Map<string, SceneState>();
@@ -1062,15 +1059,23 @@ export class Scene {
   /** Steps taken so far: every play(), wait() and moveCamera(). */
   /** @internal */ _steps = 0;
   private _running = 0;
+  /** A wait() is asking its stopCondition, which may call restoreState(): no frame is half done then. */
+  private _inStopCondition = false;
 
   /** @internal Before every step, with its animations: what they change may be outside the scene, such as a ValueTracker. */
   _remember(animations: unknown[] = []): void {
-    if (this._undoDepth > 0 && !this.writingFrames) {
+    if (this.undoDepth >= 1 && !this.writingFrames) {
       this._redoStack = [];
       this._undoStack.push(new SceneState(this, this._foreground, mobjectsOf(animations)));
-      if (this._undoStack.length > this._undoDepth) this._undoStack.shift();
     }
+    this._trimHistory();
     this._steps++;
+  }
+
+  /** Drop the steps beyond `undoDepth`, the ones farthest from the current state first. */
+  private _trimHistory(): void {
+    const depth = this.undoDepth >= 1 ? Math.floor(this.undoDepth) : 0;
+    for (const stack of [this._undoStack, this._redoStack]) stack.splice(0, Math.max(0, stack.length - depth));
   }
 
   /** @internal Run a step; until it is over the scene cannot be rewound. */
@@ -1098,6 +1103,7 @@ export class Scene {
 
   private _moveInHistory(method: string, from: SceneState[], to: SceneState[]): boolean {
     this._mayRewind(method);
+    this._trimHistory();
     const state = from.pop();
     if (!state) return false;
     to.push(new SceneState(this, this._foreground, state._entries.map((e) => e.mobject)));
@@ -1395,7 +1401,10 @@ export class Scene {
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this._emitSegmentFrame(repeat && f > 0);
-      if (stopCondition && stopCondition()) break;
+      if (stopCondition) {
+        this._inStopCondition = true;
+        try { if (stopCondition()) break; } finally { this._inStopCondition = false; }
+      }
     }
     if (nFrames === 0) {
       if (!frozen) {

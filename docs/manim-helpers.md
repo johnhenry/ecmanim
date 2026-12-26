@@ -1464,10 +1464,11 @@ scene.redo();
   An object that only an updater or your own code changes cannot be found: add it to the scene.
   `saveState()` and `checkpoint()` know no animations, so for them add a tracker to the scene.
 - What `restoreState()` does not restore otherwise, `undo()` does not either.
-- A lower `undoDepth` drops the older steps, 0 all of them. While a file is rendered nothing is
+- A lower `undoDepth` drops the older steps, 0 all of them, at the next step, `undo()` or `redo()`. While a file is rendered nothing is
   remembered.
 - `undo()`, `redo()` and `restoreState()` throw during a `play()`, `wait()` or `moveCamera()`
-  that has not ended, so await it first.
+  that has not ended, so await it first. Only the `stopCondition` of a `wait()` may call
+  `restoreState()`.
 
 ## `TimeVaryingVectorField`
 
