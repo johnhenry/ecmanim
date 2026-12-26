@@ -29,6 +29,8 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.22.1 — 2026-12-26
+
 ### Fixed
 
 - `Rotate` and a `Transform` of the same mobject can run at the same time when the target has more points or parts (#375), such as a `Star`, a `Text` or a `VGroup`. It stopped with "Cannot read properties of undefined". The same for `Rotating`, `Indicate`, `Wiggle`, `ApplyWave`, `Homotopy`, `GrowFromPoint` and its kinds, `ShrinkToCenter`, `FadeIn`, `FadeOut`, `SpiralIn` and `Blink`. As with other pairs, the one given last sets the shape.
