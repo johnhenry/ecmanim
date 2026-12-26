@@ -632,6 +632,7 @@ export class Mobject {
     try { this.setColor(color); } finally { this.submobjects = subs; }
     // A flat colour replaces a gradient, which the renderers would otherwise prefer.
     if ((this as any).gradientColors) (this as any).gradientColors = undefined;
+    if ((this as any).gradientShape) (this as any).gradientShape = undefined;
   }
 
   /** CE `VMobject.get_color()`: the fill colour when there is a fill, else the stroke colour. */

@@ -6,6 +6,7 @@ import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
+import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
 import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
@@ -1323,6 +1324,7 @@ export class CanvasRenderer {
 
   // Build a linear gradient across the mobject's projected bounding box in the
   // sheen direction, from its gradientColors. Returns null if unavailable.
+  private _gradientMatrix: [number, number, number, number, number, number] | null = null;
   _buildGradient(mob: any, alpha: number): CanvasGradient | null {
     const colors: any[] = mob.gradientColors;
     if (!colors || colors.length === 0) return null;
@@ -1335,6 +1337,20 @@ export class CanvasRenderer {
       maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
     }
     if (!isFinite(minx)) return null;
+    if (mob.gradientShape) {
+      // In the coordinates of its own unit circle; drawVMobject() sets the matrix.
+      const { focus, offsets } = mob.gradientShape;
+      const radial = ctx.createRadialGradient(focus[0], focus[1], 0, 0, 0, 1);
+      // Two stops in the same place make an edge, but @napi-rs/canvas keeps only the last of them.
+      const APART = 1e-6;
+      let last = -APART;
+      colors.forEach((c, i) => {
+        last = Math.min(Math.max(offsets[i] ?? 1, last + APART), 1 - (colors.length - 1 - i) * APART);
+        radial.addColorStop(last, c.toRGBAString(alpha * (c.a ?? 1)));
+      });
+      this._gradientMatrix = radialGradientMatrix(mob.gradientShape, minx, miny, maxx, maxy);
+      return radial;
+    }
     // Sheen direction in world space -> pixel space (y flips).
     const dir = mob.sheenDirection ?? [-1, 1, 0];
     const dx = dir[0];
@@ -1372,9 +1388,17 @@ export class CanvasRenderer {
       this.tracePath(mob, 1);
       ctx.closePath();
       const alpha = fillOpacity * opacity;
+      this._gradientMatrix = null;
       const grad = this._buildGradient(mob, alpha);
       ctx.fillStyle = grad ?? mob.fillColor.toRGBAString(alpha);
-      ctx.fill(mob.fillRule ?? "evenodd");
+      const matrix = this._gradientMatrix as number[] | null;
+      if (matrix) {
+        // The path is traced already, so this moves the paint only.
+        ctx.save();
+        ctx.transform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
+        ctx.fill(mob.fillRule ?? "evenodd");
+        ctx.restore();
+      } else ctx.fill(mob.fillRule ?? "evenodd");
     }
 
     // Background stroke: a wider stroke drawn under the main stroke.

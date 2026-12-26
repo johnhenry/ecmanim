@@ -47,6 +47,38 @@ export interface VMobjectConfig extends MobjectConfig {
   sheenDirection?: number[];
 }
 
+/** How a radial gradient lies on a mobject. Not changed once made, so copies share it. */
+export interface RadialGradientShape {
+  /**
+   * `[a, b, c, d, e, f]`: takes the unit circle, `(x, y)` to
+   * `(a x + c y + e, b x + d y + f)`, to the rim. In parts of the mobject's
+   * bounding box, with `(0, 0)` its lower left corner.
+   */
+  readonly matrix: readonly number[];
+  /** Where the first color is, in the unit circle. */
+  readonly focus: readonly [number, number];
+  /** One for each of `gradientColors`, from 0 to 1, never decreasing. */
+  readonly offsets: readonly number[];
+}
+
+/** @internal Checked and put in order: a focus on or outside the rim moves just inside, as in SVG 1.1. */
+export function radialGradientShape(matrix: number[], focus: number[], offsets: number[]): RadialGradientShape {
+  const far = Math.hypot(focus[0], focus[1]);
+  const keep = far > 0.99 ? 0.99 / far : 1;
+  let last = 0;
+  return {
+    matrix, focus: [focus[0] * keep, focus[1] * keep],
+    offsets: offsets.map((o) => (last = Math.max(last, Math.min(1, Number.isFinite(o) ? o : 0)))),
+  };
+}
+
+/** @internal The matrix of `shape` in pixels, on a bounding box in pixels (y down). */
+export function radialGradientMatrix(shape: RadialGradientShape, minX: number, minY: number, maxX: number, maxY: number): [number, number, number, number, number, number] {
+  const w = maxX - minX || 1, h = maxY - minY || 1;
+  const [a, b, c, d, e, f] = shape.matrix;
+  return [a * w, -b * h, c * w, -d * h, minX + e * w, maxY - f * h];
+}
+
 export class VMobject extends Mobject {
   subpathStarts: number[];
   strokeColor: Color;
@@ -82,6 +114,8 @@ export class VMobject extends Mobject {
   sheenFactor: number;
   sheenDirection: number[];
   gradientColors?: Color[];
+  /** Set by {@link VMobject.setRadialGradient}: `gradientColors` spread out from a point instead of along `sheenDirection`. */
+  declare gradientShape?: RadialGradientShape;
 
   constructor(config: VMobjectConfig = {}) {
     super(config);
@@ -900,6 +934,7 @@ export class VMobject extends Mobject {
       this.sheenFactor = st.sheenFactor;
       this.sheenDirection = [...st.sheenDirection];
       this.gradientColors = src.gradientColors ? src.gradientColors.map((g: Color) => Color.parse(g)) : undefined;
+      if (src.gradientShape || this.gradientShape) this.gradientShape = src.gradientShape;
     }
     if (family) {
       const mine = this.submobjects;
@@ -923,6 +958,7 @@ export class VMobject extends Mobject {
       }
     }
     this.sheenFactor = factor;
+    if (this.gradientShape) this.gradientShape = undefined;
     if (direction != null) this.sheenDirection = direction;
     if (factor === 0) {
       this.gradientColors = undefined;
@@ -953,11 +989,41 @@ export class VMobject extends Mobject {
 
   // Fill/stroke with a gradient across the mobject; stored for the renderer.
   setColorByGradient(...colors: ColorLike[]): this {
+    if (this.gradientShape) this.gradientShape = undefined;
     this.gradientColors = colors.map((c) => Color.parse(c));
     if (colors.length > 0) {
       this.fillColor = Color.parse(colors[0]);
       this.strokeColor = Color.parse(colors[0]);
     }
+    return this;
+  }
+
+  /**
+   * Fill this mobject with colors that spread out from a point, the first one
+   * innermost. The numbers are parts of the bounding box, `[0, 0]` its lower
+   * left corner, so in a box that is not square the rings are ellipses.
+   * `offsets` places the colors between 0 (the focus) and 1 (the rim); without
+   * it they are evenly spaced. The alpha of a color counts. The fill has to be
+   * visible (`fillOpacity`). For Canvas and SVG output, not for Three.js.
+   */
+  setRadialGradient(
+    colors: ColorLike[],
+    { center = [0.5, 0.5], radius = 0.5, focus = center, offsets }: { center?: number[]; radius?: number; focus?: number[]; offsets?: number[] } = {},
+  ): this {
+    if (colors.length === 0) throw new RangeError("setRadialGradient needs at least one color.");
+    if (!(radius > 0 && Number.isFinite(radius))) throw new RangeError(`setRadialGradient: radius must be a positive number, got ${radius}.`);
+    for (const [name, at] of [["center", center], ["focus", focus]] as const) {
+      if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) throw new RangeError(`setRadialGradient: ${name} must be [x, y], got ${JSON.stringify(at)}.`);
+    }
+    if (offsets && !offsets.every((o) => Number.isFinite(o))) throw new RangeError("setRadialGradient: offsets must be numbers from 0 to 1.");
+    if (offsets && offsets.length !== colors.length) throw new RangeError(`setRadialGradient: ${colors.length} colors need as many offsets, got ${offsets.length}.`);
+    this.gradientColors = colors.map((c) => Color.parse(c));
+    this.fillColor = Color.parse(colors[0]);
+    this.gradientShape = radialGradientShape(
+      [radius, 0, 0, radius, center[0], center[1]],
+      [(focus[0] - center[0]) / radius, (focus[1] - center[1]) / radius],
+      offsets ?? colors.map((_, i) => (colors.length === 1 ? 0 : i / (colors.length - 1))),
+    );
     return this;
   }
 

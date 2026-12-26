@@ -94,14 +94,22 @@ scene.add(logo);
 ```
 
 `config` is `SVGMobject`'s: `height`, `width`, `point`, `fillColor`,
-`strokeColor`, `color` and `fidelity`. If you already have the SVG text, skip the loader
+`strokeColor`, `color`, `fidelity`, `shouldCenter`, `strokeWidth` and `scaleStroke`. If you already have the SVG text, skip the loader
 and call `new SVGMobject(text, config)`, which is exported from the root entry
 and works on every backend.
+
+- `shouldCenter: false` leaves the middle of the drawing where the file has it, instead of at
+  the origin: a middle at `50, 20` in the file is at `[50, 20, 0]`, as in CE. The drawing is
+  turned upright and scaled about that point.
+- `strokeWidth` sets every line to that width. `scaleStroke: true` keeps the lines as wide in
+  relation to the drawing as they are in the file. Without either, the numbers of the file are
+  taken as ecmanim stroke widths. Under a `transform` that scales x and y differently a line
+  has one, mean width.
 
 ### What is read from the file
 
 Shapes, groups, `transform`, colours, opacity and stroke widths, linear
-gradients, and:
+and radial gradients, and:
 
 - Colours as hex, `rgb()`, `hsl()`, CSS names and `currentColor` (the inherited
   `color` property, black without one; a gradient stop sees only its own
@@ -113,8 +121,14 @@ gradients, and:
   100,000 elements and 2,000,000 points; past that a warning is logged and the
   rest is not drawn.
 - `<rect>` corners (`rx`, `ry`).
+- `<radialGradient>` with its center, radius, focus, units, `gradientTransform`,
+  `stop-opacity` and `href`. `spreadMethod` and `fr` are not read: beyond the circle the last
+  color goes on. Like every gradient fill it lies on the bounding box of the mobject, so it
+  moves and stretches with it but does not turn when you rotate the mobject later. A `stroke`
+  cannot be a gradient.
 - `<style>` rules whose selector is made of a tag, an id and classes (`path`,
-  `.a`, `#b`, `rect.a`). Rules with other selectors (`g .a`, `[x]`, `:hover`) and
+  `.a`, `#b`, `rect.a`), also inside others (`g .a`, `.a > .b`; 16 parts at most). Rules with
+  other selectors (`.a + .b`, `[x]`, `:hover`) and
   anything inside `@media` are skipped. The properties used are the ones on this
   list.
 - `fill-rule`, `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit`.
@@ -133,8 +147,7 @@ gradients, and:
 The 3D camera's depth buffer and the Three.js renderer do not use these stroke
 and fill attributes.
 
-Radial gradients, masks, patterns and text are not
-read.
+Masks, patterns and text are not read.
 
 ### `fidelity: "svg"`
 
@@ -159,7 +172,25 @@ const icon = await loadSVG("assets/icon.svg", { height: 2, fidelity: "svg" });
 | `fill-rule` | the renderer's own | `nonzero` |
 | `height` / `width` / `point` apply to | the drawn shapes | the `viewBox` |
 
-Stroke widths stay in ecmanim's units; they are not scaled with the picture.
+Stroke widths stay in ecmanim's units; they are not scaled with the picture unless you ask
+for it with `scaleStroke: true`.
+
+### Radial gradients on any mobject
+
+```js
+circle.setFill(WHITE, 1).setRadialGradient([WHITE, "#0033ff"], { focus: [0.3, 0.7] });
+```
+
+The first color is innermost. `center`, `radius` and `focus` are parts of the bounding box,
+with `[0, 0]` its lower left corner, and `offsets` places the colors between 0 and 1. Canvas
+and SVG output draw it; the 3D camera's depth buffer and the Three.js renderer use the first
+color only.
+
+### One path
+
+`new VMobjectFromSVGPath("M 0 0 L 2 0 L 1 2 Z", config)` makes a mobject from the `d` of a
+`<path>`, in scene units and as it is written. SVG's y axis points down, so a path taken from
+a file is upside down until `flip([1, 0, 0])`.
 
 ### Dashes on any mobject
 
