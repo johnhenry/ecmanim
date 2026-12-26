@@ -36,7 +36,12 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Changed
 
-- `mathTexDvisvgm()` runs the `texCompiler` of the template with its `outputFormat` (#153). Both were recorded and not used, so a template that names another compiler than `latex` was set with latex. Without a template, and with one that names none, nothing changes.
+- `mathTexDvisvgmOrFallback()` warns when LaTeX is installed but failed, before it takes MathJax (#153).
+- TeX runs without shell escape.
+
+### Changed (breaking)
+
+- `mathTexDvisvgm()` runs the `texCompiler` of the template with its `outputFormat` (#153). Both were recorded and not used, so a template that names another compiler than `latex` was set with latex. `{ texCompiler: "xelatex" }` alone is an error now, as in Manim CE: xelatex does not write the default `.dvi`, so add `outputFormat: ".xdv"`. Without a template, and with one that names no compiler, nothing changes.
 
 ### Fixed
 

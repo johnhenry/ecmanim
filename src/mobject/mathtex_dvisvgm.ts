@@ -17,6 +17,8 @@
 import { VGroup } from "./VMobject.ts";
 import { SVGMobject } from "./svg_mobject.ts";
 import { MathTex, initMathTex } from "./mathtex.ts";
+import { WHITE } from "../core/color.ts";
+import { warnOnce } from "../core/warn_once.ts";
 import type { MathTexConfig } from "./mathtex.ts";
 import type { TexTemplate } from "./tex_template.ts";
 
@@ -59,6 +61,9 @@ export interface DvisvgmToolchain {
   dvisvgm: string | null;
   available: boolean;     // true iff (latex||pdflatex) && dvisvgm
 }
+
+/** For every compiler. The document must not run programs, whatever the TeX installation allows. */
+const TEX_FLAGS = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error"];
 
 /** The engines a template may name as `texCompiler`. */
 const COMPILERS = ["latex", "pdflatex", "xelatex", "lualatex", "luatex"];
@@ -196,7 +201,7 @@ export async function texToSVGViaDvisvgm(
     let svgSource: string; // path to the dvi or pdf dvisvgm will read
     if (compiler) {
       const r = await runProcess(cp, compilerPath, [
-        ...compiler.args, "-interaction=nonstopmode", "-halt-on-error", jobname + ".tex",
+        ...compiler.args, ...TEX_FLAGS, jobname + ".tex",
       ], work);
       svgSource = path.join(work, jobname + compiler.ext);
       if (r.code !== 0 || !fs.existsSync(svgSource)) {
@@ -204,7 +209,7 @@ export async function texToSVGViaDvisvgm(
       }
     } else if (tc.latex) {
       const r = await runProcess(cp, tc.latex, [
-        "-interaction=nonstopmode", "-halt-on-error", jobname + ".tex",
+        ...TEX_FLAGS, jobname + ".tex",
       ], work);
       const dvi = path.join(work, jobname + ".dvi");
       if (r.code !== 0 || !fs.existsSync(dvi)) {
@@ -214,7 +219,7 @@ export async function texToSVGViaDvisvgm(
     } else {
       // pdflatex -> PDF; dvisvgm reads PDF with --pdf.
       const r = await runProcess(cp, tc.pdflatex!, [
-        "-interaction=nonstopmode", "-halt-on-error", jobname + ".tex",
+        ...TEX_FLAGS, jobname + ".tex",
       ], work);
       const pdf = path.join(work, jobname + ".pdf");
       if (r.code !== 0 || !fs.existsSync(pdf)) {
@@ -287,6 +292,7 @@ export async function mathTexDvisvgm(
 /**
  * Try the dvisvgm (real TeX) backend; if the toolchain isn't installed (or any
  * render error occurs), gracefully fall back to a normal MathTex (MathJax).
+ * Warns once per cause when TeX is there and the formula or the template failed.
  * Always resolves to an animatable VGroup-derived mobject.
  */
 export async function mathTexDvisvgmOrFallback(
@@ -295,7 +301,11 @@ export async function mathTexDvisvgmOrFallback(
 ): Promise<MathTexDvisvgm | MathTex> {
   try {
     return await mathTexDvisvgm(tex, config);
-  } catch {
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? error);
+    if (isNode() && !reason.startsWith("TeX toolchain not found")) {
+      warnOnce("dvisvgm-fallback:" + reason, `mathTexDvisvgmOrFallback(): typeset with MathJax instead, because the LaTeX renderer failed. ${reason}`);
+    }
     // Toolchain missing or render failed — degrade to the MathJax path. Note
     // MathTex is synchronous but requires initMathTex(); callers that use this
     // fallback should ensure `await initMathTex()` has run.
@@ -312,13 +322,14 @@ export interface MathTexFactoryConfig extends MathTexConfig {
 /**
  * Typeset `tex` with the renderer you choose. It waits for MathJax by itself.
  * With `renderer: "latex"` and no LaTeX or dvisvgm installed it throws; for a
- * fallback to MathJax see {@link mathTexDvisvgmOrFallback}.
+ * fallback to MathJax see {@link mathTexDvisvgmOrFallback}. White when no
+ * color is given, with either renderer.
  */
 export async function mathTex(tex: string, config: MathTexFactoryConfig & { renderer: "latex" }): Promise<MathTexDvisvgm>;
 export async function mathTex(tex: string, config?: MathTexFactoryConfig & { renderer?: "mathjax" }): Promise<MathTex>;
 export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): Promise<MathTex | MathTexDvisvgm> {
   const { renderer = "mathjax", ...rest } = config;
-  if (renderer === "latex") return mathTexDvisvgm(tex, rest);
+  if (renderer === "latex") return mathTexDvisvgm(tex, { ...rest, color: rest.color ?? (rest.fillColor == null ? WHITE : undefined) });
   if (renderer !== "mathjax") throw new TypeError(`mathTex: renderer must be "mathjax" or "latex", got ${JSON.stringify(renderer)}.`);
   await initMathTex();
   return new MathTex(tex, rest);

@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MathTex, MathTexDvisvgm, TexFontTemplates, TexTemplate, TexTemplateLibrary, mathTex, texToSVGViaDvisvgm } from "../src/node.ts";
+import { MathTex, MathTexDvisvgm, TexFontTemplates, TexTemplate, TexTemplateLibrary, initMathTex, mathTex, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm } from "../src/node.ts";
 
 /** Runs `f` and gives back what was warned. */
 const warned = (f: () => void): string[] => {
@@ -78,7 +78,11 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
   const program = (name: string, script: string) => { writeFileSync(join(dir, name), "#!/bin/sh\n" + script); chmodSync(join(dir, name), 0o755); };
   const compiler = (name: string, ext: string) => program(name, `echo "${name} $*" >> "${log}"\ncase "$*" in *format=pdf*) e=pdf;; *) e=${ext};; esac\necho x > "eq.$e"\n`);
   process.env.TMPDIR = dir;
-  process.env.PATH = dir + ":" + old.PATH;
+  // Nothing else on the PATH: the machine may have a real TeX. The lookup itself needs `which`.
+  const which = (old.PATH ?? "").split(":").map((d) => join(d, "which")).find((f) => existsSync(f));
+  assert.ok(which, "this test needs `which`");
+  symlinkSync(which, join(dir, "which"));
+  process.env.PATH = dir;
   try {
     program("dvisvgm", `echo "dvisvgm $*" >> "${log}"\nwhile [ "$1" != -o ]; do shift; done\necho '<svg><path d="M0 0H1V1Z"/></svg>' > "$2"\n`);
     compiler("latex", "dvi"); compiler("lualatex", "dvi"); compiler("xelatex", "xdv");
@@ -88,7 +92,7 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
       assert.ok(mob instanceof MathTexDvisvgm && mob.submobjects.length === 1);
       return readFileSync(log, "utf-8").trim().split("\n");
     };
-    const rest = "-interaction=nonstopmode -halt-on-error eq.tex";
+    const rest = "-no-shell-escape -interaction=nonstopmode -halt-on-error eq.tex";
     assert.equal((await run())[0], "latex " + rest);
     assert.deepEqual(await run(), [""], "from the cache");
     const x = await run({ texTemplate: TexTemplateLibrary.ctex });
@@ -102,8 +106,31 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     assert.match(l[1], /^dvisvgm --pdf .*eq\.pdf$/);
     await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "sh" }) }), /texCompiler must be one of/);
     await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }), /outputFormat cannot be "\.dvi"/);
+    // White like MathTex, unless a color is given.
+    const color = async (config: any) => ((await mathTex("x^2", { renderer: "latex", ...config })).submobjects[0] as any).fillColor.toHex().toLowerCase();
+    assert.equal(await color({}), "#ffffff");
+    assert.equal(await color({ color: "#ff0000" }), "#ff0000");
+    assert.equal(await color({ fillColor: "#00ff00" }), "#00ff00");
+    // The fallback says why, once, when TeX is there.
+    await initMathTex();
+    const said: string[] = [], warn = console.warn;
+    console.warn = (m: string) => { said.push(m); };
+    try {
+      for (let i = 0; i < 2; i++) assert.ok(await mathTexDvisvgmOrFallback("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }) instanceof MathTex);
+      assert.equal(said.length, 1);
+      assert.match(said[0], /MathJax instead.*outputFormat cannot be "\.dvi"/);
+      rmSync(join(dir, "dvisvgm"));
+      assert.ok(await mathTexDvisvgmOrFallback("x") instanceof MathTex);
+      assert.equal(said.length, 1, "no TeX is what the fallback is for");
+    } finally { console.warn = warn; }
+    program("dvisvgm", "");
+    // Without latex, pdflatex steps in.
+    rmSync(join(dir, "latex"));
+    compiler("pdflatex", "pdf");
+    writeFileSync(log, "");
+    await assert.rejects(texToSVGViaDvisvgm("z"), /dvisvgm failed/);
+    assert.equal(readFileSync(log, "utf-8").trim(), "pdflatex " + rest);
     rmSync(join(dir, "xelatex"));
-    process.env.PATH = dir + ":/usr/bin:/bin";
     await assert.rejects(texToSVGViaDvisvgm("y", { texTemplate: TexTemplateLibrary.ctex }), /TeX toolchain not found \(missing xelatex\)/);
   } finally {
     process.env.PATH = old.PATH;
