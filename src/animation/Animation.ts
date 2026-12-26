@@ -8,6 +8,7 @@ import * as V from "../core/math/vector.ts";
 import { pathAlongArc, straightPath, type PathFunc } from "../core/math/paths.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc } from "../core/types.ts";
+import { atLeast, forEachCopied } from "./copied_points.ts";
 
 /** Configuration accepted by Animation constructors. */
 export interface AnimationConfig {
@@ -764,12 +765,13 @@ export class FadeIn extends Animation {
   }
 
   protected fadeMember(m: any, i: number, a: number): void {
+    const start = atLeast(this.startPoints[i], m.points.length);
+    const final = atLeast(this.finalPoints[i], m.points.length);
+    if (!start || !final) return;
     const t = this.targetOpacities[i];
     m.fillOpacity = t.fill * a;
     m.strokeOpacity = t.stroke * a;
     m.opacity = t.op;
-    const start = this.startPoints[i];
-    const final = this.finalPoints[i];
     for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], final[j], a);
   }
 
@@ -863,13 +865,11 @@ export class FadeOut extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       const s = this.startOpacities[i];
       m.fillOpacity = s.fill * (1 - alpha);
       m.strokeOpacity = s.stroke * (1 - alpha);
-      const start = this.startPoints[i];
-      const end = this.endPoints[i];
+      const end = atLeast(this.endPoints[i], m.points.length)!;
       for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], end[j], alpha);
     });
   }
@@ -881,12 +881,10 @@ export class FadeOut extends Animation {
     // invisible, but a later FadeIn re-showing the same mobject would
     // otherwise capture opacity 0 as its target and animate to invisible
     // (found by the D3 circle-packing port's zoom-out label restore).
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       const s = this.startOpacities[i];
       m.fillOpacity = s.fill;
       m.strokeOpacity = s.stroke;
-      const start = this.startPoints[i];
       for (let j = 0; j < m.points.length; j++) m.points[j] = [...start[j]];
     });
     this.finished = true;

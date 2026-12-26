@@ -5,6 +5,7 @@
 // mobject's points from that recorded state in interpolateMobject(alpha).
 
 import { Animation, endAlpha } from "./Animation.ts";
+import { forEachCopied } from "./copied_points.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -184,9 +185,7 @@ export class GrowFromPoint extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const final = this.finalPoints[i];
+    forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
       // p = point + (final - point) * alpha  (scale about the grow point).
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), alpha));
@@ -270,9 +269,7 @@ export class ShrinkToCenter extends Animation {
 
   interpolateMobject(alpha: number): void {
     const s = 1 - alpha; // scale 1 -> 0
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
       }
@@ -321,9 +318,7 @@ export class Rotating extends Animation {
 
   interpolateMobject(alpha: number): void {
     const angle = this.radians * alpha;
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
       }
@@ -354,9 +349,7 @@ export class Rotate extends Animation {
 
   interpolateMobject(alpha: number): void {
     const angle = this.angle * alpha;
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
       }
@@ -439,9 +432,7 @@ export class Indicate extends Animation {
 
   interpolateMobject(alpha: number): void {
     const s = 1 + (this.scaleFactor - 1) * alpha;
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
       }
@@ -458,9 +449,8 @@ export class Indicate extends Animation {
 
   finish(): this {
     // Restore original geometry and colors.
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      m.points = this.startPoints[i].map((p: number[]) => [...p]);
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      if (m.points.length) m.points = start.map((p) => [...p]); // a Transform into a group empties it
       const c = this.startColors[i];
       m.color = c.color;
       if (m.strokeColor != null) m.strokeColor = c.strokeColor;
@@ -633,9 +623,7 @@ export class Wiggle extends Animation {
     const angle = this.rotationAngle * wiggle;
     const scaleAbout = this.scaleAboutPoint ?? this.center;
     const rotateAbout = this.rotateAboutPoint ?? this.center;
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         const scaled = V.add(scaleAbout, V.scale(V.sub(start[j], scaleAbout), s));
         m.points[j] = V.add(rotateAbout, V.rotateVector(V.sub(scaled, rotateAbout), angle, this.axis));
@@ -644,9 +632,8 @@ export class Wiggle extends Animation {
   }
 
   finish(): this {
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      m.points = this.startPoints[i].map((p: number[]) => [...p]);
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      if (m.points.length) m.points = start.map((p) => [...p]); // a Transform into a group empties it
     });
     this.finished = true;
     return this;
@@ -867,9 +854,7 @@ export class FocusOn extends Animation {
       this.circle.strokeOpacity = o.stroke * alpha;
       return;
     }
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
       }

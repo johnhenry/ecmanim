@@ -14,6 +14,7 @@ import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Vec3 } from "../core/types.ts";
+import { forEachCopied } from "./copied_points.ts";
 
 /** Config accepted by the passing-flash animations. */
 export interface PassingFlashConfig extends AnimationConfig {
@@ -223,8 +224,7 @@ export class ApplyWave extends Animation {
     const waveFunc = this.waveFunc;
     if (waveFunc) {
       const lower = alpha * (1 + this.timeWidth) - this.timeWidth;
-      this.mobject.getFamily().forEach((m: any, i: number) => {
-        const start = this.startPoints[i];
+      forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
         for (let j = 0; j < m.points.length; j++) {
           const relative = (V.dot(start[j], propAxis) - this.axisMin) / this.axisSpan;
           const nudge = this.amplitude * rippleWave((relative - lower) / this.timeWidth, this.ripples!, waveFunc);
@@ -237,9 +237,7 @@ export class ApplyWave extends Animation {
     const env = rf.thereAndBack(alpha);
     // The wave crest position sweeps across the mobject as alpha advances.
     const phaseShift = alpha * V.TAU * this.timeWidth;
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         const p = start[j];
         const s = (V.dot(p, propAxis) - this.axisMin) / this.axisSpan;
@@ -251,9 +249,8 @@ export class ApplyWave extends Animation {
 
   finish(): this {
     // Restore exactly to the original geometry.
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      m.points = this.startPoints[i].map((p: number[]) => [...p]);
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      if (m.points.length) m.points = start.map((p) => [...p]); // a Transform into a group empties it
     });
     this.finished = true;
     return this;
@@ -320,6 +317,7 @@ export class Blink extends Animation {
     const on = this._visibleAt(alpha);
     this.mobject.getFamily().forEach((m: any, i: number) => {
       const s = this.startOpacities[i];
+      if (!s) return; // added since, by an animation at the same time (#375)
       const f = on ? 1 : 0;
       m.fillOpacity = s.fill * f;
       m.strokeOpacity = s.stroke * f;
@@ -331,6 +329,7 @@ export class Blink extends Animation {
     // Restore full visibility (unless hideAtEnd) at the end of the blink.
     this.mobject.getFamily().forEach((m: any, i: number) => {
       const s = this.startOpacities[i];
+      if (!s) return; // added since, by an animation at the same time (#375)
       const f = this.hideAtEnd ? 0 : 1;
       m.fillOpacity = s.fill * f;
       m.strokeOpacity = s.stroke * f;
