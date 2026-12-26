@@ -98,7 +98,7 @@ export type {
   VideoMetaInput, MetaSection, Chapter, ProvenanceInput, ResolvedIIIFVideo,
 } from "./metadata.ts";
 export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
-export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.ts";
+export { ThreeDScene, ThreeDCamera, ThreeDAxes, SpecialThreeDScene } from "./scene/three_d.ts";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.ts";
 export type { CameraStop } from "./scene/moving_camera_scene.ts";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.ts";

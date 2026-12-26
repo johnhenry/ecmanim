@@ -13,8 +13,8 @@ import { VGroup } from "../mobject/VMobject.ts";
 import type { VMobject } from "../mobject/VMobject.ts";
 import { NumberLine, makeTickRange, makeAxesLabel } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
-import { Surface } from "../mobject/surface.ts";
-import type { SurfaceConfig } from "../mobject/surface.ts";
+import { Sphere, Surface } from "../mobject/surface.ts";
+import type { SphereConfig, SurfaceConfig } from "../mobject/surface.ts";
 import * as V from "../core/math/vector.ts";
 import { smooth } from "../animation/rate_functions.ts";
 import type { ColorLike, RateFunc } from "../core/types.ts";
@@ -49,6 +49,13 @@ export interface CameraOrientation {
   zoom?: number;
   focalDistance?: number;
   frameCenter?: number[];
+}
+
+/** ManimGL's Euler angles in radians: `theta` is 0, not -PI / 2, for the plain front view of the xy-plane. */
+export interface EulerAngles {
+  theta?: number | null;
+  phi?: number | null;
+  gamma?: number | null;
 }
 
 export class ThreeDCamera extends Camera {
@@ -201,6 +208,41 @@ export class ThreeDCamera extends Camera {
   /** Add `dGamma` radians to the roll (GL `increment_gamma`). */
   incrementGamma(dGamma: number): this { this.gamma += dGamma; return this; }
 
+  /**
+   * GL `set_euler_angles(theta, phi, gamma)`, in radians; an angle left out
+   * stays. These are **ManimGL's angles**: its `theta` is 0 in the plain front
+   * view, where `theta` here, as in Manim CE, is -PI / 2. So this sets the
+   * field `theta` to `theta - PI / 2`. `phi` and `gamma` are the same in both.
+   */
+  setEulerAngles({ theta, phi, gamma }: EulerAngles = {}): this {
+    return this.setOrientation({
+      theta: theta != null ? theta - 90 * V.DEGREES : undefined,
+      phi: phi ?? undefined,
+      gamma: gamma ?? undefined,
+    });
+  }
+
+  /**
+   * GL `reorient(theta_degrees, phi_degrees, gamma_degrees, center, height)`:
+   * {@link setEulerAngles} in **degrees**, with `center` for `frameCenter` and
+   * `height` for how much of the world the frame shows from top to bottom.
+   * Leave out an argument, or give null, to keep what is set. `height` sets
+   * `zoom` to `frameHeight / height`; the focal distance stays, while ManimGL's
+   * goes with the height.
+   */
+  reorient(
+    thetaDegrees?: number | null, phiDegrees?: number | null, gammaDegrees?: number | null,
+    center?: number[] | null, height?: number | null,
+  ): this {
+    if (height != null && !(height > 0)) throw new RangeError(`ThreeDCamera.reorient: height must be more than 0, got ${height}`);
+    const radians = (d?: number | null): number | null => (d == null ? null : d * V.DEGREES);
+    this.setEulerAngles({ theta: radians(thetaDegrees), phi: radians(phiDegrees), gamma: radians(gammaDegrees) });
+    return this.setOrientation({
+      frameCenter: center != null ? [center[0], center[1], center[2] ?? 0] : undefined,
+      zoom: height != null ? this.frameHeight / height : undefined,
+    });
+  }
+
   setOrientation({ phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation = {}): this {
     if (phi != null) this.phi = phi;
     if (theta != null) this.theta = theta;
@@ -258,6 +300,15 @@ export class ThreeDScene extends Scene {
 
   setCameraOrientation(opts: CameraOrientation = {}): this {
     this.camera.setOrientation(opts);
+    return this;
+  }
+
+  /** ManimGL's `frame.reorient(theta, phi, gamma, center, height)`, in degrees: see {@link ThreeDCamera.reorient}. */
+  reorient(
+    thetaDegrees?: number | null, phiDegrees?: number | null, gammaDegrees?: number | null,
+    center?: number[] | null, height?: number | null,
+  ): this {
+    this.camera.reorient(thetaDegrees, phiDegrees, gammaDegrees, center, height);
     return this;
   }
 
@@ -466,6 +517,57 @@ export class ThreeDScene extends Scene {
       this._illusionOn && [this._illusionRate, this._illusionTime, this._illusionOriginPhi, this._illusionOriginTheta],
       this._depthSort,
     ]);
+  }
+}
+
+/** Options of {@link SpecialThreeDScene}. Each replaces the default for the keys it has. */
+export interface SpecialThreeDSceneConfig extends SceneConfig {
+  threeDAxesConfig?: ThreeDAxesConfig;
+  sphereConfig?: SphereConfig;
+  defaultAngledCameraPosition?: CameraOrientation;
+}
+
+/**
+ * CE `SpecialThreeDScene`: a {@link ThreeDScene} with a default camera position
+ * and with settings for axes and spheres. A subclass can change them by setting
+ * the fields, for example `sphereConfig = { radius: 1 }`.
+ *
+ * Not taken from CE: `cut_axes_at_radius`, which cuts the axes in pieces for
+ * its painter's algorithm, and `low_quality_config`.
+ */
+export class SpecialThreeDScene extends ThreeDScene {
+  /** For {@link getAxes}: thin axes with longer ticks at 0, 1 and 2. */
+  threeDAxesConfig: ThreeDAxesConfig;
+  /** For {@link getSphere}: radius 2 and a resolution of 24 by 48. */
+  sphereConfig: SphereConfig;
+  /** 70 degrees from the z-axis, theta -110 degrees. */
+  defaultAngledCameraPosition: CameraOrientation;
+
+  constructor(config: SpecialThreeDSceneConfig = {}) {
+    super(config);
+    this.threeDAxesConfig = { axisConfig: { strokeWidth: 2, numbersWithElongatedTicks: [0, 1, 2] }, ...config.threeDAxesConfig };
+    this.sphereConfig = { radius: 2, resolution: [24, 48], ...config.sphereConfig };
+    this.defaultAngledCameraPosition = { phi: 70 * V.DEGREES, theta: -110 * V.DEGREES, ...config.defaultAngledCameraPosition };
+  }
+
+  /** CE `get_axes()`: a `ThreeDAxes` with `threeDAxesConfig`. It is not added to the scene. */
+  getAxes(): ThreeDAxes {
+    return new ThreeDAxes(this.threeDAxesConfig);
+  }
+
+  /** CE `get_sphere(**kwargs)`: a `Sphere` with `sphereConfig`, and `config` over it. It is not added to the scene. */
+  getSphere(config: SphereConfig = {}): Sphere {
+    return new Sphere({ ...this.sphereConfig, ...config });
+  }
+
+  /** CE `get_default_camera_position()`: a copy of `defaultAngledCameraPosition`, in the form `moveCamera()` takes. */
+  getDefaultCameraPosition(): CameraOrientation {
+    return { ...this.defaultAngledCameraPosition };
+  }
+
+  /** CE `set_camera_to_default_position()`: at once; use `moveCamera(this.getDefaultCameraPosition())` to go there. */
+  setCameraToDefaultPosition(): this {
+    return this.setCameraOrientation(this.defaultAngledCameraPosition);
   }
 }
 
