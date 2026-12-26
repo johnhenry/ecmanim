@@ -80,9 +80,29 @@ void main() {
 }
 `;
 
+// A canvas with alpha holds premultiplied colours. A pass that maps colours
+// (a LUT, tone mapping, sRGB) needs them divided by the alpha, or the edges of
+// everything come out in other colours than its middle.
+const alphaShader = (rgb: string) => ({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: COPY_VERT,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+varying vec2 vUv;
+void main() {
+  vec4 c = texture2D(tDiffuse, vUv);
+  gl_FragColor = vec4(${rgb}, c.a);
+}
+`,
+});
+const UNPREMULTIPLY = "c.a > 0.0 ? c.rgb / c.a : vec3(0.0)";
+const PREMULTIPLY = "c.rgb * c.a";
+const COPY = "c.rgb";
+
 /** Dynamically import exactly the postprocessing modules `config` needs.
- *  Throws a clear error if three isn't installed (it's an optionalDependency). */
-export async function loadPostModules(config: PostProcessingConfig): Promise<PostModules> {
+ *  Throws a clear error if three isn't installed (it's an optionalDependency).
+ *  `clear`: the background is not opaque, see buildComposer(). */
+export async function loadPostModules(config: PostProcessingConfig, clear = false): Promise<PostModules> {
   const base = "three/addons/postprocessing/";
   try {
     const [composerMod, renderMod] = await Promise.all([
@@ -100,7 +120,7 @@ export async function loadPostModules(config: PostProcessingConfig): Promise<Pos
       [!!config.lut, "LUTPass.js", "LUTPass"],
       [!!config.smaa, "SMAAPass.js", "SMAAPass"],
       [!!config.output, "OutputPass.js", "OutputPass"],
-      [!!config.custom?.length, "ShaderPass.js", "ShaderPass"],
+      [!!config.custom?.length || (clear && !!(config.bloom || config.lut || config.output)), "ShaderPass.js", "ShaderPass"],
     ];
     await Promise.all(wants.filter(([need]) => need).map(async ([, file, key]) => {
       const mod: any = await import(/* @vite-ignore */ `${base}${file}`);
@@ -126,7 +146,8 @@ export async function loadPostModules(config: PostProcessingConfig): Promise<Pos
 /** Wire an EffectComposer from already-loaded (or fake) modules. Pure and
  *  synchronous -- everything async (module/LUT loading) happened in
  *  loadPostModules. Pass order: RenderPass, bloom, custom shader passes,
- *  film, glitch, LUT, SMAA, then OutputPass (only when opted in). */
+ *  film, glitch, LUT, SMAA, then OutputPass (only when opted in).
+ *  `clear`: the background is not opaque, so the passes get premultiplied colours. */
 export function buildComposer(
   THREE: any,
   modules: PostModules,
@@ -135,6 +156,7 @@ export function buildComposer(
   camera: any,
   config: PostProcessingConfig,
   size: { width: number; height: number },
+  clear = false,
 ): BuiltComposer {
   const composer = new modules.EffectComposer(glRenderer);
   composer.setSize(size.width, size.height);
@@ -143,14 +165,24 @@ export function buildComposer(
 
   const add = (pass: any) => { composer.addPass(pass); passes.push(pass); };
 
+  /** Add a pass that maps colours. */
+  const addMapping = (pass: any) => {
+    const wrap = clear && modules.ShaderPass;
+    if (wrap) add(new modules.ShaderPass(alphaShader(UNPREMULTIPLY)));
+    add(pass);
+    if (wrap) add(new modules.ShaderPass(alphaShader(PREMULTIPLY)));
+  };
+
   add(new modules.RenderPass(scene, camera));
 
+  let bloom: any;
   if (config.bloom && modules.UnrealBloomPass) {
     const b = config.bloom;
-    add(new modules.UnrealBloomPass(
+    bloom = new modules.UnrealBloomPass(
       new THREE.Vector2(size.width, size.height),
       b.strength ?? 1.0, b.radius ?? 0.4, b.threshold ?? 0.85,
-    ));
+    );
+    add(bloom);
   }
 
   for (const c of config.custom ?? []) {
@@ -187,13 +219,16 @@ export function buildComposer(
 
   if (config.lut && modules.LUTPass && modules.lutTexture) {
     const pass = new modules.LUTPass({ lut: modules.lutTexture, intensity: config.lut.intensity ?? 1 });
-    add(pass);
+    addMapping(pass);
   } else if (config.lut?.texture && modules.LUTPass) {
-    add(new modules.LUTPass({ lut: config.lut.texture, intensity: config.lut.intensity ?? 1 }));
+    addMapping(new modules.LUTPass({ lut: config.lut.texture, intensity: config.lut.intensity ?? 1 }));
   }
 
   if (config.smaa && modules.SMAAPass) add(new modules.SMAAPass());
-  if (config.output && modules.OutputPass) add(new modules.OutputPass());
+  if (config.output && modules.OutputPass) addMapping(new modules.OutputPass());
+
+  // The bloom pass is opaque when it draws to the canvas itself.
+  if (clear && passes.at(-1) === bloom && modules.ShaderPass) add(new modules.ShaderPass(alphaShader(COPY)));
 
   let elapsed = 0;
   return {
