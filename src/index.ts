@@ -161,7 +161,7 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
-export type { AxisLineOptions, AxisLabelOptions } from "./mobject/coordinate_systems.ts";
+export type { AxisLineOptions, AxisLabelOptions, SecantSlopeParts } from "./mobject/coordinate_systems.ts";
 export type { NumberLineConfig, NumberFormat, NumberLabelConstructor, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";

@@ -769,6 +769,13 @@ Not ported: CE's minus-sign alignment
 - `getTangentLine(x, graph, { length = 5, color })` returns a line centred on the graph
   at `x`, at the tangent's on-screen angle.
 
+- `getRiemannRectangles(graph, { dx, color, ... })` takes CE's options too. For what CE draws by
+  default: `{ dx: 0.1, color: [BLUE, GREEN], gradient: true, strokeColor: BLACK, showSignedArea:
+  true, widthScaleFactor: 1.001 }`. `boundedGraph` measures from another graph, and `blend` gives
+  the borders the color of the rectangle.
+- `getSecantSlopeGroup(x, graph, { dx, dxLabel, dyLabel, includeSecantLine })` returns a group
+  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`.
+
 **Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
 curve when the x and y unit sizes differ.
