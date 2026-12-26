@@ -140,11 +140,11 @@ export class ChangeSpeed extends Animation {
   }
 
   /** @internal */
-  _enterScene(scene: any): void { this.wrapped._enterScene?.(scene); }
+  _enterScene(scene: any, again = false): void { this.wrapped._enterScene?.(scene, again); }
   /** @internal */
-  get _handsOver(): boolean { return this.wrapped?._handsOver === true; }
+  get _inner(): any { return this.wrapped; }
   /** @internal */
-  _rewind(): void { this.wrapped._rewind(); }
+  _rewind(): void { if (this.wrapped._rewind) this.wrapped._rewind(); else this.wrapped.interpolate(0); }
 
   begin(): this {
     this.started = true;

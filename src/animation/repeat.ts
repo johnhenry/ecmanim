@@ -9,6 +9,8 @@
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { activeSwap } from "./hand_over.ts";
+import type { Swap } from "./hand_over.ts";
 
 export interface RepeatConfig extends AnimationConfig {
   /** Number of times the wrapped animation plays. Must be a finite integer >= 1. */
@@ -67,11 +69,17 @@ export class Repeat extends Animation {
   }
 
   /** @internal */
-  _enterScene(scene: any): void { this.animation._enterScene?.(scene); }
+  _enterScene(scene: any, again = false): void { this.animation._enterScene?.(scene, again); }
+  /** @internal What ends when this ends (hand_over.ts): nothing when it is played backwards at the end. */
+  get _inner(): any { return this._endsAtStart() ? undefined : this.animation; }
+  /** @internal Played backwards at the end, a matching transform leaves its source. */
+  get _swap(): Swap | undefined {
+    const swap = activeSwap(this.animation);
+    return swap?.own ? { source: swap.source, target: swap.source, own: true } : undefined;
+  }
+  private _endsAtStart(): boolean { return !!this.cycles?.at(-1)?.reversed; }
   /** @internal */
-  get _handsOver(): boolean { return this.animation?._handsOver === true; }
-  /** @internal */
-  _rewind(): void { this.animation._rewind(); }
+  _rewind(): void { if (this.animation._rewind) this.animation._rewind(); else this.animation.interpolate(0); }
 
   begin(): this {
     this.started = true;
