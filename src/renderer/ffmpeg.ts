@@ -125,6 +125,20 @@ export function writeToStream(stream: any, buf: any): Promise<void> {
   });
 }
 
+// The open encoders of this thread. One exit listener stops them all: with one
+// each, more than 10 renders at once print a MaxListenersExceededWarning (#347).
+const openEncoders = new Set<() => void>();
+const stopEncoders = () => {
+  for (const stop of openEncoders) { try { stop(); } catch { /* the others too */ } }
+};
+function addOpenEncoder(stop: () => void): void {
+  if (openEncoders.size === 0) process.on("exit", stopEncoders);
+  openEncoders.add(stop);
+}
+function removeOpenEncoder(stop: () => void): void {
+  if (openEncoders.delete(stop) && openEncoders.size === 0) process.off("exit", stopEncoders);
+}
+
 // A streaming, atomic encoder. Attach lifecycle listeners immediately: ffmpeg
 // can fail while construct() is still running or while a raw frame is writing.
 // The completion promise resolves with an error rather than rejecting before
@@ -139,7 +153,7 @@ export function createFfmpegEncoder(opts: any) {
   let finished = false;
   // process.exit() in a scene, or a worker that ends early: nobody calls abort().
   const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
-  process.once("exit", onExit);
+  addOpenEncoder(onExit);
   // In a worker of renderParallel(), ffmpeg does not keep the thread alive between
   // two frames, so a worker whose scene waits for something that never comes can
   // end, and be noticed. Any other render must live on: its scene may wait for
@@ -153,7 +167,7 @@ export function createFfmpegEncoder(opts: any) {
   const closed = new Promise<Error | undefined>((resolve) => {
     ff.once("close", (code) => {
       exited = true;
-      process.off("exit", onExit);
+      removeOpenEncoder(onExit);
       if (code !== 0) error ??= new Error("ffmpeg partial exited " + code);
       resolve(error);
     });

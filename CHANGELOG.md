@@ -43,6 +43,7 @@ compatibility rules" section of `AGENTS.md`.
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`. An `A.mov` that is there already is replaced, and an old `A.webm` stays. `ecmanim render` prints a note when the file has another name than the one given with `-o`.
 - `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
+- More than 10 renders at once in one process no longer print a `MaxListenersExceededWarning` (#347).
 
 ## 0.21.1 — 2026-12-25
 
