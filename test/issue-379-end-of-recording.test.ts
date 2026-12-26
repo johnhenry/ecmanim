@@ -43,7 +43,11 @@ window.ready = true;
 
 test("a recording on a slow page is whole and says how long it is", async (t) => {
   const b = await launchBrowser();
-  if (!b.ok) { t.skip(b.reason); return; }
+  if (!b.ok) {
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
+    t.skip(b.reason);
+    return;
+  }
   const server = await startSourceServer({ "/": { body: html, type: "text/html" } });
   try {
     const page = await b.browser.newPage();

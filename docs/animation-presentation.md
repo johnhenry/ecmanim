@@ -36,7 +36,9 @@ Two more places reuse this same matching engine:
   `oldCode` stays in the scene and is the new code: its lines, tokens and source are those of
   `newCode`, so highlight, move or fade out `oldCode`, and make the next `oldCode.diffTo(...)`
   when this one has been played. `newCode` is not in the scene; it shows only when you add it.
-  Line numbers stay as they are.
+  Line numbers stay as they are. In a `Succession`, `oldCode.animate` works out its target when it
+  is written, so `new Succession([oldCode.diffTo(newCode), oldCode.animate.shift(UP)])` moves from
+  where the old tokens were; play the two one after the other instead.
 - **`scene.autoAnimateToNextSection(name, buildNext, config?)`** — an opt-in
   Reveal.js Auto-Animate-style section transition. `buildNext()` mutates
   `this.mobjects` into the next section's state (moves, additions, removals);

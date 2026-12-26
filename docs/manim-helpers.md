@@ -787,7 +787,9 @@ the browser set a font first (`setDefaultFont`). Sizes are in scene units; Manim
 the range is shown beyond the end of the line. The picture depends on the tracker's value
 alone, so a slider is as seek-safe as its tracker. To turn it use `angle`: the name and the
 value stay upright then, while `rotate()` later turns the name and not the value. With a
-logarithmic line (`numberLineConfig: { scaling: new LogBase(10) }`) range and value must be above 0. It is not a control for the mouse.
+logarithmic line (`numberLineConfig: { scaling: new LogBase(10) }`) range and value must be above 0;
+give the range a step or set `addTickLabels: false`, because 1 to 1000 has 1000 labels otherwise.
+It is not a control for the mouse.
 
 Not ported: CE's minus-sign alignment
 ([#138](https://github.com/johnhenry/ecmanim/issues/138)).

@@ -46,7 +46,11 @@ window.ready = true;
 
 test("a sound starts with its picture, however slow the page is", async (t) => {
   const b = await launchBrowser();
-  if (!b.ok) { t.skip(b.reason); return; }
+  if (!b.ok) {
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
+    t.skip(b.reason);
+    return;
+  }
   const server = await startSourceServer({
     "/": { body: html, type: "text/html" },
     "/beep.wav": { body: tone(0.3, 1000), type: "audio/wav" },
