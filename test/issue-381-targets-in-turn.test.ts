@@ -89,3 +89,16 @@ test("the cache key sees a function that only matters at its turn", async () => 
   assert.equal(await key(1), await key(1));
   assert.notEqual(await key(1), await key(2));
 });
+
+test("two functions that differ only in a captured value never share a clip", async () => {
+  const last = async (second: (a: any) => any) => {
+    const s = scene(), a = new E.Line([0, -1, 0], [0, 1, 0]);
+    await s.play(new E.Succession([new E.Rotate(a, 1, q), second(a)]));
+    return s.playRecords.at(-1);
+  };
+  // Their text is the same, and so is what they do to the line as written.
+  const pointwise = (k: number) => (a: any) => new E.ApplyPointwiseFunction((p: number[]) => [p[0] * k, p[1], 0], a, q);
+  assert.equal((await last(pointwise(2))).uncached, true);
+  assert.equal((await last(pointwise(3))).uncached, true);
+  assert.ok(!(await last((a) => new E.ApplyMatrix([[2, 0], [0, 1]], a, q))).uncached, "a matrix can be read");
+});

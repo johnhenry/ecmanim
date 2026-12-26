@@ -673,7 +673,9 @@ const eq = await mathTex("x^2", { renderer: "latex", texTemplate: TexFontTemplat
 `"mathjax"`, the default, gives a `MathTex`; `"latex"` gives a `MathTexDvisvgm`, and throws when
 LaTeX or `dvisvgm` is not installed. `mathTexDvisvgmOrFallback` falls back to MathJax, and warns
 when LaTeX is there but failed. The formula has the `color`, white by default, except
-what `\textcolor` colors in it, as in CE. TeX runs without shell escape. The
+what `\textcolor` colors in it, as in CE. That holds for `mathTex` only: `mathTexDvisvgm` and
+`mathTexDvisvgmOrFallback` are black without a `color`, a `color` there also covers `\textcolor`,
+and with PDF output they draw fraction bars black and thin whatever the `color`. TeX runs without shell escape. The
 compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
 with its `outputFormat`. Without `latex`, the default, `pdflatex` is taken. `luatex` is plain TeX,
 which knows neither `\documentclass` nor `\[`, so it needs a template with a `body` that does

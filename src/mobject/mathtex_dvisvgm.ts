@@ -264,7 +264,8 @@ export class MathTexDvisvgm extends VGroup {
 /**
  * Async factory: render `tex` with the TeX toolchain and build VMobjects from
  * the resulting SVG (reusing SVGMobject's path parser). Sizes by
- * `config.fontSize` (default 0.7, matching MathTex).
+ * `config.fontSize` (default 0.7, matching MathTex). Black when no color is given.
+ * From a PDF, fraction bars stay black and thin; {@link mathTex} colors and scales them.
  *
  * @throws the toolchain-not-found error from texToSVGViaDvisvgm when latex/
  *         dvisvgm are unavailable. Use `mathTexDvisvgmOrFallback` to degrade to
@@ -277,7 +278,7 @@ export async function mathTexDvisvgm(
   return fromSVG(tex, await texToSVGViaDvisvgm(tex, config), config);
 }
 
-function fromSVG(tex: string, svg: string, config: MathTexConfig): MathTexDvisvgm {
+function fromSVG(tex: string, svg: string, config: MathTexConfig, scaleStroke = false): MathTexDvisvgm {
   const fontSize = config.fontSize ?? 0.7;
   const svgMob = new SVGMobject(svg, {
     height: fontSize,
@@ -285,6 +286,7 @@ function fromSVG(tex: string, svg: string, config: MathTexConfig): MathTexDvisvg
     fillColor: config.fillColor as any,
     strokeColor: config.strokeColor as any,
     point: config.point,
+    scaleStroke,
   });
   const mob = new MathTexDvisvgm(tex, svgMob);
   if (config.point) mob.moveTo(config.point);
@@ -306,8 +308,8 @@ export async function mathTexDvisvgmOrFallback(
     return await mathTexDvisvgm(tex, config);
   } catch (error) {
     const reason = String((error as Error)?.message ?? error);
-    // Of a failed TeX run the lines that say what is wrong, not the whole log.
-    const errors = reason.split("\n").filter((l) => l.startsWith("!"));
+    // Of a failed TeX run the lines that say what is wrong ("! ...") and where ("l.7 ..."), not the whole log.
+    const errors = reason.split("\n").filter((l) => /^(!|l\.\d)/.test(l));
     const why = errors.length ? [reason.split("\n")[0], ...errors].join(" ") : reason.slice(0, 300);
     if (isNode() && !reason.startsWith("TeX toolchain not found")) {
       warnOnce("dvisvgm-fallback:" + reason, `mathTexDvisvgmOrFallback(): typeset with MathJax instead, because the LaTeX renderer failed. ${why}`);
@@ -344,7 +346,7 @@ export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): P
     const svg = (await texToSVGViaDvisvgm(tex, rest))
       .replace(/\b(fill|stroke)=(['"])#0{3}(?:0{3})?\2/g, `$1="${hex}"`)
       .replace(/<svg\b/, `<svg fill="${hex}"`);
-    const mob = fromSVG(tex, svg, others);
+    const mob = fromSVG(tex, svg, others, true); // bars from a PDF grow with the formula
     // The outline of the glyphs, as in MathTex; a bar that is a stroke has its color from `base`.
     if (strokeColor != null) for (const m of mob.getFamily() as any[]) if (m.fillOpacity > 0) m.strokeColor = Color.parse(strokeColor);
     return mob;

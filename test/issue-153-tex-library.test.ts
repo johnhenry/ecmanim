@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MathTex, MathTexDvisvgm, TexFontTemplates, TexTemplate, TexTemplateLibrary, initMathTex, mathTex, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm } from "../src/node.ts";
+import { MathTex, MathTexDvisvgm, TexFontTemplates, TexTemplate, TexTemplateLibrary, initMathTex, mathTex, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm } from "../src/node.ts";
 
 /** Runs `f` and gives back what was warned. */
 const warned = (f: () => void): string[] => {
@@ -124,6 +124,14 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     assert.deepEqual((await strokes({})).slice(1), ["none #ffffff", "none #ff0000"]);
     assert.deepEqual((await strokes({ color: "#00ff00" })).slice(1), ["none #00ff00", "none #ff0000"]);
     assert.deepEqual(await strokes({ color: "#00ff00", strokeColor: "#0000ff" }), ["#00ff00 #0000ff", "none #00ff00", "none #ff0000"], "strokeColor is the outline of the glyphs");
+    // The bar grows with the formula; without a stroke in the file nothing has a width.
+    const widths = async (config: any) => (await mathTex("\\frac{1}{2}", { renderer: "latex", ...pdf, ...config })).submobjects.map((m: any) => m.strokeWidth);
+    const [glyph, bar] = await widths({ fontSize: 0.7 });
+    assert.equal(glyph, 0);
+    // 3 high in the file, 0.7 in the scene, which is 8 high on 1080 lines.
+    assert.ok(Math.abs(bar - 0.4 * (0.7 / 3) * (1080 / 8)) < 1e-9, String(bar));
+    assert.ok(Math.abs((await widths({ fontSize: 1.4 }))[1] - 2 * bar) < 1e-9);
+    assert.deepEqual((await mathTexDvisvgm("\\frac{1}{2}", pdf)).submobjects.map((m: any) => m.strokeWidth), [0, 0.4, 4], "mathTexDvisvgm is as it was");
     // The fallback says why, once, when TeX is there.
     await initMathTex();
     const said: string[] = [], warn = console.warn;
@@ -132,9 +140,9 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
       for (let i = 0; i < 2; i++) assert.ok(await mathTexDvisvgmOrFallback("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }) instanceof MathTex);
       assert.equal(said.length, 1);
       assert.match(said[0], /MathJax instead.*outputFormat cannot be "\.dvi"/);
-      program("lualatex", "echo 'This is LuaTeX'; echo '! Undefined control sequence.'; echo 'l.7 more'; exit 1\n");
+      program("lualatex", "echo 'This is LuaTeX'; echo '! Undefined control sequence.'; echo 'l.7 foo'; echo ' more'; exit 1\n");
       await mathTexDvisvgmOrFallback("w", pdf);
-      assert.match(said[1], /lualatex failed: ! Undefined control sequence\.$/);
+      assert.match(said[1], /lualatex failed: ! Undefined control sequence\. l\.7 foo$/);
       said.length = 1;
       rmSync(join(dir, "dvisvgm"));
       assert.ok(await mathTexDvisvgmOrFallback("x") instanceof MathTex);
