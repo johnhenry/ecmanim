@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `TurnInsideOut` and `FlashyFadeIn` from ManimGL (#163).
+
 ### Changed (breaking)
 
 - A value that is not a number is a `TypeError` that names the argument (#387) in the methods and animations listed under Fixed below, in `stretch`, `nextTo` (`buff`), `arrange`, `play()` (`runTime`), `wait()`, and in the number options of the animations, such as `runTime`, `lagRatio`, `pathArc`, `scaleFactor` or `buff`. The same for `NaN` and `Infinity`. The mobject was gone from there on, or the animation had no frames. **A scene in which such a value happened to do no harm stops now.** A string such as `"2"` still counts as a number. Points and directions are not checked. `wait(Infinity, { stopCondition })` and `waitUntil(fn, Infinity)` throw too: give a long finite time, such as `waitUntil(fn, 3600)`.

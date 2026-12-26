@@ -283,3 +283,54 @@ test("CircleIndicate grows by scaleFactor to its full size mid-way and back", as
   near(seen[4][0], 3, 1e-3); near(seen[4][1], 6, 1e-6);
   near(seen[9][0], 2, 1e-3); near(seen[9][1], 0, 1e-6);
 });
+
+import { TurnInsideOut, FlashyFadeIn, VGroup, Text, rate_functions } from "../src/index.ts";
+
+test("TurnInsideOut: the points change places along an arc, and the picture at the end is the same", async () => {
+  const s = new Scene({ fps: 10 });
+  const inner = new Circle().shift([3, 0, 0]);
+  const g = new VGroup(new Square({ sideLength: 2 }), inner);
+  s.add(g);
+  const start = g.submobjects.map((m: any) => m.points.map((p: number[]) => [...p]));
+  const anim = new TurnInsideOut(g, { rateFunc: linear });
+  near(anim.pathArc, Math.PI / 2);
+  anim.begin();
+  anim.interpolate(0.5);
+  // Half of a quarter-circle arc between a point and its opposite number.
+  const p = start[0][1], q = start[0][start[0].length - 2], dx = q[0] - p[0], dy = q[1] - p[1];
+  const bow = Math.tan(Math.PI / 8) / 2;
+  near(g.submobjects[0].points[1][0], (p[0] + q[0]) / 2 + dy * bow, 1e-9);
+  near(g.submobjects[0].points[1][1], (p[1] + q[1]) / 2 - dx * bow, 1e-9);
+  anim.finish();
+  g.submobjects.forEach((m: any, i: number) => {
+    const back = [...m.points].reverse();
+    back.forEach((pt: number[], j: number) => pt.forEach((x, k) => near(x, start[i][j][k], 1e-9)));
+  });
+  new TurnInsideOut(new Text("a")); // no outline: nothing to turn, no error
+});
+
+test("FlashyFadeIn: a fade with a flash along the outlines, which is gone at the end", async () => {
+  const s = new Scene({ fps: 10 });
+  const g = new VGroup(new Square({ fillOpacity: 0.8, strokeWidth: 0 }), new Circle({ fillOpacity: 0.5 }));
+  const anim = new FlashyFadeIn(g, { strokeWidth: 5, fadeLag: 0.5, rateFunc: linear });
+  assert.equal(anim.runTime, 1);
+  const seen: any[] = [];
+  s.frameHandler = async (mobs: any[]) => {
+    const o = anim.outline.submobjects[0];
+    seen.push([mobs.includes(anim.outline), o.fillOpacity, o.strokeWidth, o.strokeStart, o.strokeEnd, g.submobjects[0].fillOpacity]);
+  };
+  await s.play(anim);
+  assert.ok(seen.slice(0, 9).every((x) => x[0] === true && x[1] === 0 && x[2] === 5), JSON.stringify(seen));
+  near(seen[3][5], 0, 1e-9);              // before the lag is over
+  near(seen[7][5], 0.8 * 0.6, 1e-9);      // (0.8 - 0.5) / 0.5 of the way
+  assert.notDeepEqual(seen[2].slice(3, 5), seen[6].slice(3, 5), "the flash moves");
+  assert.deepEqual(s.mobjects, [g]);
+  near((g.submobjects[0] as any).fillOpacity, 0.8);
+  assert.equal((g.submobjects[0] as any).strokeWidth, 0, "the mobject keeps its own stroke");
+  // The default easing of the fade is smooth.
+  const d = new FlashyFadeIn(new Square({ fillOpacity: 1 }));
+  d.begin(); d.interpolate(0.3);
+  near((d.animations[0] as any).mobject.fillOpacity, rate_functions.smooth(0.3), 1e-9);
+  assert.throws(() => new FlashyFadeIn(new Square(), { fadeLag: 1 }), RangeError);
+  assert.notEqual(new FlashyFadeIn(new Square(), { fadeLag: 0.2 })._hashExtra(), new FlashyFadeIn(new Square(), { fadeLag: 0.4 })._hashExtra());
+});
