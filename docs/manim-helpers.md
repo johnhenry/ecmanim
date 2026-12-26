@@ -11,6 +11,23 @@ part of the manim parity work tracked in
 `@johnhenry/ecmanim`, except `withConfig`, which is in `@johnhenry/ecmanim/node` with the
 rest of the config API; names are the camelCase form of the manim name.
 
+## Arguments by name
+
+Python's `Rotate(square, angle=PI, run_time=2)` is `new Rotate(square, PI, { runTime: 2 })`
+here. The name works too, in one options object:
+
+```ts
+new Rotate(square, { angle: PI, runTime: 2 });
+new ScaleInPlace(square, { scaleFactor: 2 });
+square.rotate({ angle: PI / 4, axis: RIGHT }).scale({ scaleFactor: 0.5 }).toEdge(UP, { buff: 0.3 });
+```
+
+The same goes for `setX({ x })`, `setWidth({ width })` and `scaleToFitWidth({ width })`, also for
+the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `setAngle({ angle })` and
+`setLength({ length })` of a line, `ChangeDecimalToValue(d, { targetNumber })` and
+`CountInFrom(d, { sourceNumber })`. In these places, and in the number options of animations, a
+value that is not a number, `NaN` included, is a `TypeError`. Points and directions are not checked.
+
 ## Mobject getters
 
 | Method | Returns |
@@ -277,6 +294,9 @@ alwaysRotate(square, PI / 4);                         // 45 degrees per second
   normalized `direction` at `rate` units per second.
 - `alwaysRotate(mobject, rate = 20 degrees, { axis, aboutPoint })` rotates it at `rate`
   radians per second.
+- An updater is called as `(mobject, dt)`, also when it takes one parameter: in
+  `addUpdater((dt) => …)` the `dt` is the mobject, and arithmetic with it gives `NaN`. Write
+  `addUpdater((_m, dt) => …)`.
 - `addUpdater(fn, { index, callUpdater })`: `index` inserts the updater at that position
   instead of appending it; `callUpdater: true` also runs it once straight away with
   `dt = 0`.

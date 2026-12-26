@@ -1,6 +1,7 @@
 // Geometric VMobjects: Arc, Circle, Dot, Ellipse, Annulus, Line, Arrow,
 // Polygon, Rectangle, Square, RegularPolygon, Triangle.
 
+import { byName, isNamed } from "../core/number_arg.ts";
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
@@ -292,15 +293,19 @@ export class Line extends VMobject {
   }
 
   /** CE `set_angle(angle, about_point=None)`: turn the line to `angle` radians, around its start unless `aboutPoint` is given. */
-  setAngle(angle: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
-    return this.rotate(angle - this.getAngle(), { aboutPoint: aboutPoint ?? V.clone(this.getStart()) });
+  setAngle(angle: number | { angle: number; aboutPoint?: number[] }, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(angle) && angle.angle !== undefined) return this.setAngle(angle.angle, { aboutPoint: aboutPoint ?? angle.aboutPoint });
+    this._checkNumber(angle, "setAngle(): the angle");
+    return this.rotate((angle as number) - this.getAngle(), { aboutPoint: aboutPoint ?? V.clone(this.getStart()) });
   }
 
   /**
    * CE `set_length(length)`: make the distance between the two ends `length`,
    * keeping the middle in place. The tips of a straight arrow keep their size.
    */
-  setLength(length: number): this {
+  setLength(length: number | { length: number }): this {
+    length = byName<number>(length, "length");
+    this._checkNumber(length, "setLength(): the length");
     const start = this.getStart(), end = this.getEnd();
     const current = V.distance(start, end);
     if (!(current > 1e-9)) throw new Error(`${this.constructor.name}.setLength(): the line has no length, so no direction to grow in.`);

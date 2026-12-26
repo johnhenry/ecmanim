@@ -9,6 +9,7 @@ import { pathAlongArc, straightPath, type PathFunc } from "../core/math/paths.ts
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc } from "../core/types.ts";
 import { atLeast, forEachCopied } from "./copied_points.ts";
+import { numberOptions } from "../core/number_arg.ts";
 
 /** Configuration accepted by Animation constructors. */
 export interface AnimationConfig {
@@ -190,6 +191,7 @@ export class Animation {
         "mobjects together, wrap them in a Group: new FadeIn(new Group(a, b, c))",
       );
     }
+    numberOptions(this.constructor.name, config, "runTime", "lagRatio");
     this.mobject = mobject;
     this.runTime = config.runTime ?? 1;
     // reverse_rate_function: play the eased curve backwards (manim semantics).
@@ -378,6 +380,7 @@ export class Transform extends Animation {
 
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig & { replace?: boolean } = {}) {
     super(mobject, config);
+    numberOptions(this.constructor.name, config, "pathArc");
     this.target = target;
     this.replace = config.replace ?? false;
     this.pathArc = config.pathArc ?? 0;
@@ -728,6 +731,7 @@ export class FadeIn extends Animation {
   constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
   constructor(...args: Array<Mobject | FadeConfig | undefined>) {
     const { mobject, mobjects, config } = fadeArgs("FadeIn", args);
+    numberOptions("FadeIn", config, "scale");
     super(mobject, { ...config, introducer: true });
     this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];
@@ -830,6 +834,7 @@ export class FadeOut extends Animation {
   constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
   constructor(...args: Array<Mobject | FadeConfig | undefined>) {
     const { mobject, mobjects, config } = fadeArgs("FadeOut", args);
+    numberOptions("FadeOut", config, "scale");
     super(mobject, { ...config, remover: true });
     this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];

@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { numberArg } from "../core/number_arg.ts";
 import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
@@ -1098,6 +1099,7 @@ export class Scene {
     const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     const lagRatio = config.lagRatio ?? undefined;
     if (lagRatio !== undefined && !Number.isFinite(lagRatio)) throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
+    if (runTimeOverride != null) numberArg(runTimeOverride, "play(): runTime");
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1250,6 +1252,7 @@ export class Scene {
       options = duration;
       duration = options.duration ?? 1;
     }
+    numberArg(duration, "wait(): the duration");
     const stopCondition = typeof options.stopCondition === "function" ? options.stopCondition : null;
     const frozen = !stopCondition && options.frozenFrame === true;
     const nFrames = this._segmentFrames(duration, stopCondition ? 1 : 0);

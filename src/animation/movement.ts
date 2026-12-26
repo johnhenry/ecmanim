@@ -2,6 +2,7 @@
 // These animations move every point of the target mobject as a function of the
 // animation's alpha, working from the ORIGINAL points captured at begin().
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
@@ -115,6 +116,7 @@ export class PhaseFlow extends Animation {
       rateFunc: config.rateFunc ?? linear,
       ...config,
     });
+    numberOptions(this.constructor.name, config, "virtualTime");
     this.velocityFn = velocityFn;
     this.virtualTime = config.virtualTime ?? 1;
     this.lastAlpha = null;

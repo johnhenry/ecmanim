@@ -74,7 +74,7 @@ class FeatureTour extends Scene {
     const springConfig = { mass: 1, damping: 6, stiffness: 90 };
     const springFps = this.fps;
     let elapsed = 0;
-    const springUpdater = (dt: number) => {
+    const springUpdater = (_dot: unknown, dt: number) => {
       elapsed += dt;
       const frame = elapsed * springFps;
       const yAtRest = spring({ frame, fps: springFps, from: restY, to: restY, config: springConfig, velocity0: 0 });

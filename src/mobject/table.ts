@@ -2,6 +2,7 @@
 // lines between cells, plus optional row/column labels. Ported from
 // ManimCommunity's manim/mobject/table.py.
 
+import { isNamed } from "../core/number_arg.ts";
 import { VMobject, VGroup } from "./VMobject.ts";
 import { Mobject, Group } from "./Mobject.ts";
 import { Text } from "./text/Text.ts";
@@ -400,14 +401,18 @@ export class Table extends VGroup {
    * `scaleStroke: true` the grid lines' stroke widths are scaled by the same
    * factor (CE `Table.scale(scale_stroke=True)`).
    */
-  scale(factor: number, opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {}): this {
+  scale(
+    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean },
+    opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {},
+  ): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);
     // The base class also takes one factor per axis (`replace(other, { stretch: true })` passes one).
-    const [kx = 1, ky = 1] = Array.isArray(factor) ? (factor as number[]) : [factor, factor];
+    const [kx = 1, ky = 1] = Array.isArray(factor) ? (factor as number[]) : [factor as number, factor as number];
     this.h_buff *= Math.abs(kx);
     this.v_buff *= Math.abs(ky);
     if (opts.scaleStroke) {
-      const k = Math.abs(factor);
+      const k = Math.abs(factor as number);
       for (const group of [this.horizontal_lines, this.vertical_lines]) {
         for (const line of (group?.getFamily() ?? []) as any[]) {
           if (line === group || typeof line.strokeWidth !== "number") continue;
