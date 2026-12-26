@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `TurnInsideOut` and `FlashyFadeIn` from ManimGL (#163).
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

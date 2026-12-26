@@ -436,8 +436,13 @@ begins (or a rate function like `thereAndBack`).
   `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
   again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
   the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
-  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
-  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+  meanwhile ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+- `FlashyFadeIn(mobject)` (ManimGL) fades the mobject in while a flash runs along its
+  outlines. Options: `strokeWidth` (2), `timeWidth` (1), `fadeLag` (0, the fraction of the
+  time before the fade starts), and `rateFunc`, which is that of the fade.
+- `TurnInsideOut(mobject)` (ManimGL) moves every point to the place of its opposite number
+  on the same outline, along an arc (`pathArc`, default 90 degrees). It looks the same at
+  the end.
 
 CE's options on the indication animations. Without them nothing changes:
 
