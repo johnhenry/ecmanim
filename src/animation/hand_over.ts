@@ -63,6 +63,12 @@ export function sourcesOf(anim: any): Mobject[] {
   return swap ? (swap.own ? [] : [swap.source]) : partsOf(anim).flatMap(sourcesOf);
 }
 
+/** What the animation moves: its mobject with all parts, or those of the animations in it. */
+export function movedBy(anim: any): Mobject[] {
+  const a = inner(anim), swap = activeSwap(a);
+  return [...(swap?.source.getFamily() ?? []), ...(a?.animations ? a.animations.flatMap(movedBy) : a?.mobject?.getFamily?.() ?? [])];
+}
+
 /** Whether the animation moves one of these mobjects. */
 export function touches(anim: any, mobjects: Set<Mobject>): boolean {
   if (!mobjects.size) return false;
