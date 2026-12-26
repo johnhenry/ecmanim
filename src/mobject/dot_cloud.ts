@@ -3,6 +3,7 @@
 // Canvas and SVG renderers draw it in one pass (see `_isDotCloud` there), so a
 // thousand dots cost one mobject, not a thousand `Dot`s.
 
+import { isNamed } from "../core/number_arg.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig, BoundingBox } from "./Mobject.ts";
 import { Color, GREY } from "../core/color.ts";
@@ -241,7 +242,11 @@ export class DotCloud extends Mobject {
    * (ManimGL `scale(scale_factor, scale_radii=True)`). A per-axis factor
    * stretches the centres only.
    */
-  scale(factor: number | number[], opts: { aboutPoint?: number[]; scaleRadii?: boolean } = {}): this {
+  scale(
+    factor: number | number[] | { scaleFactor: number | number[]; aboutPoint?: number[]; scaleRadii?: boolean },
+    opts: { aboutPoint?: number[]; scaleRadii?: boolean } = {},
+  ): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);
     if (typeof factor === "number" && opts.scaleRadii !== false) this.scaleRadii(Math.abs(factor));
     return this;

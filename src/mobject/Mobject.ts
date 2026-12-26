@@ -11,6 +11,7 @@ import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import { work } from "../core/work.ts";
+import { byName, isNamed, isNumeric, notANumber } from "../core/number_arg.ts";
 import type { Fingerprinter } from "../scene/fingerprint.ts";
 
 let _idCounter = 0;
@@ -373,8 +374,22 @@ export class Mobject {
     return this.shift(V.sub(target, ref));
   }
 
-  scale(factor: number | number[], { aboutPoint }: { aboutPoint?: number[] } = {}): this {
-    const center = aboutPoint ?? this.getCenter();
+  /**
+   * @internal Refuses a value that would turn the points into NaN. NaN for a
+   * mobject without points, as in `scale(width / emptyGroup.getWidth())`, is let through:
+   * there is nothing to lose.
+   */
+  protected _checkNumber(v: unknown, what: string): void {
+    if (isNumeric(v) || (typeof v === "number" && !this.getFamily().some((m) => m.points.length > 0))) return;
+    throw notANumber(what, v);
+  }
+
+  /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
+  scale(factor: number | number[] | { scaleFactor: number | number[]; aboutPoint?: number[] }, opts: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
+    if (Array.isArray(factor)) for (const f of factor) this._checkNumber(f ?? 1, "scale(): each factor");
+    else this._checkNumber(factor, "scale(): the factor");
+    const center = opts.aboutPoint ?? this.getCenter();
     // manim parity: a VECTOR factor scales each axis independently by its
     // literal component (`frame.animate.scale([0.5, 1.5, 0])` — a 0 flattens
     // that axis, exactly as manim does).
@@ -386,10 +401,11 @@ export class Mobject {
         center[2] + (p[2] - center[2]) * (f[2] ?? 1),
       ]);
     }
-    return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor)));
+    return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor as number)));
   }
 
   stretch(factor: number, dim: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
+    this._checkNumber(factor, "stretch(): the factor");
     const center = aboutPoint ?? this.getCenter();
     return this.applyToPoints((p) => {
       const q = V.clone(p);
@@ -421,14 +437,19 @@ export class Mobject {
   }
 
   /** manim parity: rotate about the world origin (not the mobject center). */
-  rotateAboutOrigin(angle: number, axis: number[] = V.OUT): this {
+  rotateAboutOrigin(angle: number | { angle: number; axis?: number[] }, axis: number[] = V.OUT): this {
+    if (isNamed(angle)) return this.rotate({ axis, ...angle, aboutPoint: V.ORIGIN });
     return this.rotate(angle, { axis, aboutPoint: V.ORIGIN });
   }
 
-  rotate(angle: number, { axis = V.OUT, aboutPoint }: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+  /** Rotate by `angle` radians about the centre, or about `aboutPoint`. The angle can be given by name, as `rotate(angle=PI)` in CE: `rotate({ angle: PI, axis: RIGHT })`. */
+  rotate(angle: number | { angle: number; axis?: number[]; aboutPoint?: number[] }, opts: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+    if (isNamed(angle) && angle.angle !== undefined) return this.rotate(angle.angle, { ...angle, ...opts });
+    this._checkNumber(angle, "rotate(): the angle");
+    const { axis = V.OUT, aboutPoint } = opts;
     const center = aboutPoint ?? this.getCenter();
     return this.applyToPoints((p) =>
-      V.add(center, V.rotateVector(V.sub(p, center), angle, axis)));
+      V.add(center, V.rotateVector(V.sub(p, center), angle as number, axis)));
   }
 
   flip(axis: number[] = V.UP, opts: { aboutPoint?: number[] } = {}): this {
@@ -512,16 +533,19 @@ export class Mobject {
     return this.submobjects.filter((m) => m.submobjects.length !== 0 || m.points.length !== 0);
   }
 
-  setWidth(w: number, stretch = false): this {
-    return this.rescaleToFit(w, 0, stretch);
+  setWidth(w: number | { width: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(w) && w.width !== undefined) return this.setWidth(w.width, w.stretch ?? stretch);
+    return this.rescaleToFit(w as number, 0, stretch);
   }
 
-  setHeight(h: number, stretch = false): this {
-    return this.rescaleToFit(h, 1, stretch);
+  setHeight(h: number | { height: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(h) && h.height !== undefined) return this.setHeight(h.height, h.stretch ?? stretch);
+    return this.rescaleToFit(h as number, 1, stretch);
   }
 
   // --- positioning helpers ------------------------------------------------
-  toEdge(edge: number[], buff = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+  toEdge(edge: number[], buff: number | { buff?: number } = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+    buff = this._borderBuff(buff, "toEdge()");
     const target = [
       edge[0] * (frame.width / 2 - buff),
       edge[1] * (frame.height / 2 - buff),
@@ -534,7 +558,14 @@ export class Mobject {
     return this.shift(delta);
   }
 
-  toCorner(corner: number[], buff = 0.5, frame?: { width: number; height: number }): this {
+  /** @internal The gap of toEdge() and its kind: a number, or `{ buff }` as `to_edge(UP, buff=0.3)` in CE. */
+  private _borderBuff(given: number | { buff?: number }, name: string): number {
+    const buff = isNamed(given) && (given.buff !== undefined || Object.keys(given).length === 0) ? given.buff ?? 0.5 : given;
+    this._checkNumber(buff, `${name}: buff`);
+    return buff as number;
+  }
+
+  toCorner(corner: number[], buff: number | { buff?: number } = 0.5, frame?: { width: number; height: number }): this {
     return this.toEdge(corner, buff, frame);
   }
 
@@ -569,6 +600,7 @@ export class Mobject {
     const edge = opts.alignedEdge ?? [0, 0, 0];
     const gap = opts.buff ?? 0.25;
     const mask = opts.coorMask ?? [1, 1, 1];
+    this._checkNumber(gap, "nextTo(): buff");
 
     let targetPoint: number[];
     if (mobjectOrPoint instanceof Mobject) {
@@ -1003,6 +1035,7 @@ export class Mobject {
   }
 
   setCoord(value: number, dim: number, direction: number[] = V.ORIGIN): this {
+    this._checkNumber(value, `${["setX", "setY", "setZ"][dim] ?? "setCoord"}(): the coordinate`);
     const cur = this.getCoord(dim, direction);
     const shift = [0, 0, 0];
     shift[dim] = value - cur;
@@ -1021,22 +1054,26 @@ export class Mobject {
     return this.getCoord(2, direction);
   }
 
-  setX(x: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(x, 0, direction);
+  setX(x: number | { x: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(x) && x.x !== undefined) return this.setCoord(x.x, 0, x.direction ?? direction);
+    return this.setCoord(x as number, 0, direction);
   }
 
-  setY(y: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(y, 1, direction);
+  setY(y: number | { y: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(y) && y.y !== undefined) return this.setCoord(y.y, 1, y.direction ?? direction);
+    return this.setCoord(y as number, 1, direction);
   }
 
-  setZ(z: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(z, 2, direction);
+  setZ(z: number | { z: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(z) && z.z !== undefined) return this.setCoord(z.z, 2, z.direction ?? direction);
+    return this.setCoord(z as number, 2, direction);
   }
 
   // --- scale/stretch to fit ----------------------------------------------
   rescaleToFit(length: number, dim: number, stretch: boolean): this {
     const oldLength = this.lengthOverDim(dim);
     if (oldLength === 0) return this;
+    this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (setWidth, scaleToFitHeight, ...)`);
     if (stretch) {
       this.stretch(length / oldLength, dim);
     } else {
@@ -1045,28 +1082,28 @@ export class Mobject {
     return this;
   }
 
-  scaleToFitWidth(w: number): this {
-    return this.rescaleToFit(w, 0, false);
+  scaleToFitWidth(w: number | { width: number }): this {
+    return this.rescaleToFit(byName<number>(w, "width"), 0, false);
   }
 
-  scaleToFitHeight(h: number): this {
-    return this.rescaleToFit(h, 1, false);
+  scaleToFitHeight(h: number | { height: number }): this {
+    return this.rescaleToFit(byName<number>(h, "height"), 1, false);
   }
 
-  scaleToFitDepth(d: number): this {
-    return this.rescaleToFit(d, 2, false);
+  scaleToFitDepth(d: number | { depth: number }): this {
+    return this.rescaleToFit(byName<number>(d, "depth"), 2, false);
   }
 
-  stretchToFitWidth(w: number): this {
-    return this.rescaleToFit(w, 0, true);
+  stretchToFitWidth(w: number | { width: number }): this {
+    return this.rescaleToFit(byName<number>(w, "width"), 0, true);
   }
 
-  stretchToFitHeight(h: number): this {
-    return this.rescaleToFit(h, 1, true);
+  stretchToFitHeight(h: number | { height: number }): this {
+    return this.rescaleToFit(byName<number>(h, "height"), 1, true);
   }
 
-  stretchToFitDepth(d: number): this {
-    return this.rescaleToFit(d, 2, true);
+  stretchToFitDepth(d: number | { depth: number }): this {
+    return this.rescaleToFit(byName<number>(d, "depth"), 2, true);
   }
 
   // --- point functions ----------------------------------------------------
@@ -1477,7 +1514,9 @@ export class Mobject {
    * `factor`, then scale each direct submobject back by `1 / factor`, so the
    * submobjects keep their size and move apart.
    */
-  spaceOutSubmobjects(factor = 1.5, opts: { aboutPoint?: number[] } = {}): this {
+  spaceOutSubmobjects(factor: number | { factor?: number; aboutPoint?: number[] } = 1.5, opts: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(factor)) return this.spaceOutSubmobjects(factor.factor ?? 1.5, { ...factor, ...opts });
+    this._checkNumber(factor, "spaceOutSubmobjects(): the factor");
     this.scale(factor, opts);
     for (const m of this.submobjects) m.scale(1 / factor);
     return this;
@@ -1489,13 +1528,14 @@ export class Mobject {
    * axes `direction` is non-zero on move. `frame` defaults to the standard
    * 14.222 x 8 frame, as for {@link toEdge}.
    */
-  alignOnBorder(direction: number[], buff = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+  alignOnBorder(direction: number[], buff: number | { buff?: number } = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+    const gap = this._borderBuff(buff, "alignOnBorder()");
     const half = [frame.width / 2, frame.height / 2, 0];
     const point = this.getBoundaryPoint(direction);
     const delta = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
       const sign = Math.sign(direction[i] ?? 0);
-      if (sign !== 0) delta[i] = sign * half[i] - point[i] - buff * direction[i];
+      if (sign !== 0) delta[i] = sign * half[i] - point[i] - gap * direction[i];
     }
     return this.shift(delta);
   }
@@ -1591,8 +1631,9 @@ export class Mobject {
 
   // --- ManimGL sizing helpers ------------------------------------------------
   /** CE / GL `set_depth(depth, stretch=False)`: as {@link setWidth}, along z. */
-  setDepth(d: number, stretch = false): this {
-    return this.rescaleToFit(d, 2, stretch);
+  setDepth(d: number | { depth: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(d) && d.depth !== undefined) return this.setDepth(d.depth, d.stretch ?? stretch);
+    return this.rescaleToFit(d as number, 2, stretch);
   }
 
   /** GL `set_max_width(max_width)`: shrink to `maxWidth` if wider; otherwise unchanged. */
@@ -1642,6 +1683,7 @@ export class Mobject {
   arrangeToFitDim(length: number, dim: number, aboutEdge: number[] = V.ORIGIN): this {
     const n = this.submobjects.length;
     if (n <= 1) return this;
+    this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (arrangeToFitWidth, ...)`);
     const ref = this.getBoundaryPoint(aboutEdge);
     let total = 0;
     for (const m of this.submobjects) total += m.lengthOverDim(dim);
