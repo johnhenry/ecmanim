@@ -42,6 +42,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `ecmanim render -ql`, `-qm`, `-qh`, `-qk` and `-qp` give the quality, as in Manim (#371), also as `-pql`. They did not, and took the next argument as the quality; `-qh` printed the help. A value can also follow other flags at once, as in `-n2,5`. `-q l` and `--quality l` work too. **A value directly after a flag now wins over the next argument**: `-qp low` was low and is production, and `-op x.png` was `-o x.png` and is `-o p`. An argument that is not used gives a warning. `-r 854,480` works like `-r 854x480`; it was ignored.
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`. An `A.mov` that is there already is replaced, and an old `A.webm` stays. `ecmanim render` prints a note when the file has another name than the one given with `-o`.
 - `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.

@@ -288,7 +288,9 @@ does the same anywhere else.
 
 The canvas holds premultiplied colours, and so does the texture that a `custom`
 post-processing pass reads: hand its alpha on in `gl_FragColor.a`. The LUT and
-output passes get the colours without the alpha multiplied in.
+output passes get the colours without the alpha multiplied in. The glitch pass
+together with the output pass gives a picture that differs strongly from the one
+on an opaque background.
 
 ### Determinism
 
