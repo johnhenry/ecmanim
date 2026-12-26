@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- Each ring of a `Broadcast` is eased with `smooth`, as in Manim CE (#424). It changed at a constant speed. `{ rateFunc: linear }` gives the old picture.
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**
