@@ -38,10 +38,15 @@ test("the flags of an arc need no space after them", () => {
 });
 
 test("a radial gradient is found by its id, with quotes and spaces", () => {
-  for (const url of ["url(#a b)", "url( '#a b' )", 'url(#a b  )']) {
-    const svg: any = new E.SVGMobject(`<svg viewBox="0 0 9 9"><radialGradient id="a b"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient><rect width="9" height="9" fill="${url}"/></svg>`);
+  for (const url of ["url(#a b)", "url(\"#a b\")", "url( '#a b' )", 'url(#a b  )']) {
+    const q = url.includes('"') ? "'" : '"';
+    const svg: any = new E.SVGMobject(`<svg viewBox="0 0 9 9"><radialGradient id="a b"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient><rect width="9" height="9" fill=${q}${url}${q}/></svg>`);
     assert.equal(svg.submobjects[0].gradientColors?.length, 2, url);
   }
+});
+
+test("a url() without its end is read in time", () => {
+  assert.equal(inTime("mobject/svg_mobject.ts", 'new m.SVGMobject(`<svg><radialGradient id="a"><stop/></radialGradient><rect width="9" height="9" stroke="red" fill="url(#a${" ".repeat(200_000)}"/><rect width="9" height="9"/></svg>`).submobjects.length'), "2");
 });
 
 test("colors and transforms: as before", () => {
