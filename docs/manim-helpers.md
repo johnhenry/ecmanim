@@ -1133,7 +1133,7 @@ sets `zoom`; the perspective stays the same, while in ManimGL it goes with the h
 
 ### `SpecialThreeDScene`
 
-Manim CE's 3D scene with ready-made settings:
+The 3D scene with ready-made settings of Manim CE 0.19.0 (CE's main branch no longer has it):
 
 ```js
 import { SpecialThreeDScene } from "@johnhenry/ecmanim";

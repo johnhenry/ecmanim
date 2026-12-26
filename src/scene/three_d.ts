@@ -527,7 +527,7 @@ export interface SpecialThreeDSceneConfig extends SceneConfig {
 }
 
 /**
- * CE `SpecialThreeDScene`: a {@link ThreeDScene} with a default camera position
+ * `SpecialThreeDScene` of Manim CE 0.19.0 (CE's main branch no longer has it): a {@link ThreeDScene} with a default camera position
  * and with settings for axes and spheres. A subclass can change them by setting
  * the fields, for example `sphereConfig = { radius: 1 }`.
  *
