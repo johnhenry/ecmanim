@@ -56,6 +56,9 @@ export class WebMFrameCounter {
   last = 0;
   /** Where the file has its duration (a float of `bytes` bytes), and what it says. */
   duration: { at: number; bytes: number; value: number } | null = null;
+  /** Without one: where the element that should have it is, when it may grow (no position after it is written down anywhere). */
+  info: { from: number; at: number; end: number } | null = null;
+  private live = false;
   private video = -1;
   private cluster = 0;
   private rest = new Uint8Array(0);
@@ -75,10 +78,11 @@ export class WebMFrameCounter {
     for (;;) {
       const e = elementAt(data, at);
       if (!e) break; // cut off here: the next piece has the rest
+      if (e.id === SEGMENT) this.live = e.end - e.at > 2 ** 50; // of unknown size: written without going back
       if (e.id === SEGMENT || e.id === CLUSTER) { at = e.at; continue; } // go inside
       if (READ.has(e.id)) {
         if (e.end > data.length) break;
-        this.read(data, e);
+        this.read(data, e, at);
       }
       at = e.end;
       if (at > data.length) { this.skip = at - data.length; at = data.length; break; }
@@ -88,13 +92,15 @@ export class WebMFrameCounter {
     return this;
   }
 
-  private read(data: Uint8Array, e: Element): void {
+  private read(data: Uint8Array, e: Element, from: number): void {
     if (e.id === TIMECODE) this.cluster = numberIn(data, e.at, e.end);
     else if (e.id === INFO) {
       const inside = childrenOf(data, e), scale = inside.find((c) => c.id === TIMECODE_SCALE), d = inside.find((c) => c.id === DURATION);
       const bytes = d ? d.end - d.at : 0;
       // Times are in milliseconds with this scale, the usual one.
-      if (d && (bytes === 4 || bytes === 8) && (!scale || numberIn(data, scale.at, scale.end) === 1_000_000)) {
+      if (scale && numberIn(data, scale.at, scale.end) !== 1_000_000) return;
+      if (!d && this.live) this.info = { from: this.before + from, at: this.before + e.at, end: this.before + e.end };
+      if (d && (bytes === 4 || bytes === 8)) {
         const view = new DataView(data.buffer, data.byteOffset + d.at, bytes);
         this.duration = { at: this.before + d.at, bytes, value: bytes === 4 ? view.getFloat32(0) : view.getFloat64(0) };
       }
@@ -116,35 +122,48 @@ export class WebMFrameCounter {
   }
 }
 
+/** Have a running or paused `recorder` hand out what it has written so far, and read that into `file`. */
+export async function readSoFar(recorder: any, file: WebMFrameCounter, timeoutMs = FIRST_FRAME_MS): Promise<void> {
+  const data = await new Promise<any>((resolve) => {
+    const timer = setTimeout(() => done(null), timeoutMs);
+    const done = (e: any) => {
+      clearTimeout(timer);
+      recorder.removeEventListener("dataavailable", done);
+      resolve(e?.data ?? null);
+    };
+    recorder.addEventListener("dataavailable", done);
+    recorder.requestData();
+  });
+  if (data?.size) file.push(new Uint8Array(await data.arrayBuffer()));
+}
+
+export const isWebM = (recorder: any): boolean => /webm|matroska/i.test(recorder.mimeType ?? "");
+
+export interface DrainOptions {
+  quietMs?: number;
+  firstFrameMs?: number;
+  /** Wait for a frame at this time (ms in the file), not for a number of frames: on a slow page the browser captures some twice. */
+  until?: number;
+  /** What {@link readSoFar} has read before. */
+  file?: WebMFrameCounter;
+}
+
 /**
- * Wait until a running `recorder` has written `frames` frames, so that it can
- * be stopped without losing one. On a slow page the browser captures some frames
- * twice, so with `until` it waits for a frame at that time (ms in the file)
- * instead. Gives up on frames that do not come. What was written so far is
- * handed out as `dataavailable` events, as `requestData()` does.
+ * Wait until a `recorder` has written `frames` frames, so that it can be
+ * stopped without losing one. Gives up on frames that do not come. What was
+ * written so far is handed out as `dataavailable` events, as `requestData()` does.
  */
-export async function drainRecorder(recorder: any, frames: number, quietMs = QUIET_MS, firstFrameMs = FIRST_FRAME_MS, until?: number): Promise<void> {
+export async function drainRecorder(recorder: any, frames: number, { quietMs = QUIET_MS, firstFrameMs = FIRST_FRAME_MS, until, file = new WebMFrameCounter() }: DrainOptions = {}): Promise<void> {
   // Only WebM can be counted: any other type (`options.mimeType`) is stopped at once.
-  if (!/webm|matroska/i.test(recorder.mimeType ?? "")) return;
-  const counter = new WebMFrameCounter();
-  const complete = () => (until === undefined ? counter.frames >= frames : counter.lastFrame >= until);
+  if (!isWebM(recorder)) return;
+  const complete = () => (until === undefined ? file.frames >= frames : file.lastFrame >= until);
   let progressAt = performance.now();
-  while (!complete() && recorder.state === "recording") {
-    const data = await new Promise<any>((resolve) => {
-      const timer = setTimeout(() => done(null), firstFrameMs);
-      const done = (e: any) => {
-        clearTimeout(timer);
-        recorder.removeEventListener("dataavailable", done);
-        resolve(e?.data ?? null);
-      };
-      recorder.addEventListener("dataavailable", done);
-      recorder.requestData();
-    });
-    const before = counter.frames;
-    if (data?.size) counter.push(new Uint8Array(await data.arrayBuffer()));
+  while (!complete() && recorder.state !== "inactive") {
+    const before = file.frames;
+    await readSoFar(recorder, file, firstFrameMs);
     const now = performance.now();
-    if (counter.frames > before) progressAt = now;
-    else if (now - progressAt > (counter.frames ? quietMs : firstFrameMs)) return;
+    if (file.frames > before) progressAt = now;
+    else if (now - progressAt > (file.frames ? quietMs : firstFrameMs)) return;
     if (!complete()) await sleep(10);
   }
 }
@@ -152,15 +171,23 @@ export async function drainRecorder(recorder: any, frames: number, quietMs = QUI
 /**
  * The recorded pieces as one WebM file. Chromium writes the duration when it
  * stops, but not into a file that was read before (`requestData()`): that one
- * says 0.001 s. Then it is put in here. `frameMs` is how long the last frame is seen.
+ * says 0.001 s. Some it writes without any. Then it is put in here. `frameMs` is how long the last frame is seen.
  */
 export async function webmFrom(chunks: Blob[], frameMs: number): Promise<Blob> {
   const blob = new Blob(chunks, { type: "video/webm" });
   const file = new WebMFrameCounter();
   for (const c of chunks) file.push(new Uint8Array(await c.arrayBuffer()));
-  const { duration } = file, end = Math.max(file.last, file.lastFrame + frameMs);
-  if (!duration || !file.frames || duration.value >= file.last) return blob;
-  const value = new DataView(new ArrayBuffer(duration.bytes));
-  if (duration.bytes === 4) value.setFloat32(0, end); else value.setFloat64(0, end);
-  return new Blob([blob.slice(0, duration.at), value.buffer as ArrayBuffer, blob.slice(duration.at + duration.bytes)], { type: "video/webm" });
+  const { duration, info } = file, end = Math.max(file.last, file.lastFrame + frameMs);
+  if (!file.frames || (duration ? duration.value >= file.last : !info)) return blob;
+  const value = new DataView(new ArrayBuffer(duration?.bytes ?? 4));
+  if (value.byteLength === 4) value.setFloat32(0, end); else value.setFloat64(0, end);
+  if (duration) return new Blob([blob.slice(0, duration.at), value, blob.slice(duration.at + duration.bytes)], { type: "video/webm" });
+  // The element again, 7 bytes longer, its size in 8 bytes.
+  const size = new DataView(new ArrayBuffer(8));
+  size.setUint32(0, 0x01000000);
+  size.setUint32(4, info!.end - info!.at + 7);
+  return new Blob([
+    blob.slice(0, info!.from), new Uint8Array([0x15, 0x49, 0xa9, 0x66]), size, blob.slice(info!.at, info!.end),
+    new Uint8Array([0x44, 0x89, 0x84]), value, blob.slice(info!.end),
+  ], { type: "video/webm" });
 }
