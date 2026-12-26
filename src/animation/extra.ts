@@ -829,6 +829,9 @@ export class FocusOn extends Animation {
     });
     this.point = target;
     this.circle = circle;
+    if (sourceMobject) {
+      setRetargetAfterHold(this, () => { this.point = sourceMobject.getCenter(); circle.moveTo(this.point); }, { key: [sourceMobject] });
+    }
     this.startRadius = startRadius;
     // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as an
     // ellipse -- see "camera-facing billboarding" above. The ring's own

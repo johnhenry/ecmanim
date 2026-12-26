@@ -39,6 +39,9 @@ function eachHook(anim: any, visit: (hook: Hook) => void, seen: Set<any> = new S
   if (anim[HOOK]) visit(anim[HOOK]);
   if (Array.isArray(anim.animations)) for (const child of anim.animations) eachHook(child, visit, seen);
   eachHook(anim.animation, visit, seen);
+  eachHook(anim.wrapped, visit, seen); // ChangeSpeed
+  eachHook(anim.startAnim, visit, seen); // TransformAnimations
+  eachHook(anim.endAnim, visit, seen);
 }
 
 /** The turn of `anim` in a Succession has come: derive its target from its mobject as it is now, as CE does in `begin()`. */

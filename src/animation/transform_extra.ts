@@ -294,15 +294,13 @@ export class CyclicReplace extends AnimationGroup {
     }
     const mobjects: any[] = args.flat().filter(Boolean);
     const pathArc = config.pathArc ?? Math.PI / 2;
-    const centers = mobjects.map((m) => m.getCenter());
-    const anims: any[] = [];
-    for (let i = 0; i < mobjects.length; i++) {
-      const next = centers[(i + 1) % mobjects.length];
-      const target = mobjects[i].copy();
-      target.moveTo(next);
-      anims.push(new Transform(mobjects[i], target, { pathArc, ...config }));
-    }
+    const targets = (): any[] => {
+      const centers = mobjects.map((m) => m.getCenter());
+      return mobjects.map((m, i) => m.copy().moveTo(centers[(i + 1) % mobjects.length]));
+    };
+    const anims: any[] = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...config }));
     super(anims, config);
+    setRetargetAfterHold(this, () => { targets().forEach((t, i) => { anims[i].target = t; }); });
   }
 }
 

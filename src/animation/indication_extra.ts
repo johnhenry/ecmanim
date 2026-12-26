@@ -420,10 +420,18 @@ export class ShowCreationThenDestruction extends ShowPassingFlash {
   }
 }
 
+/** In a Succession the rectangle goes about the mobject as it is then; in ManimGL an updater moves it there. */
+function aroundAtItsTurn(anim: Animation & { path: any }, mobject: Mobject, buff: number = 0.1): void {
+  setRetargetAfterHold(anim, () => {
+    anim.path.points = new SurroundingRectangle(mobject, { buff }).points.map((p) => [...p]);
+  }, { key: [mobject] });
+}
+
 /** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). */
 export class ShowPassingFlashAround extends FlashAround {
   constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
     super(mobject, { timeWidth: 0.1, strokeWidth: 2, ...config });
+    aroundAtItsTurn(this, mobject, config.buff);
   }
 }
 
@@ -431,6 +439,7 @@ export class ShowPassingFlashAround extends FlashAround {
 export class ShowCreationThenDestructionAround extends FlashAround {
   constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
     super(mobject, { timeWidth: 2, strokeWidth: 2, ...config });
+    aroundAtItsTurn(this, mobject, config.buff);
   }
 }
 
@@ -455,6 +464,7 @@ export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
     const path = matchFixedFlags(new SurroundingRectangle(mobject, { buff, color, strokeWidth }), mobject);
     super(path, rest);
     this.path = path;
+    aroundAtItsTurn(this, mobject, buff);
   }
 }
 
