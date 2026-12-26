@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- The corner where a closed shape begins is drawn like its other corners (#425). With `butt` caps, as in an SVG file with `fidelity: "svg"`, a notch was missing there, and with `lineJoin: "miter"` it was round. With round caps and joins, the default, nothing changes.
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**

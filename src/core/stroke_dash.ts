@@ -206,3 +206,18 @@ export function drawnMiterLimit(mob: { miterLimit?: number }): number | undefine
   const limit = mob.miterLimit;
   return limit !== undefined && limit >= 1 && limit < LARGEST_PIXEL ? limit : undefined;
 }
+
+/**
+ * @internal Whether a stroke needs its subpaths closed where they come back to
+ * their start, so that this corner is drawn like the others. Round caps and
+ * joins look the same without it, and what is only partly drawn stays open.
+ */
+export function closesCorners(mob: { lineCap?: string; lineJoin?: string }, proportion: number, startProportion: number): boolean {
+  return proportion >= 1 && startProportion <= 0 && ((mob.lineCap ?? "round") !== "round" || (mob.lineJoin ?? "round") !== "round");
+}
+
+/** @internal Whether a subpath ends where it began. */
+export function comesBack(subpath: number[][]): boolean {
+  const a = subpath[0], b = subpath[subpath.length - 1];
+  return subpath.length > 4 && Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] ?? 0) - (b[2] ?? 0)) < 1e-9;
+}
