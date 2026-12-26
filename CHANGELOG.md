@@ -32,6 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `moveAlongVectorField`, `moveSubmobjectsAlongVectorField`, `movePointsAlongVectorField` and `AnimatedStreamLines` from ManimGL (#164).
+- `Slider` from ManimGL (#164): a number line whose tip and number follow a `ValueTracker`.
 
 ## 0.22.1 — 2026-12-26
 

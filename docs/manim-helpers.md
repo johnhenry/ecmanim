@@ -709,6 +709,28 @@ new NumberLine({ includeNumbers: true, labelConstructor: (text, { color }) => ne
 so they stay upright; set `labelDirection` to choose their side. The axes classes turn their
 own lines and ignore it.
 
+### `Slider`
+
+ManimGL's `Slider` shows the value of a `ValueTracker` on a small number line:
+
+```js
+import { Slider, ValueTracker } from "@johnhenry/ecmanim";
+
+const x = new ValueTracker(0);
+this.add(new Slider(x, { xRange: [-2, 2], varName: "x" }).toCorner(UL));
+await this.play(x.animate.setValue(1.5));   // the tip and "x = 1.50" follow
+```
+
+Options: `xRange` ([-5, 5]), `varName` (TeX, default none), `width` (3), `arrowWidth` and
+`arrowLength` (0.15), `arrowColor` (yellow), `fontSize` (0.25), `labelBuff` (0.1),
+`numDecimalPlaces` (2), `tickSize` (0.05), `angle`, `labelDirection` (the side of the tip),
+`addTickLabels` (true), `tickLabelFontSize` (0.17), and `numberLineConfig`,
+`arrowTipConfig` and `decimalConfig` for the parts. The parts are `numberLine`, `tip`, `label`
+and `decimal`. The number is drawn as glyph outlines, so in
+the browser set a font first (`setDefaultFont`). Sizes are in scene units; ManimGL's font sizes are in points. A value outside
+the range is shown beyond the end of the line. The picture depends on the tracker's value
+alone, so a slider is as seek-safe as its tracker. It is not a control for the mouse.
+
 Not ported: CE's minus-sign alignment
 ([#138](https://github.com/johnhenry/ecmanim/issues/138)).
 
