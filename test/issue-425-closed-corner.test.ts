@@ -38,5 +38,17 @@ test("the SVG path is closed only when that is seen", () => {
   partly.strokeEnd = 0.75;
   assert.doesNotMatch(path(partly), /Z/, "half drawn");
   assert.doesNotMatch(path(new E.Line([0, 0, 0], [1, 0, 0], { lineCap: "butt" } as any)), /Z/);
+  // What a file says counts: only Z closes a path.
+  const shape = (d: string, style: string): any => (new E.SVGMobject(`<svg viewBox="0 0 50 50" width="50" height="50"><path d="${d}" fill="none" stroke="#fff" stroke-width="8" ${style}/></svg>`, { fidelity: "svg" }) as any).submobjects[0];
+  const butt = 'stroke-linecap="butt"', miter = 'stroke-linecap="round" stroke-linejoin="miter"', square = 'stroke-linecap="square"';
+  for (const [d, style] of [["M10 10H40V40H10V10", butt], ["M10 10H40V40H10V10", miter], ["M10 25H40H10", square]]) {
+    assert.doesNotMatch(path(shape(d, style)), /Z/, `${d} ${style}`);
+    assert.match(path(shape(d + "Z", style)), /Z$/, `${d}Z ${style}`);
+  }
+  assert.match(path(shape("M25 40C-10 5 60 5 25 40Z", butt)), /Z$/, "one curve");
+  assert.equal(path(shape("M10 10H40V40ZM10 10H40V40H10V10", butt)).match(/Z/g)!.length, 1, "each subpath for itself");
+  const copy = shape("M10 10H40V40H10V10", butt).copy();
+  assert.doesNotMatch(path(copy), /Z/);
+  assert.match(path(copy.become(wide({ lineCap: "butt" }))), /Z$/, "become() takes over a shape that does not say");
   assert.doesNotMatch(path(new E.VMobject({ lineCap: "butt" } as any).setPointsAsCorners([[0, 0, 0], [1, 0, 0], [1, 1, 0]])), /Z/, "an open line");
 });

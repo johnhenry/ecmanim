@@ -1290,7 +1290,7 @@ export class CanvasRenderer {
     let drawn = 0;
     let penDown = false;
 
-    for (const sp of subpaths) {
+    for (const [index, sp] of subpaths.entries()) {
       const nc = Math.floor((sp.length - 1) / 3);
       if (nc < 1) continue;
       if (drawn >= drawCurves) break;
@@ -1319,7 +1319,7 @@ export class CanvasRenderer {
         ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
         drawn += 1;
       }
-      if (close && comesBack(sp)) ctx.closePath();
+      if (close && comesBack(mob, sp, index, subpaths.length)) ctx.closePath();
     }
   }
 

@@ -216,8 +216,12 @@ export function closesCorners(mob: { lineCap?: string; lineJoin?: string }, prop
   return proportion >= 1 && startProportion <= 0 && ((mob.lineCap ?? "round") !== "round" || (mob.lineJoin ?? "round") !== "round");
 }
 
-/** @internal Whether a subpath ends where it began. */
-export function comesBack(subpath: number[][]): boolean {
+/**
+ * @internal Whether subpath `i` of `count` is a closed one. Shapes read from a
+ * file say so themselves (`_closed`); of others, one that ends where it began is.
+ */
+export function comesBack(mob: { _closed?: readonly boolean[] }, subpath: number[][], i: number, count: number): boolean {
+  const said = mob._closed?.length === count ? mob._closed[i] : undefined;
   const a = subpath[0], b = subpath[subpath.length - 1];
-  return subpath.length > 4 && Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] ?? 0) - (b[2] ?? 0)) < 1e-9;
+  return (said ?? subpath.length > 4) && Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] ?? 0) - (b[2] ?? 0)) < 1e-9;
 }

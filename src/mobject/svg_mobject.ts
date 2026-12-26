@@ -8,7 +8,7 @@
 import { VMobject, VGroup, radialGradientShape } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { Color } from "../core/color.ts";
-import { parsePathToSubpaths } from "./svg_path.ts";
+import { parsePath, parsePathToSubpaths } from "./svg_path.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { Intersection } from "./boolean_ops.ts";
 import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
@@ -693,6 +693,8 @@ const MAX_FILE_GRADIENT_STOPS = 200_000;
 interface GradientsRead {
   linear: Map<XmlNode, Color[]>;
   radial: Map<XmlNode, { attrs: Record<string, string>; colors: Color[]; offsets: readonly number[] }>;
+  /** The stops of an element, also for the gradients whose `href` names it. */
+  stops: Map<XmlNode, { colors: Color[]; offsets: readonly number[] }>;
 }
 
 // Resolve a `fill: url(#id)` reference to a <linearGradient>'s stop colors
@@ -745,7 +747,7 @@ function resolveRadialFill(
   const node = match ? defs.get(match[1]) : undefined;
   if (!node || node.tag !== "radialGradient") return null;
   let gradient = known.radial.get(node);
-  if (!gradient) known.radial.set(node, (gradient = readRadialGradient(node, defs, styleOf)));
+  if (!gradient) known.radial.set(node, (gradient = readRadialGradient(node, defs, styleOf, known)));
   const { attrs, colors, offsets } = gradient;
   if (colors.length === 0) return { colors, offsets, focus: [] }; // no fill
   const inUserSpace = attrs.gradientUnits === "userSpaceOnUse";
@@ -766,23 +768,36 @@ function resolveRadialFill(
   return { colors, offsets, matrix, focus: [(fx - cx) / r, (fy - cy) / r] };
 }
 
+/** How many gradients one may refer to through each other. */
+const MAX_GRADIENT_LINKS = 100;
+const RADIAL_ATTRS = ["gradientUnits", "gradientTransform", "cx", "cy", "r", "fx", "fy"];
+
 /** The attributes, colors and offsets of a <radialGradient>, with what it takes from the ones its `href` names. */
-function readRadialGradient(from: XmlNode, defs: Map<string, XmlNode>, styleOf: StyleReader): { attrs: Record<string, string>; colors: Color[]; offsets: readonly number[] } {
+function readRadialGradient(from: XmlNode, defs: Map<string, XmlNode>, styleOf: StyleReader, known: GradientsRead): { attrs: Record<string, string>; colors: Color[]; offsets: readonly number[] } {
   const attrs: Record<string, string> = {};
-  let stops: XmlNode[] = [];
+  let read: { colors: Color[]; offsets: readonly number[] } = { colors: [], offsets: [] };
   let node: XmlNode | undefined = from;
-  for (const seen = new Set<XmlNode>(); node && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
+  for (const seen = new Set<XmlNode>(); node && seen.size < MAX_GRADIENT_LINKS && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
     seen.add(node);
-    for (const [k, v] of Object.entries(node.attrs)) if (!(k in attrs)) attrs[k] = v;
-    if (stops.length === 0) stops = (node.children || []).filter((c) => c.tag === "stop");
+    for (const k of RADIAL_ATTRS) if (!(k in attrs) && node.attrs[k] !== undefined) attrs[k] = node.attrs[k];
+    if (read.colors.length === 0) {
+      const own = known.stops.get(node) ?? readStops(node, styleOf);
+      known.stops.set(node, own);
+      read = own;
+    }
     const href: string = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
     node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
   }
+  return { attrs, ...read };
+}
+
+function readStops(node: XmlNode, styleOf: StyleReader): { colors: Color[]; offsets: readonly number[] } {
+  const stops = (node.children || []).filter((c) => c.tag === "stop");
   const colors = stops.map((stop) => {
     const c = parseStopColor(stop, styleOf);
     return new Color(c.r, c.g, c.b, c.a * Math.max(0, Math.min(1, pctOrFrac(styleOf(stop)["stop-opacity"], 1))));
   });
-  return { attrs, colors, offsets: radialGradientShape(IDENTITY, [0, 0], stops.map((stop) => pctOrFrac(stop.attrs.offset, 0))).offsets };
+  return { colors, offsets: radialGradientShape(IDENTITY, [0, 0], stops.map((stop) => pctOrFrac(stop.attrs.offset, 0))).offsets };
 }
 
 /** `[minX, minY, maxX, maxY]` of all points. */
@@ -954,8 +969,10 @@ export class SVGMobject extends VGroup {
       }
 
       if (DRAWABLE.has(node.tag)) {
-        const subpaths = elementSubpaths(node.tag, attrs);
+        const path = node.tag === "path" ? parsePath(attrs.d || "") : null;
+        const subpaths = path?.subpaths ?? elementSubpaths(node.tag, attrs);
         let mob = new VMobject();
+        mob._closed = path?.closed ?? subpaths.map(() => node.tag !== "line" && node.tag !== "polyline");
         for (const sp of subpaths) {
           if (!sp || sp.length < 1) continue;
           mob.subpathStarts.push(mob.points.length);
@@ -1081,7 +1098,7 @@ export class SVGMobject extends VGroup {
       return tooMany();
     };
 
-    const gradients: GradientsRead = { linear: new Map(), radial: new Map() };
+    const gradients: GradientsRead = { linear: new Map(), radial: new Map(), stops: new Map() };
     let gradientStops = 0, tooManyStops = false;
     // A shape that is over the limit is not counted, so it does not cost the others their gradients.
     const countStops = (stops: number): boolean => {
@@ -1233,7 +1250,9 @@ export class VMobjectFromSVGPath extends VMobject {
   constructor(pathData: string, config: VMobjectConfig = {}) {
     super(config);
     this.pathData = String(pathData);
-    for (const subpath of parsePathToSubpaths(this.pathData)) {
+    const { subpaths, closed } = parsePath(this.pathData);
+    this._closed = closed;
+    for (const subpath of subpaths) {
       if (subpath.length === 0) continue;
       this.subpathStarts.push(this.points.length);
       for (const p of subpath) this.points.push([p[0], p[1], 0]);

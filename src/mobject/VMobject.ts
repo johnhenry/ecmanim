@@ -124,6 +124,8 @@ export class VMobject extends Mobject {
    * buffer and the Three.js renderer do not read it.
    */
   declare fillRule?: CanvasFillRule;
+  /** @internal Which subpaths are closed, one for each, on shapes read from a file. Not changed once made. */
+  declare _closed?: readonly boolean[];
   /**
    * With `lineJoin: "miter"`: a corner whose point would be longer than this
    * many stroke widths is cut off. Unset by default, which is 10 on Canvas and

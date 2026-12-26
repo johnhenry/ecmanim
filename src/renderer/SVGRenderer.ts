@@ -341,7 +341,7 @@ export class SVGRenderer {
     let penDown = false;
     const out: string[] = [];
 
-    for (const sp of subpaths) {
+    for (const [index, sp] of subpaths.entries()) {
       const nc = Math.floor((sp.length - 1) / 3);
       if (nc < 1) continue;
       if (drawn >= drawCurves) break;
@@ -372,7 +372,7 @@ export class SVGRenderer {
         );
         drawn += 1;
       }
-      if (close && comesBack(sp)) out.push("Z");
+      if (close && comesBack(mob, sp, index, subpaths.length)) out.push("Z");
     }
     return out.join("");
   }

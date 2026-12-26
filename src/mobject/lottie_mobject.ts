@@ -165,6 +165,7 @@ function appendLottiePath(mob: VMobject, p: LottiePath, m?: Mat2D): void {
     return [wx, wy, 0];
   };
   mob.subpathStarts.push(mob.points.length);
+  mob._closed = [...(mob._closed ?? []), !!p.c];
   mob.points.push(P(p.v[0][0], p.v[0][1]));
   for (let k = 1; k < n; k++) {
     const a = p.v[k - 1];
@@ -505,6 +506,7 @@ export class LottieMobject extends Group {
         for (const slot of inst.maskSlots) {
           slot.mob.points = [];
           slot.mob.subpathStarts = [];
+          slot.mob._closed = [];
           let o = 1;
           for (const md of slot.defs) {
             const path = evalShapePath(md.pt, frame);
@@ -580,6 +582,7 @@ export class LottieMobject extends Group {
       for (const slot of inst.maskSlots) {
         slot.mob.points = [];
         slot.mob.subpathStarts = [];
+        slot.mob._closed = [];
       }
     }
     if (inst.child) {

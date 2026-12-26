@@ -196,6 +196,7 @@ export class PreCapturedProvider implements VideoFrameProvider {
     const total = Math.max(1, Math.round(duration * this.fps));
     const frames: any[] = [];
     let notShown = 0;
+    this.frames = frames;
     for (let i = 0; i < total; i++) {
       const t = Math.min(i / this.fps + INTO_FRAME, Math.max(0, duration - 1e-4));
       // "seeked" can come before the new picture can be drawn: then the one before is drawn, or none.
@@ -204,7 +205,6 @@ export class PreCapturedProvider implements VideoFrameProvider {
       ctx.drawImage(v, 0, 0, w, h);
       frames.push(await snapshot(canvas, ctx, w, h));
     }
-    this.frames = frames;
     return this;
   }
 
@@ -235,22 +235,39 @@ export class PreCapturedProvider implements VideoFrameProvider {
 }
 
 // Seek a <video> to `t` and resolve once the `seeked` event fires. Resolves
-// immediately if the element is already at (near) that time.
+// immediately if the element is already at (near) that time, and rejects when
+// the video cannot be read there, or is taken away.
 function seekTo(video: any, t: number): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+  return new Promise<boolean>((resolve, reject) => {
+    const fail = (why: string) => {
+      stop();
+      const said = video.error?.message;
+      reject(new Error(`loadVideo(): cannot read the video at ${t.toFixed(2)} s: ${why}${said ? ` (${said})` : ""}`));
+    };
+    const onError = () => fail("the file is damaged or cannot be loaded");
+    const onGone = () => fail("its source was removed or replaced");
+    const stop = () => {
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("error", onError);
+      for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
+    };
+    const onSeeked = () => {
+      stop();
+      resolve(true);
+    };
+    if (video.error) return onError();
+    if (video.readyState === 0) return onGone();
     if (Math.abs((video.currentTime ?? 0) - t) < 1e-4 && video.readyState >= 2) {
       resolve(false);
       return;
     }
-    const onSeeked = () => {
-      video.removeEventListener("seeked", onSeeked);
-      resolve(true);
-    };
     video.addEventListener("seeked", onSeeked);
+    video.addEventListener("error", onError);
+    for (const gone of ["emptied", "abort"]) video.addEventListener(gone, onGone);
     try {
       video.currentTime = t;
     } catch {
-      video.removeEventListener("seeked", onSeeked);
+      stop();
       resolve(false);
     }
   });
@@ -554,7 +571,12 @@ export async function loadVideo(
     return new VideoMobject(new LiveVideoProvider(video, fps), options);
   }
   const pre = new PreCapturedProvider({ video, fps });
-  await pre.init();
+  try {
+    await pre.init();
+  } catch (e) {
+    pre.dispose();
+    throw e;
+  }
   return new VideoMobject(pre, options);
 }
 

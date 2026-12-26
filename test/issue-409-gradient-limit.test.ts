@@ -44,6 +44,8 @@ test("shapes with one gradient share its colors, and a copy or a new gradient do
   assert.deepEqual(b1.gradientShape.offsets, [0, 0.5, 1]);
   assert.notDeepEqual(c.gradientShape.matrix, b1.gradientShape.matrix, "its own circle");
   assert.equal(c.gradientColors.length, 3);
+  assert.equal(c.gradientColors, b1.gradientColors, "the stops of a gradient that another refers to");
+  assert.equal(c.gradientShape.offsets, b1.gradientShape.offsets);
   const copy = a1.copy();
   assert.notEqual(copy.gradientColors, a1.gradientColors);
   a1.setColorByGradient("#00ff00", "#ffffff");

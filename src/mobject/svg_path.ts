@@ -132,8 +132,13 @@ export function arcToCubics(
 }
 
 export function parsePathToSubpaths(d: string): number[][][] {
+  return parsePath(d).subpaths;
+}
+
+/** The subpaths of `d`, and for each whether it was closed with Z: one that only ends where it began is open. */
+export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[] } {
   const tokens = tokenize(d);
-  const subpaths: number[][][] = [];
+  const subpaths: number[][][] = [], closed: boolean[] = [];
   let current: number[][] | null = null; // flat point list for the active subpath
   let start: number[] | null = null; // subpath start anchor (for Z)
   let cursor: number[] = [0, 0, 0];
@@ -153,8 +158,8 @@ export function parsePathToSubpaths(d: string): number[][][] {
     const c2 = lerp2(cursor, end, 2 / 3);
     pushCubic(c1, c2, end);
   };
-  const finishSubpath = () => {
-    if (current && current.length >= 1) subpaths.push(current);
+  const finishSubpath = (withZ = false) => {
+    if (current && current.length >= 1) { subpaths.push(current); closed.push(withZ); }
     current = null;
   };
 
@@ -243,7 +248,7 @@ export function parsePathToSubpaths(d: string): number[][][] {
         break;
       case "Z":
         if (current && start && (cursor[0] !== start[0] || cursor[1] !== start[1])) lineTo(start);
-        finishSubpath();
+        finishSubpath(true);
         cursor = start ?? cursor;
         break;
       default:
@@ -253,7 +258,7 @@ export function parsePathToSubpaths(d: string): number[][][] {
     lastCmd = cmd;
   }
   finishSubpath();
-  return subpaths;
+  return { subpaths, closed };
 }
 
 // Build a VMobject (or fill an existing one) from parsed subpaths, applying a
