@@ -79,6 +79,35 @@ export function radialGradientMatrix(shape: RadialGradientShape, minX: number, m
   return [a * w, -b * h, c * w, -d * h, minX + e * w, maxY - f * h];
 }
 
+interface Gradient { colors: Color[]; direction: number[]; shape?: RadialGradientShape }
+
+/** The gradient `alpha` of the way from that of `a` to that of `b`, or undefined for a flat color. One of them has one. */
+function lerpGradient(a: VMobject, b: VMobject, alpha: number): Gradient | undefined {
+  const of = (m: VMobject): Gradient | undefined => (m.gradientColors?.length ? { colors: m.gradientColors, direction: m.sheenDirection, shape: m.gradientShape } : undefined);
+  const from = of(a), to = of(b);
+  if (alpha <= 0 || alpha >= 1) return alpha <= 0 ? from : to;
+  const flat = (like: Gradient, color: Color): Gradient => ({ ...like, colors: like.colors.map(() => color) });
+  if (from && to && (from.colors.length !== to.colors.length || !from.shape !== !to.shape)) {
+    // Not to be mixed stop by stop: through one color in the middle.
+    const middle = Color.lerp(mean(from.colors), mean(to.colors), 0.5);
+    return alpha < 0.5 ? mix(from, flat(from, middle), alpha * 2) : mix(flat(to, middle), to, alpha * 2 - 1);
+  }
+  return mix(from ?? flat(to!, a.fillColor), to ?? flat(from!, b.fillColor), alpha);
+}
+
+const mean = (colors: Color[]): Color => colors.reduce((sum, c, i) => Color.lerp(sum, c, 1 / (i + 1)));
+
+function mix(a: Gradient, b: Gradient, t: number): Gradient {
+  const numbers = (p: readonly number[], q: readonly number[]): number[] => p.map((v, i) => v + ((q[i] ?? 0) - v) * t);
+  const direction = numbers(a.direction, b.direction);
+  return {
+    colors: a.colors.map((c, i) => Color.lerp(c, b.colors[i], t)),
+    // Opposite directions have no middle.
+    direction: Math.hypot(...direction) > 1e-9 ? direction : a.direction,
+    shape: a.shape && b.shape && radialGradientShape(numbers(a.shape.matrix, b.shape.matrix), numbers(a.shape.focus, b.shape.focus), numbers(a.shape.offsets, b.shape.offsets)),
+  };
+}
+
 export class VMobject extends Mobject {
   subpathStarts: number[];
   strokeColor: Color;
@@ -1278,6 +1307,12 @@ export class VMobject extends Mobject {
     this.strokeWidth = start.strokeWidth + (target.strokeWidth - start.strokeWidth) * alpha;
     if (start.strokeDash || target.strokeDash) {
       this.strokeDash = lerpStrokeDash(start.strokeDash, target.strokeDash, alpha);
+    }
+    if (start.gradientColors?.length || target.gradientColors?.length) {
+      const gradient = lerpGradient(start, target, alpha);
+      this.gradientColors = gradient?.colors.map((c) => Color.parse(c));
+      this.sheenDirection = [...(gradient?.direction ?? target.sheenDirection)];
+      if (gradient?.shape || this.gradientShape) this.gradientShape = gradient?.shape;
     }
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
