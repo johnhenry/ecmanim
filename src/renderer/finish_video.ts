@@ -8,6 +8,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Scene } from "../scene/Scene.ts";
 import { backgroundAlpha } from "../core/background.ts";
+import { filterNumber } from "../core/ffmpeg_args.ts";
 import { applyWatermark } from "../core/watermark.ts";
 import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
@@ -81,8 +82,8 @@ async function muxAudio(videoPath: string, sounds: any[], format: string, verbos
   const labels: string[] = [];
   sounds.forEach((s: any, i: number) => {
     inputs.push("-i", resolve(s.file));
-    const d = Math.max(0, Math.round((s.time ?? 0) * 1000));
-    filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${s.gain ?? 1}[a${i}]`);
+    const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
+    filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`);
     labels.push(`[a${i}]`);
   });
   const filterComplex = sounds.length === 1
