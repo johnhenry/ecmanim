@@ -46,11 +46,13 @@ export interface ProjectedDot {
 }
 
 /**
- * @internal How a glowing or shaded dot is filled: circles that grow from the
- * focus (in radii from the center, y down) to the rim.
+ * @internal How a glowing or shaded dot is filled: circles around
+ * `at` (from the center, y down) that grow to `radius`. Both are in radii of
+ * the dot, and the dot's outline cuts the circles off.
  */
 export interface DotGradient {
-  focus: [number, number];
+  at: [number, number];
+  radius: number;
   stops: Array<{ offset: number; color: Color; alpha: number }>;
 }
 
@@ -193,7 +195,8 @@ export class DotCloud extends Mobject {
   /**
    * ManimGL `make_3d(reflectiveness, gloss, shadow)`: draw the dots as balls lit
    * from the upper left. It is a gradient that imitates ManimGL's light, and it
-   * does not show on dots that glow. The dots do not hide what is behind them
+   * does not show on dots that glow. The light stays at the upper left of the
+   * picture; it does not follow a 3D camera. The dots do not hide what is behind them
    * by depth; draw order decides, as for every mobject that is not a surface.
    */
   make3d({ reflectiveness = 0.5, gloss = 0.1, shadow = 0.2 }: { reflectiveness?: number; gloss?: number; shadow?: number } = {}): this {
@@ -203,15 +206,15 @@ export class DotCloud extends Mobject {
 
   /** @internal The fill of a dot, or `null` when it is one flat color. */
   _dotGradient(color: Color, alpha: number): DotGradient | null {
-    const at = Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS);
-    if (this.glowFactor > 0) return { focus: [0, 0], stops: at.map((t) => ({ offset: t, color, alpha: alpha * (1 - t) ** this.glowFactor })) };
+    const offsets = Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS);
+    if (this.glowFactor > 0) return { at: [0, 0], radius: 1, stops: offsets.map((t) => ({ offset: t, color, alpha: alpha * (1 - t) ** this.glowFactor })) };
     if (!this.shading) return null;
-    const focus: [number, number] = [LIGHT[0], LIGHT[1]];
-    const far = 1 + Math.hypot(...focus);
+    const at: [number, number] = [LIGHT[0], LIGHT[1]];
+    const radius = 1 + Math.hypot(...at);
     // Along the line from the brightest point to the far rim.
-    return { focus, stops: at.map((t) => {
-      const s = 1 - (far * t) / (far - 1);
-      return { offset: t, color: shade(color, this.shading!, focus[0] * s, focus[1] * s), alpha };
+    return { at, radius, stops: offsets.map((t) => {
+      const s = 1 - (radius * t) / (radius - 1);
+      return { offset: t, color: shade(color, this.shading!, at[0] * s, at[1] * s), alpha };
     }) };
   }
 

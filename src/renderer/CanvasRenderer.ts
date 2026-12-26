@@ -1129,7 +1129,8 @@ export class CanvasRenderer {
     for (const d of dots) {
       const gradient = mob._dotGradient(d.color, d.alpha);
       if (gradient) {
-        const paint = ctx.createRadialGradient(d.x + gradient.focus[0] * d.r, d.y + gradient.focus[1] * d.r, 0, d.x, d.y, d.r);
+        const x = d.x + gradient.at[0] * d.r, y = d.y + gradient.at[1] * d.r;
+        const paint = ctx.createRadialGradient(x, y, 0, x, y, d.r * gradient.radius);
         for (const s of gradient.stops) paint.addColorStop(s.offset, s.color.toRGBAString(s.alpha));
         ctx.fillStyle = paint;
       } else {

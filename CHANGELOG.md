@@ -33,6 +33,11 @@ compatibility rules" section of `AGENTS.md`.
 
 - `GlowDot`, `GlowDots` and `TrueDot` from ManimGL, and `glowFactor`, `setGlowFactor`, `getGlowFactor` and `make3d` on every `DotCloud` (#162).
 
+### Fixed
+
+- A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
+- A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

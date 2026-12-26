@@ -379,10 +379,10 @@ export class SVGRenderer {
       if (!gradients.has(key)) {
         const id = `dot${this._gradientCounter++}`;
         gradients.set(key, id);
-        const [fx, fy] = gradient.focus;
+        const [x, y] = gradient.at;
         const stops = gradient.stops.map((s: { offset: number; color: Color; alpha: number }) =>
           `<stop offset="${s.offset}" stop-color="${s.color.toHex()}"${s.alpha < 1 ? ` stop-opacity="${Number(s.alpha.toPrecision(3))}"` : ""}/>`);
-        this._gradientDefs.push(`<radialGradient id="${id}"${fx || fy ? ` fx="${this.n(0.5 + fx / 2)}" fy="${this.n(0.5 + fy / 2)}"` : ""}>${stops.join("")}</radialGradient>`);
+        this._gradientDefs.push(`<radialGradient id="${id}"${x || y ? ` cx="${this.n(0.5 + x / 2)}" cy="${this.n(0.5 + y / 2)}" r="${this.n(gradient.radius / 2)}"` : ""}>${stops.join("")}</radialGradient>`);
       }
       return `fill="url(#${gradients.get(key)})"`;
     };

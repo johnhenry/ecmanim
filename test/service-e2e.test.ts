@@ -147,3 +147,30 @@ test("E2E: params-varied jobs render distinct artifacts without cache collisions
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("E2E: a transparent job gives a .mov with an alpha channel (#341)", { skip, timeout: 180_000 }, async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "ecmanim-svc-e2e3-"));
+  const projectDir = join(tmp, "project");
+  mkdirSync(projectDir, { recursive: true });
+  writeFileSync(join(projectDir, "demo.ts"), SCENE_SOURCE);
+  const c = await startCoordinator({ projectDir, port: 0, dataDir: join(tmp, "data") });
+  try {
+    const res = await fetch(`${c.url}/api/v1/jobs`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scene: "demo.ts", render: { quality: "low", fps: 10, transparent: true } }),
+    });
+    const id = ((await res.json()) as any).job.id;
+    await new ServiceWorker({ coordinatorUrl: c.url, projectDir, once: true, cacheDir: join(tmp, "worker-cache") }).run();
+    const j = await (await fetch(`${c.url}/api/v1/jobs/${id}`)).json() as any;
+    assert.equal(j.job.state, "done", JSON.stringify(j.job.error));
+    const artifact = await fetch(`${c.url}/api/v1/jobs/${id}/artifact`);
+    assert.equal(artifact.headers.get("content-type"), "video/quicktime");
+    const file = join(tmp, "check.mov");
+    writeFileSync(file, Buffer.from(await artifact.arrayBuffer()));
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "quiet", "-print_format", "json", "-show_streams", file]).toString());
+    assert.match(probe.streams[0].pix_fmt, /^yuva/);
+  } finally {
+    await c.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

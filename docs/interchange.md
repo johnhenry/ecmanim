@@ -60,6 +60,9 @@ await render(MyScene, { watermark: { text: "@channel", position: "bottom-right",
 `render()` keeps the alpha of a video with a transparent background. For a `.mov`
 or `.webm` of your own, pass it: `applyWatermark("v.mov", {...}, { transparent: true })`.
 
+The text is drawn as it is written. Only a text with `%{` goes through the
+[text expansion](https://ffmpeg.org/ffmpeg-filters.html#Text-expansion) of ffmpeg's `drawtext`: `%{pts}` is the time in seconds.
+
 Positions: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`.
 
 ## Real-TeX (dvisvgm) backend

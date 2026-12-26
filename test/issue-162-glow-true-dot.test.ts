@@ -35,8 +35,8 @@ test("a plain cloud has no gradient and the same SVG and fingerprint as before",
 
 test("glow: opacity falls as (1 - r)^glowFactor", () => {
   const g = new GlowDot([0, 0, 0], { radius: 2 });
-  const { focus, stops } = g._dotGradient(g.colorAt(0), 0.5)!;
-  assert.deepEqual(focus, [0, 0]);
+  const { at: center, radius, stops } = g._dotGradient(g.colorAt(0), 0.5)!;
+  assert.deepEqual([center, radius], [[0, 0], 1]);
   for (const s of stops) near(s.alpha, 0.5 * (1 - s.offset) ** 2);
   const at = draw(g);
   near(at(0, 0)[0], 255, 25);
@@ -54,6 +54,20 @@ test("make3d: light at the upper left, dark at the lower right", () => {
   assert.deepEqual(draw(new TrueDot([0, 0, 0], { radius: 3, color: "#0000ff" }))(0, 0), [0, 0, 255]);
 });
 
+test("make3d: bright up to the rim on the light's side, close to ManimGL's formula", () => {
+  const at = draw(new TrueDot([0, 0, 0], { radius: 3, color: "#0000ff" }).make3d());
+  // ManimGL's add_light() with reflectiveness 0.5, gloss 0.1, shadow 0.2; red of a blue ball.
+  const red = (x: number, y: number) => {
+    const z = Math.sqrt(1 - x * x - y * y), lit = (y - x + z) / Math.sqrt(3);
+    const bright = Math.max(lit, 0) * 0.5 + 0.1 * Math.exp(-3 * (1 - (2 * lit * z - 1 / Math.sqrt(3))) ** 2);
+    return 255 * bright * (lit < 0 ? 1 + lit * 0.2 : 1);
+  };
+  assert.ok(at(-2, 2)[0] > at(0, 0)[0], `${at(-2, 2)} ${at(0, 0)}`);
+  let sum = 0, n = 0;
+  for (let x = -0.95; x < 1; x += 0.1) for (let y = -0.95; y < 1; y += 0.1) if (Math.hypot(x, y) < 0.95) { sum += Math.abs(at(3 * x, 3 * y)[0] - red(x, y)); n++; }
+  assert.ok(sum / n < 5, `mean error ${sum / n}`);
+});
+
 test("SVG: one radialGradient per color", () => {
   const cloud = new GlowDots([[0, 0, 0], [1, 0, 0], [2, 0, 0]]);
   const one = new SVGRenderer(camera()).renderToString([cloud]);
@@ -62,7 +76,7 @@ test("SVG: one radialGradient per color", () => {
   const two = new SVGRenderer(camera()).renderToString([cloud.setColors(["#ff0000", "#ff0000", "#00ff00"]), new TrueDot().make3d()]);
   assert.equal(two.match(/<radialGradient /g)!.length, 3);
   assert.equal(new Set(two.match(/id="\w+"/g)).size, 3);
-  assert.match(two, / fx="0.21" fy="0.21"/);
+  assert.match(two, / cx="0.21" cy="0.21" r="0.91"/);
 });
 
 test("copy, interpolate and fingerprint know the look", () => {

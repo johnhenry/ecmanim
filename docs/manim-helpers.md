@@ -260,7 +260,10 @@ new TrueDot([0, 0, 0], { radius: 1, color: BLUE }).make3d(); // a ball
 with the option `glowFactor` or `setGlowFactor(n)`: 0 is a plain dot, and a larger number makes
 the bright core smaller. `TrueDot(center)` is a cloud of one dot. `make3d({ reflectiveness,
 gloss, shadow })` shades every dot as a ball with the light at the upper left. It is a gradient
-that imitates ManimGL's light, and it does not show on dots that glow.
+that imitates ManimGL's light, and it does not show on dots that glow. The light stays at the
+upper left of the picture: it does not follow a 3D camera. Every glowing or shaded dot gets a
+gradient of its own, so a cloud of them is slower than a plain one: 20,000 glowing dots take
+about 3.4 s a frame on Canvas.
 
 The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
