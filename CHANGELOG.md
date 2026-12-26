@@ -45,6 +45,13 @@ compatibility rules" section of `AGENTS.md`.
 - `scene.undo()` and `scene.redo()` from ManimGL, off until `scene.undoDepth` is set, one step for each `play()`, `wait()` and `moveCamera()`, and named snapshots: `scene.checkpoint(name)` and `scene.restoreState(name)` (#159).
 - `VMobject.setRadialGradient(colors, { center, radius, focus, offsets })` for Canvas and SVG output (#152).
 - `SVGMobject` options `shouldCenter` (`false` keeps the middle where the file has it, as CE), `strokeWidth` and `scaleStroke`, and `VMobjectFromSVGPath` from CE (#152).
+- `TexTemplateLibrary` and `TexFontTemplates` from Manim CE, `TexTemplate.fromFile()`, and a fixed `body` for a `TexTemplate` (#153). The fonts show only with a real LaTeX.
+- `mathTex(tex, { renderer })` in `@johnhenry/ecmanim/node` (#153): MathJax, or with `"latex"` a real LaTeX, and an error when that is not installed.
+
+### Changed
+
+- `mathTexDvisvgmOrFallback()` warns when LaTeX is installed but failed, before it takes MathJax (#153).
+- TeX runs without shell escape.
 
 ### Changed (breaking)
 
@@ -52,6 +59,7 @@ compatibility rules" section of `AGENTS.md`.
 - Each animation of a `Succession` begins when the one before it is over, as in Manim CE, so it draws the same as separate `scene.play()` calls (#381). Before, all of them began together and the last one hid the others on the same mobject: of `new Succession([new Rotate(a, 1), new FadeOut(a)])` only the `FadeOut` was seen. With different mobjects it looks as before, except when an animation measures something that an earlier one moves, or when a mobject that comes in later is in the scene already: it is seen until its `FadeIn` or `Create` begins. An `AnimationGroup` with `lagRatio: 1` still begins all of them together, as in Manim CE; use it for the old pictures.
 - `scene.restoreState()` throws during a `play()`, `wait()` or `moveCamera()` that has not ended (#159), instead of mixing two states. The `stopCondition` of a `wait()` may still call it. It also puts back whether an ambient camera rotation of a `ThreeDScene` is on.
 - `SVGMobject` of a file with a `<radialGradient>` or with `<style>` rules such as `.a .b` looks different (#152): the file's own colours come instead of black or the default. See Fixed.
+- `mathTexDvisvgm()` runs the `texCompiler` of the template with its `outputFormat` (#153). Both were recorded and not used, so a template that names another compiler than `latex` was set with latex. `{ texCompiler: "xelatex" }` alone is an error now, as in Manim CE: xelatex does not write the default `.dvi`, so add `outputFormat: ".xdv"`. Without a template, and with one that names no compiler, nothing changes.
 
 ### Fixed
 
@@ -59,6 +67,7 @@ compatibility rules" section of `AGENTS.md`.
 - In a file from `record({ audio: true })` a sound starts with its picture, however slow the page is (#380). A sound added ahead of time (`addSound(file, { timeOffset })`) came too early on a page that could not draw every frame in time, by seconds in a long scene. A new sound that comes while another is playing is no longer cut at its start there.
 - `SVGMobject` draws `<radialGradient>` fills, which came out black, and applies `<style>` rules for elements inside others (`.a .b`, `.a > .b`), which were skipped (#152). Pictures of files that have these change.
 - After `a.diffTo(b)`, `a` is the code of `b` (#403): it has the new tokens, as copies, and the new lines and source. So removing, fading out, moving or coloring `a` reaches all of it, and the next `a.diffTo(c)` starts from there. The new tokens stayed on the screen until the end of the video, and a second diff started from the first code. Scenes that let the tokens of `b` glow or move afterwards should use those of `a`.
+- `TexTemplate` no longer warns that MathJax does not know `mathrsfs`, whose `\mathscr` it has, and no longer gives MathJax the names of text fonts such as `\rmdefault` (#153).
 
 ## 0.22.2 — 2026-12-26
 
