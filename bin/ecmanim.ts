@@ -592,13 +592,14 @@ async function cmdRender(args: any) {
   }
 
   // Resolve common options.
-  const quality = args.quality ?? "medium";
   // What the command line leaves out comes from the config file.
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
   const { renderConfig } = await import(nodePath("../src/_config.ts"));
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
+  const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   let filled: any, outputDir = "", renderer: string;
+  let size: { quality?: string; pixelWidth?: number; pixelHeight?: number; fps?: number };
   try {
     // Only what is not given is read, so a value that is overridden cannot fail.
     const configured = renderConfig();
@@ -611,12 +612,18 @@ async function cmdRender(args: any) {
     });
     if (ownOutput === undefined) outputDir = configured.output_dir;
     renderer = args.renderer ?? configured.renderer;
+    // Always one of the two, also without a config file: a scene's own size and
+    // frame rate (calculateMetadata) do not apply on the command line.
+    size = args.quality ? { quality: args.quality } : {
+      ...(resolution ? {} : { pixelWidth: configured.pixelWidth, pixelHeight: configured.pixelHeight }),
+      ...(args.fps ? {} : { fps: configured.fps }),
+    };
+    if (args.fps) size.fps = Number(args.fps);
   } catch (e: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);
   }
   const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
-  const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -690,13 +697,12 @@ async function cmdRender(args: any) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), exportName, {
         outPath: output,
-        quality,
+        ...size,
         format,
         ...encoderOpt,
         ...encoderSettingsOpt,
         resolution,
         background: args.bg ?? undefined,
-        fps: args.fps ? Number(args.fps) : undefined,
         workers,
         transparent,
         ...(disableCaching ? { disableCaching } : {}),
@@ -712,13 +718,12 @@ async function cmdRender(args: any) {
 
     await render(target, {
       output,
-      quality,
+      ...size,
       format,
       ...encoderOpt,
       ...encoderSettingsOpt,
       resolution,
       background: args.bg ?? undefined,
-      fps: args.fps ? Number(args.fps) : undefined,
       saveLastFrame,
       transparent,
       fromAnimationNumber,
