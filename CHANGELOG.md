@@ -45,6 +45,7 @@ compatibility rules" section of `AGENTS.md`.
 - `SpecialThreeDScene` from Manim CE (#148), with `getAxes()`, `getSphere()`, `getDefaultCameraPosition()` and `setCameraToDefaultPosition()`.
 - `moveAlongVectorField`, `moveSubmobjectsAlongVectorField`, `movePointsAlongVectorField` and `AnimatedStreamLines` from ManimGL (#164).
 - From Manim CE's vector scenes (#145): `getBasisVectors`, `addBasisVectors`, `getBasisVectorLabels`, `labelVector` and `getVectorLabel(vector, label)` on `VectorScene`; `getUnitSquare`, `addUnitSquare`, `addTitle`, `applyInverse`, `applyInverseTranspose`, `applyFunction` and `applyNonlinearTransformation` on `LinearTransformationScene`.
+- `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
 
 ## 0.22.1 — 2026-12-26
 

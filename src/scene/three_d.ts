@@ -9,8 +9,7 @@ import { Camera } from "../renderer/CanvasRenderer.ts";
 import type { CameraConfig } from "../renderer/CanvasRenderer.ts";
 import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
-import { VGroup } from "../mobject/VMobject.ts";
-import type { VMobject } from "../mobject/VMobject.ts";
+import { VGroup, VMobject } from "../mobject/VMobject.ts";
 import { NumberLine, makeTickRange, makeAxesLabel } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
 import { Sphere, Surface } from "../mobject/surface.ts";
@@ -750,6 +749,42 @@ export class ThreeDAxes extends VGroup {
   getZAxis(): NumberLine { return this.zAxis; }
 
   getOrigin(): number[] { return this.coordsToPoint(0, 0, 0); }
+
+  /**
+   * A curve in space, in these axes' coordinates: `fn(t)` returns `[x, y, z]`.
+   * As on the 2D `Axes`, `tRange` is `[min, max, step]` with 0 to a full turn
+   * as its default, and values that are not finite are left out.
+   */
+  plotParametricCurve(fn: (t: number) => number[], { tRange = [0, 2 * Math.PI, 0.02], color = "#FFFF00" }: { tRange?: number[]; color?: ColorLike } = {}): VMobject {
+    const [start, stop, step = (stop - start) / 200] = tRange;
+    if (!(step > 0) || !Number.isFinite(stop - start)) throw new RangeError(`plotParametricCurve: tRange must be [min, max, step > 0], got ${JSON.stringify(tRange)}`);
+    const corners: number[][] = [];
+    // A last step that is shorter than the others still ends at `stop`, as in CE.
+    for (let i = 0, n = Math.ceil((stop - start) / step - 1e-6); i <= n; i++) {
+      const [x, y, z = 0] = fn(i < n ? start + i * step : stop);
+      if (Number.isFinite(x + y + z)) corners.push(this.coordsToPoint(x, y, z));
+    }
+    const graph = new VMobject({ strokeColor: color, color });
+    graph.setPointsAsCorners(corners);
+    graph.fillOpacity = 0;
+    (graph as any).underlyingParametric = fn;
+    return graph;
+  }
+
+  /**
+   * CE `plot(function, x_range)`: the graph y = `fn(x)`, in the xy-plane of
+   * these axes. `xRange` is `[min, max, step]`; by default the x range in 200
+   * steps. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
+   */
+  plot(fn: (x: number) => number, { xRange = this.xRange.slice(0, 2), color }: { xRange?: number[]; color?: ColorLike } = {}): VMobject {
+    const graph: any = this.plotParametricCurve((x) => [x, fn(x), 0], { tRange: xRange, color });
+    delete graph.underlyingParametric;
+    // What `plot` of the 2D `Axes` leaves on its curve.
+    graph.underlyingFunction = fn;
+    graph.tMin = graph.t_min = xRange[0];
+    graph.tMax = graph.t_max = xRange[1];
+    return graph;
+  }
 
   /**
    * CE `plot_surface(function, u_range, v_range, colorscale, colorscale_axis=2)`:
