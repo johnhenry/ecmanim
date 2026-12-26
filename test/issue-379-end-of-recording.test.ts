@@ -7,7 +7,7 @@ import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 const html = `<!doctype html><button>go</button><script type="module">
 import * as E from "/src/browser.ts";
 import { WebMFrameCounter } from "/src/recorder_drain.ts";
-class S extends E.Scene { async construct() { this.add(new E.Square()); await this.wait(seconds); } }
+class S extends E.Scene { async construct() { const s = new E.Square({ color: "#ff0000", fillOpacity: 1 }); this.add(s); await this.wait(seconds); s.setFill("#0000ff", 1); } }
 let drawn = [], slow = 0, noise = false, seconds = 1.5, once = 0, hiddenUntil = 0;
 const proto = CanvasCaptureMediaStreamTrack.prototype, requestFrame = proto.requestFrame;
 proto.requestFrame = function () {
@@ -29,14 +29,23 @@ window.run = async (audio, how, length = 1.5) => {
   seconds = length; once = how === "one slow frame" ? 1300 : 0;
   if (how === "hidden") setTimeout(() => { hiddenUntil = performance.now() + 3000; }, 1500);
   drawn = []; slow = how === "slow to draw" ? 100 : how === "every frame very slow" ? 1200 : 0; noise = how === "slow to encode";
+  const from = performance.now();
   const blob = await E.record(S, { audio, fps: 20, pixelWidth: noise ? 1920 : 320, pixelHeight: noise ? 1080 : 180 });
+  const took = performance.now() - from;
   const file = new WebMFrameCounter().push(new Uint8Array(await blob.arrayBuffer()));
   const v = document.createElement("video");
   v.muted = true; v.src = URL.createObjectURL(blob);
   await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
   const duration = v.duration, middle = duration / 2;
   await new Promise((r) => { v.onseeked = r; v.currentTime = middle; });
-  return { drawn: drawn.length, span: (drawn.at(-1) - drawn[0]) / 1000, frames: file.frames, lastFrame: file.lastFrame / 1000, last: file.last / 1000, duration, sought: Math.abs(v.currentTime - middle) < 0.1 };
+  const c = new OffscreenCanvas(v.videoWidth, v.videoHeight).getContext("2d");
+  let px = [0, 0, 0, 0]; // empty until the browser has a picture to draw, which can be after "seeked"
+  for (const until = performance.now() + 5000; !px[3] && performance.now() < until; await new Promise((r) => setTimeout(r, 20))) {
+    c.drawImage(v, 0, 0);
+    px = [...c.getImageData(v.videoWidth / 2, v.videoHeight / 2, 1, 1).data];
+  }
+  const seen = px.slice(0, 3).map((x) => (x > 200 ? 255 : x < 60 ? 0 : x));
+  return { took, seen, drawn: drawn.length, span: (drawn.at(-1) - drawn[0]) / 1000, frames: file.frames, lastFrame: file.lastFrame / 1000, last: file.last / 1000, duration, sought: Math.abs(v.currentTime - middle) < 0.1 };
 };
 window.ready = true;
 </script>`;
@@ -84,6 +93,14 @@ test("a recording on a slow page is whole and says how long it is", async (t) =>
       assert.equal(r.drawn, 1, what);
       assert.ok(r.frames >= 1, what);
       assert.ok(r.duration >= 0.04 && r.duration < 0.5, what);
+    }
+    // With sound too, and at once (#411): such a scene is seen a moment longer.
+    for (let i = 0; i < 5; i++) {
+      const r = await page.evaluate(() => (window as any).run(true, "", 1 / 20)), what = `one frame with sound: ${JSON.stringify(r)}`;
+      assert.ok(r.drawn >= 2 && r.drawn < 20 && r.frames >= 1, what);
+      assert.ok(r.took < 4000, what);
+      assert.ok(r.duration >= 0.04 && r.duration < 1, what);
+      assert.deepEqual(r.seen, [255, 0, 0], what); // not what construct() does after the last frame
     }
   } finally { await b.close(); await server.close(); }
 });

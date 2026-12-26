@@ -9,6 +9,7 @@
 // every time instead of taking it from the cache.
 
 import { strokeFingerprint, colorText } from "./stroke_fingerprint.ts";
+import { closesCorners } from "../core/stroke_dash.ts";
 
 /** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
  *  Exported so callers outside Scene (e.g. node.ts's render-config cache-key
@@ -212,6 +213,7 @@ function extraPaint(m: any, print: Fingerprinter): string {
   const parts: string[] = [];
   if (m.zIndex) parts.push(`z${m.zIndex}`);
   if (m.fillRule) parts.push(`rule:${m.fillRule}`);
+  if (m._closed && closesCorners(m, 1, 0)) parts.push(`closed:${m._closed.map(Number).join("")}`);
   if (m.gradientColors?.length) parts.push(`gradient:${m.gradientColors.map(colorText).join(",")}`);
   if (m.gradientShape && m.gradientColors?.length) parts.push(`radial:${print.value(m.gradientShape)}:${m.gradientColors.map((c: any) => round(c?.a, 1)).join(",")}`);
   if (m.sheenFactor) parts.push(`sheen:${round(m.sheenFactor)}`);

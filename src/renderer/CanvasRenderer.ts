@@ -8,7 +8,7 @@ import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
-import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
+import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.ts";
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
@@ -1281,7 +1281,7 @@ export class CanvasRenderer {
   // Motion Canvas's start-side partial draw). Curves in [startProportion,
   // proportion] of the total outline are emitted; entry/exit curves are
   // clipped exactly via partialBezier.
-  tracePath(mob: any, proportion = 1, startProportion = 0): void {
+  tracePath(mob: any, proportion = 1, startProportion = 0, close = false): void {
     const { ctx, camera } = this;
     const subpaths = mob.getSubpaths();
     const totalCurves = subpaths.reduce((n: number, sp: number[][]) => n + Math.max(0, Math.floor((sp.length - 1) / 3)), 0);
@@ -1290,7 +1290,7 @@ export class CanvasRenderer {
     let drawn = 0;
     let penDown = false;
 
-    for (const sp of subpaths) {
+    for (const [index, sp] of subpaths.entries()) {
       const nc = Math.floor((sp.length - 1) / 3);
       if (nc < 1) continue;
       if (drawn >= drawCurves) break;
@@ -1319,6 +1319,7 @@ export class CanvasRenderer {
         ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
         drawn += 1;
       }
+      if (close && comesBack(mob, sp, index, subpaths.length)) ctx.closePath();
     }
   }
 
@@ -1406,7 +1407,7 @@ export class CanvasRenderer {
     const bgOpacity = mob.backgroundStrokeOpacity ?? 1;
     if (bgWidth > 0 && bgOpacity > 0 && mob.backgroundStrokeColor) {
       ctx.beginPath();
-      this.tracePath(mob, proportion, startProportion);
+      this.tracePath(mob, proportion, startProportion, closesCorners(mob, proportion, startProportion));
       ctx.strokeStyle = mob.backgroundStrokeColor.toRGBAString(bgOpacity * opacity);
       ctx.lineWidth = bgWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
@@ -1419,7 +1420,7 @@ export class CanvasRenderer {
     const strokeWidth = mob.strokeWidth ?? 0;
     if (strokeWidth > 0 && strokeOpacity > 0) {
       ctx.beginPath();
-      this.tracePath(mob, proportion, startProportion);
+      this.tracePath(mob, proportion, startProportion, closesCorners(mob, proportion, startProportion));
       ctx.strokeStyle = mob.strokeColor.toRGBAString(strokeOpacity * opacity);
       ctx.lineWidth = strokeWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;

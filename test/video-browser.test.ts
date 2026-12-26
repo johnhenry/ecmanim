@@ -250,38 +250,4 @@ test("WebCodecsProvider.frameAt returns null with no frames", () => {
   assert.equal(new WebCodecsProvider({ fps: 30 }).frameAt(0), null);
 });
 
-// ---------------------------------------------------------------------------
-// Real-browser end-to-end — SKIPPED under Node.
-// The orchestrator runs this separately under the GPU lock. Kept here as
-// executable documentation of the intended browser behavior.
-// ---------------------------------------------------------------------------
-test(
-  "loadVideo precapture produces a frame-accurate VideoMobject (browser only)",
-  { skip: typeof document === "undefined" },
-  async () => {
-    // In a real browser with a served fixture clip:
-    //   const mob = await loadVideo("/fixtures/clip.mp4", { fps: 30, mode: "precapture", height: 2 });
-    //   // Provider pre-captured every frame; frameAt is a sync array lookup.
-    //   assert.ok(mob.provider.duration > 0);
-    //   assert.equal(mob.provider.width > 0, true);
-    //   // Base ImageMobject was seeded with the first frame + intrinsic size.
-    //   assert.ok(mob.image);
-    //   assert.ok(Math.abs(mob.aspect - mob.provider.width / mob.provider.height) < 1e-6);
-    //   // Advancing swaps to a later frame (a different ImageBitmap).
-    //   const first = mob.image;
-    //   mob.seekTo(mob.playDuration / 2);
-    //   assert.notEqual(mob.image, first);
-    //   mob.dispose();
-    //
-    // "webcodecs" mode (mp4/mov): single-pass demux+decode via mp4box + VideoDecoder.
-    //   const wc = await loadVideo("/fixtures/clip.mp4", { fps: 30, mode: "webcodecs" });
-    //   assert.ok(wc.provider instanceof WebCodecsProvider);
-    //   assert.ok(wc.provider.frameCount > 0);
-    //   assert.equal(wc.provider.frameAt(0).constructor.name, "ImageBitmap");
-    //
-    // "live" mode: frameAt(t) returns the <video> element and nudges currentTime.
-    //   const live = await loadVideo("/fixtures/clip.mp4", { mode: "live" });
-    //   assert.equal(live.provider.frameAt(1).tagName, "VIDEO");
-    assert.ok(true);
-  },
-);
+// loadVideo() in a real browser: test/load-video-browser.test.ts.

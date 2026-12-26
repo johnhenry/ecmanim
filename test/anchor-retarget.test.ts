@@ -11,9 +11,11 @@ import { Dot, Square } from "../src/mobject/geometry.ts";
 import { AnimationGroup, LaggedStart, Succession } from "../src/animation/composition.ts";
 import { Repeat } from "../src/animation/repeat.ts";
 import {
-  ApplyFunction, ApplyMatrix, ApplyPointwiseFunctionToCenter, ScaleInPlace, TransformFromCopy,
+  ApplyFunction, ApplyMatrix, ApplyPointwiseFunctionToCenter, CyclicReplace, ScaleInPlace, Swap, TransformAnimations, TransformFromCopy,
 } from "../src/animation/transform_extra.ts";
-import { GrowFromCenter, GrowFromEdge, ShrinkToCenter, SpinInFromNothing } from "../src/animation/extra.ts";
+import { FocusOn, GrowFromCenter, GrowFromEdge, ShrinkToCenter, SpinInFromNothing } from "../src/animation/extra.ts";
+import { ShowCreationThenDestructionAround, ShowCreationThenFadeAround, ShowPassingFlashAround } from "../src/animation/indication_extra.ts";
+import { ChangeSpeed } from "../src/animation/specialized.ts";
 
 const FPS = 30;
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -119,4 +121,19 @@ test("anchored play: GrowFromCenter / GrowFromEdge / ShrinkToCenter / SpinInFrom
   // built; after the hold it has moved, so they used to grow towards the old spot.
   await compare(([a, b]) => new AnimationGroup([new GrowFromCenter(a), new GrowFromEdge(b, [0, 1, 0])]));
   await compare(([a, b]) => new AnimationGroup([new ShrinkToCenter(a), new SpinInFromNothing(b)]));
+});
+
+test("anchored play: animations of several mobjects, or of a shape about one, look at them at play time", async () => {
+  await compare(([a, b]) => new Swap(a, b));
+  await compare(([a, b, c]) => new CyclicReplace(a, b, c), 3);
+  await compare(([a]) => new FocusOn(a), 1);
+  await compare(([a]) => new ShowPassingFlashAround(a), 1);
+  await compare(([a]) => new ShowCreationThenDestructionAround(a), 1);
+  await compare(([a]) => new ShowCreationThenFadeAround(a), 1);
+});
+
+test("anchored play: ChangeSpeed and TransformAnimations are walked", async () => {
+  await compare(([a]) => new ChangeSpeed(new ScaleInPlace(a, 2), { 0.5: 2 }), 1);
+  await compare(([a, b]) => new ChangeSpeed([a.animate.shift([0, 1, 0]), new ScaleInPlace(b, 2)], { 0.5: 2 }));
+  await compare(([a, b]) => new TransformAnimations(new ScaleInPlace(a, 2), new ScaleInPlace(b, 0.5)));
 });

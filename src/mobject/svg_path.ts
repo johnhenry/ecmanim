@@ -13,10 +13,21 @@ interface PathToken {
 function tokenize(d: string): PathToken[] {
   const tokens: PathToken[] = [];
   const re = /([a-zA-Z])|(-?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
-  let m;
+  let m, arc = -1; // which of the seven numbers of an arc comes next
   while ((m = re.exec(d)) !== null) {
-    if (m[1]) tokens.push({ cmd: m[1] });
-    else tokens.push({ num: parseFloat(m[2]) });
+    if (m[1]) {
+      tokens.push({ cmd: m[1] });
+      arc = /a/i.test(m[1]) ? 0 : -1;
+      continue;
+    }
+    let num = m[2];
+    // The two flags of an arc are one digit each; the next number may follow at once, as in "a1 1 0 011 1".
+    if ((arc === 3 || arc === 4) && /^[01]./.test(num)) {
+      num = num[0];
+      re.lastIndex = m.index + 1;
+    }
+    tokens.push({ num: parseFloat(num) });
+    if (arc >= 0) arc = (arc + 1) % 7;
   }
   return tokens;
 }
@@ -132,8 +143,16 @@ export function arcToCubics(
 }
 
 export function parsePathToSubpaths(d: string): number[][][] {
+  return parsePath(d).subpaths;
+}
+
+/** Thrown where path data is not valid: SVG draws what comes before. */
+const NOT_VALID = Symbol();
+
+/** The subpaths of `d`, and for each whether it was closed with Z: one that only ends where it began is open. */
+export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[] } {
   const tokens = tokenize(d);
-  const subpaths: number[][][] = [];
+  const subpaths: number[][][] = [], closed: boolean[] = [];
   let current: number[][] | null = null; // flat point list for the active subpath
   let start: number[] | null = null; // subpath start anchor (for Z)
   let cursor: number[] = [0, 0, 0];
@@ -141,11 +160,19 @@ export function parsePathToSubpaths(d: string): number[][][] {
   let lastCmd = "";
 
   let i = 0;
-  const nextNum = (): number => tokens[i++].num as number;
+  const nextNum = (): number => {
+    const value = tokens[i]?.num;
+    if (value === undefined) throw NOT_VALID;
+    i++;
+    return value;
+  };
   const hasNum = () => i < tokens.length && tokens[i].num !== undefined;
 
   const pushCubic = (c1: number[], c2: number[], end: number[]) => {
-    current!.push(c1, c2, end);
+    // After Z, a path goes on where the closed subpath began.
+    if (!current && !start) throw NOT_VALID; // a path begins with M
+    current ??= [cursor];
+    current.push(c1, c2, end);
     cursor = end;
   };
   const lineTo = (end: number[]) => {
@@ -153,15 +180,16 @@ export function parsePathToSubpaths(d: string): number[][][] {
     const c2 = lerp2(cursor, end, 2 / 3);
     pushCubic(c1, c2, end);
   };
-  const finishSubpath = () => {
-    if (current && current.length >= 1) subpaths.push(current);
+  const finishSubpath = (withZ = false) => {
+    if (current && current.length >= 1) { subpaths.push(current); closed.push(withZ); }
     current = null;
   };
 
-  while (i < tokens.length) {
+  const readCommand = (): void => {
     let cmd: string;
     const tok = tokens[i];
     if (tok.cmd !== undefined) { cmd = tok.cmd; i++; }
+    else if (/[Zz]/.test(lastCmd)) throw NOT_VALID; // numbers after Z
     else cmd = /[Mm]/.test(lastCmd) ? (lastCmd === "M" ? "L" : "l") : lastCmd; // implicit repeat
     const rel = cmd === cmd.toLowerCase();
     const abs = (x: number, y: number): number[] => (rel ? [cursor[0] + x, cursor[1] + y, 0] : [x, y, 0]);
@@ -228,10 +256,7 @@ export function parsePathToSubpaths(d: string): number[][][] {
         break;
       case "A":
         // Elliptical arc: endpoint-to-center parameterization, converted to
-        // cubic segments (arcs > 90° are split). NOTE: the tokenizer assumes
-        // whitespace/comma-separated numbers, so the compact no-separator
-        // flag form ("a1 1 0 011 1") is not supported (mermaid/MathJax/
-        // inkscape all emit separated numbers).
+        // cubic segments (arcs > 90° are split).
         while (hasNum()) {
           const rx = nextNum(), ry = nextNum(), rot = nextNum();
           const laf = nextNum(), sweep = nextNum();
@@ -243,7 +268,7 @@ export function parsePathToSubpaths(d: string): number[][][] {
         break;
       case "Z":
         if (current && start && (cursor[0] !== start[0] || cursor[1] !== start[1])) lineTo(start);
-        finishSubpath();
+        finishSubpath(true);
         cursor = start ?? cursor;
         break;
       default:
@@ -251,9 +276,14 @@ export function parsePathToSubpaths(d: string): number[][][] {
         if (hasNum()) nextNum();
     }
     lastCmd = cmd;
+  };
+  try {
+    while (i < tokens.length) readCommand();
+  } catch (e) {
+    if (e !== NOT_VALID) throw e;
   }
   finishSubpath();
-  return subpaths;
+  return { subpaths, closed };
 }
 
 // Build a VMobject (or fill an existing one) from parsed subpaths, applying a

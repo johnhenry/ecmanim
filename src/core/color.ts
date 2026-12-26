@@ -60,7 +60,7 @@ const CSS_NAMED_COLORS: Record<string, string> = {
 // Returns null for anything that isn't a recognizable color function, so the
 // caller can fall through to hex parsing.
 function parseCssColorFunction(input: string): Color | null {
-  const m = /^(rgba?|hsla?)\(\s*([^)]*?)\s*\)$/i.exec(input.trim());
+  const m = /^(rgba?|hsla?)\(([^)]*)\)$/i.exec(input.trim());
   if (!m) return null;
   const kind = m[1].toLowerCase();
   const parts = m[2].split(/[\s,/]+/).filter(Boolean);

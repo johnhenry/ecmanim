@@ -278,16 +278,30 @@ export async function mathTexDvisvgm(
   return fromSVG(tex, await texToSVGViaDvisvgm(tex, config), config);
 }
 
-function fromSVG(tex: string, svg: string, config: MathTexConfig, scaleStroke = false): MathTexDvisvgm {
+// `factory`: for mathTex(), where bars from a PDF grow with the formula and `strokeColor` is for the glyphs only.
+function fromSVG(tex: string, svg: string, config: MathTexConfig, factory = false): MathTexDvisvgm {
   const fontSize = config.fontSize ?? 0.7;
   const svgMob = new SVGMobject(svg, {
     height: fontSize,
     color: config.color as any,
     fillColor: config.fillColor as any,
-    strokeColor: config.strokeColor as any,
+    strokeColor: factory ? undefined : config.strokeColor as any,
     point: config.point,
-    scaleStroke,
+    scaleStroke: factory,
   });
+  const { fillOpacity, strokeWidth, strokeOpacity = strokeWidth ? 1 : 0 } = config;
+  for (const m of svgMob.getFamily() as any[]) {
+    const glyph = m.fillOpacity > 0;
+    if (!glyph && !(m.strokeOpacity > 0 && m.strokeWidth > 0)) continue;
+    // A fraction bar from a PDF is a stroke: it goes with the fill of the glyphs, and stays as thick as it is.
+    if (fillOpacity != null) m[glyph ? "fillOpacity" : "strokeOpacity"] = fillOpacity;
+    if (!glyph) continue;
+    if (config.strokeColor != null) m.strokeColor = Color.parse(config.strokeColor);
+    else if (strokeWidth != null) m.strokeColor = m.fillColor;
+    if (strokeWidth == null) continue;
+    m.strokeWidth = strokeWidth;
+    m.strokeOpacity = strokeOpacity;
+  }
   const mob = new MathTexDvisvgm(tex, svgMob);
   if (config.point) mob.moveTo(config.point);
   else mob.center();
@@ -333,6 +347,7 @@ export interface MathTexFactoryConfig extends MathTexConfig {
  * fallback to MathJax see {@link mathTexDvisvgmOrFallback}. White when no
  * color is given, with either renderer. With LaTeX, what `\textcolor` colors
  * in the formula keeps its color, also beside a `color`, as in Manim CE.
+ * An outline needs a `strokeWidth`; `strokeColor` alone shows none.
  */
 export async function mathTex(tex: string, config: MathTexFactoryConfig & { renderer: "latex" }): Promise<MathTexDvisvgm>;
 export async function mathTex(tex: string, config?: MathTexFactoryConfig & { renderer?: "mathjax" }): Promise<MathTex>;
@@ -341,15 +356,12 @@ export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): P
   if (renderer === "latex") {
     // As CE: the color is for what is black, and what TeX colored stays. dvisvgm writes no fill for
     // black glyphs, so theirs comes from the root; from a PDF it draws fraction bars as black strokes.
-    const { color, fillColor, strokeColor, ...others } = rest;
+    const { color, fillColor, ...others } = rest;
     const base = Color.parse(color ?? fillColor ?? WHITE), hex = base.toHex(base.a < 1);
     const svg = (await texToSVGViaDvisvgm(tex, rest))
       .replace(/\b(fill|stroke)=(['"])#0{3}(?:0{3})?\2/g, `$1="${hex}"`)
       .replace(/<svg\b/, `<svg fill="${hex}"`);
-    const mob = fromSVG(tex, svg, others, true); // bars from a PDF grow with the formula
-    // The outline of the glyphs, as in MathTex; a bar that is a stroke has its color from `base`.
-    if (strokeColor != null) for (const m of mob.getFamily() as any[]) if (m.fillOpacity > 0) m.strokeColor = Color.parse(strokeColor);
-    return mob;
+    return fromSVG(tex, svg, others, true);
   }
   if (renderer !== "mathjax") throw new TypeError(`mathTex: renderer must be "mathjax" or "latex", got ${JSON.stringify(renderer)}.`);
   await initMathTex();

@@ -29,6 +29,35 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.24.0 — 2026-12-26
+
+Only fixes, but some of them change what existing scenes look like.
+
+**Pictures that change:**
+
+- Every `Broadcast`, between its start and its end (#424).
+- The first corner of a closed shape without round caps and joins, as in an SVG file with `fidelity: "svg"` (#425).
+- A `Transform`, a `ReplacementTransform` or `.animate` with a gradient on one side (#421).
+- Where `reflowText` breaks lines of Chinese, Japanese and Korean text (#406).
+- Which frames `loadVideo()` shows in the browser (#435).
+- SVG files whose shapes use more than 200,000 gradient stops together (#409).
+
+### Fixed
+
+- `ScaleInPlace`, `.animate` and the like inside a `ChangeSpeed` or `TransformAnimations` go on from where the mobject is after the wait of a `play()` with `at` or `offset` (#423).
+- Each ring of a `Broadcast` is eased with `smooth`, as in Manim CE (#424). It changed at a constant speed. `{ rateFunc: linear }` gives the old picture.
+- The corner where a closed shape begins is drawn like its other corners (#425), also when a path was closed with `Z`; a path that only ends where it began stays open. With `butt` caps, as in an SVG file with `fidelity: "svg"`, a notch was missing there, and with `lineJoin: "miter"` it was round. With round caps and joins, the default, nothing changes.
+- `strokeWidth`, `strokeOpacity` and `fillOpacity` work with `mathTex(tex, { renderer: "latex" })` and `mathTexDvisvgm()` as they do with MathJax (#422). They were ignored.
+- A `Transform`, a `ReplacementTransform` and `.animate` take over the gradient of the target, or its flat color when it has none (#421). The colors blend on the way. Before, the mobject kept what it had: a plain square became a square of one color, and a gradient never went away. **Scenes with such a `Transform` look different.**
+- An SVG file can no longer use up the memory with gradients (#409). Its shapes may use 200,000 gradient stops together; the ones after that have the first color of their gradient, with one warning. The stops of a gradient are read once, also when others refer to it. Shapes with the same gradient now share one `gradientColors` list, so change it with `setColorByGradient()` and not in place.
+- The `wrap` step of `reflowText` breaks Chinese, Japanese and Korean text by the width of its characters (#406). It counted characters, and broke lines again that were already broken, so a line could hold one character, and with Latin words in between there was sometimes no result. Lines can break at other places than before.
+- `record(Scene, { audio: true })` with a scene of one frame gives a file that plays, in a fraction of a second (#411). At times it was empty, and the call took 10 seconds. Its picture is now seen about 0.1 s, as two frames.
+- `loadVideo()` in the browser shows every frame of a clip at its time (#435). Some were there twice in place of the next one, at 30 frames a second every third one. On a busy machine others were too, and the first one could be empty. Reading a clip by seeking now takes about 17 ms for each frame: 30 s for a minute at 30 frames a second. That is `mode: "precapture"`, and in `auto` mode a `<video>` element, a clip that is not MP4 or MOV, or one that WebCodecs cannot decode (no WebCodecs in the browser, `mp4box` not installed, or an unsupported codec). When the browser reports an error while the clip is read, or its source is removed or replaced, `loadVideo()` stops with an error; it never returned.
+- An SVG path that goes on after `Z` without a new `M`, as in `M10 10H22V22H10Z l5 5`, is read as SVG says: the next part begins where the closed one began. It was an error.
+- A path that goes on with numbers after `Z` is read up to there, as SVG says. The same for a path in which a number is missing or that does not begin with `M`, which was an error for the whole file. Long color and `transform` values that are not valid are read faster, and a `clip-path` that cannot be computed is left out.
+- A Lottie file with missing keyframe values or points is drawn; it was an error. Repeaters, stars and nested precomps have limits: 20,000 repeated shapes and 2,000,000 repeated points in a frame, 10,000 points in a star, 10,000 layers. What is over them is left out, for repeaters and layers with a note in `warnings`.
+- The flags of an arc in an SVG path need no space after them, as in `a1 1 0 011 1`. Many icon files are written that way; they stopped with an error or were drawn incomplete.
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**

@@ -8,7 +8,7 @@
 import { VMobject, VGroup, radialGradientShape } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { Color } from "../core/color.ts";
-import { parsePathToSubpaths } from "./svg_path.ts";
+import { parsePath, parsePathToSubpaths } from "./svg_path.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { Intersection } from "./boolean_ops.ts";
 import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
@@ -190,7 +190,7 @@ function applyAffine(m: Affine, x: number, y: number): number[] {
 export function parseTransform(str: string): Affine {
   if (!str) return IDENTITY.slice() as Affine;
   let m = IDENTITY.slice() as Affine;
-  const re = /(translate|scale|rotate|matrix)\s*\(([^)]*)\)/g;
+  const re = /(translate|scale|rotate|matrix)\s*\(([^()]*)\)/g;
   let match;
   while ((match = re.exec(str)) !== null) {
     const kind = match[1];
@@ -683,6 +683,20 @@ function parseStopColor(stop: XmlNode, styleOf: StyleReader): Color {
   return color ?? Color.parse("#000000");
 }
 
+/**
+ * How many gradient stops the shapes of one file may use together: every shape
+ * has all stops of its gradient, in every frame. A shape over it has one color.
+ */
+const MAX_FILE_GRADIENT_STOPS = 200_000;
+
+/** The gradients of one file, each read once. Shapes with the same one share its colors. */
+interface GradientsRead {
+  linear: Map<XmlNode, Color[]>;
+  radial: Map<XmlNode, { attrs: Record<string, string>; colors: Color[]; offsets: readonly number[] }>;
+  /** The stops of an element, also for the gradients whose `href` names it. */
+  stops: Map<XmlNode, { colors: Color[]; offsets: readonly number[] }>;
+}
+
 // Resolve a `fill: url(#id)` reference to a <linearGradient>'s stop colors
 // and a direction vector (world/VMobject sheen-direction convention). Scope:
 // <linearGradient> only (no <radialGradient> -- no renderer anywhere has
@@ -696,14 +710,15 @@ function resolveGradientFill(
   defs: Map<string, XmlNode>,
   m: Affine,
   styleOf: StyleReader,
+  read: GradientsRead,
 ): { colors: Color[]; direction: number[] } | null {
   const match = /^url\(#([^)]+)\)$/.exec(fillTok.trim());
   if (!match) return null;
   const node = defs.get(match[1]);
   if (!node || node.tag !== "linearGradient") return null;
-  const stops = (node.children || []).filter((c) => c.tag === "stop");
-  if (stops.length === 0) return null;
-  const colors = stops.map((s) => parseStopColor(s, styleOf));
+  let colors = read.linear.get(node);
+  if (!colors) read.linear.set(node, (colors = (node.children || []).filter((c) => c.tag === "stop").map((s) => parseStopColor(s, styleOf))));
+  if (colors.length === 0) return null;
   const x1 = pctOrFrac(node.attrs.x1, 0), y1 = pctOrFrac(node.attrs.y1, 0);
   const x2 = pctOrFrac(node.attrs.x2, 1), y2 = pctOrFrac(node.attrs.y2, 0);
   const [dx, dy] = applyAffineLinear(m, x2 - x1, y2 - y1);
@@ -726,24 +741,15 @@ function resolveRadialFill(
   subpaths: number[][][],
   userSpace: Viewport | null,
   styleOf: StyleReader,
-): { colors: Color[]; offsets: number[]; matrix?: Affine; focus: number[] } | null {
-  const match = /^url\(\s*["']?#([^)"']+?)["']?\s*\)/.exec(fillTok.trim());
-  let node = match ? defs.get(match[1]) : undefined;
+  known: GradientsRead,
+): { colors: Color[]; offsets: readonly number[]; matrix?: Affine; focus: number[] } | null {
+  const match = /^url\(\s*["']?#([^)"']+)(?:["']\s*)?\)/.exec(fillTok.trim());
+  const node = match ? defs.get(match[1].trimEnd()) : undefined;
   if (!node || node.tag !== "radialGradient") return null;
-  const attrs: Record<string, string> = {};
-  let stops: XmlNode[] = [];
-  for (const seen = new Set<XmlNode>(); node && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
-    seen.add(node);
-    for (const [k, v] of Object.entries(node.attrs)) if (!(k in attrs)) attrs[k] = v;
-    if (stops.length === 0) stops = (node.children || []).filter((c) => c.tag === "stop");
-    const href: string = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
-    node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
-  }
-  if (stops.length === 0) return { colors: [], offsets: [], focus: [] }; // no fill
-  const colors = stops.map((stop) => {
-    const c = parseStopColor(stop, styleOf);
-    return new Color(c.r, c.g, c.b, c.a * Math.max(0, Math.min(1, pctOrFrac(styleOf(stop)["stop-opacity"], 1))));
-  });
+  let gradient = known.radial.get(node);
+  if (!gradient) known.radial.set(node, (gradient = readRadialGradient(node, defs, styleOf, known)));
+  const { attrs, colors, offsets } = gradient;
+  if (colors.length === 0) return { colors, offsets, focus: [] }; // no fill
   const inUserSpace = attrs.gradientUnits === "userSpaceOnUse";
   const size = inUserSpace ? userSpace ?? { width: 0, height: 0 } : { width: 1, height: 1 };
   const read = (v: string | undefined, whole: number, d: number): number =>
@@ -759,7 +765,39 @@ function resolveRadialFill(
     if (!(maxX > minX && maxY > minY)) return null;
     matrix = compose([maxX - minX, 0, 0, maxY - minY, minX, minY], matrix);
   }
-  return { colors, offsets: stops.map((stop) => pctOrFrac(stop.attrs.offset, 0)), matrix, focus: [(fx - cx) / r, (fy - cy) / r] };
+  return { colors, offsets, matrix, focus: [(fx - cx) / r, (fy - cy) / r] };
+}
+
+/** How many gradients one may refer to through each other. */
+const MAX_GRADIENT_LINKS = 100;
+const RADIAL_ATTRS = ["gradientUnits", "gradientTransform", "cx", "cy", "r", "fx", "fy"];
+
+/** The attributes, colors and offsets of a <radialGradient>, with what it takes from the ones its `href` names. */
+function readRadialGradient(from: XmlNode, defs: Map<string, XmlNode>, styleOf: StyleReader, known: GradientsRead): { attrs: Record<string, string>; colors: Color[]; offsets: readonly number[] } {
+  const attrs: Record<string, string> = {};
+  let read: { colors: Color[]; offsets: readonly number[] } = { colors: [], offsets: [] };
+  let node: XmlNode | undefined = from;
+  for (const seen = new Set<XmlNode>(); node && seen.size < MAX_GRADIENT_LINKS && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
+    seen.add(node);
+    for (const k of RADIAL_ATTRS) if (!(k in attrs) && node.attrs[k] !== undefined) attrs[k] = node.attrs[k];
+    if (read.colors.length === 0) {
+      const own = known.stops.get(node) ?? readStops(node, styleOf);
+      known.stops.set(node, own);
+      read = own;
+    }
+    const href: string = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
+    node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
+  }
+  return { attrs, ...read };
+}
+
+function readStops(node: XmlNode, styleOf: StyleReader): { colors: Color[]; offsets: readonly number[] } {
+  const stops = (node.children || []).filter((c) => c.tag === "stop");
+  const colors = stops.map((stop) => {
+    const c = parseStopColor(stop, styleOf);
+    return new Color(c.r, c.g, c.b, c.a * Math.max(0, Math.min(1, pctOrFrac(styleOf(stop)["stop-opacity"], 1))));
+  });
+  return { colors, offsets: radialGradientShape(IDENTITY, [0, 0], stops.map((stop) => pctOrFrac(stop.attrs.offset, 0))).offsets };
 }
 
 /** `[minX, minY, maxX, maxY]` of all points. */
@@ -855,7 +893,15 @@ function applyClipPath(
     }
   }
   if (clipMob.points.length === 0) return mob;
-  return new Intersection(mob, clipMob);
+  // Numbers out of range, for which there is no intersection.
+  if (![mob, clipMob].every((m) => m.points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])))) return mob;
+  try {
+    return new Intersection(mob, clipMob);
+  } catch (e: any) {
+    if (/^Boolean ops require/.test(e?.message)) throw e;
+    console.warn("[ecmanim] SVGMobject: a clip-path that cannot be computed is left out.");
+    return mob;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -931,8 +977,10 @@ export class SVGMobject extends VGroup {
       }
 
       if (DRAWABLE.has(node.tag)) {
-        const subpaths = elementSubpaths(node.tag, attrs);
+        const path = node.tag === "path" ? parsePath(attrs.d || "") : null;
+        const subpaths = path?.subpaths ?? elementSubpaths(node.tag, attrs);
         let mob = new VMobject();
+        mob._closed = path?.closed ?? subpaths.map(() => node.tag !== "line" && node.tag !== "polyline");
         for (const sp of subpaths) {
           if (!sp || sp.length < 1) continue;
           mob.subpathStarts.push(mob.points.length);
@@ -944,12 +992,14 @@ export class SVGMobject extends VGroup {
         if (instance && !countCopy(0, mob.points.length)) return;
         if (mob.points.length) {
           let dash = readDash(style, attrs.pathLength, subpaths);
-          const gradient = style.fill ? resolveGradientFill(style.fill, defs, m, styleOf) : null;
+          const gradient = style.fill ? resolveGradientFill(style.fill, defs, m, styleOf, gradients) : null;
           // A url(#...) fill isn't a color resolveStyle understands; resolve
           // stroke/opacity normally, then layer the gradient's colors on top
           // (config-level overrideFill still wins over an SVG-authored fill,
           // gradient or otherwise -- matching the existing override contract).
-          const radial = !gradient && style.fill ? resolveRadialFill(style.fill, defs, subpaths, userSpace, styleOf) : null;
+          let radial = !gradient && style.fill ? resolveRadialFill(style.fill, defs, subpaths, userSpace, styleOf, gradients) : null;
+          const blends = overrideFill == null && (gradient || radial?.matrix) ? countStops((gradient ?? radial)!.colors.length) : true;
+          if (radial && !blends) radial = { colors: radial.colors.slice(0, 1), offsets: [], focus: [] };
           let styleForResolve = style;
           if (gradient || radial) { const { fill: _fill, ...rest } = style; styleForResolve = rest; }
           const s = resolveStyle(styleForResolve, overrideFill, overrideStroke, specDefaults ? 1 : 4);
@@ -960,7 +1010,7 @@ export class SVGMobject extends VGroup {
           mob.strokeOpacity = s.strokeOpacity;
           if (gradient && overrideFill == null) {
             mob.fillColor = gradient.colors[0];
-            mob.gradientColors = gradient.colors;
+            if (blends) mob.gradientColors = gradient.colors;
             mob.sheenDirection = gradient.direction;
           }
           if (radial && overrideFill == null) {
@@ -986,7 +1036,7 @@ export class SVGMobject extends VGroup {
             // From the file's coordinates to parts of the box, and y up.
             const w = maxX - minX || 1, h = maxY - minY || 1;
             const toBox = compose([1 / w, 0, 0, -1 / h, -minX / w, maxY / h], compose(m, radial.matrix));
-            mob.gradientShape = radialGradientShape(toBox, radial.focus, radial.offsets);
+            mob.gradientShape = { ...radialGradientShape(toBox, radial.focus, []), offsets: radial.offsets };
           }
           if (config.strokeWidth != null) mob.strokeWidth = config.strokeWidth;
           // Round caps would fill the gaps between dashes, so dashes have SVG's own.
@@ -1054,6 +1104,19 @@ export class SVGMobject extends VGroup {
         return dash;
       }
       return tooMany();
+    };
+
+    const gradients: GradientsRead = { linear: new Map(), radial: new Map(), stops: new Map() };
+    let gradientStops = 0, tooManyStops = false;
+    // A shape that is over the limit is not counted, so it does not cost the others their gradients.
+    const countStops = (stops: number): boolean => {
+      if (gradientStops + stops <= MAX_FILE_GRADIENT_STOPS) {
+        gradientStops += stops;
+        return true;
+      }
+      if (!tooManyStops) console.warn(`[ecmanim] SVGMobject: the shapes use more than ${MAX_FILE_GRADIENT_STOPS} gradient stops; the rest have the first color of their gradient.`);
+      tooManyStops = true;
+      return false;
     };
 
     // The elements being drawn right now, from the root down through any <use>.
@@ -1195,7 +1258,9 @@ export class VMobjectFromSVGPath extends VMobject {
   constructor(pathData: string, config: VMobjectConfig = {}) {
     super(config);
     this.pathData = String(pathData);
-    for (const subpath of parsePathToSubpaths(this.pathData)) {
+    const { subpaths, closed } = parsePath(this.pathData);
+    this._closed = closed;
+    for (const subpath of subpaths) {
       if (subpath.length === 0) continue;
       this.subpathStarts.push(this.points.length);
       for (const p of subpath) this.points.push([p[0], p[1], 0]);
