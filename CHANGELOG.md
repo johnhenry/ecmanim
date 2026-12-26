@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- A `Transform`, a `ReplacementTransform` and `.animate` take over the gradient of the target, or its flat color when it has none (#421). The colors blend on the way. Before, the mobject kept what it had: a plain square became a square of one color, and a gradient never went away. **Scenes with such a `Transform` look different.**
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**
