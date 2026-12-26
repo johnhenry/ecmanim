@@ -10,8 +10,8 @@
 
 import { Transform, FadeIn, FadeOut } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
-import { AnimationGroup } from "./composition.ts";
 import { FadeInFromPoint, FadeOutToPoint } from "./fading_extra.ts";
+import { MatchingGroup } from "./matching_group.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import { linear } from "./rate_functions.ts";
@@ -171,14 +171,14 @@ function buildMatching(
 }
 
 // Match by shape (point count + bounding-box size).
-export class TransformMatchingShapes extends AnimationGroup {
+export class TransformMatchingShapes extends MatchingGroup {
   constructor(mobject: Mobject, target: Mobject, config: MatchingConfig = {}) {
     const anims = buildMatchingFromKeyed(
       piecesOf(mobject).map((p) => [shapeKey(p), p] as [string, any]),
       piecesOf(target).map((p) => [shapeKey(p), p] as [string, any]),
       config,
     );
-    super(anims, config);
+    super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
     this.rateFunc = linear; // the parts have the caller's
@@ -193,7 +193,7 @@ export class TransformMatchingShapes extends AnimationGroup {
 //   - source-only leftovers       -> FadeOut (or transform, see config)
 //   - target-only leftovers       -> FadeIn
 // Assembled as an AnimationGroup that is both introducer and remover.
-export class TransformMatchingTex extends AnimationGroup {
+export class TransformMatchingTex extends MatchingGroup {
   constructor(mobject: Mobject, target: Mobject, config: MatchingConfig = {}) {
     let anims: any[];
     if (isTexMobject(mobject) && isTexMobject(target)) {
@@ -202,7 +202,7 @@ export class TransformMatchingTex extends AnimationGroup {
       // Not MathTex-like: degrade gracefully to shape matching.
       anims = buildMatching(mobject, target, shapeKey, config);
     }
-    super(anims, config);
+    super(mobject, target, anims, config);
     this.introducer = true;
     this.remover = true;
     this.rateFunc = linear; // the parts have the caller's
@@ -336,7 +336,7 @@ function matchRuns(a: number[], b: number[], given: Array<[number[], number[]]>)
  * paired first, then the longest of what is left, and so on. Symbols only in
  * the source shrink into the target's centre; symbols only in the target grow
  * out of the source's centre. Afterwards the target is in the scene in the
- * place of the source.
+ * place of the source, and the source looks as it did before.
  *
  * For a `Text`, symbols are its characters. For a `MathTex` they are glyphs
  * compared by outline at any size, so parts need no isolating, unlike in
@@ -347,9 +347,7 @@ function matchRuns(a: number[], b: number[], given: Array<[number[], number[]]>)
  * await scene.play(new TransformMatchingStrings(eq1, eq2, { keyMap: { a: "c" }, pathArc: Math.PI / 2 }));
  * ```
  */
-export class TransformMatchingStrings extends AnimationGroup {
-  private _source: Mobject;
-  private _target: Mobject;
+export class TransformMatchingStrings extends MatchingGroup {
   private _pairing: string;
 
   constructor(source: Mobject, target: Mobject, config: TransformMatchingStringsConfig = {}) {
@@ -386,21 +384,8 @@ export class TransformMatchingStrings extends AnimationGroup {
     const usedFrom = new Set(runs.flatMap(([a]) => a)), usedTo = new Set(runs.flatMap(([, b]) => b));
     from.forEach((s, i) => { if (!usedFrom.has(i)) anims.push(new FadeOutToPoint(s.mob, target.getCenter(), child)); });
     to.forEach((s, j) => { if (!usedTo.has(j)) anims.push(new FadeInFromPoint(s.mob, source.getCenter(), child)); });
-    super(anims, { lagRatio, timeSpan, runTime });
-    this._source = source;
-    this._target = target;
+    super(source, target, anims, { lagRatio, timeSpan, runTime });
     this._pairing = JSON.stringify([runs, each.pathArc]);
-  }
-
-  // While playing, the target's new symbols are in the scene on their own; at
-  // the end the target itself takes their place and the source's.
-  getMobjectsToIntroduce(): Mobject[] {
-    return this.finished ? [this._target] : super.getMobjectsToIntroduce();
-  }
-
-  getMobjectsToRemove(): Mobject[] {
-    return [this._source, ...this.animations.flatMap((a) => [...a.getMobjectsToIntroduce(), ...a.getMobjectsToRemove()])]
-      .filter((m) => m !== this._target);
   }
 
   // The scene's cache key does not see where the symbols go.
