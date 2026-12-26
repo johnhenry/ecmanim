@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- More than 10 renders at once in one process no longer print a `MaxListenersExceededWarning` (#347).
+
 ## 0.21.1 — 2026-12-25
 
 ### Fixed
