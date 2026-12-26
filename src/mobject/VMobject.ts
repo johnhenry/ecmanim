@@ -1009,6 +1009,10 @@ export class VMobject extends Mobject {
   ): this {
     if (colors.length === 0) throw new RangeError("setRadialGradient needs at least one color.");
     if (!(radius > 0 && Number.isFinite(radius))) throw new RangeError(`setRadialGradient: radius must be a positive number, got ${radius}.`);
+    for (const [name, at] of [["center", center], ["focus", focus]] as const) {
+      if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) throw new RangeError(`setRadialGradient: ${name} must be [x, y], got ${JSON.stringify(at)}.`);
+    }
+    if (offsets && !offsets.every((o) => Number.isFinite(o))) throw new RangeError("setRadialGradient: offsets must be numbers from 0 to 1.");
     if (offsets && offsets.length !== colors.length) throw new RangeError(`setRadialGradient: ${colors.length} colors need as many offsets, got ${offsets.length}.`);
     this.gradientColors = colors.map((c) => Color.parse(c));
     this.fillColor = Color.parse(colors[0]);

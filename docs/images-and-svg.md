@@ -98,11 +98,13 @@ scene.add(logo);
 and call `new SVGMobject(text, config)`, which is exported from the root entry
 and works on every backend.
 
-- `shouldCenter: false` leaves the drawing where the file has it, scaled about its middle,
-  instead of at the origin.
+- `shouldCenter: false` leaves the middle of the drawing where the file has it, instead of at
+  the origin: a middle at `50, 20` in the file is at `[50, 20, 0]`, as in CE. The drawing is
+  turned upright and scaled about that point.
 - `strokeWidth` sets every line to that width. `scaleStroke: true` keeps the lines as wide in
   relation to the drawing as they are in the file. Without either, the numbers of the file are
-  taken as ecmanim stroke widths.
+  taken as ecmanim stroke widths. Under a `transform` that scales x and y differently a line
+  has one, mean width.
 
 ### What is read from the file
 

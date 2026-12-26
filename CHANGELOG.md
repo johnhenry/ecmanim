@@ -32,7 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `VMobject.setRadialGradient(colors, { center, radius, focus, offsets })` for Canvas and SVG output (#152).
-- `SVGMobject` options `shouldCenter`, `strokeWidth` and `scaleStroke`, and `VMobjectFromSVGPath` from CE (#152).
+- `SVGMobject` options `shouldCenter` (`false` keeps the middle where the file has it, as CE), `strokeWidth` and `scaleStroke`, and `VMobjectFromSVGPath` from CE (#152).
 
 ### Changed (breaking)
 

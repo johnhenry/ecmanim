@@ -45,8 +45,9 @@ export interface SVGMobjectConfig {
    */
   fidelity?: "svg" | (string & {});
   /**
-   * CE `should_center`. `false` leaves the drawing where the file has it,
-   * scaled about its middle, instead of at the origin. Without effect together
+   * CE `should_center`. `false` leaves the middle of the drawing where the file
+   * has it (with y as in the file: `(50, 20)` stays `(50, 20)`), instead of at
+   * the origin. The drawing is turned upright and scaled about it. Without effect together
    * with `point` or `fidelity: "svg"`.
    */
   shouldCenter?: boolean;
@@ -55,7 +56,8 @@ export interface SVGMobjectConfig {
   /**
    * Make the lines as wide in the picture as they are in the file: their
    * widths follow the size of the drawing. Default false: the number in the
-   * file is taken as an ecmanim stroke width. `strokeWidth` is not scaled.
+   * file is taken as an ecmanim stroke width. `strokeWidth` is not scaled. Under
+   * a `transform` that scales x and y differently a line has one, mean width.
    */
   scaleStroke?: boolean;
   [key: string]: any;
@@ -321,7 +323,7 @@ function splitImportant(style: Record<string, string>): { decls: Record<string, 
 
 /** Selectors with more parts than this are not read. */
 const MAX_SELECTOR_PARTS = 16;
-/** How many ancestors the rules of a file can look at, all together. */
+/** How many ancestors, and class names on them, the rules of a file can look at, all together. */
 const MAX_ANCESTOR_STEPS = 5_000_000;
 
 function parseCompound(text: string): CssCompound | null {
@@ -401,21 +403,29 @@ function collectCssRules(root: XmlNode): CssRule[] {
   return rules.sort((a, b) => a.specificity - b.specificity); // stable: ties keep file order
 }
 
-const isMatch = (c: CssCompound, node: XmlNode): boolean => {
-  const attrs = node.attrs || {};
-  if ((c.tag !== null && c.tag !== node.tag) || (c.id !== null && c.id !== attrs.id)) return false;
-  if (c.classes.length === 0) return true;
-  const classes = attrs.class ? attrs.class.split(/\s+/) : [];
-  return c.classes.every((name) => classes.includes(name));
-};
-
 function makeStyleReader(rules: CssRule[], root: XmlNode): StyleReader {
   const parents = new Map<XmlNode, XmlNode>();
   if (rules.some((r) => r.above.length > 0)) {
     const visit = (node: XmlNode) => { for (const child of node.children || []) { parents.set(child, node); visit(child); } };
     visit(root);
   }
-  let steps = 0;
+  let steps = 0, warned = false;
+  const classSets = new Map<XmlNode, Set<string>>();
+  const classesOf = (node: XmlNode): Set<string> => {
+    let classes = classSets.get(node);
+    if (!classes) {
+      classSets.set(node, classes = new Set(node.attrs?.class ? node.attrs.class.split(/\s+/) : []));
+      steps += classes.size;
+    }
+    return classes;
+  };
+  const isMatch = (c: CssCompound, node: XmlNode): boolean => {
+    if ((c.tag !== null && c.tag !== node.tag) || (c.id !== null && c.id !== node.attrs?.id)) return false;
+    if (c.classes.length === 0) return true;
+    steps += c.classes.length;
+    const classes = classesOf(node);
+    return c.classes.every((name) => classes.has(name));
+  };
   // Walk up once. `open[k]`: everything after above[k] has been found, so an
   // element may be matched against it; a child combinator asks for the next one up.
   const isInside = (rule: CssRule, node: XmlNode): boolean => {
@@ -424,7 +434,8 @@ function makeStyleReader(rules: CssRule[], root: XmlNode): StyleReader {
     let open = above.map((_, k) => k === above.length - 1);
     for (let at = parents.get(node); at; at = parents.get(at)) {
       if (++steps > MAX_ANCESTOR_STEPS) {
-        if (steps === MAX_ANCESTOR_STEPS + 1) console.warn("[ecmanim] SVGMobject: the nested selectors of the file's <style> take too long; the rest of them are ignored.");
+        if (!warned) console.warn("[ecmanim] SVGMobject: the nested selectors of the file's <style> take too long; the rest of them are ignored.");
+        warned = true;
         return false;
       }
       const next = above.map((c, k) => open[k] && !c.child); // still looked for further up
@@ -445,12 +456,7 @@ function makeStyleReader(rules: CssRule[], root: XmlNode): StyleReader {
       for (const k of STYLE_KEYS) if (from[k] !== undefined) props[k] = from[k];
     };
     layer(attrs);
-    const classes = rules.length && attrs.class ? attrs.class.split(/\s+/) : [];
-    const matching = rules.filter((r) =>
-      (r.tag === null || r.tag === node.tag)
-      && (r.id === null || r.id === attrs.id)
-      && r.classes.every((c) => classes.includes(c))
-      && isInside(r, node));
+    const matching = rules.filter((r) => isMatch(r, node) && isInside(r, node));
     for (const r of matching) layer(r.decls);
     const inline = splitImportant(attrs.style ? parseStyleString(attrs.style) : {});
     layer(inline.decls);
@@ -711,7 +717,8 @@ function resolveGradientFill(
 // `fill: url(#id)` to a <radialGradient>: its colors, and its circle as a
 // matrix from the unit circle to the coordinates the shape was written in.
 // Attributes and stops that it does not have come from the gradient its `href`
-// names. Outside the circle the last color goes on (`spreadMethod="pad"`), also
+// names. No stops, no color: nothing is filled. A circle of radius 0 has one
+// color and no matrix. Outside the circle the last color goes on (`spreadMethod="pad"`), also
 // when the file asks for another one, and `fr` is not read.
 function resolveRadialFill(
   fillTok: string,
@@ -719,7 +726,7 @@ function resolveRadialFill(
   subpaths: number[][][],
   userSpace: Viewport | null,
   styleOf: StyleReader,
-): { colors: Color[]; offsets: number[]; matrix: Affine; focus: number[] } | null {
+): { colors: Color[]; offsets: number[]; matrix?: Affine; focus: number[] } | null {
   const match = /^url\(\s*["']?#([^)"']+?)["']?\s*\)/.exec(fillTok.trim());
   let node = match ? defs.get(match[1]) : undefined;
   if (!node || node.tag !== "radialGradient") return null;
@@ -732,7 +739,11 @@ function resolveRadialFill(
     const href: string = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
     node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
   }
-  if (stops.length === 0) return null;
+  if (stops.length === 0) return { colors: [], offsets: [], focus: [] }; // no fill
+  const colors = stops.map((stop) => {
+    const c = parseStopColor(stop, styleOf);
+    return new Color(c.r, c.g, c.b, c.a * Math.max(0, Math.min(1, pctOrFrac(styleOf(stop)["stop-opacity"], 1))));
+  });
   const inUserSpace = attrs.gradientUnits === "userSpaceOnUse";
   const size = inUserSpace ? userSpace ?? { width: 0, height: 0 } : { width: 1, height: 1 };
   const read = (v: string | undefined, whole: number, d: number): number =>
@@ -740,7 +751,7 @@ function resolveRadialFill(
   const cx = read(attrs.cx, size.width, size.width / 2), cy = read(attrs.cy, size.height, size.height / 2);
   const diagonal = Math.hypot(size.width, size.height) / Math.SQRT2;
   const r = read(attrs.r, diagonal, diagonal / 2);
-  if (!(r > 0)) return null;
+  if (!(r > 0)) return { colors: colors.slice(-1), offsets: [], focus: [] }; // flat, in the last color
   const fx = read(attrs.fx, size.width, cx), fy = read(attrs.fy, size.height, cy);
   let matrix: Affine = compose(attrs.gradientTransform ? parseTransform(attrs.gradientTransform) : (IDENTITY.slice() as Affine), [r, 0, 0, r, cx, cy]);
   if (!inUserSpace) {
@@ -748,11 +759,6 @@ function resolveRadialFill(
     if (!(maxX > minX && maxY > minY)) return null;
     matrix = compose([maxX - minX, 0, 0, maxY - minY, minX, minY], matrix);
   }
-  const colors = stops.map((stop) => {
-    const c = parseStopColor(stop, styleOf);
-    const alpha = Number(styleOf(stop)["stop-opacity"] ?? 1);
-    return new Color(c.r, c.g, c.b, c.a * (Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1));
-  });
   return { colors, offsets: stops.map((stop) => pctOrFrac(stop.attrs.offset, 0)), matrix, focus: [(fx - cx) / r, (fy - cy) / r] };
 }
 
@@ -958,8 +964,10 @@ export class SVGMobject extends VGroup {
             mob.sheenDirection = gradient.direction;
           }
           if (radial && overrideFill == null) {
-            mob.fillColor = radial.colors[0];
-            mob.gradientColors = radial.colors;
+            if (radial.colors.length === 0) mob.fillOpacity = 0;
+            else mob.fillColor = radial.colors[0];
+            if (radial.matrix) mob.gradientColors = radial.colors;
+            else if (radial.colors.length) { mob.fillOpacity *= radial.colors[0].a; mob.fillColor = new Color(radial.colors[0].r, radial.colors[0].g, radial.colors[0].b); }
           }
           const fillRule = keyword(style["fill-rule"], ["nonzero", "evenodd"]) ?? (specDefaults ? "nonzero" : undefined);
           if (fillRule) mob.fillRule = fillRule;
@@ -973,7 +981,7 @@ export class SVGMobject extends VGroup {
             }
           }
           // Set on the final mobject: clipping builds a new one.
-          if (radial && overrideFill == null) {
+          if (radial?.matrix && overrideFill == null) {
             const [minX, minY, maxX, maxY] = boundsOf([mob.points]);
             // From the file's coordinates to parts of the box, and y up.
             const w = maxX - minX || 1, h = maxY - minY || 1;
@@ -1131,7 +1139,9 @@ export class SVGMobject extends VGroup {
 
     // The SVG coordinate space is y-DOWN. Flip Y exactly once so the result is
     // upright in manim's y-UP world. (Small SVG-y -> large world-y.)
-    this.applyToPoints((p) => [p[0], -p[1], p[2]]);
+    // With `shouldCenter: false` about its own middle, as in CE.
+    const turnAt = config.shouldCenter === false && !config.point && minX <= maxX ? minY + maxY : 0;
+    this.applyToPoints((p) => [p[0], turnAt - p[1], p[2]]);
 
     // Size to world units (preserve aspect) and place.
     const before = Math.hypot(this.getWidth(), this.getHeight());
