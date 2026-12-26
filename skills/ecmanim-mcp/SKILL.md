@@ -124,7 +124,7 @@ npm install @johnhenry/ecmanim @modelcontextprotocol/server zod
 ```
 
 ```json
-{ "mcpServers": { "ecmanim": { "command": "npx", "args": ["ecmanim", "mcp", "--project", "."] } } }
+{ "mcpServers": { "ecmanim": { "command": "npx", "args": ["-y", "-p", "@johnhenry/ecmanim", "ecmanim", "mcp", "--project", "."] } } }
 ```
 
 Add `"--allow-render"` to `args` only if you accept that the agent can run your scene code.

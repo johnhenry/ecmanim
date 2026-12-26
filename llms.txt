@@ -127,7 +127,7 @@ if (report.problems.length) console.log(report.problems.map((p) => p.check).join
 await renderStill(Poster, { output: "poster.png", time: 0.5, quality: "low" });
 ```
 
-From the command line: `npx ecmanim inspect scene.ts Poster`, `npx ecmanim render scene.ts Poster -s` (last frame as PNG), `npx ecmanim render scene.ts Poster -q low`.
+From the command line: `npx -p @johnhenry/ecmanim ecmanim inspect scene.ts Poster`, `npx -p @johnhenry/ecmanim ecmanim render scene.ts Poster -s` (last frame as PNG), `npx -p @johnhenry/ecmanim ecmanim render scene.ts Poster -q low`.
 
 ### 7. Rules that avoid the usual mistakes
 
