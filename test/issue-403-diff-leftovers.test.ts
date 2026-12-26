@@ -30,11 +30,16 @@ test("in a group, and played more than once", async () => {
   assert.ok(texts(s).includes("c"));
   const s2 = new Scene({ fps: 10 }), c = code("f(a, b)"), d = code("f(a, b, c)"), size = c.submobjects.length;
   s2.add(c);
-  await s2.play(new Repeat(c.diffTo(d), 2), { runTime: 1 });
+  await s2.play(new Repeat(c.diffTo(d), { count: 2 }), { runTime: 1 });
   assert.deepEqual(s2.mobjects, [c]);
   const all = c.getFamily();
   assert.equal(new Set(all).size, all.length);
   assert.ok(c.submobjects.length > size);
+  const s3 = new Scene({ fps: 10 }), e = code("f(a, b)"), diff: any = e.diffTo(code("f(a, b, c)"));
+  s3.add(e);
+  await s3.play(diff, { runTime: 0.5 });
+  diff._rewind();
+  assert.equal(e.submobjects.length, size, "taken back");
 });
 
 test("code that is not in the scene takes nothing, and edit() still swaps", async () => {
