@@ -29,6 +29,19 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.24.0 — 2026-12-26
+
+Only fixes, but some of them change what existing scenes look like.
+
+**Pictures that change:**
+
+- Every `Broadcast`, between its start and its end (#424).
+- The first corner of a closed shape without round caps and joins, as in an SVG file with `fidelity: "svg"` (#425).
+- A `Transform`, a `ReplacementTransform` or `.animate` with a gradient on one side (#421).
+- Where `reflowText` breaks lines of Chinese, Japanese and Korean text (#406).
+- Which frames `loadVideo()` shows in the browser (#435).
+- SVG files whose shapes use more than 200,000 gradient stops together (#409).
+
 ### Fixed
 
 - `ScaleInPlace`, `.animate` and the like inside a `ChangeSpeed` or `TransformAnimations` go on from where the mobject is after the wait of a `play()` with `at` or `offset` (#423).
