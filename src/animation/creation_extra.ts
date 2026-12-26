@@ -17,6 +17,7 @@ import * as V from "../core/math/vector.ts";
 import { Rectangle } from "../mobject/geometry.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
+import { atLeast, forEachCopied } from "./copied_points.ts";
 
 // ---------------------------------------------------------------------------
 // Shared config interfaces (each extends the base AnimationConfig, which
@@ -510,7 +511,8 @@ export class SpiralIn extends Animation {
     const local = Math.max(0, Math.min(1, alpha * spread - i * ((spread - 1) / spread)));
     const s = this.spiralScale + (1 - this.spiralScale) * local; // scaleFactor -> 1
     const angle = (1 - local) * V.TAU; // one full turn, unwinding to 0
-    const final = this.finalPoints[i];
+    const final = atLeast(this.finalPoints[i], m.points.length);
+    if (!final) return;
     for (let j = 0; j < m.points.length; j++) {
       const rel = V.sub(final[j], this.center);
       const scaled = V.scale(rel, s);
@@ -532,9 +534,8 @@ export class SpiralIn extends Animation {
   finish(): this {
     if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     // Force final positions and full opacity regardless of stagger windows.
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      m.points = this.finalPoints[i].map((p: number[]) => [...p]);
+    forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
+      if (m.points.length) m.points = final.map((p) => [...p]); // a Transform into a group empties it
       const t = this.targetOpacities[i];
       m.fillOpacity = t.fill;
       m.strokeOpacity = t.stroke;
