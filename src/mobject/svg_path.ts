@@ -150,6 +150,8 @@ export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[
   const hasNum = () => i < tokens.length && tokens[i].num !== undefined;
 
   const pushCubic = (c1: number[], c2: number[], end: number[]) => {
+    // After Z, a path goes on where the closed subpath began.
+    if (!current && start) current = [cursor];
     current!.push(c1, c2, end);
     cursor = end;
   };

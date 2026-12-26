@@ -218,6 +218,7 @@ export class VMobject extends Mobject {
   // bezier segments. This is how Line / Polygon / Rectangle are defined.
   setPointsAsCorners(corners: number[][]): this {
     this.points = [];
+    if (this._closed) this._closed = undefined;
     this.subpathStarts = [0];
     this._straightPath = true; // segments are straight -> cheap to flatten (z-buffer)
     if (corners.length === 0) return this;
@@ -248,6 +249,7 @@ export class VMobject extends Mobject {
   // Build a smooth cubic spline passing through the given anchor points.
   setPointsSmoothly(anchors: number[][]): this {
     this.points = [];
+    if (this._closed) this._closed = undefined;
     this.subpathStarts = [0];
     this._straightPath = false;
     if (anchors.length === 0) return this;
@@ -1319,6 +1321,9 @@ export class VMobject extends Mobject {
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
     }
+    const closed = (alpha < 1 ? start : target)._closed;
+    if (closed) this._closed = closed;
+    else if (this._closed) this._closed = undefined;
     const sn = Math.min(this.submobjects.length, start.submobjects.length, target.submobjects.length);
     for (let i = 0; i < sn; i++) this.submobjects[i].interpolate(start.submobjects[i], target.submobjects[i], alpha);
     return this;
