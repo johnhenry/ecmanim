@@ -31,8 +31,10 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
-- A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
+- A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. `%{pts}`, `%{n}`, `%{localtime}`, `%{gmtime}` and `%{pict_type}` are still expanded by ffmpeg; its other expansions are drawn as they are written.
 - A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
+- The colour, opacity, font size and margin of a watermark, the gain and time of a sound in a Node render, and `fps` and `scale` of `loadVideo()` are passed to ffmpeg as values and cannot change its filter graph. A number written as a string still works; anything else is an error that names the option.
+- `applyWatermark()` accepts a file name that starts with `-`, and a cached render into a folder whose name contains a line break fails with an error that says so.
 
 ## 0.22.1 — 2026-12-26
 
