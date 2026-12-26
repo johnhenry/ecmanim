@@ -274,7 +274,10 @@ export async function mathTexDvisvgm(
   tex: string,
   config: MathTexConfig = {},
 ): Promise<MathTexDvisvgm> {
-  const svg = await texToSVGViaDvisvgm(tex, config);
+  return fromSVG(tex, await texToSVGViaDvisvgm(tex, config), config);
+}
+
+function fromSVG(tex: string, svg: string, config: MathTexConfig): MathTexDvisvgm {
   const fontSize = config.fontSize ?? 0.7;
   const svgMob = new SVGMobject(svg, {
     height: fontSize,
@@ -323,13 +326,18 @@ export interface MathTexFactoryConfig extends MathTexConfig {
  * Typeset `tex` with the renderer you choose. It waits for MathJax by itself.
  * With `renderer: "latex"` and no LaTeX or dvisvgm installed it throws; for a
  * fallback to MathJax see {@link mathTexDvisvgmOrFallback}. White when no
- * color is given, with either renderer.
+ * color is given, with either renderer; with LaTeX, what `\textcolor` colors
+ * in the formula keeps its color then.
  */
 export async function mathTex(tex: string, config: MathTexFactoryConfig & { renderer: "latex" }): Promise<MathTexDvisvgm>;
 export async function mathTex(tex: string, config?: MathTexFactoryConfig & { renderer?: "mathjax" }): Promise<MathTex>;
 export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): Promise<MathTex | MathTexDvisvgm> {
   const { renderer = "mathjax", ...rest } = config;
-  if (renderer === "latex") return mathTexDvisvgm(tex, { ...rest, color: rest.color ?? (rest.fillColor == null ? WHITE : undefined) });
+  if (renderer === "latex") {
+    // dvisvgm writes a fill only where TeX sets a color, so a fill on the root is for all other glyphs.
+    const svg = (await texToSVGViaDvisvgm(tex, rest)).replace(/<svg\b/, `<svg fill="${WHITE}"`);
+    return fromSVG(tex, svg, rest);
+  }
   if (renderer !== "mathjax") throw new TypeError(`mathTex: renderer must be "mathjax" or "latex", got ${JSON.stringify(renderer)}.`);
   await initMathTex();
   return new MathTex(tex, rest);

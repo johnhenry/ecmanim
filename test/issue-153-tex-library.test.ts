@@ -111,6 +111,11 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     assert.equal(await color({}), "#ffffff");
     assert.equal(await color({ color: "#ff0000" }), "#ff0000");
     assert.equal(await color({ fillColor: "#00ff00" }), "#00ff00");
+    // \textcolor: dvisvgm writes a fill for the colored glyphs only.
+    program("dvisvgm", `while [ "$1" != -o ]; do shift; done\necho "<svg version='1.1'><g id='page1'><path d='M0 0H1V1Z'/><g fill='#f00'><path d='M2 0H3V1Z'/></g></g></svg>" > "$2"\n`);
+    const colors = async (config: any) => (await mathTex("y\\textcolor{red}{x}", { renderer: "latex", ...config })).submobjects.map((m: any) => m.fillColor.toHex().toLowerCase());
+    assert.deepEqual(await colors({}), ["#ffffff", "#ff0000"]);
+    assert.deepEqual(await colors({ color: "#00ff00" }), ["#00ff00", "#00ff00"], "an explicit color covers everything");
     // The fallback says why, once, when TeX is there.
     await initMathTex();
     const said: string[] = [], warn = console.warn;

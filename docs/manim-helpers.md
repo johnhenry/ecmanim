@@ -636,7 +636,7 @@ const eq = await mathTex("x^2", { renderer: "latex", texTemplate: TexFontTemplat
 
 `"mathjax"`, the default, gives a `MathTex`; `"latex"` gives a `MathTexDvisvgm`, and throws when
 LaTeX or `dvisvgm` is not installed. `mathTexDvisvgmOrFallback` falls back to MathJax, and warns
-when LaTeX is there but failed. TeX runs without shell escape. The
+when LaTeX is there but failed. Without a `color` the formula is white, except what `\textcolor` colors in it. TeX runs without shell escape. The
 compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
 with its `outputFormat`; the default `latex` uses `pdflatex` when only that is there. CE's list
 of several compilers is not built.
