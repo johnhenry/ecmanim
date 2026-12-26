@@ -29,7 +29,12 @@ const targets: Record<string, () => any> = {
   VGroup: () => new E.VGroup(new E.Square(), new E.Circle()),
   Annulus: () => new E.Annulus(),
 };
-const outline = (m: any) => m.getFamily().map((x: any) => x.points.map((p: number[]) => p.map((v) => +v.toFixed(4) + 0)));
+const outline = (m: any): number[][][] => m.getFamily().map((x: any) => x.points.map((p: number[]) => [...p]));
+function same(got: number[][][], want: number[][][], what: string) {
+  assert.deepEqual(got.map((points) => points.length), want.map((points) => points.length), what);
+  const flat = want.flat(2);
+  assert.ok(got.flat(2).every((v, i) => Math.abs(v - flat[i]) < 1e-9), what);
+}
 
 for (const [name, make] of Object.entries(copying)) {
   test(`${name} with a Transform of the same mobject`, async () => {
@@ -43,8 +48,8 @@ for (const [name, make] of Object.entries(copying)) {
         };
         // The one that is given last sets the points last.
         const alone = await run((scene, a, c) => scene.play(new E.Transform(a, c, quick)));
-        assert.deepEqual(await run((scene, a, c) => scene.play(make(a, quick), new E.Transform(a, c, quick))), alone, `${to}, play()`);
-        assert.deepEqual(await run((scene, a, c) => scene.play(new E.AnimationGroup([make(a, quick), new E.Transform(a, c, quick)], { lagRatio: 0 }))), alone, `${to}, AnimationGroup`);
+        same(await run((scene, a, c) => scene.play(make(a, quick), new E.Transform(a, c, quick))), alone, `${to}, play()`);
+        same(await run((scene, a, c) => scene.play(new E.AnimationGroup([make(a, quick), new E.Transform(a, c, quick)], { lagRatio: 0 }))), alone, `${to}, AnimationGroup`);
         // Overlapping, and longer than the Transform.
         for (const [options, lagRatio] of [[quick, 0.5], [{ runTime: 0.8 }, 0]] as const) {
           const points = await run((scene, a, c) => scene.play(new E.AnimationGroup([make(a, options), new E.Transform(a, c, quick)], { lagRatio })));
