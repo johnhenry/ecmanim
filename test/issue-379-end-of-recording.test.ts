@@ -7,12 +7,12 @@ import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 const html = `<!doctype html><button>go</button><script type="module">
 import * as E from "/src/browser.ts";
 import { WebMFrameCounter } from "/src/recorder_drain.ts";
-class S extends E.Scene { async construct() { await this.wait(1.5); } }
-let drawn = [], slow = 0, noise = false;
+class S extends E.Scene { async construct() { this.add(new E.Square()); await this.wait(seconds); } }
+let drawn = [], slow = 0, noise = false, seconds = 1.5, once = 0, hiddenUntil = 0;
 const proto = CanvasCaptureMediaStreamTrack.prototype, requestFrame = proto.requestFrame;
 proto.requestFrame = function () {
   // Slow to draw, or a picture that is slow to encode.
-  for (const until = performance.now() + slow; performance.now() < until;);
+  for (const until = performance.now() + (drawn.length === 40 ? once : slow); performance.now() < until;);
   if (noise) {
     const ctx = this.canvas.getContext("2d"), image = ctx.createImageData(this.canvas.width, this.canvas.height), px = new Uint32Array(image.data.buffer);
     let s = drawn.length + 1;
@@ -22,7 +22,12 @@ proto.requestFrame = function () {
   drawn.push(performance.now());
   return requestFrame.call(this);
 };
-window.run = async (audio, how) => {
+// A tab in the background gets no animation frames.
+const frameOf = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = (f) => (performance.now() < hiddenUntil ? setTimeout(() => frameOf(f), hiddenUntil - performance.now()) : frameOf(f));
+window.run = async (audio, how, length = 1.5) => {
+  seconds = length; once = how === "one slow frame" ? 1300 : 0;
+  if (how === "hidden") setTimeout(() => { hiddenUntil = performance.now() + 3000; }, 1500);
   drawn = []; slow = how === "slow to draw" ? 100 : 0; noise = how === "slow to encode";
   const blob = await E.record(S, { audio, fps: 20, pixelWidth: noise ? 1920 : 320, pixelHeight: noise ? 1080 : 180 });
   const file = new WebMFrameCounter().push(new Uint8Array(await blob.arrayBuffer()));
@@ -54,6 +59,21 @@ test("a recording on a slow page is whole and says how long it is", async (t) =>
       assert.ok(r.duration >= r.last - 0.01 && r.duration <= r.last + 0.12, what);
       assert.ok(Math.abs(r.duration - r.span) < 0.35, what);
       assert.ok(r.sought, what);
+    }
+    // A gap in the recording is not an encoder that is behind: nothing is thrown away for it.
+    for (const audio of [true, false]) for (const how of ["one slow frame", "hidden"]) {
+      const r = await page.evaluate(([a, h]: any) => (window as any).run(a, h, 4), [audio, how]), what = `${audio ? "with sound" : "silent"} ${how}: ${JSON.stringify(r)}`;
+      assert.equal(r.drawn, 80, what);
+      assert.ok(r.frames >= 79, what);
+      assert.ok(r.span < (how === "hidden" ? 8 : 6.5), what);
+      assert.ok(r.lastFrame >= r.span - 0.06 || audio, what); // with sound the clock stands still in the gap
+    }
+    // A scene of one frame is a file with that frame (#263).
+    for (const audio of [true, false]) {
+      const r = await page.evaluate((a: any) => (window as any).run(a, "", 1 / 20), audio), what = `${audio ? "with sound" : "silent"} one frame: ${JSON.stringify(r)}`;
+      assert.equal(r.drawn, 1, what);
+      assert.ok(r.frames >= 1, what);
+      assert.ok(r.duration >= 0.04 && r.duration < 0.5, what);
     }
   } finally { await b.close(); await server.close(); }
 });

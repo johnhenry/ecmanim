@@ -214,11 +214,16 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     let pausedAt = 0, pausedFor = 0;
     const file = new WebMFrameCounter(); // what the recorder has written so far
     let looking = false, lookedAt = performance.now(), behind = false;
+    // The last frame that has had BEHIND_MS to be written, and those after it. A
+    // newer one says nothing: the page may have been hidden or busy before it.
+    const captured: { at: number; time: number }[] = [];
     const look = async (): Promise<void> => {
       looking = true;
-      const upTo = lastAt - firstAt; // the last frame captured by now
+      const now = performance.now();
+      while (captured.length > 1 && captured[1].at <= now - BEHIND_MS) captured.shift();
+      const upTo = captured.length && captured[0].at <= now - BEHIND_MS ? captured[0].time : 0;
       await readSoFar(rec, file);
-      behind = upTo - file.lastFrame > BEHIND_MS;
+      behind = upTo - file.lastFrame > 500 / fps;
       looking = false;
       lookedAt = performance.now();
     };
@@ -254,8 +259,9 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       }
       if (behind && !looking) {
         pause();
-        await drainRecorder(rec, frame, { until: lastAt - firstAt - 500 / fps, file });
+        await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
         behind = false;
+        captured.length = 0;
       }
       const added = (scene.sounds as PlacedSound[]).filter((s) => !seen.has(s));
       if (added.some((s) => !decoded.has(s.file))) {
@@ -290,6 +296,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       (video as any).requestFrame?.();
       lastAt = performance.now() - pausedFor;
       if (frame === 0) firstAt = lastAt;
+      captured.push({ at: performance.now(), time: lastAt - firstAt });
       frame++;
       stallTimer = setTimeout(pause, STALL_MS);
     };
@@ -302,7 +309,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     // no more sound, so the file does not get longer while it waits for the frames.
     await ctx.suspend();
     while (looking) await new Promise<void>((r) => setTimeout(r, 5));
-    await drainRecorder(rec, frame, { until: lastAt - firstAt - 500 / fps, file });
+    await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
     rec.stop();
     await stopped;
     return await webmFrom(chunks, 1000 / fps);
