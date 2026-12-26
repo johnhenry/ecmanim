@@ -139,6 +139,13 @@ export class ChangeSpeed extends Animation {
     this.runTime = (config.runTime ?? this.wrapped.runTime ?? 1) / (meanSpeed || 1);
   }
 
+  /** @internal */
+  _enterScene(scene: any): void { this.wrapped._enterScene?.(scene); }
+  /** @internal */
+  get _handsOver(): boolean { return this.wrapped?._handsOver === true; }
+  /** @internal */
+  _rewind(): void { this.wrapped._rewind(); }
+
   begin(): this {
     this.started = true;
     this.wrapped.begin();

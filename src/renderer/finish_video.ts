@@ -7,15 +7,30 @@ import { spawn } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Scene } from "../scene/Scene.ts";
-import { runFfmpeg } from "./ffmpeg.ts";
+import { backgroundAlpha } from "../core/background.ts";
+import { applyWatermark } from "../core/watermark.ts";
+import type { WatermarkConfig } from "../core/watermark.ts";
+import { partialExtension } from "../core/render_format.ts";
+import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 
-export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; verbose: boolean }): Promise<void> {
-  const { format, saveSections, verbose } = options;
+/** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
+const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
+
+/**
+ * In this order; the watermark is not in the section files. `flattened`: the
+ * frames were blended over the background (frameEncoding().flatten).
+ */
+export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; flattened: boolean; verbose: boolean }): Promise<void> {
+  const { format, saveSections, watermark, flattened, verbose } = options;
+  if (format === "gif" && flattened && hasAlpha(scene)) {
+    console.warn("warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
+  }
   if (scene.sounds?.length) {
     if (format === "gif") console.warn("note: a gif has no sound; the sounds of the scene are left out.");
     else await muxAudio(outPath, scene.sounds, format, verbose);
   }
   if (saveSections) await writeSections(scene, outPath, format, verbose);
+  if (watermark) await applyWatermark(outPath, watermark, { transparent: hasAlpha(scene) });
 }
 
 // Write each section to media/sections/<name>.<ext> and a <Scene>.json index in
@@ -23,7 +38,9 @@ export async function addSoundAndSections(scene: Scene, outPath: string, options
 async function writeSections(scene: Scene, outPath: string, format: string, verbose: boolean): Promise<void> {
   scene.finalizeSections();
   if (!scene.sections || scene.sections.length === 0) return;
-  const ext = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
+  // The sections of a gif are mp4 files, which cannot hold its alpha.
+  const clearGif = format === "gif" && hasAlpha(scene);
+  const ext = clearGif ? "gif" : partialExtension(format);
   const sectionsDir = join(dirname(outPath), "sections");
   mkdirSync(sectionsDir, { recursive: true });
   const sceneName = basename(outPath).replace(/\.[^.]+$/, "");
@@ -35,13 +52,14 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
     const start = sec.startFrame / fps;
     const dur = Math.max(0, (sec.endFrame - sec.startFrame) / fps);
     // Extract the section's time range from the full output (re-encode to be safe).
-    const args = ["-y", "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), videoPath];
+    const alpha = hasAlpha(scene) ? keepAlphaArgs(outPath) : { input: [], output: [], filter: undefined };
+    const args = ["-y", ...alpha.input, "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), ...(alpha.filter ? ["-vf", alpha.filter] : []), ...alpha.output, videoPath];
     await runFfmpeg(args, verbose, false);
     index.push({
       name: sec.name,
       type: sec.type,
       video: videoName,
-      codec_name: format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
+      codec_name: clearGif ? "gif" : format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
       width: scene.camera?.pixelWidth ?? 0,
       height: scene.camera?.pixelHeight ?? 0,
       avg_frame_rate: `${fps}/1`,
