@@ -119,6 +119,12 @@ interface MaskSlot {
   defs: any[];
 }
 
+/** The most layers of an animation, those of a precomp counted wherever it is used. */
+const MAX_LAYERS = 10_000;
+/** The most shapes the repeaters make in one frame, and points in them. */
+const MAX_REPEATED_SHAPES = 20_000;
+const MAX_REPEATED_POINTS = 2_000_000;
+
 interface LayerInst {
   def: any;
   /** Stable group whose children are rebuilt every frame (for precomps it
@@ -244,6 +250,8 @@ export class LottieMobject extends Group {
   /** Pixel→world map (scale + y-flip + centering), fixed at construction. */
   private _worldMat: Mat2D;
   private _clock = 0;
+  private _layers = 0;
+  private _repeated = { shapes: 0, points: 0 };
   private _currentFrame: number;
 
   constructor(anim: LottieAnimation, config: LottieConfig = {}) {
@@ -289,6 +297,7 @@ export class LottieMobject extends Group {
    *  Same frame in, same world geometry out, in any call order. */
   setFrame(f: number): this {
     this._currentFrame = f;
+    this._repeated = { shapes: 0, points: 0 };
     this._updateComp(this._root, f, this._worldMat, 1);
     return this;
   }
@@ -355,6 +364,10 @@ export class LottieMobject extends Group {
     }
 
     for (const def of layers) {
+      if (++this._layers > MAX_LAYERS) {
+        this._warn(`more than ${MAX_LAYERS} layers — the rest skipped`);
+        break;
+      }
       const content = new Group();
       content.name = String(def?.nm ?? "layer");
       const inst: LayerInst = { def, content, outer: content };
@@ -820,7 +833,13 @@ export class LottieMobject extends Group {
     frame: number,
   ): void {
     if (!scope.length) return;
-    const copies = Math.max(0, Math.round(evalScalar(item.c, frame)));
+    const asked = Math.max(0, Math.round(evalScalar(item.c, frame)) || 0);
+    const points = scope.reduce((n, leaf) => n + leaf.mob.points.length, 0);
+    const made = this._repeated;
+    const copies = Math.min(asked, Math.floor((MAX_REPEATED_SHAPES - made.shapes) / scope.length), Math.floor((MAX_REPEATED_POINTS - made.points) / Math.max(1, points)));
+    made.shapes += copies * scope.length;
+    made.points += copies * points;
+    if (copies < asked) this._warn("repeater with too many copies — the rest skipped");
     const offset = item.o != null ? evalScalar(item.o, frame) : 0;
     const tr = item.tr ?? {};
     const anchor = tr.a != null ? evalVector(tr.a, frame) : [0, 0];
