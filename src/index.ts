@@ -98,11 +98,12 @@ export type {
   VideoMetaInput, MetaSection, Chapter, ProvenanceInput, ResolvedIIIFVideo,
 } from "./metadata.ts";
 export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
-export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.ts";
+export { ThreeDScene, ThreeDCamera, ThreeDAxes, SpecialThreeDScene } from "./scene/three_d.ts";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.ts";
 export type { CameraStop } from "./scene/moving_camera_scene.ts";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.ts";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.ts";
+export type { BasisVectorsConfig, UnitSquareConfig, VectorLabelConfig } from "./scene/vector_space_scene.ts";
 export { MultiCamera } from "./camera/multi_camera.ts";
 export { MappingCamera } from "./camera/mapping_camera.ts";
 export {
@@ -278,9 +279,9 @@ export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
 export {
   FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
-  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn, TurnInsideOut, FlashyFadeIn,
 } from "./animation/indication_extra.ts";
-export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig, FlashyFadeInConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";

@@ -11,6 +11,23 @@ part of the manim parity work tracked in
 `@johnhenry/ecmanim`, except `withConfig`, which is in `@johnhenry/ecmanim/node` with the
 rest of the config API; names are the camelCase form of the manim name.
 
+## Arguments by name
+
+Python's `Rotate(square, angle=PI, run_time=2)` is `new Rotate(square, PI, { runTime: 2 })`
+here. The name works too, in one options object:
+
+```ts
+new Rotate(square, { angle: PI, runTime: 2 });
+new ScaleInPlace(square, { scaleFactor: 2 });
+square.rotate({ angle: PI / 4, axis: RIGHT }).scale({ scaleFactor: 0.5 }).toEdge(UP, { buff: 0.3 });
+```
+
+The same goes for `setX({ x })`, `setWidth({ width })` and `scaleToFitWidth({ width })`, also for
+the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `setAngle({ angle })` and
+`setLength({ length })` of a line, `ChangeDecimalToValue(d, { targetNumber })` and
+`CountInFrom(d, { sourceNumber })`. In these places, and in the number options of animations, a
+value that is not a number, `NaN` included, is a `TypeError`. Points and directions are not checked.
+
 ## Mobject getters
 
 | Method | Returns |
@@ -277,6 +294,9 @@ alwaysRotate(square, PI / 4);                         // 45 degrees per second
   normalized `direction` at `rate` units per second.
 - `alwaysRotate(mobject, rate = 20 degrees, { axis, aboutPoint })` rotates it at `rate`
   radians per second.
+- An updater is called as `(mobject, dt)`, also when it takes one parameter: in
+  `addUpdater((dt) => …)` the `dt` is the mobject, and arithmetic with it gives `NaN`. Write
+  `addUpdater((_m, dt) => …)`.
 - `addUpdater(fn, { index, callUpdater })`: `index` inserts the updater at that position
   instead of appending it; `callUpdater: true` also runs it once straight away with
   `dt = 0`.
@@ -436,8 +456,13 @@ begins (or a rate function like `thereAndBack`).
   `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
   again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
   the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
-  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
-  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+  meanwhile ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+- `FlashyFadeIn(mobject)` (ManimGL) fades the mobject in while a flash runs along its
+  outlines. Options: `strokeWidth` (2), `timeWidth` (1), `fadeLag` (0, the fraction of the
+  time before the fade starts), and `rateFunc`, which is that of the fade.
+- `TurnInsideOut(mobject)` (ManimGL) moves every point to the place of its opposite number
+  on the same outline, along an arc (`pathArc`, default 90 degrees). It looks the same at
+  the end.
 
 CE's options on the indication animations. Without them nothing changes:
 
@@ -781,6 +806,19 @@ const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValu
 the grid lines' colour, half their width and half their opacity. The lines are in
 `plane.fadedLines`.
 
+## Vectors on a plane, curves on `ThreeDAxes`
+
+```js
+plane.getVector([2, 1], { color: "#FFFF00" });       // an Arrow from the plane's origin
+polarPlane.getVector([2, Math.PI / 4]);              // [radius, azimuth]; CE takes x and y here
+
+const axes = new ThreeDAxes();
+axes.plotParametricCurve((t) => [Math.cos(t), Math.sin(t), t / 4], { tRange: [0, 4 * Math.PI, 0.05] });
+axes.plot((x) => Math.sin(x), { xRange: [-3, 3] });  // y = f(x), in the xy-plane
+```
+
+All of them return the mobject without adding it. For z = f(x, y) use `axes.plotSurface()`.
+
 ## ComplexPlane
 
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
@@ -1077,6 +1115,84 @@ It is not an alias: `fovy: 45 * DEGREES` is a focal distance of about 9.66, not 
   focal distance alone, so `getFovy()` does not change when you zoom.
 - `setFovy` throws a `RangeError` outside (0, pi). `moveCamera()` and
   `setCameraOrientation()` take `focalDistance`, not `fovy`.
+
+### `reorient()` and `setEulerAngles()`
+
+```js
+this.reorient(-30, 70);                       // ManimGL's frame.reorient(-30, 70)
+this.reorient(0, 0, 0, [2, 1, 0], 4);         // front view, centred on (2, 1), 4 units high
+this.camera.setEulerAngles({ phi: 70 * DEGREES });
+```
+
+Both take **ManimGL's angles**. ManimGL counts `theta` from the plain front view, where the
+field `theta` here, as in Manim CE, is -90 degrees: `reorient(-30, 70)` is
+`setCameraOrientation({ theta: -120 * DEGREES, phi: 70 * DEGREES })`. `reorient` takes degrees,
+in the order theta, phi, gamma; an argument that is left out or null keeps what is set.
+`center` is `frameCenter`. `height` is how many units the frame shows from top to bottom and
+sets `zoom`; the perspective stays the same, while in ManimGL it goes with the height.
+
+### `SpecialThreeDScene`
+
+The 3D scene with ready-made settings of Manim CE 0.19.0 (CE's main branch no longer has it):
+
+```js
+import { SpecialThreeDScene } from "@johnhenry/ecmanim";
+
+class Demo extends SpecialThreeDScene {
+  async construct() {
+    this.setCameraToDefaultPosition();             // phi 70, theta -110 degrees
+    this.add(this.getAxes(), this.getSphere());    // radius 2, resolution [24, 48]
+    await this.moveCamera({ ...this.getDefaultCameraPosition(), zoom: 2 });
+  }
+}
+```
+
+Change the settings with the fields `threeDAxesConfig`, `sphereConfig` and
+`defaultAngledCameraPosition`, or with the constructor options of the same names.
+`getSphere({ radius: 1 })` changes one sphere. CE's `cut_axes_at_radius` and
+`low_quality_config` are not ported.
+
+## `VectorScene` and `LinearTransformationScene`
+
+```js
+import { LinearTransformationScene } from "@johnhenry/ecmanim";
+
+class Shear extends LinearTransformationScene {
+  async construct() {
+    this.addUnitSquare();                         // moves with the matrices
+    this.addTitle("A shear");
+    const v = this.addVector([2, 1]);
+    this.labelVector(v, "v");
+    await this.applyMatrix([[1, 1], [0, 1]]);
+    await this.applyInverse([[1, 1], [0, 1]]);    // back again
+    await this.applyNonlinearTransformation(([x, y]) => [x + Math.sin(y), y + Math.sin(x), 0]);
+  }
+}
+```
+
+On both scenes:
+
+- `getVectorLabel(vector, label, config)` makes a name for a vector and `labelVector()` also adds
+  it. A string is TeX, and one letter is set as a vector name. `config`: `atTip`, `direction`
+  (`"left"` or `"right"` of the vector), `rotate` (turn it with the vector), `color`,
+  `labelScaleFactor` (0.8). `getVectorLabel([x, y])` is still the column of components.
+- `getBasisVectors({ iHatColor, jHatColor })`, `addBasisVectors()` and `getBasisVectorLabels()`.
+
+On `LinearTransformationScene`:
+
+- `getUnitSquare({ color, opacity, strokeWidth })` and `addUnitSquare()`, which puts it under
+  the vectors.
+- `addTitle(title, { scaleFactor })`: at the top edge and above everything else.
+- `applyInverse(matrix)` and `applyInverseTranspose(matrix)`. A matrix without an inverse
+  throws a `RangeError`.
+- `applyFunction(fn)` moves every point `p` to `fn(p)`; vectors stay straight.
+  `applyNonlinearTransformation(fn)` first cuts the lines of the plane in short pieces, so
+  that they bend. Both take 3 seconds unless you pass `runTime`.
+
+Unlike Manim CE's, the `add...` methods and `labelVector` have no `animate` option and return
+what they added; play an animation of the `get...` form instead, for example
+`play(new Write(this.getVectorLabel(v, "v")))`. Labels do not follow the matrices
+([#145](https://github.com/johnhenry/ecmanim/issues/145)).
 
 ## `fixInFrame()` on a mobject
 
@@ -1487,6 +1603,50 @@ time").
 - `copy()` gives the copy its own time and its own time updater.
 - ManimGL's constructor takes a coordinate system as its second argument; here
   the second argument is the `ArrowVectorField` options.
-- Not done yet (tracked in #164): `moveAlongVectorField` and its relatives,
-  and `AnimatedStreamLines`.
+
+## Moving along a vector field
+
+ManimGL's three functions. Each adds an updater to the mobject and returns the mobject:
+
+```js
+import { moveAlongVectorField, moveSubmobjectsAlongVectorField, movePointsAlongVectorField } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y]) => [-y, x, 0];
+moveAlongVectorField(dot, swirl);               // the dot moves with velocity swirl(its center)
+moveSubmobjectsAlongVectorField(dots, swirl);   // each child of the group on its own
+movePointsAlongVectorField(square, (x, y) => [-y, x], axes); // every point: the shape changes
+this.add(dot, dots, square);
+await this.wait(3);
+```
+
+- The function of the first two gets a point `[x, y, z]`, like that of `ArrowVectorField`.
+  That of `movePointsAlongVectorField` gets and returns coordinates of the axes.
+- Each frame is one step of `velocity * dt`, as in ManimGL. A higher frame rate follows the
+  field more closely.
+- **Not seek-safe:** the place depends on every earlier frame, so seeking to a time means
+  replaying from the start.
+- Children more than a frame width or height away from the origin stop. Where the field has no
+  finite value nothing moves.
+- `mobject.clearUpdaters()` stops it.
+
+## `AnimatedStreamLines`
+
+ManimGL's stream lines that keep flowing by themselves:
+
+```js
+import { StreamLines, AnimatedStreamLines } from "@johnhenry/ecmanim";
+
+const lines = new StreamLines(([x, y]) => [-y, x, 0], { virtualTime: 2 });
+this.add(new AnimatedStreamLines(lines, { lagRange: 1 }));   // not `lines` itself
+await this.wait(4);
+```
+
+Options: `lagRange` (4: each line first waits up to that many seconds), `rateMultiple` (1, the
+speed) and `lineAnimConfig` (options of the flash of each line, default
+`{ rateFunc: linear, timeWidth: 1 }`). One run of a line takes `virtualTime / rateMultiple`
+seconds. The waits are the same on every render. The picture depends only on `elapsed`, the
+seconds it has been flowing; that is counted by an updater, so seeking means replaying.
+
+`StreamLines.startAnimation()` is Manim CE's form of the same idea. ManimGL thins the flash
+towards its ends; here it has one width.
 

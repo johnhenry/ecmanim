@@ -8,7 +8,7 @@
 
 import { Fingerprinter } from "../scene/fingerprint.ts";
 import { VMobject, VGroup } from "./VMobject.ts";
-import type { CopyOptions } from "./Mobject.ts";
+import type { CopyOptions, Mobject } from "./Mobject.ts";
 import * as V from "../core/math/vector.ts";
 import { Arrow } from "./geometry.ts";
 import { Vector } from "./vectors.ts";
@@ -18,6 +18,7 @@ import type { ColorLike, Vec3 } from "../core/types.ts";
 import { Animation, Create } from "../animation/Animation.ts";
 import { AnimationGroup } from "../animation/composition.ts";
 import { ShowPassingFlash } from "../animation/indication_extra.ts";
+import type { PassingFlashConfig } from "../animation/indication_extra.ts";
 import { linear, easeOutSine } from "../animation/rate_functions.ts";
 
 type FieldFunc = (point: any) => number[];
@@ -713,6 +714,164 @@ export class StreamLines extends VectorField {
     });
     return new AnimationGroup(anims);
   }
+}
+
+/** Config of {@link AnimatedStreamLines}. */
+export interface AnimatedStreamLinesConfig {
+  /** Each line waits a random time from 0 to this many seconds before its first run (default 4). */
+  lagRange?: number;
+  /** How many times faster than the field the lines flow (default 1). */
+  rateMultiple?: number;
+  /** Options of the `ShowPassingFlash` of each line. Default `{ rateFunc: linear, timeWidth: 1 }`. */
+  lineAnimConfig?: PassingFlashConfig;
+}
+
+interface Flowing { anim: ShowPassingFlash; phase: number }
+
+/** The updaters AnimatedStreamLines installs itself. */
+const flowUpdaters = new WeakSet<object>();
+
+/**
+ * AnimatedStreamLines (ManimGL): the lines of a `StreamLines`, each with a
+ * flash that runs along it again and again for as long as this is in the scene.
+ * Add this, not the `StreamLines`: it shows the same line objects. The waits
+ * come from a seeded generator, so every run gives the same picture.
+ */
+export class AnimatedStreamLines extends VGroup {
+  /** The `StreamLines` the lines are from. */
+  streamLines: StreamLines;
+  lagRange: number;
+  rateMultiple: number;
+  /** Seconds this has been flowing. */
+  elapsed: number;
+  private _lineAnimConfig: PassingFlashConfig;
+  private _flowing: Flowing[];
+
+  constructor(streamLines: StreamLines, config: AnimatedStreamLinesConfig = {}) {
+    const { lagRange = 4, rateMultiple = 1, lineAnimConfig = {} } = config;
+    if (!(lagRange >= 0) || !Number.isFinite(lagRange)) throw new RangeError(`AnimatedStreamLines: lagRange must be 0 or more, got ${lagRange}`);
+    if (!(rateMultiple > 0) || !Number.isFinite(rateMultiple)) throw new RangeError(`AnimatedStreamLines: rateMultiple must be more than 0, got ${rateMultiple}`);
+    super(...streamLines.getLines());
+    this.streamLines = streamLines;
+    this.lagRange = lagRange;
+    this.rateMultiple = rateMultiple;
+    this.elapsed = 0;
+    this._lineAnimConfig = { rateFunc: linear, timeWidth: 1, ...lineAnimConfig };
+    const rand = mulberry32(0);
+    this._flowing = [];
+    this._flow(streamLines.getLines().map(() => -lagRange * rand()));
+  }
+
+  /** Give each line its flash, and add the updater. */
+  private _flow(phases: number[], index?: number): void {
+    const runTime = this.streamLines.virtualTime / this.rateMultiple;
+    this._flowing = phases.map((phase, i) => {
+      const anim = new ShowPassingFlash(this.submobjects[i], { ...this._lineAnimConfig, runTime });
+      anim.begin();
+      return { anim, phase };
+    });
+    this._draw();
+    const fn = (_m: any, dt: number) => { this.elapsed += dt; this._draw(); };
+    flowUpdaters.add(fn);
+    this.addUpdater(fn, {
+      // Each line's animation holds the whole line; on screen is only the part that flows.
+      hashExtra: (print: Pick<Fingerprinter, "mobject" | "value"> = new Fingerprinter()) =>
+        `asl:${this.elapsed}:${print.value(this._flowing.map((f) => [f.phase, f.anim.runTime, f.anim]))}`,
+      index,
+    });
+  }
+
+  /** The picture is a function of `elapsed` alone. */
+  private _draw(): void {
+    for (const { anim, phase } of this._flowing) {
+      anim.interpolate((Math.max(0, phase + this.elapsed) % anim.runTime) / anim.runTime);
+    }
+  }
+
+  /** A copy flows on by itself from where this one is. */
+  copy(options?: CopyOptions): this {
+    const c = super.copy(options);
+    // A kept flow updater would drive the original's lines: replace it in place.
+    const at = c.updaters.findIndex((fn) => flowUpdaters.has(fn));
+    if (at >= 0) c.updaters.splice(at, 1);
+    c._flow(this._flowing.map((f) => f.phase), at >= 0 ? at : undefined);
+    return c;
+  }
+}
+
+/** `func(point) * dt`; no step where the field has no finite value. */
+function fieldStep(func: FieldFunc, point: number[], dt: number): number[] | null {
+  const v = func(point);
+  const step = [(v[0] ?? 0) * dt, (v[1] ?? 0) * dt, (v[2] ?? 0) * dt];
+  return Number.isFinite(step[0] + step[1] + step[2]) ? step : null;
+}
+
+/** Add `nudge` as an updater. What it does is told by `parts`; where the mobject is, is in every key already. */
+function addFieldUpdater<T extends Mobject>(mobject: T, kind: string, parts: unknown[], nudge: (m: any, dt: number) => void): T {
+  mobject.addUpdater(nudge, {
+    hashExtra: (print: Pick<Fingerprinter, "mobject" | "value"> = new Fingerprinter()) =>
+      `${kind}:${parts.map((part, i) => print.value(part, i === 0 ? "func" : undefined)).join(":")}`,
+  });
+  return mobject;
+}
+
+/**
+ * ManimGL's `move_along_vector_field(mobject, func)`: from now on the mobject
+ * moves with velocity `func(center)`. Adds an updater and returns the mobject.
+ * The place depends on every earlier frame, so this is not seek-safe.
+ */
+export function moveAlongVectorField<T extends Mobject>(mobject: T, func: FieldFunc): T {
+  return addFieldUpdater(mobject, "along-field", [func], (m, dt) => {
+    const step = fieldStep(func, m.getCenter(), dt);
+    if (step) m.shift(step);
+  });
+}
+
+/**
+ * ManimGL's `move_submobjects_along_vector_field(mobject, func)`: each direct
+ * child moves with velocity `func(its center)`, until it is a frame width or
+ * height away from the origin. See {@link moveAlongVectorField}.
+ */
+export function moveSubmobjectsAlongVectorField<T extends Mobject>(mobject: T, func: FieldFunc): T {
+  return addFieldUpdater(mobject, "submobjects-along-field", [func], (m, dt) => {
+    for (const child of m.submobjects) {
+      const center = child.getCenter();
+      if (!(Math.abs(center[0]) < FRAME_WIDTH && Math.abs(center[1]) < FRAME_HEIGHT)) continue;
+      const step = fieldStep(func, center, dt);
+      if (step) child.shift(step);
+    }
+  });
+}
+
+/** What {@link movePointsAlongVectorField} needs of `Axes`, `NumberPlane` or `ThreeDAxes`. */
+export interface FieldCoordinateSystem {
+  coordsToPoint(x: number, y: number, z?: number): number[];
+  pointToCoords(point: number[]): number[];
+}
+
+/**
+ * ManimGL's `move_points_along_vector_field(mobject, func, coordinate_system)`:
+ * every point of the mobject flows, so its shape changes. `func` takes and
+ * returns coordinates of `coordinateSystem`: `(x, y) => [dx, dy]`. See
+ * {@link moveAlongVectorField}.
+ */
+export function movePointsAlongVectorField<T extends Mobject>(
+  mobject: T,
+  func: (...coords: number[]) => number[],
+  coordinateSystem: FieldCoordinateSystem,
+): T {
+  const cs = coordinateSystem;
+  return addFieldUpdater(mobject, "points-along-field", [func, cs], (m, dt) => {
+    const origin = cs.coordsToPoint(0, 0, 0);
+    const velocity = (p: number[]): number[] => {
+      const [x, y, z] = func(...cs.pointToCoords(p));
+      return V.sub(cs.coordsToPoint(x, y, z ?? 0), origin);
+    };
+    m.applyFunction((p: number[]) => {
+      const step = fieldStep(velocity, p, dt);
+      return step ? V.add(p, step) : p;
+    });
+  });
 }
 
 /** Seeded PRNG (mulberry32): CE uses Python's `random`; ecmanim must be deterministic. */
