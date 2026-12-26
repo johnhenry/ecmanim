@@ -103,6 +103,7 @@ export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene
 export type { CameraStop } from "./scene/moving_camera_scene.ts";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.ts";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.ts";
+export type { BasisVectorsConfig, UnitSquareConfig, VectorLabelConfig } from "./scene/vector_space_scene.ts";
 export { MultiCamera } from "./camera/multi_camera.ts";
 export { MappingCamera } from "./camera/mapping_camera.ts";
 export {
