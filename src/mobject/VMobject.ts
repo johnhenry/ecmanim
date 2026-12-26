@@ -9,6 +9,7 @@ import { roundedSubpath } from "./round_corners.ts";
 import { Color } from "../core/color.ts";
 import { lerpEffects } from "../core/effects.ts";
 import * as V from "../core/math/vector.ts";
+import { byName, isNamed } from "../core/number_arg.ts";
 import {
   bezier,
   straightControlPoints,
@@ -255,9 +256,11 @@ export class VMobject extends Mobject {
    * `Rectangle` the order is upper left, lower left, lower right, upper right.
    * 0 leaves a corner sharp and a negative radius bends it inwards.
    */
-  roundCorners(radius: number | number[] = 0.5): this {
+  roundCorners(radius: number | number[] | { radius: number | number[] } = 0.5): this {
+    radius = byName<number | number[]>(radius, "radius");
     const radii = Array.isArray(radius) ? radius : [radius];
     if (radii.every((r) => !r)) return this;
+    for (const r of radii) this._checkNumber(r, "roundCorners(): the radius");
     const points: number[][] = [];
     const starts: number[] = [];
     for (const sp of this.getSubpaths()) {
@@ -959,11 +962,15 @@ export class VMobject extends Mobject {
   }
 
   // Scale, optionally scaling the stroke width alongside the geometry.
-  scale(factor: number, opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {}): this {
+  scale(
+    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean },
+    opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {},
+  ): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);
     if (opts.scaleStroke) {
-      this.strokeWidth *= Math.abs(factor);
-      this.backgroundStrokeWidth *= Math.abs(factor);
+      this.strokeWidth *= Math.abs(factor as number);
+      this.backgroundStrokeWidth *= Math.abs(factor as number);
     }
     return this;
   }

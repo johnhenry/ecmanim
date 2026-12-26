@@ -6,6 +6,7 @@
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
 
+import { isNamed, numberArg } from "../core/number_arg.ts";
 import { alignFamilies, blendRest } from "./align_families.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -165,7 +166,12 @@ export class ApplyComplexFunction extends Transform {
 // Scale a mobject by `scaleFactor` about its own center (manim's
 // ScaleInPlace). ShrinkToCenter already lives in extra.ts — do not redefine.
 export class ScaleInPlace extends Transform {
-  constructor(mobject: Mobject, scaleFactor: number, config: AnimationConfig = {}) {
+  constructor(mobject: Mobject, scaleFactor: number | (AnimationConfig & { scaleFactor: number }), config: AnimationConfig = {}) {
+    if (isNamed(scaleFactor) && scaleFactor.scaleFactor !== undefined) {
+      config = { ...config, ...scaleFactor };
+      scaleFactor = scaleFactor.scaleFactor;
+    }
+    numberArg(scaleFactor, "ScaleInPlace: the scale factor");
     const target = (mobject as any).copy();
     target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
     super(mobject, target, config);
