@@ -6,7 +6,7 @@
 import { isNamed } from "../core/number_arg.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig, BoundingBox } from "./Mobject.ts";
-import { Color, GREY } from "../core/color.ts";
+import { Color, GREY, YELLOW } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
 
 /** Configuration for {@link DotCloud}. */
@@ -17,6 +17,8 @@ export interface DotCloudConfig extends MobjectConfig {
   radii?: number[];
   /** One colour per dot; see {@link DotCloud.setColors}. Overrides `color`. */
   colors?: ColorLike[];
+  /** Above 0 the dots fade out towards their rim, as ManimGL's `glow_factor`: opacity times (1 - r)^glowFactor. Default 0. */
+  glowFactor?: number;
 }
 
 /** Options for {@link DotCloud.toGrid}. */
@@ -42,6 +44,31 @@ export interface ProjectedDot {
   r: number;
   color: Color;
   alpha: number;
+}
+
+/**
+ * @internal How a glowing or shaded dot is filled: circles around
+ * `at` (from the center, y down) that grow to `radius`. Both are in radii of
+ * the dot, and the dot's outline cuts the circles off.
+ */
+export interface DotGradient {
+  at: [number, number];
+  radius: number;
+  stops: Array<{ offset: number; color: Color; alpha: number }>;
+}
+
+// Where ManimGL's light is, seen by the camera: upper left, in front.
+const LIGHT = [-1 / Math.sqrt(3), -1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+const STOPS = 16;
+
+// ManimGL's add_light() for the point (x, y) of a unit ball that faces the camera.
+function shade(color: Color, [reflectiveness, gloss, shadow]: number[], x: number, y: number): Color {
+  const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+  const lit = x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2];
+  const mirrored = 2 * lit * z - LIGHT[2];
+  const bright = Math.max(lit, 0) * reflectiveness + gloss * Math.exp(-3 * (1 - mirrored) ** 2);
+  const out = Color.lerp(color, new Color(1, 1, 1, color.a), Math.min(1, bright));
+  return lit < 0 ? Color.lerp(out, new Color(0, 0, 0, color.a), Math.min(1, -lit * shadow)) : out;
 }
 
 // ManimGL's resize_with_interpolation: stretch a list to `length` entries,
@@ -82,12 +109,18 @@ export class DotCloud extends Mobject {
   radii: number[];
   /** One colour per dot, or `null` when every dot has the mobject's colour. */
   dotColors: Color[] | null;
+  /** See {@link DotCloudConfig.glowFactor}. */
+  glowFactor: number;
+  /** Reflectiveness, gloss and shadow of {@link DotCloud.make3d}, or `null` for flat dots. */
+  shading: [number, number, number] | null;
 
   constructor(points: number[][] = [], config: DotCloudConfig = {}) {
     super({ ...config, color: config.color ?? GREY });
     this.points = points.map((p) => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0]);
     this.radii = [config.radius ?? 0.05];
     this.dotColors = null;
+    this.glowFactor = config.glowFactor ?? 0;
+    this.shading = null;
     if (config.radii) this.setRadii(config.radii);
     if (config.colors) this.setColors(config.colors);
   }
@@ -146,6 +179,44 @@ export class DotCloud extends Mobject {
   scaleRadii(factor: number): this {
     this.radii = this.radii.map((r) => r * factor);
     return this;
+  }
+
+  // --- look -------------------------------------------------------------------
+  /** ManimGL `set_glow_factor`: 0 for plain dots; the larger, the smaller the bright core. */
+  setGlowFactor(glowFactor: number): this {
+    this.glowFactor = glowFactor;
+    return this;
+  }
+
+  /** ManimGL `get_glow_factor`. */
+  getGlowFactor(): number {
+    return this.glowFactor;
+  }
+
+  /**
+   * ManimGL `make_3d(reflectiveness, gloss, shadow)`: draw the dots as balls lit
+   * from the upper left. It is a gradient that imitates ManimGL's light, and it
+   * does not show on dots that glow. The light stays at the upper left of the
+   * picture; it does not follow a 3D camera. The dots do not hide what is behind them
+   * by depth; draw order decides, as for every mobject that is not a surface.
+   */
+  make3d({ reflectiveness = 0.5, gloss = 0.1, shadow = 0.2 }: { reflectiveness?: number; gloss?: number; shadow?: number } = {}): this {
+    this.shading = [reflectiveness, gloss, shadow];
+    return this;
+  }
+
+  /** @internal The fill of a dot, or `null` when it is one flat color. */
+  _dotGradient(color: Color, alpha: number): DotGradient | null {
+    const offsets = Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS);
+    if (this.glowFactor > 0) return { at: [0, 0], radius: 1, stops: offsets.map((t) => ({ offset: t, color, alpha: alpha * (1 - t) ** this.glowFactor })) };
+    if (!this.shading) return null;
+    const at: [number, number] = [LIGHT[0], LIGHT[1]];
+    const radius = 1 + Math.hypot(...at);
+    // Along the line from the brightest point to the far rim.
+    return { at, radius, stops: offsets.map((t) => {
+      const s = 1 - (radius * t) / (radius - 1);
+      return { offset: t, color: shade(color, this.shading!, at[0] * s, at[1] * s), alpha };
+    }) };
   }
 
   // --- colours ----------------------------------------------------------------
@@ -255,6 +326,8 @@ export class DotCloud extends Mobject {
   copy(): this {
     const c = super.copy();
     c.radii = this.radii.slice();
+    c.glowFactor = this.glowFactor;
+    c.shading = this.shading ? [...this.shading] : null;
     c.dotColors = this.dotColors ? this.dotColors.map((col) => Color.parse(col)) : null;
     return c;
   }
@@ -267,6 +340,9 @@ export class DotCloud extends Mobject {
     this.radii = uniform
       ? [lerpNumber(start.radii[0], target.radii[0], alpha)]
       : Array.from({ length: n }, (_, i) => lerpNumber(start.radiusAt(i), target.radiusAt(i), alpha));
+    this.glowFactor = lerpNumber(start.glowFactor, target.glowFactor, alpha);
+    const [from, to] = [start.shading ?? [0, 0, 0], target.shading ?? [0, 0, 0]];
+    this.shading = start.shading || target.shading ? [0, 1, 2].map((k) => lerpNumber(from[k], to[k], alpha)) as [number, number, number] : null;
     this.dotColors = start.dotColors || target.dotColors
       ? Array.from({ length: n }, (_, i) => Color.lerp(start.colorAt(i), target.colorAt(i), alpha))
       : null;
@@ -276,7 +352,8 @@ export class DotCloud extends Mobject {
   /** @internal What the scene's content fingerprint cannot see from the points alone. */
   _fingerprintExtra(): string {
     const colors = this.dotColors ? this.dotColors.map((c) => c.toHex()).join("") : this._color.toHex();
-    return `dots:${this.radii.map((r) => Math.round(r * 1e4)).join(",")}:${colors}`;
+    const look = this.glowFactor > 0 || this.shading ? `:${this.glowFactor}:${this.shading ?? ""}` : "";
+    return `dots:${this.radii.map((r) => Math.round(r * 1e4)).join(",")}:${colors}${look}`;
   }
 
   /**
@@ -332,5 +409,26 @@ export class DotCloud extends Mobject {
       out.push({ x, y, r, color, alpha });
     }
     return out;
+  }
+}
+
+/** ManimGL `TrueDot`: a {@link DotCloud} of one dot. `new TrueDot(p, { radius: 0.5 }).make3d()` is a ball. */
+export class TrueDot extends DotCloud {
+  constructor(center: number[] = [0, 0, 0], config: DotCloudConfig = {}) {
+    super([center], config);
+  }
+}
+
+/** ManimGL `GlowDots`: a {@link DotCloud} that glows. Yellow, radius 0.2 and `glowFactor` 2 by default. */
+export class GlowDots extends DotCloud {
+  constructor(points: number[][] = [], config: DotCloudConfig = {}) {
+    super(points, { ...config, color: config.color ?? YELLOW, radius: config.radius ?? 0.2, glowFactor: config.glowFactor ?? 2 });
+  }
+}
+
+/** ManimGL `GlowDot`: one dot of {@link GlowDots}. */
+export class GlowDot extends GlowDots {
+  constructor(center: number[] = [0, 0, 0], config: DotCloudConfig = {}) {
+    super([center], config);
   }
 }

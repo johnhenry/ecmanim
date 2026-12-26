@@ -370,7 +370,23 @@ export class SVGRenderer {
   drawDotCloud(mob: any): string | null {
     const dots: Array<{ x: number; y: number; r: number; color: Color; alpha: number }> = mob._projectDots(this.camera);
     if (!dots.length) return null;
-    const paint = (d: { color: Color; alpha: number }) =>
+    // One gradient for each color, sized by the circle it fills.
+    const gradients = new Map<string, string>();
+    const paint = (d: { color: Color; alpha: number }) => {
+      const gradient = mob._dotGradient(d.color, d.alpha);
+      if (!gradient) return flat(d);
+      const key = `${d.color.toHex()} ${d.alpha}`;
+      if (!gradients.has(key)) {
+        const id = `dot${this._gradientCounter++}`;
+        gradients.set(key, id);
+        const [x, y] = gradient.at;
+        const stops = gradient.stops.map((s: { offset: number; color: Color; alpha: number }) =>
+          `<stop offset="${s.offset}" stop-color="${s.color.toHex()}"${s.alpha < 1 ? ` stop-opacity="${Number(s.alpha.toPrecision(3))}"` : ""}/>`);
+        this._gradientDefs.push(`<radialGradient id="${id}"${x || y ? ` cx="${this.n(0.5 + x / 2)}" cy="${this.n(0.5 + y / 2)}" r="${this.n(gradient.radius / 2)}"` : ""}>${stops.join("")}</radialGradient>`);
+      }
+      return `fill="url(#${gradients.get(key)})"`;
+    };
+    const flat = (d: { color: Color; alpha: number }) =>
       `fill="${d.color.toHex()}"` + (d.alpha < 1 ? ` fill-opacity="${this.n(d.alpha)}"` : "");
     const shared = paint(dots[0]);
     const uniform = dots.every((d) => paint(d) === shared);

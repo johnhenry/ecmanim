@@ -41,6 +41,7 @@ compatibility rules" section of `AGENTS.md`.
 - Also from CE's vector scenes (#145): `writeVectorCoordinates`, `coordsToVector`, `showGhostMovement`, `lockInFadedGrid`, `positionXCoordinate` and `positionYCoordinate` on `VectorScene`; `addBackgroundMobject`, `addMovingMobject`, `addTransformableLabel`, `getPieceMovement`, `getGhostVectors` and the option `leaveGhostVectors` on `LinearTransformationScene`.
 - On `PolarPlane` (#140): the options `azimuthOffset`, `azimuthDirection`, `azimuthCompactFraction`, `azimuthLabelBuff` and `radiusConfig`, and `getCoordinateLabels`, `addCoordinates`, `getRadianLabel`, `plotPolarGraph`, `getArea` and `inputToGraphPoint`. Also the option `zNormal` and `inputToGraphPoint` on `ThreeDAxes`, and ManimGL's `getLinesParallelToAxis` on `NumberPlane`.
 - Options from CE for `Axes.getRiemannRectangles` (`gradient`, `strokeColor`, `blend`, `boundedGraph`, `widthScaleFactor`) and `getSecantSlopeGroup` (`includeSecantLine`, `dyLineColor`, `dyLabel`), whose parts are now also properties of the group (#139). `showSignedArea: true` was accepted without effect and now inverts the color of rectangles that go down.
+- `GlowDot`, `GlowDots` and `TrueDot` from ManimGL, and `glowFactor`, `setGlowFactor`, `getGlowFactor` and `make3d` on every `DotCloud` (#162).
 
 ### Changed (breaking)
 
