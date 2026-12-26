@@ -10,6 +10,8 @@
 // Import-safe anywhere: Web Audio, WebCodecs and MediaRecorder are only touched
 // when a function runs.
 
+import { drainRecorder, webmFrom } from "./recorder_drain.ts";
+
 /** One entry of `scene.sounds`. */
 export interface PlacedSound {
   file: string;
@@ -206,10 +208,13 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     // Suspending is asynchronous, so pauses and resumes queue up behind each other.
     let clock: Promise<void> = Promise.resolve();
     let paused = false;
+    let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
+    let pausedAt = 0, pausedFor = 0;
     const pause = (): void => {
       if (paused || rec.state !== "recording") return;
       paused = true;
       rec.pause();
+      pausedAt = performance.now();
       clock = clock.then(() => ctx.suspend());
       clock.catch(() => {}); // the next resume() reports it
     };
@@ -218,6 +223,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       clock = clock.then(() => ctx.resume());
       await clock;
       rec.resume();
+      pausedFor += performance.now() - pausedAt;
       paused = false;
     };
     const until = async (time: number): Promise<void> => {
@@ -258,6 +264,8 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       if (frame > 0) await until(base + frame / fps);
       render(mobjects);
       (video as any).requestFrame?.();
+      lastAt = performance.now() - pausedFor;
+      if (frame === 0) firstAt = lastAt;
       frame++;
       stallTimer = setTimeout(pause, STALL_MS);
     };
@@ -266,9 +274,13 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     if (frame === 0) throw new Error("record() produced no frames");
     await resume();
     await until(base + frame / fps); // the last frame's own duration
+    // Stopping loses what is still on the way (#379). Without the clock there is
+    // no more sound, so the file does not get longer while it waits for the frames.
+    await ctx.suspend();
+    await drainRecorder(rec, frame, undefined, undefined, lastAt - firstAt - 500 / fps);
     rec.stop();
     await stopped;
-    return new Blob(chunks, { type: "video/webm" });
+    return await webmFrom(chunks, 1000 / fps);
   } finally {
     clearTimeout(stallTimer);
     scene.writingFrames = false;

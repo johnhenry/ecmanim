@@ -17,7 +17,7 @@ import type { PlacedSound } from "./scene_audio.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
-import { drainRecorder } from "./recorder_drain.ts";
+import { drainRecorder, webmFrom } from "./recorder_drain.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
@@ -188,10 +188,13 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   // clip into a fraction of its intended runTime.
   const start = performance.now();
   let frame = 0;
+  let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.render(mobjects);
     if (track.requestFrame) track.requestFrame();
+    lastAt = performance.now();
+    if (frame === 0) firstAt = lastAt;
     frame++;
     const target = start + (frame * 1000) / fps;
     // ALWAYS yield at least one rAF per frame (do-while, not while): when a
@@ -205,9 +208,9 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  await drainRecorder(recorder, frame);
+  await drainRecorder(recorder, frame, undefined, undefined, lastAt - firstAt - 500 / fps);
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
-  return new Blob(chunks, { type: "video/webm" });
+  return await webmFrom(chunks, 1000 / fps);
 }
 
 // Record a scene to an MP4 Blob, GPU-rendered, with WebCodecs.
