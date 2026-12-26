@@ -60,8 +60,8 @@ test("drainRecorder returns at once when all is written, nothing was drawn, the 
 });
 
 test("drainRecorder gives up on frames that never come", async () => {
-  await drainRecorder(fakeRecorder([[...header, ...cluster(block(5))]]), 3, 60, 5000);
-  await drainRecorder(fakeRecorder([header]), 3, 5000, 60);
+  await drainRecorder(fakeRecorder([[...header, ...cluster(block(5))]]), 3, { quietMs: 60, firstFrameMs: 5000 });
+  await drainRecorder(fakeRecorder([header]), 3, { quietMs: 5000, firstFrameMs: 60 });
 });
 
 // A file as Chromium writes it: its duration, a video track (2) and a sound track (1).
@@ -88,7 +88,7 @@ test("only frames of the video track are counted, with their times", () => {
 test("drainRecorder waits for a frame at a time", async () => {
   const pieces = [real(1), part(1, 180), [...part(2, 200), ...part(2, 210)], part(2, 250), part(2, 300)];
   const r = fakeRecorder(pieces);
-  await drainRecorder(r, 1, undefined, undefined, 1240);
+  await drainRecorder(r, 1, { until: 1240 });
   assert.equal(r.polls, 4);
 });
 
@@ -103,6 +103,13 @@ test("webmFrom puts the duration in when the file does not have it, and changes 
     const [given, kept] = await bytes(1120, cut);
     assert.deepEqual(kept, given);
   }
+  // No duration in it: the element grows.
+  const info = (more: number[], size: number[]) => [0x15, 0x49, 0xa9, 0x66, ...size, ...el([0x2a, 0xd7, 0xb1], [0x0f, 0x42, 0x40]), ...more];
+  const full = real(1), from = full.indexOf(0x15), end = from + 4 + 2 + (full[from + 5]);
+  const live = [...full.slice(0, from), ...info([], [0x40, 8]), ...full.slice(end)];
+  const grown = new Uint8Array(await (await webmFrom([new Blob([new Uint8Array(live)])], 50)).arrayBuffer());
+  assert.deepEqual([...grown], [...full.slice(0, from), ...info([0x44, 0x89, 0x84, ...float(1150)], [1, 0, 0, 0, 0, 0, 0, 15]), ...full.slice(end)]);
+  assert.equal(new WebMFrameCounter().push(grown).duration?.value, 1150);
   const other = new Blob(["not a WebM file"]);
   assert.equal(await (await webmFrom([other], 50)).text(), "not a WebM file");
 });
