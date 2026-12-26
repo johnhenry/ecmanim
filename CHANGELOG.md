@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `moveAlongVectorField`, `moveSubmobjectsAlongVectorField`, `movePointsAlongVectorField` and `AnimatedStreamLines` from ManimGL (#164).
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed
