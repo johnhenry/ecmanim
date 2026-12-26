@@ -52,7 +52,7 @@ export { loadVectorFont, loadVectorFontSync, resolveFontPath };
 // vector-only ones from the root barrel. They also accept a file path and
 // register the family with the canvas, so raster text uses the same font.
 export { registerFont, registerFontSync } from "./renderer/fonts-node.ts";
-export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.ts";
+export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, mathTex, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.ts";
 export { config, resolveConfig, loadConfigFile, withConfig, QUALITY_PRESETS } from "./_config.ts";
 export { prunePartialCache } from "./renderer/partial_cache.ts";
 export type { PrunePartialCacheResult } from "./renderer/partial_cache.ts";

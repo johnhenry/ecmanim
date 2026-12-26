@@ -1,0 +1,113 @@
+// #153: TexTemplate with a fixed body, TexTemplateLibrary, TexFontTemplates,
+// the compiler of a template, and mathTex({ renderer }).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MathTex, MathTexDvisvgm, TexFontTemplates, TexTemplate, TexTemplateLibrary, mathTex, texToSVGViaDvisvgm } from "../src/node.ts";
+
+/** Runs `f` and gives back what was warned. */
+const warned = (f: () => void): string[] => {
+  const out: string[] = [], warn = console.warn;
+  console.warn = (...a: any[]) => out.push(a.join(" "));
+  try { f(); } finally { console.warn = warn; }
+  return out;
+};
+const BODY = "\\documentclass{article}\n\\usepackage{tikz}\n\\newcommand{\\R}{\\mathbb{R}}\n\\begin{document}\n\\newcommand{\\late}{1}\nYourTextHere\n\\end{document}\n";
+
+test("fromFile and body: the document is used as it is", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-tpl-"));
+  try {
+    writeFileSync(join(dir, "t.tex"), BODY);
+    const t = TexTemplate.fromFile(join(dir, "t.tex"), { description: "mine" });
+    assert.equal(t.body, BODY);
+    assert.equal(t.description, "mine");
+    assert.equal(t.getTexcodeForExpression("$x$"), BODY.replace("YourTextHere", () => "$x$"));
+    assert.equal(t.copy().body, BODY);
+    // MathJax and the package list take what is before \begin{document}.
+    assert.equal(t.getMathJaxDefinitions(), "\\newcommand{\\R}{\\mathbb{R}}");
+    assert.deepEqual(t.getPackages(), ["tikz"]);
+    assert.match(warned(() => t.addToPreamble("x")).join(), /fixed body/);
+    assert.match(warned(() => t.addToDocument("x")).join(), /fixed body/);
+    assert.equal(t.body, BODY);
+    t.body = "no place";
+    assert.throws(() => t.getTexcodeForExpression("x"), /no placeholder "YourTextHere"/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.deepEqual(warned(() => new TexTemplate().addToPreamble("x").addToDocument("y")), []);
+  assert.ok(!Object.hasOwn(new TexTemplate(), "_body"));
+});
+
+test("the templates are those of Manim CE, text for text", () => {
+  const text = (t: TexTemplate) => [t.description, t.preamble, t.postDocCommands, t.texCompiler, t.outputFormat].join("\0");
+  const all = [...Object.entries(TexTemplateLibrary), ...Object.entries(TexFontTemplates)];
+  assert.equal(all.length, 4 + 52);
+  // The same hash made by Python from CE's tex_templates.py.
+  assert.equal(createHash("sha256").update(all.map(([k, t]) => k + "\0" + text(t as TexTemplate)).join("\n")).digest("hex"), "4cf8e759b10930ddb0a84bfa7b55ffd63a75f1232098811cca15b6537272d598");
+  assert.equal(TexTemplateLibrary.ctex.texCompiler, "xelatex");
+  assert.equal(TexFontTemplates.comicSans.description, "Comic Sans MS");
+});
+
+test("every read gives a template of its own", () => {
+  TexTemplateLibrary.simple.addToPreamble("changed");
+  assert.ok(!TexTemplateLibrary.simple.preamble.includes("changed"));
+  assert.notEqual(TexFontTemplates.palatino, TexFontTemplates.palatino);
+});
+
+test("MathTex takes every template without an error from MathJax", async () => {
+  await mathTex("x");
+  const said = warned(() => {
+    for (const t of [...Object.values(TexTemplateLibrary), ...Object.values(TexFontTemplates)]) {
+      assert.equal(new MathTex("x^2", { texTemplate: t as TexTemplate }).submobjects.length > 0, true);
+    }
+  });
+  assert.deepEqual(said.filter((m) => /could not read/.test(m)), []);
+});
+
+test("mathTex: the renderer", async () => {
+  assert.ok((await mathTex("x^2")) instanceof MathTex);
+  assert.equal((await mathTex("x^2", { renderer: "mathjax", fontSize: 1.4 })).fontSize, 1.4);
+  await assert.rejects(mathTex("x", { renderer: "tex" as any }), /renderer must be "mathjax" or "latex", got "tex"/);
+});
+
+// Stand-ins for the programs: a compiler writes its own name and arguments, dvisvgm draws a square.
+test("the LaTeX renderer runs the compiler of the template", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-tex-")), log = join(dir, "log");
+  const old = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR };
+  const program = (name: string, script: string) => { writeFileSync(join(dir, name), "#!/bin/sh\n" + script); chmodSync(join(dir, name), 0o755); };
+  const compiler = (name: string, ext: string) => program(name, `echo "${name} $*" >> "${log}"\ncase "$*" in *format=pdf*) e=pdf;; *) e=${ext};; esac\necho x > "eq.$e"\n`);
+  process.env.TMPDIR = dir;
+  process.env.PATH = dir + ":" + old.PATH;
+  try {
+    program("dvisvgm", `echo "dvisvgm $*" >> "${log}"\nwhile [ "$1" != -o ]; do shift; done\necho '<svg><path d="M0 0H1V1Z"/></svg>' > "$2"\n`);
+    compiler("latex", "dvi"); compiler("lualatex", "dvi"); compiler("xelatex", "xdv");
+    const run = async (config: any = {}) => {
+      writeFileSync(log, "");
+      const mob = await mathTex("x^2", { renderer: "latex", ...config });
+      assert.ok(mob instanceof MathTexDvisvgm && mob.submobjects.length === 1);
+      return readFileSync(log, "utf-8").trim().split("\n");
+    };
+    const rest = "-interaction=nonstopmode -halt-on-error eq.tex";
+    assert.equal((await run())[0], "latex " + rest);
+    assert.deepEqual(await run(), [""], "from the cache");
+    const x = await run({ texTemplate: TexTemplateLibrary.ctex });
+    assert.equal(x[0], "xelatex -no-pdf " + rest);
+    assert.match(x[1], /^dvisvgm --no-fonts .*eq\.xdv$/);
+    const base = { preamble: "\\usepackage{amsmath}" };
+    assert.equal((await run({ texTemplate: new TexTemplate(base) }))[0], "latex " + rest);
+    // The same document from another compiler is another picture.
+    const l = await run({ texTemplate: new TexTemplate({ ...base, texCompiler: "lualatex", outputFormat: ".pdf" }) });
+    assert.equal(l[0], "lualatex -output-format=pdf " + rest);
+    assert.match(l[1], /^dvisvgm --pdf .*eq\.pdf$/);
+    await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "sh" }) }), /texCompiler must be one of/);
+    await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }), /outputFormat cannot be "\.dvi"/);
+    rmSync(join(dir, "xelatex"));
+    process.env.PATH = dir + ":/usr/bin:/bin";
+    await assert.rejects(texToSVGViaDvisvgm("y", { texTemplate: TexTemplateLibrary.ctex }), /TeX toolchain not found \(missing xelatex\)/);
+  } finally {
+    process.env.PATH = old.PATH;
+    if (old.TMPDIR === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = old.TMPDIR;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

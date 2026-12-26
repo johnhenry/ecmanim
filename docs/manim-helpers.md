@@ -618,8 +618,26 @@ and `addToDocument` text have no effect there, and a package MathJax has no coun
 warns once. `mathTexDvisvgm(tex, { texTemplate })`, which runs a real LaTeX, uses the whole
 document.
 
-Not built: `TexTemplateLibrary`, `TexFontTemplates`, `fromFile`, and a `renderer` option on
-`MathTex`.
+`TexTemplate.fromFile("tex_template.tex")` reads a whole document with the placeholder
+`YourTextHere` in it (Node only); `new TexTemplate({ body })` takes the text itself. Such a
+body is fixed: `addToPreamble` and `addToDocument` warn and change nothing.
+
+`TexTemplateLibrary` has CE's `default`, `threeb1b`, `ctex` (Chinese, xelatex) and `simple`, and
+`TexFontTemplates` its 52 fonts, in camelCase: `comicSans`, `palatino`, `frenchCursive`. Every
+read gives a new template. **The fonts show only with a real LaTeX** that has them installed;
+MathJax has its own font.
+
+`mathTex(tex, options)` from `@johnhenry/ecmanim/node` is async and takes the renderer as an option:
+
+```ts
+const eq = await mathTex("x^2", { renderer: "latex", texTemplate: TexFontTemplates.palatino });
+```
+
+`"mathjax"`, the default, gives a `MathTex`; `"latex"` gives a `MathTexDvisvgm`, and throws when
+LaTeX or `dvisvgm` is not installed (`mathTexDvisvgmOrFallback` falls back to MathJax). The
+compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
+with its `outputFormat`; the default `latex` uses `pdflatex` when only that is there. CE's list
+of several compilers is not built.
 
 `MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
 same string as the `tex` field. `Text.getText()` returns the `text` field.

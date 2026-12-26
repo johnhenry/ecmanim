@@ -29,8 +29,18 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `TexTemplateLibrary` and `TexFontTemplates` from Manim CE, `TexTemplate.fromFile()`, and a fixed `body` for a `TexTemplate` (#153). The fonts show only with a real LaTeX.
+- `mathTex(tex, { renderer })` in `@johnhenry/ecmanim/node` (#153): MathJax, or with `"latex"` a real LaTeX, and an error when that is not installed.
+
+### Changed
+
+- `mathTexDvisvgm()` runs the `texCompiler` of the template with its `outputFormat` (#153). Both were recorded and not used, so a template that names another compiler than `latex` was set with latex. Without a template, and with one that names none, nothing changes.
+
 ### Fixed
 
+- `TexTemplate` no longer warns that MathJax does not know `mathrsfs`, whose `\mathscr` it has, and no longer gives MathJax the names of text fonts such as `\rmdefault` (#153).
 - A text watermark is drawn as it is written (#340). One with `'` and `:`, or with a `%`, stopped the render with an error from ffmpeg; from one with only a `'` or a `\` that character was missing. A text with `%{`, such as `%{pts}`, is still expanded by ffmpeg.
 - A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
 
