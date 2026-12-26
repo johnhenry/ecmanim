@@ -28,7 +28,7 @@ window.requestAnimationFrame = (f) => (performance.now() < hiddenUntil ? setTime
 window.run = async (audio, how, length = 1.5) => {
   seconds = length; once = how === "one slow frame" ? 1300 : 0;
   if (how === "hidden") setTimeout(() => { hiddenUntil = performance.now() + 3000; }, 1500);
-  drawn = []; slow = how === "slow to draw" ? 100 : 0; noise = how === "slow to encode";
+  drawn = []; slow = how === "slow to draw" ? 100 : how === "every frame very slow" ? 1200 : 0; noise = how === "slow to encode";
   const blob = await E.record(S, { audio, fps: 20, pixelWidth: noise ? 1920 : 320, pixelHeight: noise ? 1080 : 180 });
   const file = new WebMFrameCounter().push(new Uint8Array(await blob.arrayBuffer()));
   const v = document.createElement("video");
@@ -68,9 +68,15 @@ test("a recording on a slow page is whole and says how long it is", async (t) =>
       assert.ok(r.span < (how === "hidden" ? 8 : 6.5), what);
       assert.ok(r.lastFrame >= r.span - 0.06 || audio, what); // with sound the clock stands still in the gap
     }
-    // A scene of one frame is a file with that frame (#263).
+    // Nor is a page that takes more than a second for every frame.
     for (const audio of [true, false]) {
-      const r = await page.evaluate((a: any) => (window as any).run(a, "", 1 / 20), audio), what = `${audio ? "with sound" : "silent"} one frame: ${JSON.stringify(r)}`;
+      const r = await page.evaluate((a: any) => (window as any).run(a, "every frame very slow", 0.5), audio), what = `${audio ? "with sound" : "silent"} every frame very slow: ${JSON.stringify(r)}`;
+      assert.equal(r.drawn, 10, what);
+      assert.ok(r.frames >= 10, what);
+    }
+    // A silent scene of one frame is a file with that frame (#263).
+    {
+      const r = await page.evaluate(() => (window as any).run(false, "", 1 / 20)), what = `silent one frame: ${JSON.stringify(r)}`;
       assert.equal(r.drawn, 1, what);
       assert.ok(r.frames >= 1, what);
       assert.ok(r.duration >= 0.04 && r.duration < 0.5, what);

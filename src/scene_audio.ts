@@ -223,7 +223,8 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       while (captured.length > 1 && captured[1].at <= now - BEHIND_MS) captured.shift();
       const upTo = captured.length && captured[0].at <= now - BEHIND_MS ? captured[0].time : 0;
       await readSoFar(rec, file);
-      behind = upTo - file.lastFrame > 500 / fps;
+      // Several frames wait: a page that takes a second for each frame is slow, not behind.
+      behind = captured.length > 3 && upTo - file.lastFrame > 500 / fps;
       looking = false;
       lookedAt = performance.now();
     };
