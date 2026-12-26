@@ -41,13 +41,14 @@ test("waits that do not keep Node running", { timeout: 400_000 }, async (t) => {
   }
 
   // The limit is a second here instead of 30.
-  for (const flags of [[], workers]) {
+  for (const flags of [[], workers, ["-s"]]) {
     await t.test(`a wait longer than the limit ${flags.join(" ")}`, () => {
       const out = join(dir, `${++count}`, "v.mp4");
       const env = { ...process.env, ECMANIM_WAIT_NOTE_SECONDS: "1", TEST_WAIT_MS: "2500" };
       const res = spawnSync(process.execPath, command("Timer", out, flags), { encoding: "utf8", timeout: 100_000, env });
       assert.equal(res.status, 0, res.stderr);
-      assert.equal(frames(out), "8", res.stderr);
+      if (flags[0] === "-s") assert.ok(existsSync(out.replace(".mp4", ".png")), res.stderr);
+      else assert.equal(frames(out), "8", res.stderr);
       // Once for each wait. The workers do not repeat what the main thread has said.
       const notes = res.stderr.split("\n").filter((line) => NOTE.test(line));
       assert.deepEqual(notes, [
@@ -55,6 +56,33 @@ test("waits that do not keep Node running", { timeout: 400_000 }, async (t) => {
         "[ecmanim] no new frame for 1 s: the scene is waiting for something after animation 1 (play() and wait() calls, counted from 0). The render goes on when it comes.",
       ]);
     });
+  }
+
+  // A program that gives up on a render ends, after the note.
+  for (const [call, scene] of [
+    ["render(scene, { ...o, output: dir + '/v.mp4' })", "NeverStarts"],
+    ["render(scene, { ...o, output: dir + '/v.mp4', saveLastFrame: true })", "Never"],
+    ["render(scene, { ...o, output: dir + '/v.mp4', format: 'svg' })", "Never"],
+    ["renderStill(scene, { ...o, output: dir + '/s.png', frame: 6 })", "Never"],
+    ["renderParallel(file, 'NeverStarts', { ...o, outPath: dir + '/v.mp4', workers: 2 })", "NeverStarts"],
+  ]) {
+    for (const wait of ["await Promise.race([started, new Promise((r) => setTimeout(r, 300))]);", ""]) {
+      await t.test(`a program with ${call} ${wait ? "and a time limit" : "that does not await it"}`, () => {
+        const code = `import { render, renderStill } from ${JSON.stringify(join(root, "src/node.ts"))};
+import { renderParallel } from ${JSON.stringify(join(root, "src/node-parallel.ts"))};
+import { ${scene} as scene } from ${JSON.stringify(scenes)};
+const file = ${JSON.stringify(scenes)}, dir = ${JSON.stringify(join(dir, `${++count}`))}, o = { pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false };
+const started = ${call};
+${wait}
+console.log("given up");`;
+        const env = { ...process.env, ECMANIM_WAIT_NOTE_SECONDS: "1" };
+        const res = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 60_000, env });
+        assert.equal(res.signal, null, res.stderr);
+        assert.equal(res.status, 0, res.stderr);
+        assert.match(res.stdout, /given up/);
+        assert.match(res.stderr, NOTE);
+      });
+    }
   }
 
   for (const [name, where] of [["Never", /after animation 1 /], ["NeverStarts", /before its first animation/]] as const) {

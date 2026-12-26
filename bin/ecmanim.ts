@@ -875,7 +875,11 @@ async function main() {
   if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
   switch (cmd) {
-    case "render": return cmdRender(args);
+    case "render": {
+      // A scene may wait for something that does not keep Node running (#346).
+      const awake = setInterval(() => {}, 60_000);
+      try { return await cmdRender(args); } finally { clearInterval(awake); }
+    }
     case "serve": return cmdServe(args);
     case "worker": return cmdWorker(args);
     case "submit": return cmdSubmit(args);

@@ -13,10 +13,12 @@ const limit = (): number => Number(process.env.ECMANIM_WAIT_NOTE_SECONDS) || 30;
 /**
  * Runs a scene (`run`) and gives the longest time it went without a new frame, in seconds.
  *
+ * After the note Node is not kept alive any longer, until the next frame: a program
+ * that has given up on the render can end. `ecmanim render` keeps itself alive.
+ *
  * `known`, for a worker thread of renderParallel(): the longest such time in the
- * main thread, which ran the scene before. A worker that waits much longer is no
- * longer kept alive. It then ends, unless something else keeps it, and
- * renderParallel() reports it.
+ * main thread, which ran the scene before. The note comes that much later. A worker
+ * that then ends is reported by renderParallel().
  */
 export async function stayAwake(scene: Scene, run: () => Promise<unknown>, known?: number): Promise<number> {
   const step = limit() / 30;
@@ -40,7 +42,7 @@ export async function stayAwake(scene: Scene, run: () => Promise<unknown>, known
     console.warn(`[ecmanim] no new frame for ${Math.round(waited)} s: the scene is waiting for something ` +
       (last < 0 ? "before its first animation" : `after animation ${last} (play() and wait() calls, counted from 0)`) +
       (isMainThread ? ". The render goes on when it comes." : ", in a worker but not in the main thread."));
-    if (known !== undefined) timer.unref();
+    timer.unref();
   }, step * 1000);
   try {
     await run();
