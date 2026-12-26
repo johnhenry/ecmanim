@@ -156,8 +156,7 @@ export function createFfmpegEncoder(opts: any) {
   addOpenEncoder(onExit);
   // In a worker of renderParallel(), ffmpeg does not keep the thread alive between
   // two frames, so a worker whose scene waits for something that never comes can
-  // end, and be noticed. Any other render must live on: its scene may wait for
-  // something that does not keep the process alive, such as an unref'd timer.
+  // end, and be noticed: stayAwake() decides when. Any other render lives on.
   const keepAlive = (on: boolean) => {
     if (!opts.endWithWorker) return;
     for (const handle of [ff, ff.stdin as any]) on ? handle.ref?.() : handle.unref?.();

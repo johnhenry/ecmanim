@@ -44,6 +44,8 @@ compatibility rules" section of `AGENTS.md`.
 - A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`. An `A.mov` that is there already is replaced, and an old `A.webm` stays. `ecmanim render` prints a note when the file has another name than the one given with `-o`.
 - `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
 - More than 10 renders at once in one process no longer print a `MaxListenersExceededWarning` (#347).
+- A render whose scene waits for something that does not keep Node running, such as a timer with `.unref()`, `AbortSignal.timeout()` or `Atomics.waitAsync()`, goes on when it comes (#346). With `--workers`, with `-s`, with other formats than a video and before the first animation the command ended without a video, without a message and with exit code 0.
+- A scene that gives no new frame for 30 seconds because it waits prints a note with the number of the last animation (#346), and the render goes on waiting. It hung without a message. In a program that calls `render()`, `renderStill()` or another render function itself, a render that waits keeps the process running until this note; after it, the process can end if nothing else keeps it running. Before, it could end at once. `ecmanim render` waits on without a limit. A scene that waits forever in a worker only is an error, as before, now after 30 seconds.
 
 ## 0.21.1 — 2026-12-25
 
