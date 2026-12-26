@@ -38,6 +38,7 @@ compatibility rules" section of `AGENTS.md`.
 - A `Transform`, a `ReplacementTransform` and `.animate` take over the gradient of the target, or its flat color when it has none (#421). The colors blend on the way. Before, the mobject kept what it had: a plain square became a square of one color, and a gradient never went away. **Scenes with such a `Transform` look different.**
 - An SVG file can no longer use up the memory with gradients (#409). Its shapes may use 200,000 gradient stops together; the ones after that have the first color of their gradient, with one warning. Shapes with the same gradient now share one `gradientColors` list, so change it with `setColorByGradient()` and not in place.
 - The `wrap` step of `reflowText` breaks Chinese, Japanese and Korean text by the width of its characters (#406). It counted characters, and broke lines again that were already broken, so a line could hold one character, and with Latin words in between there was sometimes no result. Lines can break at other places than before.
+- `record(Scene, { audio: true })` with a scene of one frame gives a file that plays, in a fraction of a second (#411). At times it was empty, and the call took 10 seconds. Its picture is now seen about 0.1 s, as two frames.
 
 ## 0.23.0 — 2026-12-26
 

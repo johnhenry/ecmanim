@@ -156,6 +156,8 @@ export interface RecordSceneOptions {
 const STALL_MS = 40;
 /** How often to look what the recorder has written, and how far it may be behind (ms). */
 const LOOK_MS = 500, BEHIND_MS = 1000;
+/** How long, at most, a single frame is captured again until it is written (ms). */
+const AGAIN_MS = 1000;
 /** Chromium's MediaRecorder drops up to this much sound (seconds) after it starts or resumes, so a new sound waits that long, and the picture with it. */
 const LEAD = 0.12;
 
@@ -204,6 +206,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
 
     let base = 0; // ctx time of scene time 0
     let frame = 0;
+    let last: any; // what the last frame shows
     let drawing = 0; // how long the last frame took to draw (seconds)
     let waiting: PlacedSound[] = []; // sounds the scene has not reached yet
     const seen = new Set<PlacedSound>();
@@ -244,6 +247,17 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       rec.resume();
       pausedFor += performance.now() - pausedAt;
       paused = false;
+    };
+    /** The canvas with the same picture, but drawn on: only then can it be captured again. The scene may have changed since. */
+    const drawAgain = (): void => {
+      const g = canvas.getContext("2d");
+      if (!g) return render(last); // WebGL
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "copy";
+      g.drawImage(canvas, 0, 0);
+      g.restore();
     };
     const until = async (time: number): Promise<void> => {
       do { await new Promise<number>((r) => requestAnimationFrame(r)); } while (ctx.currentTime < time);
@@ -296,7 +310,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       // canvas is captured right after it was drawn.
       if (frame > 0) await until(base + frame / fps);
       const drawFrom = performance.now();
-      render(mobjects);
+      render(last = mobjects);
       (video as any).requestFrame?.();
       lastAt = performance.now() - pausedFor;
       if (frame === 0) firstAt = lastAt;
@@ -310,6 +324,17 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     if (frame === 0) throw new Error("record() produced no frames");
     await resume();
     await until(base + frame / fps); // the last frame's own duration
+    // Chromium holds a frame back until it has the next one, so a scene of one
+    // frame is seen, silently, a moment longer, and captured again (#411).
+    if (frame === 1 && isWebM(rec) && (video as any).requestFrame) {
+      const from = performance.now();
+      while (!file.frames && performance.now() - from < AGAIN_MS) {
+        drawAgain();
+        (video as any).requestFrame();
+        await until(ctx.currentTime + 0.05);
+        await readSoFar(rec, file);
+      }
+    }
     // Stopping loses what is still on the way (#379). Without the clock there is
     // no more sound, so the file does not get longer while it waits for the frames.
     await ctx.suspend();
