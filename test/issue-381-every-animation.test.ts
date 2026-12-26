@@ -12,14 +12,11 @@ const pair = () => new e.VGroup(sq(), circle()), text = () => at(-1, 0, new e.Te
 const line = (p: number[]) => [p[0] + p[1], p[1], 0], half = (p: number[]) => [p[0] / 2, p[1] + 1, 0];
 
 /** `make` builds the animation of the mobjects, which are moved before it. */
-type Case = [mobjects: () => any[], make: (...m: any[]) => any];
+type Case = [mobjects: () => any[], make: (...m: any[]) => any, into?: boolean];
 const one = (make: (m: any) => any, mobject: () => any = sq): Case => [() => [mobject()], make];
 const two = (make: (a: any, b: any) => any, a: () => any = sq, b: () => any = circle): Case => [() => [a(), b()], make];
-/** With a second mobject that is made at once and that nothing moves. */
-const into = (make: (a: any, b: any) => any, a: () => any = sq, b: () => any = circle): Case => {
-  const targets = new WeakMap();
-  return [() => { const m = a(); targets.set(m, b()); return [m]; }, (m) => make(m, targets.get(m))];
-};
+/** The second mobject is what the first one becomes: nothing moves it in the first round. */
+const into = (make: (a: any, b: any) => any, a: () => any = sq, b: () => any = circle): Case => [() => [a(), b()], make, true];
 
 const CASES: Record<string, Case> = {
   Add: one((a) => new e.Add(a, q)),
@@ -108,8 +105,8 @@ const CASES: Record<string, Case> = {
   TransformFromCopy: into((a, b) => new e.TransformFromCopy(a, b, q)),
   TransformMatchingAuto: into((a, b) => new e.TransformMatchingAuto(a, b, q), pair, pair),
   TransformMatchingShapes: into((a, b) => new e.TransformMatchingShapes(a, b, q), pair, pair),
-  TransformMatchingStrings: into((a, b) => new e.TransformMatchingStrings(a, b, q), text, () => at(1, 1, new e.Text("cd ab"))),
-  TransformMatchingTex: into((a, b) => new e.TransformMatchingTex(a, b, q), () => new e.MathTex("x", "+", "y"), () => at(1, 1, new e.MathTex("y", "+", "x"))),
+  TransformMatchingStrings: into((a, b) => new e.TransformMatchingStrings(a, b, q), text, () => at(1, 1, new e.Text("cd xy"))),
+  TransformMatchingTex: into((a, b) => new e.TransformMatchingTex(a, b, q), () => new e.MathTex("x", "+", "y"), () => at(1, 1, new e.MathTex("y", "+", "z"))),
   TurnInsideOut: one((a) => new e.TurnInsideOut(a, q)),
   TweenChain: one((a) => e.tweenTo(a, { x: 2, width: 3 }, 0.3).back(0.3)),
   TypeWithCursor: into((a, b) => new e.TypeWithCursor(a, b, q), text, sq),
@@ -147,7 +144,13 @@ const AS_WRITTEN: Record<string, string> = {
   MaintainPositionRelativeTo: "CE: the distance is that when it is written",
   TransformMatchingShapes: "CE: the parts are paired by their shape when it is written, and a turned part has another one",
   TransformMatchingAuto: "as TransformMatchingShapes",
+  TransformMatchingStrings: "ManimGL: what has no partner fades to and from the centers when it is written",
 };
+
+/** With only the second one moved. */
+const SECOND_AS_WRITTEN: Record<string, string> = Object.fromEntries(
+  ["MaintainPositionRelativeTo", "TransformMatchingShapes", "TransformMatchingAuto", "TransformMatchingStrings"].map((name) => [name, AS_WRITTEN[name]]),
+);
 
 const snap = (m: any): any => m.getFamily().map((x: any) => [
   x.points.map((p: number[]) => p.map((v) => Math.round(v * 1e6) / 1e6 + 0)),
@@ -155,14 +158,15 @@ const snap = (m: any): any => m.getFamily().map((x: any) => [
 ]);
 
 /** The number of frames, those of the last animation after its first one, and what is in the scene at the end. */
-async function pictures([mobjects, make]: Case, together: boolean): Promise<any[]> {
+async function pictures([mobjects, make, target]: Case, together: boolean, second = false): Promise<any[]> {
   const s: any = new e.Scene({ fps: 10 }), m = mobjects(), frames: any[] = [];
-  s.add(...m);
+  const moved = second ? [m[1]] : target ? [m[0]] : m;
+  s.add(...(target ? [m[0]] : m));
   const draw = () => s.mobjects.map(snap);
   s.frameHandler = async () => { frames.push(draw()); };
   const moves = [
-    new e.AnimationGroup(m.map((x) => new e.ApplyMethod(x, "shift", [0.5, -1, 0]))),
-    new e.AnimationGroup(m.map((x) => new e.Rotate(x, 0.5, { aboutPoint: [4, 0, 0], ...q }))),
+    new e.AnimationGroup(moved.map((x) => new e.ApplyMethod(x, "shift", [0.5, -1, 0]))),
+    new e.AnimationGroup(moved.map((x) => new e.Rotate(x, 0.5, { aboutPoint: [4, 0, 0], ...q }))),
   ];
   if (together) await s.play(new e.Succession([...moves, make(...m)]));
   else { for (const a of moves) await s.play(a); await s.play(make(...m)); }
@@ -176,16 +180,24 @@ test("every animation class has an entry", () => {
   assert.deepEqual(Object.keys(AS_WRITTEN).filter((name) => !(name in CASES)), []);
 });
 
-test("after a shift and a rotation it draws what a play() of its own draws", async () => {
+async function round(cases: Array<[string, Case]>, asWritten: Record<string, string>, second: boolean): Promise<void> {
   await e.initMathTex();
   const wrong: string[] = [];
-  for (const [name, c] of Object.entries(CASES)) {
-    const together = await pictures(c, true), alone = await pictures(c, false);
+  for (const [name, c] of cases) {
+    const together = await pictures(c, true, second), alone = await pictures(c, false, second);
     const other = ["length", "frames", "end"].filter((_, i) => !isDeepStrictEqual(together[i], alone[i]));
-    if (other.length && !AS_WRITTEN[name]) wrong.push(`${name}: ${other.join(", ")}`);
-    if (!other.length && AS_WRITTEN[name]) wrong.push(`${name}: the same now, so it is no exception`);
+    if (other.length && !asWritten[name]) wrong.push(`${name}: ${other.join(", ")}`);
+    if (!other.length && asWritten[name]) wrong.push(`${name}: the same now, so it is no exception`);
   }
   assert.deepEqual(wrong, []);
+}
+
+test("after a shift and a rotation it draws what a play() of its own draws", async () => {
+  await round(Object.entries(CASES), AS_WRITTEN, false);
+});
+
+test("the same when only the second mobject, such as the target, has moved", async () => {
+  await round(Object.entries(CASES).filter(([, [mobjects]]) => mobjects().length > 1), SECOND_AS_WRITTEN, true);
 });
 
 test("Swap and CyclicReplace: the numbers of Manim CE 0.22.1", async () => {

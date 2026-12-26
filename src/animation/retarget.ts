@@ -32,16 +32,16 @@ export function setRetargetAfterHold(anim: any, run: () => void, more: Omit<Hook
   Object.defineProperty(anim, HOOK, { value: { run, ...more } satisfies Hook, configurable: true, writable: true, enumerable: false });
 }
 
+/** What wraps another animation: Repeat, ChangeSpeed, TransformAnimations. */
+const innerOf = (anim: any): any[] => [anim.animation, anim.wrapped, anim.startAnim, anim.endAnim];
+
 /** Calls `visit` with the hook of `anim` and of every animation inside it. */
 function eachHook(anim: any, visit: (hook: Hook) => void, seen: Set<any> = new Set()): void {
   if (anim == null || typeof anim !== "object" || seen.has(anim)) return;
   seen.add(anim);
   if (anim[HOOK]) visit(anim[HOOK]);
   if (Array.isArray(anim.animations)) for (const child of anim.animations) eachHook(child, visit, seen);
-  eachHook(anim.animation, visit, seen);
-  eachHook(anim.wrapped, visit, seen); // ChangeSpeed
-  eachHook(anim.startAnim, visit, seen); // TransformAnimations
-  eachHook(anim.endAnim, visit, seen);
+  for (const inner of innerOf(anim)) eachHook(inner, visit, seen);
 }
 
 /** The turn of `anim` in a Succession has come: derive its target from its mobject as it is now, as CE does in `begin()`. */
@@ -60,7 +60,7 @@ export function retargetKeys(anim: any): unknown[] {
  * Re-derive `anim`'s target (and every nested child's) from current mobject
  * state. `.animate` builders replay their recorded edits on a fresh copy;
  * animations with a hook run it; groups (`animations`) and wrappers
- * (`animation`, e.g. Repeat) are walked. Anything else is left as it is.
+ * (Repeat, ChangeSpeed, TransformAnimations) are walked. Anything else is left as it is.
  */
 export function retargetAfterHold(anim: any, seen: Set<any> = new Set()): void {
   if (anim == null || (typeof anim !== "object" && typeof anim !== "function") || seen.has(anim)) return;
@@ -71,5 +71,5 @@ export function retargetAfterHold(anim: any, seen: Set<any> = new Set()): void {
   }
   anim[HOOK]?.run();
   if (Array.isArray(anim.animations)) for (const child of anim.animations) retargetAfterHold(child, seen);
-  if (anim.animation && typeof anim.animation === "object") retargetAfterHold(anim.animation, seen);
+  for (const inner of innerOf(anim)) if (inner && typeof inner === "object") retargetAfterHold(inner, seen);
 }
