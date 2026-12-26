@@ -1,7 +1,7 @@
 // #159: scene.undo() / redo(), and scene.checkpoint(name).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Camera, Circle, Create, Scene, Square } from "../src/index.ts";
+import { Camera, Circle, Create, Dot, Scene, Square, ThreeDScene, ValueTracker, Transform, AnimationGroup } from "../src/index.ts";
 
 const near = (a: number[], b: number[]) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${a} vs ${b}`));
 const quiet = (undoDepth = 0): Scene => {
@@ -125,4 +125,99 @@ test("remembering does not change the hashes of the segments", async () => {
     return s.playRecords.map((r) => r.hash);
   };
   assert.deepEqual(await run(5), await run(0));
+});
+
+test("a tracker that is not in the scene goes back with the play that moved it", async () => {
+  for (const play of [
+    (s: Scene, t: ValueTracker) => s.play(t.animate.setValue(2), quick),
+    (s: Scene, t: ValueTracker) => s.play(new AnimationGroup([t.animate.setValue(2)]), quick),
+  ]) {
+    const s = quiet(5), t = new ValueTracker(0);
+    const dot = new Dot();
+    dot.addUpdater((m: any) => m.moveTo([t.getValue(), 0, 0]));
+    s.add(dot);
+    await play(s, t);
+    near(dot.getCenter(), [2, 0, 0]);
+    s.undo();
+    assert.equal(t.getValue(), 0);
+    await s.wait(0.2);
+    near(dot.getCenter(), [0, 0, 0]);
+    s.undo();
+    await play(s, t);
+    s.undo(); s.redo();
+    assert.equal(t.getValue(), 2);
+    s.undo();
+    assert.equal(t.getValue(), 0);
+    assert.ok(!s.mobjects.includes(t as any));
+  }
+});
+
+test("the target of a Transform, and members of a group outside the scene", async () => {
+  const s = quiet(5), a = new Square(), b = new Circle();
+  s.add(a);
+  await s.play(new Transform(a, b), quick);
+  b.shift([3, 0, 0]);
+  s.undo();
+  near(b.getCenter(), [0, 0, 0]);
+  near([a.getWidth()], [2]);
+  assert.deepEqual(s.mobjects, [a]);
+});
+
+test("moveCamera is a step of its own, and the ambient rotation goes back", async () => {
+  const s = new ThreeDScene({ fps: 10 }) as any, t = new ValueTracker(0), c = new Circle();
+  s.undoDepth = 5;
+  await s.play(right(c), quick);
+  const phi = s.camera.phi;
+  await s.moveCamera({ phi: phi + 1 }, { runTime: 0.3, addedAnims: [t.animate.setValue(1)] });
+  s.undo();
+  near([s.camera.phi, s.time, t.getValue()], [phi, 0.2, 0]);
+  near(c.getCenter(), [1, 0, 0]);
+  s.redo();
+  near([s.camera.phi, s.time, t.getValue()], [phi + 1, 0.5, 1]);
+  s.undo();
+  await s.moveCamera({ phi: phi + 2 }, { runTime: 0.3 });
+  assert.equal(s.redo(), false, "a new step");
+  s.checkpoint("here");
+  await s.moveCamera({ phi }, { runTime: 0.3 });
+  s.restoreState("here");
+  s.undo();
+  near([s.camera.phi], [phi]);
+  s.beginAmbientCameraRotation({ rate: 1 });
+  await s.wait(0.2);
+  s.stopAmbientCameraRotation();
+  s.undo();
+  near([s.camera.theta], [new ThreeDScene().camera.theta]);
+  await s.wait(0.2);
+  near([s.camera.theta], [new ThreeDScene().camera.theta + 0.2]);
+});
+
+test("during a step nothing can be rewound; afterwards it can, also when the step failed", async () => {
+  const s = quiet(5), c = new Circle();
+  const state = s.saveState();
+  await s.wait(0.2);
+  const running = s.play(right(c), quick);
+  assert.throws(() => s.undo(), /undo\(\): a play\(\).* still running/);
+  assert.throws(() => s.redo(), /redo\(\)/);
+  assert.throws(() => s.restoreState(state), /restoreState\(\)/);
+  await running;
+  c.addUpdater(() => { throw new Error("mine"); });
+  s.add(c);
+  await assert.rejects(s.wait(0.2), /mine/);
+  c.clearUpdaters();
+  assert.equal(s.undo(), true);
+});
+
+test("no snapshots while a file is written; a lower undoDepth drops the older ones", async () => {
+  const s = quiet(5) as any;
+  s.writingFrames = true;
+  await s.wait(0.2);
+  assert.equal(s._undoStack.length, 0);
+  assert.throws(() => s.undo(), /being written/);
+  s.writingFrames = false;
+  for (let i = 0; i < 4; i++) await s.wait(0.2);
+  s.undoDepth = 2;
+  assert.deepEqual([s.undo(), s.undo(), s.undo()], [true, true, false]);
+  near([s.time], [0.6]);
+  s.undoDepth = 0;
+  assert.deepEqual([s.redo(), s._redoStack.length], [false, 0]);
 });

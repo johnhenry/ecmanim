@@ -1421,7 +1421,8 @@ list, the camera and the scene clock. `restoreState()` puts all of it back:
 - **Camera.** The camera's plain fields (`frameCenter`, `frameWidth`,
   `frameHeight`, `zoom`, `rotation`, a `ThreeDCamera`'s `phi` / `theta` /
   `gamma` / `focalDistance`, and so on) and a `MovingCameraScene`'s frame
-  mobject. The camera object itself is not replaced.
+  mobject. The camera object itself is not replaced. Also whether an ambient camera rotation
+  of a `ThreeDScene` is on.
 - **Clock.** `scene.time`, `scene.frameCount` and `scene.playCount`, and the
   play, time-event and sound records made since the save are dropped. Running
   the same steps again after a restore lands on the same times and frames.
@@ -1443,8 +1444,9 @@ Limits:
 `scene.checkpoint(name)` takes a snapshot under a name, and `scene.restoreState(name)` goes
 back to it. Any number of them can exist; the same name again replaces the old one.
 
-`scene.undo()` rewinds to where the last `play()` or `wait()` started, and `scene.redo()` takes
-that back until the next `play()` or `wait()`. Both return whether there was anything to do.
+`scene.undo()` rewinds to where the last step started: a `play()`, a `wait()` or a
+`ThreeDScene`'s `moveCamera()`. `scene.redo()` takes that back until the next step. Both return
+whether there was anything to do.
 They need a number of steps first, because each step copies every mobject:
 
 ```js
@@ -1456,8 +1458,16 @@ scene.undo();   // circle is gone
 scene.redo();
 ```
 
-A `play()` that waits for an anchor (`at`) counts as two steps, the wait and the play. What
-`restoreState()` does not restore, `undo()` does not either.
+- A `play()` that waits for an anchor (`at`) counts as two steps, the wait and the play.
+- What the animations of a step change goes back too when it is not in the scene, such as a
+  `ValueTracker`: after `undo()` of `scene.play(t.animate.setValue(2))`, `t` has its old value.
+  An object that only an updater or your own code changes cannot be found: add it to the scene.
+  `saveState()` and `checkpoint()` know no animations, so for them add a tracker to the scene.
+- What `restoreState()` does not restore otherwise, `undo()` does not either.
+- A lower `undoDepth` drops the older steps, 0 all of them. While a file is rendered nothing is
+  remembered.
+- `undo()`, `redo()` and `restoreState()` throw during a `play()`, `wait()` or `moveCamera()`
+  that has not ended, so await it first.
 
 ## `TimeVaryingVectorField`
 

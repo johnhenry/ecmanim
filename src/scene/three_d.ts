@@ -278,6 +278,14 @@ export class ThreeDScene extends Scene {
     { phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation = {},
     { runTime = 3, rateFunc = smooth, addedAnims = [] }: MoveCameraConfig = {},
   ): Promise<this> {
+    return this._step(() => this._moveCamera({ phi, theta, gamma, zoom, focalDistance, frameCenter }, runTime, rateFunc, addedAnims));
+  }
+
+  private async _moveCamera(
+    { phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation,
+    runTime: number, rateFunc: NonNullable<MoveCameraConfig["rateFunc"]>, addedAnims: NonNullable<MoveCameraConfig["addedAnims"]>,
+  ): Promise<this> {
+    this._remember(addedAnims);
     const cam = this.camera;
     const start = {
       phi: cam.phi, theta: cam.theta, gamma: cam.gamma,
@@ -337,6 +345,12 @@ export class ThreeDScene extends Scene {
       if (anim.introduced && !activeSwap(anim)?.own) this.add(anim.introduced);
     }
     return this;
+  }
+
+  /** @internal What scene.saveState() keeps of the scene besides its camera. */
+  _stateFields(): Record<string, unknown> {
+    const { _ambientOn, _ambientRate, _ambientField, _illusionOn, _illusionRate, _illusionTime, _illusionOriginPhi, _illusionOriginTheta } = this;
+    return { _ambientOn, _ambientRate, _ambientField, _illusionOn, _illusionRate, _illusionTime, _illusionOriginPhi, _illusionOriginTheta };
   }
 
   beginAmbientCameraRotation({ rate = 0.02, about = "theta" }: { rate?: number; about?: string } = {}): this {

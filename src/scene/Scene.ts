@@ -19,7 +19,7 @@ import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
 import { activeSwap } from "../animation/hand_over.ts";
-import { SceneState } from "./scene_state.ts";
+import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
 /** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
@@ -994,7 +994,9 @@ export class Scene {
    * save leave the scene; removed ones come back.
    *
    * Throws while a render is writing frames (`writingFrames`): the frames
-   * already written cannot be rewound. Not restored: sections, background
+   * already written cannot be rewound. Also during a `play()` that has not
+   * ended. Not restored: a mobject that is not in the scene (add a
+   * `ValueTracker` to it to have it saved), sections, background
    * tasks (`spawn`), observers, function tracks and markers.
    *
    * A string is the name of a {@link Scene.checkpoint}. The history of
@@ -1006,8 +1008,9 @@ export class Scene {
       const names = [...this._checkpoints.keys()].map((n) => JSON.stringify(n)).join(", ");
       throw new Error(`restoreState(): no checkpoint ${JSON.stringify(state)}; ${names ? `there are ${names}` : "call scene.checkpoint(name) first"}`);
     }
+    this._mayRewind("restoreState");
     this._rewind(typeof state === "string" ? this._checkpoints.get(state) : state ?? this._savedState);
-    this._undoStack = this._undoStack.filter((s) => s.playCount < this.playCount);
+    this._undoStack = this._undoStack.filter((s) => s._steps < this._steps);
     this._redoStack = [];
     return this;
   }
@@ -1015,63 +1018,90 @@ export class Scene {
   private _rewind(st: SceneState | null | undefined): void {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
-    if (this.writingFrames) {
-      throw new Error(
-        "restoreState(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
-        "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.",
-      );
-    }
     st._restoreMobjects();
     this.mobjects = [...st._order];
     this._foreground = [...st._foreground];
     st._restoreCamera(this.camera);
+    Object.assign(this, st._scene);
     this.time = st.time;
     this.frameCount = st.frameCount;
     this.playCount = st.playCount;
+    this._steps = st._steps;
     this.playRecords.length = Math.min(this.playRecords.length, st._lengths.playRecords);
     this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
     this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
     this._anchorFrames = null;
   }
 
+  private _mayRewind(method: string): void {
+    if (this._running > 0) throw new Error(`${method}(): a play(), wait() or moveCamera() of this scene is still running; await it first.`);
+    if (this.writingFrames) {
+      throw new Error(
+        method + "(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
+        "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.",
+      );
+    }
+  }
+
   /**
    * How many steps `undo()` can go back. Default 0: nothing is remembered,
-   * since every `play()` and `wait()` would copy every mobject of the scene.
+   * since every `play()`, `wait()` and `moveCamera()` would copy every mobject
+   * of the scene. A lower number drops the older steps at once. While frames
+   * are written to a file nothing is remembered either.
    */
-  undoDepth = 0;
+  get undoDepth(): number { return this._undoDepth; }
+  set undoDepth(depth: number) {
+    this._undoDepth = depth > 0 ? Math.floor(depth) : 0;
+    for (const stack of [this._undoStack, this._redoStack]) stack.splice(0, stack.length - this._undoDepth);
+  }
+  private _undoDepth = 0;
   private _undoStack: SceneState[] = [];
   private _redoStack: SceneState[] = [];
   private _checkpoints = new Map<string, SceneState>();
 
-  // Before every segment.
-  private _remember(): void {
-    if (!(this.undoDepth > 0)) return;
-    this._redoStack = [];
-    this._undoStack.push(new SceneState(this, this._foreground));
-    while (this._undoStack.length > this.undoDepth) this._undoStack.shift();
+  /** Steps taken so far: every play(), wait() and moveCamera(). */
+  /** @internal */ _steps = 0;
+  private _running = 0;
+
+  /** @internal Before every step, with its animations: what they change may be outside the scene, such as a ValueTracker. */
+  _remember(animations: unknown[] = []): void {
+    if (this._undoDepth > 0 && !this.writingFrames) {
+      this._redoStack = [];
+      this._undoStack.push(new SceneState(this, this._foreground, mobjectsOf(animations)));
+      if (this._undoStack.length > this._undoDepth) this._undoStack.shift();
+    }
+    this._steps++;
+  }
+
+  /** @internal Run a step; until it is over the scene cannot be rewound. */
+  async _step<T>(run: () => Promise<T>): Promise<T> {
+    this._running++;
+    try { return await run(); } finally { this._running--; }
   }
 
   /**
-   * ManimGL `undo()`: rewind the scene to where the last `play()` or `wait()`
-   * started, as `restoreState()` does. Returns false when there is nothing to
-   * undo. Set {@link Scene.undoDepth} first. Throws while a render is writing
-   * frames.
+   * ManimGL `undo()`: rewind the scene to where the last `play()`, `wait()` or
+   * `moveCamera()` started, as `restoreState()` does. The mobjects its
+   * animations changed go back too when they are not in the scene, such as a
+   * `ValueTracker`. Returns false when there is nothing to undo. Set
+   * {@link Scene.undoDepth} first. Throws during a `play()` and while a render
+   * is writing frames.
    */
   undo(): boolean {
-    return this._step(this._undoStack, this._redoStack);
+    return this._moveInHistory("undo", this._undoStack, this._redoStack);
   }
 
-  /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new `play()` or `wait()`. */
+  /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new step. */
   redo(): boolean {
-    return this._step(this._redoStack, this._undoStack);
+    return this._moveInHistory("redo", this._redoStack, this._undoStack);
   }
 
-  private _step(from: SceneState[], to: SceneState[]): boolean {
-    if (from.length === 0) return false;
-    const now = new SceneState(this, this._foreground);
-    this._rewind(from[from.length - 1]);
-    from.pop();
-    to.push(now);
+  private _moveInHistory(method: string, from: SceneState[], to: SceneState[]): boolean {
+    this._mayRewind(method);
+    const state = from.pop();
+    if (!state) return false;
+    to.push(new SceneState(this, this._foreground, state._entries.map((e) => e.mobject)));
+    this._rewind(state);
     return true;
   }
 
@@ -1132,6 +1162,10 @@ export class Scene {
    * keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
+    return this._step(() => this._play(animations));
+  }
+
+  private async _play(animations: any[]): Promise<this> {
     let config: any = {};
     const last = animations[animations.length - 1];
     // A trailing config object is recognized either by the internal
@@ -1169,7 +1203,7 @@ export class Scene {
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
       if (this.time !== before) for (const a of given) retargetAfterHold(a);
     }
-    this._remember();
+    this._remember(given);
     const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
 
     const playIndex = this.playCount++;
@@ -1313,6 +1347,10 @@ export class Scene {
    * the duration inside the options.
    */
   async wait(duration: number | WaitOptions = 1, options: WaitOptions = {}): Promise<this> {
+    return this._step(() => this._wait(duration, options));
+  }
+
+  private async _wait(duration: number | WaitOptions, options: WaitOptions): Promise<this> {
     if (typeof duration === "object" && duration !== null) {
       options = duration;
       duration = options.duration ?? 1;
