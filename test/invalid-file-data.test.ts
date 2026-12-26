@@ -46,7 +46,7 @@ test("a radial gradient is found by its id, with quotes and spaces", () => {
 });
 
 test("a url() without its end is read in time", () => {
-  assert.equal(inTime("mobject/svg_mobject.ts", 'new m.SVGMobject(`<svg><radialGradient id="a"><stop/></radialGradient><rect width="9" height="9" stroke="red" fill="url(#a${" ".repeat(200_000)}"/><rect width="9" height="9"/></svg>`).submobjects.length'), "2");
+  assert.equal(inTime("mobject/svg_mobject.ts", 'new m.SVGMobject(`<svg><radialGradient id="a"><stop/></radialGradient><rect width="9" height="9" stroke="red" fill="url(#a${" ".repeat(200_000)}b"/><rect width="9" height="9"/></svg>`).submobjects.length'), "2");
 });
 
 test("colors and transforms: as before", () => {
