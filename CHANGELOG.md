@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- `record(Scene, { audio: true })` with a scene of one frame gives a file that plays, in a fraction of a second (#411). At times it was empty, and the call took 10 seconds. Its picture is now seen about 0.1 s, as two frames.
+
 ## 0.23.0 — 2026-12-26
 
 **Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**
