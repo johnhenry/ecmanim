@@ -2,7 +2,7 @@
 // These animations move every point of the target mobject as a function of the
 // animation's alpha, working from the ORIGINAL points captured at begin().
 
-import { Animation } from "./Animation.ts";
+import { Animation, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import { linear } from "./rate_functions.ts";
@@ -54,7 +54,7 @@ export class Homotopy extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }

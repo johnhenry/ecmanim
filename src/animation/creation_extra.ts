@@ -10,7 +10,7 @@
 //     remover=true for ones that remove it.
 //   - `any` is used freely for heterogeneous mobjects (glyphs, VGroups, ...).
 
-import { Animation, Create } from "./Animation.ts";
+import { Animation, Create, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { smooth, doubleSmooth, linear } from "./rate_functions.ts";
 import * as V from "../core/math/vector.ts";
@@ -109,6 +109,7 @@ export class DrawBorderThenFill extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {
       if (m._isText) { m.revealFraction = 1; return; }
@@ -139,6 +140,7 @@ export class Unwrite extends Create {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.mobject.getFamily().forEach((m: any) => {
       if (m._isText) { m.revealFraction = 0; return; }
       m.strokeEnd = 0;
@@ -192,6 +194,7 @@ export class ShowIncreasingSubsets extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.updateSubmobjectList(this.allSubmobs.length);
     this.finished = true;
     return this;
@@ -276,6 +279,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) {
       this.text.revealFraction = 1;
       this.finished = true;
@@ -297,6 +301,7 @@ export class RemoveTextLetterByLetter extends AddTextLetterByLetter {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) {
       this.text.revealFraction = 0;
       this.finished = true;
@@ -370,6 +375,7 @@ export class AddTextWordByWord extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) { this.text.revealFraction = 1; this.finished = true; return this; }
     this.show(this.words.length);
     this.finished = true;
@@ -422,7 +428,7 @@ export class TypeWithCursor extends AddTextLetterByLetter {
 
   finish(): this {
     super.finish();
-    this.placeCursor(this.allSubmobs.length);
+    if (endAlpha(this) === 1) this.placeCursor(this.allSubmobs.length);
     if (this.cursor.setOpacity) this.cursor.setOpacity(1);
     return this;
   }
@@ -451,7 +457,8 @@ export class UntypeWithCursor extends TypeWithCursor {
 
   finish(): this {
     // Erase everything; reverse-rate leaves index at 0.
-    if (this.isRaster) { this.text.revealFraction = 0; }
+    if (endAlpha(this) !== 0) Animation.prototype.finish.call(this);
+    else if (this.isRaster) { this.text.revealFraction = 0; }
     else this.updateSubmobjectList(0);
     if (this.cursor.setOpacity) this.cursor.setOpacity(1);
     this.finished = true;
@@ -523,6 +530,7 @@ export class SpiralIn extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     // Force final positions and full opacity regardless of stagger windows.
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {

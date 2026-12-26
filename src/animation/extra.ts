@@ -4,7 +4,7 @@
 // setup() (which runs after begin() captures this.startState), then rebuild the
 // mobject's points from that recorded state in interpolateMobject(alpha).
 
-import { Animation } from "./Animation.ts";
+import { Animation, endAlpha } from "./Animation.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -199,7 +199,7 @@ export class GrowFromPoint extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
@@ -283,7 +283,7 @@ export class ShrinkToCenter extends Animation {
   }
 
   finish() {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
@@ -585,7 +585,7 @@ export class Flash extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
@@ -775,7 +775,7 @@ export class Circumscribe extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
@@ -880,7 +880,7 @@ export class FocusOn extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
