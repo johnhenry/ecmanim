@@ -10,6 +10,7 @@
 //     remover=true for ones that remove it.
 //   - `any` is used freely for heterogeneous mobjects (glyphs, VGroups, ...).
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation, Create, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { smooth, doubleSmooth, linear } from "./rate_functions.ts";
@@ -68,6 +69,7 @@ export class DrawBorderThenFill extends Animation {
       ...config,
       introducer: true,
     });
+    numberOptions(this.constructor.name, config, "strokeWidth");
     this.strokeWidth = config.strokeWidth;
     this.strokeColor = config.strokeColor;
   }
@@ -252,6 +254,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
   isRaster: boolean;
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const nChars = glyphs ? glyphs.length : (text as any)._plainText?.length ?? 1;
     const timePerChar = config.timePerChar ?? 0.1;
@@ -326,6 +329,7 @@ export class AddTextWordByWord extends Animation {
   startOpacities!: number[][];
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const plain: string = (text as any)._plainText ?? (text as any).text ?? "";
     const timePerChar = config.timePerChar ?? 0.1;
@@ -489,6 +493,7 @@ export class SpiralIn extends Animation {
       ...config,
       introducer: true,
     });
+    numberOptions(this.constructor.name, config, "scaleFactor", "fadeInFraction");
     this.spiralScale = config.scaleFactor ?? 0.1;
     this.fadeInFraction = config.fadeInFraction ?? 0.3;
   }

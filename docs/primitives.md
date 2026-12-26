@@ -186,6 +186,9 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - `play(n.animate.setValue(100))` morphs the digits and ends on 100. Digits are
   paired from the left; where one number has more, the extra ones fade in or
   out. To count through the values in between, use `ChangeDecimalToValue`.
+- What `setOpacity`, `setFill`, `setStroke` and `setStyle` set stays when the value changes. The
+  stroke of the digits has opacity 0 until you set it: `n.setStroke(RED, 3)` shows nothing,
+  `n.setStroke(RED, 3, 1)` does.
 - Glyph outlines are cached per font, so a number that changes every frame does
   not read the font again.
 

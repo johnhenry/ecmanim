@@ -10,6 +10,7 @@
 // entries resolved lazily at begin() so chains observe the live state when
 // they actually start (matching MC semantics, and composing with play()).
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Fingerprinter, functionFingerprint } from "../scene/fingerprint.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -171,6 +172,7 @@ export class TweenChain extends Animation {
    *  (non-object) target is sugar for `{ value }` — the signal-adapter prop
    *  — so `tweenSignal(sig, 1, 2).to(0, 2)` works like MC's signal chains. */
   to(target: State | number | string, duration: number, ease: Ease = smooth): this {
+    numberOptions("TweenChain.to()", { duration }, "duration");
     const t: State = (target !== null && typeof target === "object")
       ? target as State
       : { value: target };
@@ -182,6 +184,7 @@ export class TweenChain extends Animation {
 
   /** Hold the current state for `duration` seconds. */
   wait(duration: number): this {
+    numberOptions("TweenChain.wait()", { duration }, "duration");
     this.segments.push({ target: null, duration, ease: linear });
     this.runTime = this.totalDuration();
     return this;
@@ -189,6 +192,7 @@ export class TweenChain extends Animation {
 
   /** Tween back to the state captured at the START of the chain. */
   back(duration: number, ease: Ease = smooth): this {
+    numberOptions("TweenChain.back()", { duration }, "duration");
     this.segments.push({ target: "BACK", duration, ease });
     this.runTime = this.totalDuration();
     return this;
@@ -305,6 +309,8 @@ export function springTween(
   maybeCb?: (v: number) => void,
   config: AnimationConfig = {},
 ): Animation {
+  numberOptions("springTween", preset, "mass", "damping", "stiffness");
+  numberOptions("springTween", { from, to, runTime: config.runTime }, "from", "to", "runTime");
   const cb = typeof settleToleranceOrCb === "function" ? settleToleranceOrCb : maybeCb!;
   const fps = 60;
   const settleFrames = Math.round((config.runTime ?? 2) * fps);

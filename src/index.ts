@@ -37,6 +37,7 @@ export * as constants from "./core/constants.ts";
 export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.ts";
 export type { CopyOptions } from "./mobject/Mobject.ts";
 export { VMobject, VGroup } from "./mobject/VMobject.ts";
+export type { RadialGradientShape } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
   Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
@@ -44,7 +45,7 @@ export {
 } from "./mobject/geometry.ts";
 export * from "./mobject/dashed.ts";
 export type { VectorizedPointConfig } from "./mobject/geometry.ts";
-export { DotCloud } from "./mobject/dot_cloud.ts";
+export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.ts";
 export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
 export { VDict } from "./mobject/vdict.ts";
 export type { VDictConfig, VDictKey, VDictMapping } from "./mobject/vdict.ts";
@@ -79,6 +80,8 @@ export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
 export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
 export { TexTemplate } from "./mobject/tex_template.ts";
 export type { TexTemplateConfig } from "./mobject/tex_template.ts";
+export { TexTemplateLibrary, TexFontTemplates } from "./mobject/tex_template_library.ts";
+export type { TexTemplates, TexFonts } from "./mobject/tex_template_library.ts";
 export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";
@@ -97,12 +100,13 @@ export {
 export type {
   VideoMetaInput, MetaSection, Chapter, ProvenanceInput, ResolvedIIIFVideo,
 } from "./metadata.ts";
-export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
-export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.ts";
+export { SVGMobject, parseXML, parseTransform, VMobjectFromSVGPath } from "./mobject/svg_mobject.ts";
+export { ThreeDScene, ThreeDCamera, ThreeDAxes, SpecialThreeDScene } from "./scene/three_d.ts";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.ts";
 export type { CameraStop } from "./scene/moving_camera_scene.ts";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.ts";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.ts";
+export type { BasisVectorsConfig, TransformableLabelConfig, UnitSquareConfig, VectorLabelConfig } from "./scene/vector_space_scene.ts";
 export { MultiCamera } from "./camera/multi_camera.ts";
 export { MappingCamera } from "./camera/mapping_camera.ts";
 export {
@@ -160,7 +164,7 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
-export type { AxisLineOptions, AxisLabelOptions } from "./mobject/coordinate_systems.ts";
+export type { AxisLineOptions, AxisLabelOptions, SecantSlopeParts } from "./mobject/coordinate_systems.ts";
 export type { NumberLineConfig, NumberFormat, NumberLabelConstructor, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
@@ -188,6 +192,8 @@ export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.ts";
 export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.ts";
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
+export { Slider } from "./mobject/slider.ts";
+export type { SliderConfig } from "./mobject/slider.ts";
 export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.ts";
 export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
 export type { IndexLabelsOptions } from "./mobject/debug.ts";
@@ -278,9 +284,9 @@ export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
 export {
   FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
-  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn, TurnInsideOut, FlashyFadeIn,
 } from "./animation/indication_extra.ts";
-export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig, FlashyFadeInConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";

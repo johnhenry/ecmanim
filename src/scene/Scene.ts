@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { numberArg } from "../core/number_arg.ts";
 import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
@@ -19,7 +20,7 @@ import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
 import { activeSwap } from "../animation/hand_over.ts";
-import { SceneState } from "./scene_state.ts";
+import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
 /** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
@@ -994,31 +995,133 @@ export class Scene {
    * save leave the scene; removed ones come back.
    *
    * Throws while a render is writing frames (`writingFrames`): the frames
-   * already written cannot be rewound. Not restored: sections, background
+   * already written cannot be rewound. Also during a `play()`, `wait()` or
+   * `moveCamera()` that has not ended, except from the `stopCondition` of a
+   * `wait()`. Not restored: a mobject that is not in the scene (add a
+   * `ValueTracker` to it to have it saved), sections, background
    * tasks (`spawn`), observers, function tracks and markers.
+   *
+   * A string is the name of a {@link Scene.checkpoint}. The history of
+   * {@link Scene.undo} keeps what lies before the state; `redo()` has nothing
+   * left after this.
    */
-  restoreState(state?: SceneState): this {
-    const st = state ?? this._savedState;
+  restoreState(state?: SceneState | string): this {
+    if (typeof state === "string" && !this._checkpoints.has(state)) {
+      const names = [...this._checkpoints.keys()].map((n) => JSON.stringify(n)).join(", ");
+      throw new Error(`restoreState(): no checkpoint ${JSON.stringify(state)}; ${names ? `there are ${names}` : "call scene.checkpoint(name) first"}`);
+    }
+    this._mayRewind("restoreState", this._inStopCondition);
+    this._rewind(typeof state === "string" ? this._checkpoints.get(state) : state ?? this._savedState);
+    this._undoStack = this._undoStack.filter((s) => s._steps < this._steps);
+    this._redoStack = [];
+    return this;
+  }
+
+  private _rewind(st: SceneState | null | undefined): void {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
-    if (this.writingFrames) {
-      throw new Error(
-        "restoreState(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
-        "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.",
-      );
-    }
     st._restoreMobjects();
     this.mobjects = [...st._order];
     this._foreground = [...st._foreground];
     st._restoreCamera(this.camera);
+    Object.assign(this, st._scene);
     this.time = st.time;
     this.frameCount = st.frameCount;
     this.playCount = st.playCount;
+    this._steps = st._steps;
     this.playRecords.length = Math.min(this.playRecords.length, st._lengths.playRecords);
     this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
     this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
     this._anchorFrames = null;
-    return this;
+  }
+
+  private _mayRewind(method: string, betweenFrames = false): void {
+    if (this._running > (betweenFrames ? 1 : 0)) throw new Error(`${method}(): a play(), wait() or moveCamera() of this scene is still running; await it first.`);
+    if (this.writingFrames) {
+      throw new Error(
+        method + "(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
+        "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.",
+      );
+    }
+  }
+
+  /**
+   * How many steps `undo()` can go back. Default 0: nothing is remembered,
+   * since every `play()`, `wait()` and `moveCamera()` would copy every mobject
+   * of the scene. With a lower number the older steps are dropped at the next
+   * step, `undo()` or `redo()`. While frames are written to a file nothing is
+   * remembered either. A subclass can set it as a field: `undoDepth = 20`.
+   */
+  undoDepth: number = 0;
+  private _undoStack: SceneState[] = [];
+  private _redoStack: SceneState[] = [];
+  private _checkpoints = new Map<string, SceneState>();
+
+  /** Steps taken so far: every play(), wait() and moveCamera(). */
+  /** @internal */ _steps = 0;
+  private _running = 0;
+  /** A wait() is asking its stopCondition, which may call restoreState(): no frame is half done then. */
+  private _inStopCondition = false;
+
+  /** @internal Before every step, with its animations: what they change may be outside the scene, such as a ValueTracker. */
+  _remember(animations: unknown[] = []): void {
+    if (this.undoDepth >= 1 && !this.writingFrames) {
+      this._redoStack = [];
+      this._undoStack.push(new SceneState(this, this._foreground, mobjectsOf(animations)));
+    }
+    this._trimHistory();
+    this._steps++;
+  }
+
+  /** Drop the steps beyond `undoDepth`, the ones farthest from the current state first. */
+  private _trimHistory(): void {
+    const depth = this.undoDepth >= 1 ? Math.floor(this.undoDepth) : 0;
+    for (const stack of [this._undoStack, this._redoStack]) stack.splice(0, Math.max(0, stack.length - depth));
+  }
+
+  /** @internal Run a step; until it is over the scene cannot be rewound. */
+  async _step<T>(run: () => Promise<T>): Promise<T> {
+    this._running++;
+    try { return await run(); } finally { this._running--; }
+  }
+
+  /**
+   * ManimGL `undo()`: rewind the scene to where the last `play()`, `wait()` or
+   * `moveCamera()` started, as `restoreState()` does. The mobjects its
+   * animations changed go back too when they are not in the scene, such as a
+   * `ValueTracker`. Returns false when there is nothing to undo. Set
+   * {@link Scene.undoDepth} first. Throws during a `play()` and while a render
+   * is writing frames.
+   */
+  undo(): boolean {
+    return this._moveInHistory("undo", this._undoStack, this._redoStack);
+  }
+
+  /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new step. */
+  redo(): boolean {
+    return this._moveInHistory("redo", this._redoStack, this._undoStack);
+  }
+
+  private _moveInHistory(method: string, from: SceneState[], to: SceneState[]): boolean {
+    this._mayRewind(method);
+    this._trimHistory();
+    const state = from.pop();
+    if (!state) return false;
+    to.push(new SceneState(this, this._foreground, state._entries.map((e) => e.mobject)));
+    this._rewind(state);
+    return true;
+  }
+
+  /**
+   * Take a snapshot under a name, for `restoreState(name)`; the same name
+   * again replaces it. It leaves the state that `restoreState()` without a
+   * name goes back to as it is.
+   */
+  checkpoint(name: string): SceneState {
+    if (typeof name !== "string" || name === "") throw new TypeError("checkpoint(): the name must be a string that is not empty");
+    const state = new SceneState(this, this._foreground);
+    this._checkpoints.set(name, state);
+    return state;
   }
 
   // Override in subclasses (or pass config.construct) to define the animation.
@@ -1066,6 +1169,10 @@ export class Scene {
    * keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
+    return this._step(() => this._play(animations));
+  }
+
+  private async _play(animations: any[]): Promise<this> {
     let config: any = {};
     const last = animations[animations.length - 1];
     // A trailing config object is recognized either by the internal
@@ -1098,11 +1205,13 @@ export class Scene {
     const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
     const lagRatio = config.lagRatio ?? undefined;
     if (lagRatio !== undefined && !Number.isFinite(lagRatio)) throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
+    if (runTimeOverride != null) numberArg(runTimeOverride, "play(): runTime");
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
       if (this.time !== before) for (const a of given) retargetAfterHold(a);
     }
+    this._remember(given);
     const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
 
     const playIndex = this.playCount++;
@@ -1246,15 +1355,21 @@ export class Scene {
    * the duration inside the options.
    */
   async wait(duration: number | WaitOptions = 1, options: WaitOptions = {}): Promise<this> {
+    return this._step(() => this._wait(duration, options));
+  }
+
+  private async _wait(duration: number | WaitOptions, options: WaitOptions): Promise<this> {
     if (typeof duration === "object" && duration !== null) {
       options = duration;
       duration = options.duration ?? 1;
     }
+    numberArg(duration, "wait(): the duration");
     const stopCondition = typeof options.stopCondition === "function" ? options.stopCondition : null;
     const frozen = !stopCondition && options.frozenFrame === true;
     const nFrames = this._segmentFrames(duration, stopCondition ? 1 : 0);
     const dt = duration / nFrames;
 
+    this._remember();
     const playIndex = this.playCount++;
     const startFrame = this.frameCount;
     // A wait's frames depend on what is on screen (hashAnimations() reads every
@@ -1289,7 +1404,10 @@ export class Scene {
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this._emitSegmentFrame(repeat && f > 0);
-      if (stopCondition && stopCondition()) break;
+      if (stopCondition) {
+        this._inStopCondition = true;
+        try { if (stopCondition()) break; } finally { this._inStopCondition = false; }
+      }
     }
     if (nFrames === 0) {
       if (!frozen) {

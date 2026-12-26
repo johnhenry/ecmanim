@@ -181,8 +181,8 @@ test("<style> rules by class, id and tag, in cascade order", () => {
     "#000001", // id over class
     "#222222", // inline style over rules
     "#111111", // !important over inline style
-    "#ff0000", // a selector with a combinator is not used
-    "#000000", // nor one with a pseudo-class
+    "#123456", // a selector with a combinator
+    "#000000", // one with a pseudo-class is not used
   ]);
   assert.equal(shapes(m)[1].strokeWidth, 7);
 });

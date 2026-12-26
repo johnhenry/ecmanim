@@ -10,15 +10,50 @@
 // groups) so each one re-derives its target from the mobject's state at the
 // moment the play actually starts: exactly as if it had been built there.
 //
-// Internal: not exported from the package barrel. Only anchored plays whose
-// hold moved the clock call it, so un-anchored scenes are unchanged.
+// A Succession does the same when the turn of an animation comes, except for
+// what Manim CE fixes when it is written: `.animate` and the point of the
+// Grow animations.
+//
+// Internal: not exported from the package barrel.
 
 const HOOK = "_retargetAfterHold";
 
+interface Hook {
+  run: () => void;
+  /** CE fixes it when the animation is written, so only a hold derives it again. */
+  written?: boolean;
+  /** What `run` works with and the target as written does not show, such as the function; for the cache key. */
+  key?: unknown[];
+}
+
 /** Attach a re-derive hook to an animation (non-enumerable, so hashing and
  *  serialization that walk own properties don't see it). */
-export function setRetargetAfterHold(anim: any, fn: () => void): void {
-  Object.defineProperty(anim, HOOK, { value: fn, configurable: true, writable: true, enumerable: false });
+export function setRetargetAfterHold(anim: any, run: () => void, more: Omit<Hook, "run"> = {}): void {
+  Object.defineProperty(anim, HOOK, { value: { run, ...more } satisfies Hook, configurable: true, writable: true, enumerable: false });
+}
+
+/** Calls `visit` with the hook of `anim` and of every animation inside it. */
+function eachHook(anim: any, visit: (hook: Hook) => void, seen: Set<any> = new Set()): void {
+  if (anim == null || typeof anim !== "object" || seen.has(anim)) return;
+  seen.add(anim);
+  if (anim[HOOK]) visit(anim[HOOK]);
+  if (Array.isArray(anim.animations)) for (const child of anim.animations) eachHook(child, visit, seen);
+  eachHook(anim.animation, visit, seen);
+  eachHook(anim.wrapped, visit, seen); // ChangeSpeed
+  eachHook(anim.startAnim, visit, seen); // TransformAnimations
+  eachHook(anim.endAnim, visit, seen);
+}
+
+/** The turn of `anim` in a Succession has come: derive its target from its mobject as it is now, as CE does in `begin()`. */
+export function retargetInTurn(anim: any): void {
+  eachHook(anim, (hook) => { if (!hook.written) hook.run(); });
+}
+
+/** For the cache key of a Succession: what {@link retargetInTurn} works with. */
+export function retargetKeys(anim: any): unknown[] {
+  const keys: unknown[] = [];
+  eachHook(anim, (hook) => { if (!hook.written && hook.key) keys.push(...hook.key); });
+  return keys;
 }
 
 /**
@@ -34,8 +69,7 @@ export function retargetAfterHold(anim: any, seen: Set<any> = new Set()): void {
     anim._retarget?.();
     return;
   }
-  const hook = anim[HOOK];
-  if (typeof hook === "function") hook.call(anim);
+  anim[HOOK]?.run();
   if (Array.isArray(anim.animations)) for (const child of anim.animations) retargetAfterHold(child, seen);
   if (anim.animation && typeof anim.animation === "object") retargetAfterHold(anim.animation, seen);
 }

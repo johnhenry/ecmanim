@@ -18,6 +18,7 @@
 //
 // Names deliberately avoid the existing `Swap` class in transform_extra.ts.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { AnimationGroup } from "./composition.ts";
 import { FadeIn, FadeOut, ApplyMethod } from "./Animation.ts";
 import { running, squishRateFunc, smooth } from "./rate_functions.ts";
@@ -115,6 +116,7 @@ function buildTransition(
 // --- crossFade -------------------------------------------------------------
 // PRESENTATION: `a` fades out, `b` fades in. No movement.
 export function crossFade(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("crossFade", config, "runTime", "overlap", "fps");
   const outgoing = new FadeOut(a);
   const incoming = new FadeIn(b);
   return buildTransition(outgoing, incoming, config);
@@ -125,6 +127,7 @@ export function crossFade(a: any, b: any, config: TransitionConfig = {}): any {
 // `b` starts offset by `-direction` and moves to its home; `a` moves off by
 // `+direction`. Timing/overlap handled identically to crossFade.
 export function slide(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("slide", config, "runTime", "overlap", "fps");
   const dir = config.direction ?? [4, 0, 0];
   const neg: [number, number, number] = [-dir[0], -dir[1], -dir[2]];
 
@@ -144,6 +147,7 @@ export function slide(a: any, b: any, config: TransitionConfig = {}): any {
 // while `a` both fades AND shifts out — a softer directional hand-off. Timing is
 // identical; only the composition of primitive animations differs.
 export function wipe(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("wipe", config, "runTime", "overlap", "fps");
   const dir = config.direction ?? [4, 0, 0];
   const neg: [number, number, number] = [-dir[0], -dir[1], -dir[2]];
 

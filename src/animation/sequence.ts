@@ -16,6 +16,7 @@
 // start value before the window and its end value after it, independent of how
 // the outer alpha is driven.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { AnimationGroup } from "./composition.ts";
 import { squishRateFunc } from "./rate_functions.ts";
 import type { RateFunc } from "../core/types.ts";
@@ -46,6 +47,7 @@ export class SequenceAnimation extends AnimationGroup {
   windowEnd: number;
 
   constructor(animation: any, config: SequenceConfig = {}) {
+    numberOptions("SequenceAnimation", config, "from", "durationInFrames", "fps");
     const child = animation && animation._isAnimateBuilder ? animation.build() : animation;
     const fps = config.fps ?? 30;
     const from = config.from ?? 0;

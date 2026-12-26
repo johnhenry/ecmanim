@@ -16,7 +16,9 @@
 
 import { VGroup } from "./VMobject.ts";
 import { SVGMobject } from "./svg_mobject.ts";
-import { MathTex } from "./mathtex.ts";
+import { MathTex, initMathTex } from "./mathtex.ts";
+import { Color, WHITE } from "../core/color.ts";
+import { warnOnce } from "../core/warn_once.ts";
 import type { MathTexConfig } from "./mathtex.ts";
 import type { TexTemplate } from "./tex_template.ts";
 
@@ -58,6 +60,26 @@ export interface DvisvgmToolchain {
   pdflatex: string | null;
   dvisvgm: string | null;
   available: boolean;     // true iff (latex||pdflatex) && dvisvgm
+}
+
+/** For every compiler. The document must not run programs, whatever the TeX installation allows. */
+const TEX_FLAGS = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error"];
+
+/** The engines a template may name as `texCompiler`. */
+const COMPILERS = ["latex", "pdflatex", "xelatex", "lualatex", "luatex"];
+
+/** The compiler a template asks for, or `null` for the default: latex, or pdflatex when there is none. */
+function compilerOf(template?: TexTemplate): { bin: string; args: string[]; ext: string } | null {
+  const bin = template?.texCompiler ?? "latex";
+  const format = template?.outputFormat ?? ".dvi";
+  if (!COMPILERS.includes(bin)) throw new Error(`TexTemplate: texCompiler must be one of ${COMPILERS.join(", ")}, got ${JSON.stringify(bin)}.`);
+  if (bin === "xelatex") {
+    if (format !== ".xdv" && format !== ".pdf") throw new Error(`TexTemplate: xelatex writes ".xdv" or ".pdf", so outputFormat cannot be ${JSON.stringify(format)}.`);
+    return { bin, args: format === ".xdv" ? ["-no-pdf"] : [], ext: format };
+  }
+  if (format !== ".dvi" && format !== ".pdf") throw new Error(`TexTemplate: ${bin} writes ".dvi" or ".pdf", so outputFormat cannot be ${JSON.stringify(format)}.`);
+  if (bin === "latex" && format === ".dvi") return null;
+  return { bin, args: ["-output-format=" + format.slice(1)], ext: format };
 }
 
 /** Detect the on-PATH TeX toolchain. */
@@ -147,20 +169,22 @@ export async function texToSVGViaDvisvgm(
     );
   }
   const { fs, path, cp } = await nodeModules();
+  const compiler = compilerOf(config.texTemplate);
   const tc = await detectDvisvgmToolchain();
-  if (!tc.available) {
+  const compilerPath = compiler ? await whichBin(compiler.bin) : tc.latex || tc.pdflatex;
+  if (!compilerPath || !tc.dvisvgm) {
     const missing = [
-      !tc.latex && !tc.pdflatex ? "latex/pdflatex" : null,
+      !compilerPath ? compiler?.bin ?? "latex/pdflatex" : null,
       !tc.dvisvgm ? "dvisvgm" : null,
     ].filter(Boolean).join(" and ");
     throw new Error(
       `TeX toolchain not found (missing ${missing}); falls back to MathJax. ` +
-      "Install a TeX distribution (e.g. TeX Live) providing `latex` and `dvisvgm` to use this backend.",
+      `Install a TeX distribution (e.g. TeX Live) providing \`${compiler?.bin ?? "latex"}\` and \`dvisvgm\` to use this backend.`,
     );
   }
 
   const doc = _buildLatexDoc(String(tex), config.texEnvironment, config.texTemplate);
-  const key = await hashTex(doc);
+  const key = await hashTex(compiler ? [compiler.bin, ...compiler.args, doc].join("\n") : doc);
   const dir = await cacheDir();
   const cachedSvg = path.join(dir, key + ".svg");
   if (fs.existsSync(cachedSvg)) {
@@ -175,9 +199,17 @@ export async function texToSVGViaDvisvgm(
 
   try {
     let svgSource: string; // path to the dvi or pdf dvisvgm will read
-    if (tc.latex) {
+    if (compiler) {
+      const r = await runProcess(cp, compilerPath, [
+        ...compiler.args, ...TEX_FLAGS, jobname + ".tex",
+      ], work);
+      svgSource = path.join(work, jobname + compiler.ext);
+      if (r.code !== 0 || !fs.existsSync(svgSource)) {
+        throw new Error(`${compiler.bin} failed:\n` + (r.stdout || r.stderr).slice(-2000));
+      }
+    } else if (tc.latex) {
       const r = await runProcess(cp, tc.latex, [
-        "-interaction=nonstopmode", "-halt-on-error", jobname + ".tex",
+        ...TEX_FLAGS, jobname + ".tex",
       ], work);
       const dvi = path.join(work, jobname + ".dvi");
       if (r.code !== 0 || !fs.existsSync(dvi)) {
@@ -187,7 +219,7 @@ export async function texToSVGViaDvisvgm(
     } else {
       // pdflatex -> PDF; dvisvgm reads PDF with --pdf.
       const r = await runProcess(cp, tc.pdflatex!, [
-        "-interaction=nonstopmode", "-halt-on-error", jobname + ".tex",
+        ...TEX_FLAGS, jobname + ".tex",
       ], work);
       const pdf = path.join(work, jobname + ".pdf");
       if (r.code !== 0 || !fs.existsSync(pdf)) {
@@ -232,7 +264,8 @@ export class MathTexDvisvgm extends VGroup {
 /**
  * Async factory: render `tex` with the TeX toolchain and build VMobjects from
  * the resulting SVG (reusing SVGMobject's path parser). Sizes by
- * `config.fontSize` (default 0.7, matching MathTex).
+ * `config.fontSize` (default 0.7, matching MathTex). Black when no color is given.
+ * From a PDF, fraction bars stay black and thin; {@link mathTex} colors and scales them.
  *
  * @throws the toolchain-not-found error from texToSVGViaDvisvgm when latex/
  *         dvisvgm are unavailable. Use `mathTexDvisvgmOrFallback` to degrade to
@@ -242,7 +275,10 @@ export async function mathTexDvisvgm(
   tex: string,
   config: MathTexConfig = {},
 ): Promise<MathTexDvisvgm> {
-  const svg = await texToSVGViaDvisvgm(tex, config);
+  return fromSVG(tex, await texToSVGViaDvisvgm(tex, config), config);
+}
+
+function fromSVG(tex: string, svg: string, config: MathTexConfig, scaleStroke = false): MathTexDvisvgm {
   const fontSize = config.fontSize ?? 0.7;
   const svgMob = new SVGMobject(svg, {
     height: fontSize,
@@ -250,6 +286,7 @@ export async function mathTexDvisvgm(
     fillColor: config.fillColor as any,
     strokeColor: config.strokeColor as any,
     point: config.point,
+    scaleStroke,
   });
   const mob = new MathTexDvisvgm(tex, svgMob);
   if (config.point) mob.moveTo(config.point);
@@ -260,6 +297,7 @@ export async function mathTexDvisvgm(
 /**
  * Try the dvisvgm (real TeX) backend; if the toolchain isn't installed (or any
  * render error occurs), gracefully fall back to a normal MathTex (MathJax).
+ * Warns once per cause when TeX is there and the formula or the template failed.
  * Always resolves to an animatable VGroup-derived mobject.
  */
 export async function mathTexDvisvgmOrFallback(
@@ -268,10 +306,52 @@ export async function mathTexDvisvgmOrFallback(
 ): Promise<MathTexDvisvgm | MathTex> {
   try {
     return await mathTexDvisvgm(tex, config);
-  } catch {
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? error);
+    // Of a failed TeX run the lines that say what is wrong ("! ...") and where ("l.7 ..."), not the whole log.
+    const errors = reason.split("\n").filter((l) => /^(!|l\.\d)/.test(l));
+    const why = errors.length ? [reason.split("\n")[0], ...errors].join(" ") : reason.slice(0, 300);
+    if (isNode() && !reason.startsWith("TeX toolchain not found")) {
+      warnOnce("dvisvgm-fallback:" + reason, `mathTexDvisvgmOrFallback(): typeset with MathJax instead, because the LaTeX renderer failed. ${why}`);
+    }
     // Toolchain missing or render failed — degrade to the MathJax path. Note
     // MathTex is synchronous but requires initMathTex(); callers that use this
     // fallback should ensure `await initMathTex()` has run.
     return new MathTex(tex, config);
   }
+}
+
+/** Options of {@link mathTex}. */
+export interface MathTexFactoryConfig extends MathTexConfig {
+  /** `"mathjax"` (default) gives a {@link MathTex}, `"latex"` runs a real LaTeX and gives a {@link MathTexDvisvgm}. */
+  renderer?: "mathjax" | "latex";
+}
+
+/**
+ * Typeset `tex` with the renderer you choose. It waits for MathJax by itself.
+ * With `renderer: "latex"` and no LaTeX or dvisvgm installed it throws; for a
+ * fallback to MathJax see {@link mathTexDvisvgmOrFallback}. White when no
+ * color is given, with either renderer. With LaTeX, what `\textcolor` colors
+ * in the formula keeps its color, also beside a `color`, as in Manim CE.
+ */
+export async function mathTex(tex: string, config: MathTexFactoryConfig & { renderer: "latex" }): Promise<MathTexDvisvgm>;
+export async function mathTex(tex: string, config?: MathTexFactoryConfig & { renderer?: "mathjax" }): Promise<MathTex>;
+export async function mathTex(tex: string, config: MathTexFactoryConfig = {}): Promise<MathTex | MathTexDvisvgm> {
+  const { renderer = "mathjax", ...rest } = config;
+  if (renderer === "latex") {
+    // As CE: the color is for what is black, and what TeX colored stays. dvisvgm writes no fill for
+    // black glyphs, so theirs comes from the root; from a PDF it draws fraction bars as black strokes.
+    const { color, fillColor, strokeColor, ...others } = rest;
+    const base = Color.parse(color ?? fillColor ?? WHITE), hex = base.toHex(base.a < 1);
+    const svg = (await texToSVGViaDvisvgm(tex, rest))
+      .replace(/\b(fill|stroke)=(['"])#0{3}(?:0{3})?\2/g, `$1="${hex}"`)
+      .replace(/<svg\b/, `<svg fill="${hex}"`);
+    const mob = fromSVG(tex, svg, others, true); // bars from a PDF grow with the formula
+    // The outline of the glyphs, as in MathTex; a bar that is a stroke has its color from `base`.
+    if (strokeColor != null) for (const m of mob.getFamily() as any[]) if (m.fillOpacity > 0) m.strokeColor = Color.parse(strokeColor);
+    return mob;
+  }
+  if (renderer !== "mathjax") throw new TypeError(`mathTex: renderer must be "mathjax" or "latex", got ${JSON.stringify(renderer)}.`);
+  await initMathTex();
+  return new MathTex(tex, rest);
 }

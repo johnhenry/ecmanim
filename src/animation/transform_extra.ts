@@ -6,6 +6,7 @@
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
 
+import { isNamed, numberArg, numberOptions } from "../core/number_arg.ts";
 import { alignFamilies, blendRest } from "./align_families.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
@@ -32,7 +33,7 @@ export class TransformFromCopy extends Transform {
     // its hold so the copy starts where the original is when the play starts.
     setRetargetAfterHold(this, () => {
       this.mobject = (mobject as any).copy();
-    });
+    }, { key: [mobject] });
   }
 }
 
@@ -87,7 +88,7 @@ export class ApplyFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -102,7 +103,7 @@ export class ApplyPointwiseFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -119,7 +120,7 @@ export class ApplyPointwiseFunctionToCenter extends Transform {
       const t = (mobject as any).copy();
       t.moveTo(fn(mobject.getCenter()));
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -138,7 +139,7 @@ export class ApplyMatrix extends Transform {
       const t = (mobject as any).copy();
       t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
       this.target = t;
-    });
+    }, { key: [matrix, config.aboutPoint] });
   }
 }
 
@@ -156,7 +157,7 @@ export class ApplyComplexFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyComplexFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -165,7 +166,12 @@ export class ApplyComplexFunction extends Transform {
 // Scale a mobject by `scaleFactor` about its own center (manim's
 // ScaleInPlace). ShrinkToCenter already lives in extra.ts — do not redefine.
 export class ScaleInPlace extends Transform {
-  constructor(mobject: Mobject, scaleFactor: number, config: AnimationConfig = {}) {
+  constructor(mobject: Mobject, scaleFactor: number | (AnimationConfig & { scaleFactor: number }), config: AnimationConfig = {}) {
+    if (isNamed(scaleFactor) && scaleFactor.scaleFactor !== undefined) {
+      config = { ...config, ...scaleFactor };
+      scaleFactor = scaleFactor.scaleFactor;
+    }
+    numberArg(scaleFactor, "ScaleInPlace: the scale factor");
     const target = (mobject as any).copy();
     target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
     super(mobject, target, config);
@@ -173,7 +179,7 @@ export class ScaleInPlace extends Transform {
       const t = (mobject as any).copy();
       t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
       this.target = t;
-    });
+    }, { key: [scaleFactor] });
   }
 }
 
@@ -203,6 +209,7 @@ export class FadeTransform extends Transform {
     this.toFadeOut = mobject;
     this.toFadeIn = target;
     this.stretch = config.stretch ?? true;
+    numberOptions(this.constructor.name, config, "dimToMatch");
     this.dimToMatch = config.dimToMatch ?? 1;
     this.introducer = true;
     this.remover = true;
@@ -287,15 +294,13 @@ export class CyclicReplace extends AnimationGroup {
     }
     const mobjects: any[] = args.flat().filter(Boolean);
     const pathArc = config.pathArc ?? Math.PI / 2;
-    const centers = mobjects.map((m) => m.getCenter());
-    const anims: any[] = [];
-    for (let i = 0; i < mobjects.length; i++) {
-      const next = centers[(i + 1) % mobjects.length];
-      const target = mobjects[i].copy();
-      target.moveTo(next);
-      anims.push(new Transform(mobjects[i], target, { pathArc, ...config }));
-    }
+    const targets = (): any[] => {
+      const centers = mobjects.map((m) => m.getCenter());
+      return mobjects.map((m, i) => m.copy().moveTo(centers[(i + 1) % mobjects.length]));
+    };
+    const anims: any[] = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...config }));
     super(anims, config);
+    setRetargetAfterHold(this, () => { targets().forEach((t, i) => { anims[i].target = t; }); });
   }
 }
 

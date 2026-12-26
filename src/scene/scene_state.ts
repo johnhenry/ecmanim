@@ -7,13 +7,27 @@
 // for a copy, so references the scene code holds, including references to
 // children of a group, stay valid, and updaters stay attached.
 
-import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
-import type { Mobject } from "../mobject/Mobject.ts";
+import { Mobject, preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
 
 interface MobjectEntry {
   mobject: Mobject;
   /** Deep copy taken at save time; never added to a scene. */
   copy: Mobject;
+}
+
+/** The mobjects animations hold: their own, targets, and those of animations inside them. */
+export function mobjectsOf(animations: unknown[]): Mobject[] {
+  const found = new Set<Mobject>(), seen = new Set<object>();
+  const look = (value: any): void => {
+    if (typeof value === "function" && value._isAnimateBuilder) value = value._mob;
+    if (typeof value !== "object" || value === null || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof Mobject) found.add(value);
+    else if (Array.isArray(value)) for (const v of value) look(v);
+    else if (typeof value.interpolate === "function") for (const v of Object.values(value)) look(v);
+  };
+  look(animations);
+  return [...found];
 }
 
 /**
@@ -28,6 +42,8 @@ export class SceneState {
   readonly playCount: number;
   /** Frames counted at save time. */
   readonly frameCount: number;
+  /** @internal */ readonly _steps: number;
+  /** @internal Fields of the scene itself, such as a running camera rotation. */ readonly _scene: Record<string, unknown>;
   /** @internal */ readonly _order: Mobject[];
   /** @internal */ readonly _foreground: Mobject[];
   /** @internal */ readonly _entries: MobjectEntry[];
@@ -36,11 +52,13 @@ export class SceneState {
   /** @internal */ readonly _cameraRef: any;
   /** @internal */ readonly _lengths: { playRecords: number; timeEventRecords: number; sounds: number };
 
-  /** @internal Use `scene.saveState()`. */
-  constructor(scene: any, foreground: Mobject[]) {
+  /** @internal Use `scene.saveState()`. `others` are mobjects to save although they are not in the scene. */
+  constructor(scene: any, foreground: Mobject[], others: Mobject[] = []) {
     this.time = scene.time;
     this.playCount = scene.playCount;
     this.frameCount = scene.frameCount;
+    this._steps = scene._steps;
+    this._scene = scene._stateFields?.() ?? {};
     this._order = [...scene.mobjects];
     this._foreground = [...foreground];
     this._lengths = {
@@ -49,15 +67,15 @@ export class SceneState {
       sounds: scene.sounds.length,
     };
 
+    // The camera's frame mobject (MovingCameraScene) is state too.
+    const camera = scene.camera;
+    const frame: any = camera?.frame;
+    const all = [...new Set([...this._order, ...others, ...(typeof frame?.copy === "function" ? [frame as Mobject] : [])])];
     // Top-level mobjects only: a scene mobject that is also inside another
     // scene mobject's family is saved (and restored) as part of that family.
     const nested = new Set<Mobject>();
-    for (const m of this._order) for (const f of m.getFamily()) if (f !== m) nested.add(f);
-    const tops: Mobject[] = this._order.filter((m) => !nested.has(m));
-    // The camera's frame mobject (MovingCameraScene) is state too.
-    const camera = scene.camera;
-    const frame: Mobject | undefined = camera?.frame;
-    if (frame && typeof (frame as any).copy === "function" && !nested.has(frame) && !tops.includes(frame)) tops.push(frame);
+    for (const m of all) for (const f of m.getFamily()) if (f !== m) nested.add(f);
+    const tops = all.filter((m) => !nested.has(m));
 
     this._children = new Map();
     // The copies are never added to a scene, so they must not use up mobject

@@ -9,12 +9,11 @@ import { Camera } from "../renderer/CanvasRenderer.ts";
 import type { CameraConfig } from "../renderer/CanvasRenderer.ts";
 import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
-import { VGroup } from "../mobject/VMobject.ts";
-import type { VMobject } from "../mobject/VMobject.ts";
+import { VGroup, VMobject } from "../mobject/VMobject.ts";
 import { NumberLine, makeTickRange, makeAxesLabel } from "../mobject/coordinate_systems.ts";
 import type { NumberLineConfig } from "../mobject/coordinate_systems.ts";
-import { Surface } from "../mobject/surface.ts";
-import type { SurfaceConfig } from "../mobject/surface.ts";
+import { Sphere, Surface } from "../mobject/surface.ts";
+import type { SphereConfig, SurfaceConfig } from "../mobject/surface.ts";
 import * as V from "../core/math/vector.ts";
 import { smooth } from "../animation/rate_functions.ts";
 import type { ColorLike, RateFunc } from "../core/types.ts";
@@ -49,6 +48,13 @@ export interface CameraOrientation {
   zoom?: number;
   focalDistance?: number;
   frameCenter?: number[];
+}
+
+/** ManimGL's Euler angles in radians: `theta` is 0, not -PI / 2, for the plain front view of the xy-plane. */
+export interface EulerAngles {
+  theta?: number | null;
+  phi?: number | null;
+  gamma?: number | null;
 }
 
 export class ThreeDCamera extends Camera {
@@ -201,6 +207,41 @@ export class ThreeDCamera extends Camera {
   /** Add `dGamma` radians to the roll (GL `increment_gamma`). */
   incrementGamma(dGamma: number): this { this.gamma += dGamma; return this; }
 
+  /**
+   * GL `set_euler_angles(theta, phi, gamma)`, in radians; an angle left out
+   * stays. These are **ManimGL's angles**: its `theta` is 0 in the plain front
+   * view, where `theta` here, as in Manim CE, is -PI / 2. So this sets the
+   * field `theta` to `theta - PI / 2`. `phi` and `gamma` are the same in both.
+   */
+  setEulerAngles({ theta, phi, gamma }: EulerAngles = {}): this {
+    return this.setOrientation({
+      theta: theta != null ? theta - 90 * V.DEGREES : undefined,
+      phi: phi ?? undefined,
+      gamma: gamma ?? undefined,
+    });
+  }
+
+  /**
+   * GL `reorient(theta_degrees, phi_degrees, gamma_degrees, center, height)`:
+   * {@link setEulerAngles} in **degrees**, with `center` for `frameCenter` and
+   * `height` for how much of the world the frame shows from top to bottom.
+   * Leave out an argument, or give null, to keep what is set. `height` sets
+   * `zoom` to `frameHeight / height`; the focal distance stays, while ManimGL's
+   * goes with the height.
+   */
+  reorient(
+    thetaDegrees?: number | null, phiDegrees?: number | null, gammaDegrees?: number | null,
+    center?: number[] | null, height?: number | null,
+  ): this {
+    if (height != null && !(height > 0)) throw new RangeError(`ThreeDCamera.reorient: height must be more than 0, got ${height}`);
+    const radians = (d?: number | null): number | null => (d == null ? null : d * V.DEGREES);
+    this.setEulerAngles({ theta: radians(thetaDegrees), phi: radians(phiDegrees), gamma: radians(gammaDegrees) });
+    return this.setOrientation({
+      frameCenter: center != null ? [center[0], center[1], center[2] ?? 0] : undefined,
+      zoom: height != null ? this.frameHeight / height : undefined,
+    });
+  }
+
   setOrientation({ phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation = {}): this {
     if (phi != null) this.phi = phi;
     if (theta != null) this.theta = theta;
@@ -261,6 +302,15 @@ export class ThreeDScene extends Scene {
     return this;
   }
 
+  /** ManimGL's `frame.reorient(theta, phi, gamma, center, height)`, in degrees: see {@link ThreeDCamera.reorient}. */
+  reorient(
+    thetaDegrees?: number | null, phiDegrees?: number | null, gammaDegrees?: number | null,
+    center?: number[] | null, height?: number | null,
+  ): this {
+    this.camera.reorient(thetaDegrees, phiDegrees, gammaDegrees, center, height);
+    return this;
+  }
+
   /** Manim's default "nicely angled" 3D view (phi ~ 75deg, theta ~ -45deg). */
   setToDefaultAngledCameraOrientation(opts: CameraOrientation = {}): this {
     this.camera.setOrientation({
@@ -278,6 +328,14 @@ export class ThreeDScene extends Scene {
     { phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation = {},
     { runTime = 3, rateFunc = smooth, addedAnims = [] }: MoveCameraConfig = {},
   ): Promise<this> {
+    return this._step(() => this._moveCamera({ phi, theta, gamma, zoom, focalDistance, frameCenter }, runTime, rateFunc, addedAnims));
+  }
+
+  private async _moveCamera(
+    { phi, theta, gamma, zoom, focalDistance, frameCenter }: CameraOrientation,
+    runTime: number, rateFunc: NonNullable<MoveCameraConfig["rateFunc"]>, addedAnims: NonNullable<MoveCameraConfig["addedAnims"]>,
+  ): Promise<this> {
+    this._remember(addedAnims);
     const cam = this.camera;
     const start = {
       phi: cam.phi, theta: cam.theta, gamma: cam.gamma,
@@ -337,6 +395,12 @@ export class ThreeDScene extends Scene {
       if (anim.introduced && !activeSwap(anim)?.own) this.add(anim.introduced);
     }
     return this;
+  }
+
+  /** @internal What scene.saveState() keeps of the scene besides its camera. */
+  _stateFields(): Record<string, unknown> {
+    const { _ambientOn, _ambientRate, _ambientField, _illusionOn, _illusionRate, _illusionTime, _illusionOriginPhi, _illusionOriginTheta } = this;
+    return { _ambientOn, _ambientRate, _ambientField, _illusionOn, _illusionRate, _illusionTime, _illusionOriginPhi, _illusionOriginTheta };
   }
 
   beginAmbientCameraRotation({ rate = 0.02, about = "theta" }: { rate?: number; about?: string } = {}): this {
@@ -469,6 +533,57 @@ export class ThreeDScene extends Scene {
   }
 }
 
+/** Options of {@link SpecialThreeDScene}. Each replaces the default for the keys it has. */
+export interface SpecialThreeDSceneConfig extends SceneConfig {
+  threeDAxesConfig?: ThreeDAxesConfig;
+  sphereConfig?: SphereConfig;
+  defaultAngledCameraPosition?: CameraOrientation;
+}
+
+/**
+ * `SpecialThreeDScene` of Manim CE 0.19.0 (CE's main branch no longer has it): a {@link ThreeDScene} with a default camera position
+ * and with settings for axes and spheres. A subclass can change them by setting
+ * the fields, for example `sphereConfig = { radius: 1 }`.
+ *
+ * Not taken from CE: `cut_axes_at_radius`, which cuts the axes in pieces for
+ * its painter's algorithm, and `low_quality_config`.
+ */
+export class SpecialThreeDScene extends ThreeDScene {
+  /** For {@link getAxes}: thin axes with longer ticks at 0, 1 and 2. */
+  threeDAxesConfig: ThreeDAxesConfig;
+  /** For {@link getSphere}: radius 2 and a resolution of 24 by 48. */
+  sphereConfig: SphereConfig;
+  /** 70 degrees from the z-axis, theta -110 degrees. */
+  defaultAngledCameraPosition: CameraOrientation;
+
+  constructor(config: SpecialThreeDSceneConfig = {}) {
+    super(config);
+    this.threeDAxesConfig = { axisConfig: { strokeWidth: 2, numbersWithElongatedTicks: [0, 1, 2] }, ...config.threeDAxesConfig };
+    this.sphereConfig = { radius: 2, resolution: [24, 48], ...config.sphereConfig };
+    this.defaultAngledCameraPosition = { phi: 70 * V.DEGREES, theta: -110 * V.DEGREES, ...config.defaultAngledCameraPosition };
+  }
+
+  /** CE `get_axes()`: a `ThreeDAxes` with `threeDAxesConfig`. It is not added to the scene. */
+  getAxes(): ThreeDAxes {
+    return new ThreeDAxes(this.threeDAxesConfig);
+  }
+
+  /** CE `get_sphere(**kwargs)`: a `Sphere` with `sphereConfig`, and `config` over it. It is not added to the scene. */
+  getSphere(config: SphereConfig = {}): Sphere {
+    return new Sphere({ ...this.sphereConfig, ...config });
+  }
+
+  /** CE `get_default_camera_position()`: a copy of `defaultAngledCameraPosition`, in the form `moveCamera()` takes. */
+  getDefaultCameraPosition(): CameraOrientation {
+    return { ...this.defaultAngledCameraPosition };
+  }
+
+  /** CE `set_camera_to_default_position()`: at once; use `moveCamera(this.getDefaultCameraPosition())` to go there. */
+  setCameraToDefaultPosition(): this {
+    return this.setCameraOrientation(this.defaultAngledCameraPosition);
+  }
+}
+
 // A real 3D axes: three NumberLine axes (x, y in-plane; z along world-Z). The
 // z-axis carries points with a real z-component, so the camera projects it. A
 // coordsToPoint/c2p and pointToCoords/p2c map data coords <-> world 3D points.
@@ -485,6 +600,12 @@ export interface ThreeDAxesConfig {
   xAxisConfig?: NumberLineConfig;
   yAxisConfig?: NumberLineConfig;
   zAxisConfig?: NumberLineConfig;
+  /**
+   * CE `z_normal`: turn the ticks of the z-axis about the axis, to the angle of
+   * this direction. `[0, -1, 0]`, CE's default, lays them along x, to be seen
+   * from the front; without it they lie along y.
+   */
+  zNormal?: number[];
   [key: string]: any;
 }
 
@@ -529,6 +650,8 @@ export class ThreeDAxes extends VGroup {
     this.yAxis.rotate(Math.PI / 2, { axis: V.OUT, aboutPoint: V.ORIGIN });
     // z-axis: rotate +90deg about -Y so its local +x maps to world +z.
     this.zAxis.rotate(Math.PI / 2, { axis: [0, -1, 0], aboutPoint: V.ORIGIN });
+
+    if (config.zNormal) this.zAxis.rotate(V.angleOf(config.zNormal), { axis: V.OUT, aboutPoint: V.ORIGIN });
 
     // Shift each axis so its crossing REFERENCE sits at the world origin --
     // not unconditionally data-value 0 (issue #31: when a range doesn't
@@ -648,6 +771,50 @@ export class ThreeDAxes extends VGroup {
   getZAxis(): NumberLine { return this.zAxis; }
 
   getOrigin(): number[] { return this.coordsToPoint(0, 0, 0); }
+
+  /**
+   * A curve in space, in these axes' coordinates: `fn(t)` returns `[x, y, z]`.
+   * As on the 2D `Axes`, `tRange` is `[min, max, step]` with 0 to a full turn
+   * as its default, and values that are not finite are left out.
+   */
+  plotParametricCurve(fn: (t: number) => number[], { tRange = [0, 2 * Math.PI, 0.02], color = "#FFFF00" }: { tRange?: number[]; color?: ColorLike } = {}): VMobject {
+    const [start, stop, step = (stop - start) / 200] = tRange;
+    if (!(step > 0) || !Number.isFinite(stop - start)) throw new RangeError(`plotParametricCurve: tRange must be [min, max, step > 0], got ${JSON.stringify(tRange)}`);
+    const corners: number[][] = [];
+    // A last step that is shorter than the others still ends at `stop`, as in CE.
+    for (let i = 0, n = Math.ceil((stop - start) / step - 1e-6); i <= n; i++) {
+      const [x, y, z = 0] = fn(i < n ? start + i * step : stop);
+      if (Number.isFinite(x + y + z)) corners.push(this.coordsToPoint(x, y, z));
+    }
+    const graph = new VMobject({ strokeColor: color, color });
+    graph.setPointsAsCorners(corners);
+    graph.fillOpacity = 0;
+    (graph as any).underlyingParametric = fn;
+    return graph;
+  }
+
+  /**
+   * CE `plot(function, x_range)`: the graph y = `fn(x)`, in the xy-plane of
+   * these axes. `xRange` is `[min, max, step]`; by default the x range in 200
+   * steps. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
+   */
+  plot(fn: (x: number) => number, { xRange = this.xRange.slice(0, 2), color }: { xRange?: number[]; color?: ColorLike } = {}): VMobject {
+    const graph: any = this.plotParametricCurve((x) => [x, fn(x), 0], { tRange: xRange, color });
+    delete graph.underlyingParametric;
+    // What `plot` of the 2D `Axes` leaves on its curve.
+    graph.underlyingFunction = fn;
+    graph.tMin = graph.t_min = xRange[0];
+    graph.tMax = graph.t_max = xRange[1];
+    return graph;
+  }
+
+  /** CE `input_to_graph_point(x, graph)`: the point of a graph of {@link ThreeDAxes.plot} at `x`. Also `i2gp`. */
+  inputToGraphPoint(x: number, graph: any): number[] {
+    const fn = typeof graph === "function" ? graph : graph?.underlyingFunction;
+    if (typeof fn !== "function") throw new Error("graph has no underlyingFunction");
+    return this.coordsToPoint(x, fn(x), 0);
+  }
+  i2gp(x: number, graph: any): number[] { return this.inputToGraphPoint(x, graph); }
 
   /**
    * CE `plot_surface(function, u_range, v_range, colorscale, colorscale_axis=2)`:

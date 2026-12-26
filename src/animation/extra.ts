@@ -11,6 +11,7 @@ import { functionFingerprint } from "../scene/fingerprint.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
+import { isNamed, numberArg, numberOptions } from "../core/number_arg.ts";
 import { Line, Rectangle } from "../mobject/geometry.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -210,7 +211,7 @@ export class GrowFromCenter extends GrowFromPoint {
     super(mobject, mobject.getCenter(), config);
     // The grow point is the center when the animation is built; an anchored
     // play() retakes it after its hold, where the mobject is then.
-    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
+    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); }, { written: true });
   }
 }
 
@@ -218,7 +219,7 @@ export class GrowFromCenter extends GrowFromPoint {
 export class GrowFromEdge extends GrowFromPoint {
   constructor(mobject: any, edge: any, config: ExtraConfig = {}) {
     super(mobject, mobject.getBoundaryPoint(edge), config);
-    setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); });
+    setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); }, { written: true });
   }
 }
 
@@ -227,7 +228,7 @@ export class GrowFromEdge extends GrowFromPoint {
 export class GrowArrow extends GrowFromPoint {
   constructor(arrow: any, config: ExtraConfig = {}) {
     super(arrow, [...arrow.getStart()], config);
-    setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; });
+    setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; }, { written: true });
   }
 }
 
@@ -238,6 +239,7 @@ export class SpinInFromNothing extends GrowFromCenter {
 
   constructor(mobject: any, config: ExtraConfig = {}) {
     super(mobject, { rateFunc: config.rateFunc ?? rf.smooth, ...config });
+    numberOptions(this.constructor.name, config, "angle");
     this.spinAngle = config.angle ?? Math.PI / 2;
     this.spinAxis = config.axis ?? V.OUT;
   }
@@ -303,6 +305,7 @@ export class Rotating extends Animation {
       rateFunc: config.rateFunc ?? rf.linear,
       ...config,
     });
+    numberOptions(this.constructor.name, config, "angle", "radians");
     // manim parity: Rotating accepts `angle` as well as `radians`.
     if (config.angle != null && config.radians == null) (config as any).radians = config.angle;
     this.radians = config.radians ?? V.TAU;
@@ -335,9 +338,19 @@ export class Rotate extends Animation {
   startPoints!: number[][][];
   pivot: any;
 
-  constructor(mobject: any, angle: number, config: ExtraConfig = {}) {
+  /**
+   * `new Rotate(mob, PI, { axis, aboutPoint, runTime })`, or with everything by
+   * name as `Rotate(mob, angle=PI)` in CE: `new Rotate(mob, { angle: PI, runTime: 2 })`.
+   * The angle is in radians and PI when it is not given.
+   */
+  constructor(mobject: any, angle?: number | (ExtraConfig & { angle?: number }), config: ExtraConfig = {}) {
+    if (isNamed(angle)) {
+      config = { ...config, ...angle };
+      numberOptions("Rotate", config, "angle", "radians");
+      angle = config.angle ?? config.radians;
+    }
     super(mobject, { rateFunc: config.rateFunc ?? rf.smooth, ...config });
-    this.angle = angle ?? Math.PI;
+    this.angle = numberArg(angle ?? Math.PI, "Rotate: the angle") as number;
     this.axis = config.axis ?? V.OUT;
     this.aboutPoint = config.aboutPoint ?? null;
   }
@@ -376,6 +389,7 @@ export class MoveAlongPath extends Animation {
 
   constructor(mobject: any, path: any, config: ExtraConfig = {}) {
     super(mobject, config);
+    numberOptions(this.constructor.name, config, "autoRotateOffset");
     this.path = path;
     this.autoRotate = config.autoRotate ?? false;
     this.autoRotateOffset = config.autoRotateOffset ?? 0;
@@ -410,6 +424,7 @@ export class Indicate extends Animation {
 
   constructor(mobject: any, config: ExtraConfig = {}) {
     super(mobject, { rateFunc: config.rateFunc ?? rf.thereAndBack, ...config });
+    numberOptions(this.constructor.name, config, "scaleFactor");
     this.scaleFactor = config.scaleFactor ?? 1.2;
     this.flashColor = config.color ?? "#FFFF00";
   }
@@ -490,6 +505,7 @@ export class Flash extends Animation {
   timeWidth: number | null;
 
   constructor(point: any, config: ExtraConfig = {}) {
+    numberOptions("Flash", config, "numLines", "lineLength", "flashRadius", "lineStrokeWidth", "timeWidth");
     const color = config.color ?? "#FFFFFF";
     const numLines = config.numLines ?? 12;
     const lineLength = config.lineLength ?? 0.2;
@@ -594,6 +610,7 @@ export class Wiggle extends Animation {
 
   constructor(mobject: any, config: ExtraConfig = {}) {
     super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config });
+    numberOptions(this.constructor.name, config, "scaleValue", "rotationAngle", "nWiggles");
     this.scaleValue = config.scaleValue ?? 1.1;
     this.rotationAngle = config.rotationAngle ?? 0.01 * V.TAU;
     this.nWiggles = config.nWiggles ?? 6;
@@ -662,6 +679,7 @@ export class Circumscribe extends Animation {
   _billboardLocalPoints!: number[][] | null;
 
   constructor(mobject: any, config: ExtraConfig = {}) {
+    numberOptions("Circumscribe", config, "buff", "strokeWidth", "timeWidth");
     const target = mobject;
     const buff = config.buff ?? 0.1;
     const w = target.getWidth() + 2 * buff;
@@ -780,6 +798,7 @@ export class FocusOn extends Animation {
   _billboardLocalPoints!: number[][] | null;
 
   constructor(point: any, config: ExtraConfig = {}) {
+    numberOptions("FocusOn", config, "startRadius", "flashRadius", "fillOpacity", "strokeWidth");
     const sourceMobject = point instanceof Object && !Array.isArray(point) && point.getCenter ? point : null;
     const target = sourceMobject ? sourceMobject.getCenter() : (point ?? V.ORIGIN);
     // Build the spotlight ring lazily via Circle-like bezier points using Line
@@ -810,6 +829,9 @@ export class FocusOn extends Animation {
     });
     this.point = target;
     this.circle = circle;
+    if (sourceMobject) {
+      setRetargetAfterHold(this, () => { this.point = sourceMobject.getCenter(); circle.moveTo(this.point); }, { key: [sourceMobject] });
+    }
     this.startRadius = startRadius;
     // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as an
     // ellipse -- see "camera-facing billboarding" above. The ring's own

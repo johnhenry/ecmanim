@@ -29,6 +29,61 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.23.0 — 2026-12-26
+
+**Some existing scenes look different or stop with an error: read "Changed (breaking)" before you upgrade.**
+Two changes reach the most scenes: the animations of a `Succession` run one after the other, as in Manim CE,
+and a value that is not a number is a `TypeError`, where before the mobject was gone without a word.
+New are above all more of the vector scenes, vector fields and `PolarPlane` of Manim CE and ManimGL, `undo()`
+and named snapshots, and `mathTex()` with a real LaTeX.
+
+### Added
+
+- `TurnInsideOut` and `FlashyFadeIn` from ManimGL (#163).
+- `reorient(theta, phi, gamma, center, height)` on `ThreeDScene` and `ThreeDCamera`, and `setEulerAngles()` on the camera, from ManimGL (#148). They take ManimGL's angles, in which `theta` is 0 in the front view.
+- `SpecialThreeDScene` from Manim CE 0.19.0 (#148), with `getAxes()`, `getSphere()`, `getDefaultCameraPosition()` and `setCameraToDefaultPosition()`.
+- `moveAlongVectorField`, `moveSubmobjectsAlongVectorField`, `movePointsAlongVectorField` and `AnimatedStreamLines` from ManimGL (#164).
+- From Manim CE's vector scenes (#145): `getBasisVectors`, `addBasisVectors`, `getBasisVectorLabels`, `labelVector` and `getVectorLabel(vector, label)` on `VectorScene`; `getUnitSquare`, `addUnitSquare`, `addTitle`, `applyInverse`, `applyInverseTranspose`, `applyFunction` and `applyNonlinearTransformation` on `LinearTransformationScene`.
+- `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
+- `Slider` from ManimGL (#164): a number line whose tip and number follow a `ValueTracker`.
+- Also from CE's vector scenes (#145): `writeVectorCoordinates`, `coordsToVector`, `showGhostMovement`, `lockInFadedGrid`, `positionXCoordinate` and `positionYCoordinate` on `VectorScene`; `addBackgroundMobject`, `addMovingMobject`, `addTransformableLabel`, `getPieceMovement`, `getGhostVectors` and the option `leaveGhostVectors` on `LinearTransformationScene`.
+- On `PolarPlane` (#140): the options `azimuthOffset`, `azimuthDirection`, `azimuthCompactFraction`, `azimuthLabelBuff` and `radiusConfig`, and `getCoordinateLabels`, `addCoordinates`, `getRadianLabel`, `plotPolarGraph`, `getArea` and `inputToGraphPoint`. Also the option `zNormal` and `inputToGraphPoint` on `ThreeDAxes`, and ManimGL's `getLinesParallelToAxis` on `NumberPlane`.
+- Options from CE for `Axes.getRiemannRectangles` (`gradient`, `strokeColor`, `blend`, `boundedGraph`, `widthScaleFactor`) and `getSecantSlopeGroup` (`includeSecantLine`, `dyLineColor`, `dyLabel`), whose parts are now also properties of the group (#139).
+- `GlowDot`, `GlowDots` and `TrueDot` from ManimGL, and `glowFactor`, `setGlowFactor`, `getGlowFactor` and `make3d` on every `DotCloud` (#162).
+- `scene.undo()` and `scene.redo()` from ManimGL, off until `scene.undoDepth` is set, one step for each `play()`, `wait()` and `moveCamera()`, and named snapshots: `scene.checkpoint(name)` and `scene.restoreState(name)` (#159).
+- `VMobject.setRadialGradient(colors, { center, radius, focus, offsets })` for Canvas and SVG output (#152).
+- `SVGMobject` options `shouldCenter` (`false` keeps the middle where the file has it, as CE), `strokeWidth` and `scaleStroke`, and `VMobjectFromSVGPath` from CE (#152).
+- `TexTemplateLibrary` and `TexFontTemplates` from Manim CE, `TexTemplate.fromFile()`, and a fixed `body` for a `TexTemplate` (#153). The fonts show only with a real LaTeX.
+- `mathTex(tex, { renderer })` in `@johnhenry/ecmanim/node` (#153): MathJax, or with `"latex"` a real LaTeX, and an error when that is not installed.
+
+### Changed
+
+- `mathTexDvisvgmOrFallback()` warns when LaTeX is installed but failed, with the line of the error, before it takes MathJax (#153).
+
+### Changed (breaking)
+
+- A value that is not a number is a `TypeError` that names the argument (#387) in the methods and animations listed under Fixed below, in `stretch`, `nextTo` (`buff`), `arrange`, `play()` (`runTime`), `wait()`, and in the number options of the animations, such as `runTime`, `lagRatio`, `pathArc`, `scaleFactor` or `buff`, and the durations of a `tweenTo()` chain. The same for `NaN` and `Infinity`. The mobject was gone from there on, or the animation had no frames. **A scene in which such a value happened to do no harm stops now.** A string such as `"2"` still counts as a number. Points and directions are not checked. `wait(Infinity, { stopCondition })` and `waitUntil(fn, Infinity)` throw too: give a long finite time, such as `waitUntil(fn, 3600)`.
+- Each animation of a `Succession` begins when the one before it is over, as in Manim CE, so it draws the same as separate `scene.play()` calls (#381). Before, all of them began together and the last one hid the others on the same mobject: of `new Succession([new Rotate(a, 1), new FadeOut(a)])` only the `FadeOut` was seen. With different mobjects it looks as before, except when an animation measures something that an earlier one moves, or when a mobject that comes in later is in the scene already: it is seen until its `FadeIn` or `Create` begins. `forwardPass()` of the neural network also looks different: the pulses that still wait for their turn no longer show. An `AnimationGroup` with `lagRatio: 1` still begins all of them together, as Manim CE does, though what it then draws is not always what CE draws. Use it for the old pictures. What Manim CE or ManimGL fixes when the animation is written stays fixed: `a.animate`, `MoveToTarget` and `Restore` go to the target that was made before, `GrowFromCenter`, `GrowFromEdge`, `GrowArrow` and `SpinInFromNothing` grow from the point that was, `Circumscribe`, `Flash`, `FlashAround`, `FlashUnder`, `CircleIndicate` and the flash of `FlashyFadeIn` are drawn where the mobject was, `Broadcast` repeats the mobject as it was, `MaintainPositionRelativeTo` keeps the distance that was, and `TransformMatchingShapes` and `TransformMatchingAuto` pair the parts by the shape they had.
+- `scene.restoreState()` throws during a `play()`, `wait()` or `moveCamera()` that has not ended (#159), instead of mixing two states. The `stopCondition` of a `wait()` may still call it.
+- `scene.restoreState()` also puts back whether an ambient camera rotation of a `ThreeDScene` was on (#159). A rotation begun after `saveState()` went on turning.
+- `SVGMobject` of a file with a `<radialGradient>` or with `<style>` rules such as `.a .b` looks different (#152): the file's own colours come instead of black or the default. Mermaid diagrams can change a little: the message lines of a sequence diagram are 1.5 wide, not 2. `setColor()` and `setFill()` do not show on a part with a radial gradient, as on one with a linear gradient before: `svg.setSheen(0)` first takes the gradients away. See Fixed.
+- `mathTexDvisvgm()` runs the `texCompiler` of the template with its `outputFormat` (#153). Both were recorded and not used, so a template that names another compiler than `latex` was set with latex. `{ texCompiler: "xelatex" }` alone is an error now, as in Manim CE: xelatex does not write the default `.dvi`, so add `outputFormat: ".xdv"`. Without a template, and with one that names no compiler, nothing changes.
+- TeX runs without shell escape. A template that starts other programs, such as one with `minted`, does not work any more.
+- After `a.diffTo(b)` the new tokens on the screen belong to `a`, and nothing done to `b` reaches them (#403). A scene that lets the tokens or lines of `b` glow, move or fade afterwards must use those of `a`. Scenes that remove, fade, move or color `a`, or play a second diff, look different: see Fixed.
+- A `VectorDecimalNumber` whose opacity or stroke was set after it was built keeps it when its value changes (#414), so it looks different from then on. Before, the new digits had the style of the options. For the old picture give the style in the options, or call `setOpacity(1)` before the value changes.
+- `showSignedArea: true` of `Axes.getRiemannRectangles` inverts the color of rectangles that go down (#139). It was accepted without effect. Leave it out, or give `false`, for the old colors.
+
+### Fixed
+
+- `Swap`, `CyclicReplace`, `FocusOn` and the animations of a rectangle around a mobject, such as `ShowCreationThenFadeAround`, look at their mobjects again after the wait of a `play()` with `at` or `offset`, as `ScaleInPlace` does (#381).
+- `PolarPlane` refuses a `radiusMax` that is not finite and a `radiusStep` of 0 or less (#140). It never came to an end.
+- `new Rotate(a, { angle: PI })` rotates (#387), as `Rotate(a, angle=PI)` in Manim CE. It gave NaN points, so the mobject was gone and the video black, without an error. The other options can stand in the same object, and without an angle it is `PI`. Also by name now, which is what `py2ts` writes for a Python keyword: `ScaleInPlace(a, { scaleFactor })`, `ChangeDecimalToValue(d, { targetNumber })`, `CountInFrom(d, { sourceNumber })`, `rotate({ angle, axis, aboutPoint })`, `rotateAboutOrigin({ angle })`, `scale({ scaleFactor })`, `setX({ x })`, `setWidth({ width })`, `scaleToFitWidth({ width })` and the same for the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `toEdge(UP, { buff })`, `toCorner`, `alignOnBorder`, `setAngle({ angle })` and `setLength({ length })` of a line, and `rate` of `alwaysShift` and `alwaysRotate`.
+- In a file from `record({ audio: true })` a sound starts with its picture, however slow the page is (#380). A sound added ahead of time (`addSound(file, { timeOffset })`) came too early on a page that could not draw every frame in time, by seconds in a long scene. A new sound that comes while another is playing is no longer cut at its start there.
+- `SVGMobject` draws `<radialGradient>` fills, which came out black, and applies `<style>` rules for elements inside others (`.a .b`, `.a > .b`), which were skipped (#152). Pictures of files that have these change.
+- After `a.diffTo(b)`, `a` is the code of `b` (#403): it has the new tokens, as copies, and the new lines and source. So removing, fading out, moving or coloring `a` reaches all of it, and the next `a.diffTo(c)` starts from there. The new tokens stayed on the screen until the end of the video, and a second diff started from the first code.
+- `TexTemplate` no longer warns that MathJax does not know `mathrsfs`, whose `\mathscr` it has, and no longer gives MathJax the names of text fonts such as `\rmdefault` (#153).
+- `VectorDecimalNumber` keeps the opacity and the stroke that were set after it was built when its value changes (#414). The new digits were drawn at full opacity and without a stroke.
+
 ## 0.22.2 — 2026-12-26
 
 ### Changed

@@ -11,6 +11,23 @@ part of the manim parity work tracked in
 `@johnhenry/ecmanim`, except `withConfig`, which is in `@johnhenry/ecmanim/node` with the
 rest of the config API; names are the camelCase form of the manim name.
 
+## Arguments by name
+
+Python's `Rotate(square, angle=PI, run_time=2)` is `new Rotate(square, PI, { runTime: 2 })`
+here. The name works too, in one options object:
+
+```ts
+new Rotate(square, { angle: PI, runTime: 2 });
+new ScaleInPlace(square, { scaleFactor: 2 });
+square.rotate({ angle: PI / 4, axis: RIGHT }).scale({ scaleFactor: 0.5 }).toEdge(UP, { buff: 0.3 });
+```
+
+The same goes for `setX({ x })`, `setWidth({ width })` and `scaleToFitWidth({ width })`, also for
+the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `setAngle({ angle })` and
+`setLength({ length })` of a line, `ChangeDecimalToValue(d, { targetNumber })` and
+`CountInFrom(d, { sourceNumber })`. In these places, and in the number options of animations, a
+value that is not a number, `NaN` included, is a `TypeError`. Points and directions are not checked.
+
 ## Mobject getters
 
 | Method | Returns |
@@ -252,7 +269,18 @@ const cloud = new DotCloud(points, { radius: 0.04, color: BLUE });
 cloud.setColors([BLUE, RED]);     // one per dot; a shorter list is blended along the dots
 cloud.setRadii([0.02, 0.1]);      // likewise
 new DotCloud().toGrid(20, 30);    // 600 dots
+new GlowDot([1, 2, 0]);           // yellow, radius 0.2, fades out to its rim
+new TrueDot([0, 0, 0], { radius: 1, color: BLUE }).make3d(); // a ball
 ```
+
+`GlowDots(points)` is a cloud that glows and `GlowDot(center)` one such dot. Any cloud glows
+with the option `glowFactor` or `setGlowFactor(n)`: 0 is a plain dot, and a larger number makes
+the bright core smaller. `TrueDot(center)` is a cloud of one dot. `make3d({ reflectiveness,
+gloss, shadow })` shades every dot as a ball with the light at the upper left. It is a gradient
+that imitates ManimGL's light, and it does not show on dots that glow. The light stays at the
+upper left of the picture: it does not follow a 3D camera. Every glowing or shaded dot gets a
+gradient of its own, so a cloud of them is slower than a plain one: 20,000 glowing dots take
+about 3.4 s a frame on Canvas.
 
 The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
@@ -262,7 +290,7 @@ number of `Dot`s.
   particles are: a surface in front does not hide it.
 - The Three.js renderer does not draw it yet and warns once.
 - A `Transform` between clouds with different numbers of dots does not match the dots up.
-- `GlowDot`, `TrueDot` and CE's `PMobject` family are not built.
+- CE's `PMobject` family is not built.
 
 ## Updaters
 
@@ -277,6 +305,9 @@ alwaysRotate(square, PI / 4);                         // 45 degrees per second
   normalized `direction` at `rate` units per second.
 - `alwaysRotate(mobject, rate = 20 degrees, { axis, aboutPoint })` rotates it at `rate`
   radians per second.
+- An updater is called as `(mobject, dt)`, also when it takes one parameter: in
+  `addUpdater((dt) => …)` the `dt` is the mobject, and arithmetic with it gives `NaN`. Write
+  `addUpdater((_m, dt) => …)`.
 - `addUpdater(fn, { index, callUpdater })`: `index` inserts the updater at that position
   instead of appending it; `callUpdater: true` also runs it once straight away with
   `dt = 0`.
@@ -398,9 +429,9 @@ begins (or a rate function like `thereAndBack`).
   `ValueTracker` from `sourceNumber` to the value it has now.
 - `Wait(runTime = 1)` does nothing for that long, for a pause inside a `Succession`.
   `Add(...mobjects)` adds mobjects without animating them (run time 0), for a "now show
-  this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A group adds
-  its children's mobjects to the scene when the group starts, so `Add` keeps its mobjects
-  invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
+  this" step: `new Succession([new Create(a), new Wait(0.5), new Add(b)])`. A `Succession`
+  adds them when their turn comes. Another group adds its children's mobjects to the scene when
+  the group starts, so `Add` keeps its mobjects invisible until its own turn. CE's `stop_condition` and `frozen_frame` on the `Wait`
   animation are not taken; `scene.wait()` has both (see below).
 - Rate functions: ManimGL's `overshoot(t, pullFactor = 1.5)` (also by name,
   `rateFunc: "overshoot"`), and `rushInto(t, inflection = 10)` / `rushFrom(t, inflection = 10)`
@@ -436,8 +467,13 @@ begins (or a rate function like `thereAndBack`).
   `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
   again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
   the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
-  meanwhile. Not ported yet: `TurnInsideOut` and `FlashyFadeIn`
-  ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+  meanwhile ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+- `FlashyFadeIn(mobject)` (ManimGL) fades the mobject in while a flash runs along its
+  outlines. Options: `strokeWidth` (2), `timeWidth` (1), `fadeLag` (0, the fraction of the
+  time before the fade starts), and `rateFunc`, which is that of the fade.
+- `TurnInsideOut(mobject)` (ManimGL) moves every point to the place of its opposite number
+  on the same outline, along an arc (`pathArc`, default 90 degrees). It looks the same at
+  the end.
 
 CE's options on the indication animations. Without them nothing changes:
 
@@ -618,8 +654,32 @@ and `addToDocument` text have no effect there, and a package MathJax has no coun
 warns once. `mathTexDvisvgm(tex, { texTemplate })`, which runs a real LaTeX, uses the whole
 document.
 
-Not built: `TexTemplateLibrary`, `TexFontTemplates`, `fromFile`, and a `renderer` option on
-`MathTex`.
+`TexTemplate.fromFile("tex_template.tex")` reads a whole document with the placeholder
+`YourTextHere` in it (Node only); `new TexTemplate({ body })` takes the text itself. Such a
+body is fixed: `addToPreamble` and `addToDocument` warn and change nothing.
+
+`TexTemplateLibrary` has CE's `default`, `threeb1b`, `ctex` (Chinese, xelatex) and `simple`, and
+`TexFontTemplates` its 52 fonts, in camelCase: `comicSans`, `palatino`, `frenchCursive`. Every
+read gives a new template. **The fonts show only with a real LaTeX** that has them installed;
+MathJax has its own font. With TeX Live 2025, 42 of these 56 templates gave the same outlines as
+Manim CE; the other 14 failed in both, for fonts that were not installed.
+
+`mathTex(tex, options)` from `@johnhenry/ecmanim/node` is async and takes the renderer as an option:
+
+```ts
+const eq = await mathTex("x^2", { renderer: "latex", texTemplate: TexFontTemplates.palatino });
+```
+
+`"mathjax"`, the default, gives a `MathTex`; `"latex"` gives a `MathTexDvisvgm`, and throws when
+LaTeX or `dvisvgm` is not installed. `mathTexDvisvgmOrFallback` falls back to MathJax, and warns
+when LaTeX is there but failed. The formula has the `color`, white by default, except
+what `\textcolor` colors in it, as in CE. That holds for `mathTex` only: `mathTexDvisvgm` and
+`mathTexDvisvgmOrFallback` are black without a `color`, a `color` there also covers `\textcolor`,
+and with PDF output they draw fraction bars black and thin whatever the `color`. TeX runs without shell escape. The
+compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
+with its `outputFormat`. Without `latex`, the default, `pdflatex` is taken. `luatex` is plain TeX,
+which knows neither `\documentclass` nor `\[`, so it needs a template with a `body` that does
+without the one and defines the other. CE's list of several compilers is not built.
 
 `MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
 same string as the `tex` field. `Text.getText()` returns the `text` field.
@@ -709,6 +769,32 @@ new NumberLine({ includeNumbers: true, labelConstructor: (text, { color }) => ne
 so they stay upright; set `labelDirection` to choose their side. The axes classes turn their
 own lines and ignore it.
 
+### `Slider`
+
+ManimGL's `Slider` shows the value of a `ValueTracker` on a small number line:
+
+```js
+import { Slider, ValueTracker } from "@johnhenry/ecmanim";
+
+const x = new ValueTracker(0);
+this.add(new Slider(x, { xRange: [-2, 2], varName: "x" }).toCorner(UL));
+await this.play(x.animate.setValue(1.5));   // the tip and "x = 1.50" follow
+```
+
+Options: `xRange` ([-5, 5]), `varName` (TeX, default none), `width` (3), `arrowWidth` and
+`arrowLength` (0.15), `arrowColor` (yellow), `fontSize` (0.25), `labelBuff` (0.1),
+`numDecimalPlaces` (2), `tickSize` (0.05), `angle`, `labelDirection` (the side of the tip),
+`addTickLabels` (true), `tickLabelFontSize` (0.17), and `numberLineConfig`,
+`arrowTipConfig` and `decimalConfig` for the parts. The parts are `numberLine`, `tip`, `label`
+and `decimal`. The number is drawn as glyph outlines, so in
+the browser set a font first (`setDefaultFont`). Sizes are in scene units; ManimGL's font sizes are in points. A value outside
+the range is shown beyond the end of the line. The picture depends on the tracker's value
+alone, so a slider is as seek-safe as its tracker. To turn it use `angle`: the name and the
+value stay upright then, while `rotate()` later turns the name and not the value. With a
+logarithmic line (`numberLineConfig: { scaling: new LogBase(10) }`) range and value must be above 0;
+give the range a step or set `addTickLabels: false`, because 1 to 1000 has 1000 labels otherwise.
+It is not a control for the mouse.
+
 Not ported: CE's minus-sign alignment
 ([#138](https://github.com/johnhenry/ecmanim/issues/138)).
 
@@ -721,6 +807,13 @@ Not ported: CE's minus-sign alignment
   points, as CE does.
 - `getTangentLine(x, graph, { length = 5, color })` returns a line centred on the graph
   at `x`, at the tangent's on-screen angle.
+
+- `getRiemannRectangles(graph, { dx, color, ... })` takes CE's options too. For what CE draws by
+  default: `{ dx: 0.1, color: [BLUE, GREEN], gradient: true, strokeColor: BLACK, showSignedArea:
+  true, widthScaleFactor: 1.001 }`. `boundedGraph` measures from another graph, and `blend` gives
+  the borders the color of the rectangle.
+- `getSecantSlopeGroup(x, graph, { dx, dxLabel, dyLabel, includeSecantLine })` returns a group
+  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`.
 
 **Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
@@ -780,6 +873,45 @@ const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValu
 `fadedLineStyle` takes `strokeColor`, `strokeWidth` and `strokeOpacity`; by default they are
 the grid lines' colour, half their width and half their opacity. The lines are in
 `plane.fadedLines`.
+
+## Vectors on a plane, curves on `ThreeDAxes`
+
+```js
+plane.getVector([2, 1], { color: "#FFFF00" });       // an Arrow from the plane's origin
+polarPlane.getVector([2, Math.PI / 4]);              // [radius, azimuth]; CE takes x and y here
+
+const axes = new ThreeDAxes();
+axes.plotParametricCurve((t) => [Math.cos(t), Math.sin(t), t / 4], { tRange: [0, 4 * Math.PI, 0.05] });
+axes.plot((x) => Math.sin(x), { xRange: [-3, 3] });  // y = f(x), in the xy-plane
+```
+
+All of them return the mobject without adding it. For z = f(x, y) use `axes.plotSurface()`.
+`axes.inputToGraphPoint(x, graph)` (`i2gp`) is the point of a graph of `plot` at `x`. The option
+`zNormal: [0, -1, 0]` lays the ticks of the z-axis along x, as in Manim CE; without it they lie
+along y. ManimGL's `plane.getLinesParallelToAxis(axis1, axis2)` builds the grid lines along one
+axis again, and those between them, as two groups.
+
+## PolarPlane
+
+```js
+const plane = new PolarPlane({ size: 6, radiusMax: 3, azimuthStep: 12 }).addCoordinates();
+const rose = plane.plotPolarGraph((a) => 2 * Math.sin(3 * a));
+const tip = plane.i2gp(Math.PI / 6, rose);
+const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
+```
+
+- `addCoordinates(rValues, aValues)` writes the radii along the axis to the right, and the
+  azimuths as TeX around the circle, in place of the plain ones a new plane has. `aValues` are
+  parts of a full turn. `getCoordinateLabels()` returns the same two groups without adding them.
+  `getRadianLabel(0.25)` is the label for a quarter turn.
+- `azimuthUnits` chooses what is written. `azimuthCompactFraction: false` puts π behind the
+  fraction. `azimuthLabelBuff` is the gap to the circle, and `radiusConfig` has `NumberLine`
+  options for the radii.
+- `azimuthOffset` (radians) and `azimuthDirection: "CW"` turn the lines and the labels. As in
+  Manim CE they do not change `polarToPoint()` and the graphs.
+- The graph, area, vector and label methods work on the plane as it is when you call them, also
+  after it was moved, scaled or turned. `polarToPoint()` does not: it gives points around the
+  origin of the scene, at the plane's first size.
 
 ## ComplexPlane
 
@@ -1077,6 +1209,103 @@ It is not an alias: `fovy: 45 * DEGREES` is a focal distance of about 9.66, not 
   focal distance alone, so `getFovy()` does not change when you zoom.
 - `setFovy` throws a `RangeError` outside (0, pi). `moveCamera()` and
   `setCameraOrientation()` take `focalDistance`, not `fovy`.
+
+### `reorient()` and `setEulerAngles()`
+
+```js
+this.reorient(-30, 70);                       // ManimGL's frame.reorient(-30, 70)
+this.reorient(0, 0, 0, [2, 1, 0], 4);         // front view, centred on (2, 1), 4 units high
+this.camera.setEulerAngles({ phi: 70 * DEGREES });
+```
+
+Both take **ManimGL's angles**. ManimGL counts `theta` from the plain front view, where the
+field `theta` here, as in Manim CE, is -90 degrees: `reorient(-30, 70)` is
+`setCameraOrientation({ theta: -120 * DEGREES, phi: 70 * DEGREES })`. `reorient` takes degrees,
+in the order theta, phi, gamma; an argument that is left out or null keeps what is set.
+`center` is `frameCenter`. `height` is how many units the frame shows from top to bottom and
+sets `zoom`; the perspective stays the same, while in ManimGL it goes with the height.
+
+### `SpecialThreeDScene`
+
+The 3D scene with ready-made settings of Manim CE 0.19.0 (CE's main branch no longer has it):
+
+```js
+import { SpecialThreeDScene } from "@johnhenry/ecmanim";
+
+class Demo extends SpecialThreeDScene {
+  async construct() {
+    this.setCameraToDefaultPosition();             // phi 70, theta -110 degrees
+    this.add(this.getAxes(), this.getSphere());    // radius 2, resolution [24, 48]
+    await this.moveCamera({ ...this.getDefaultCameraPosition(), zoom: 2 });
+  }
+}
+```
+
+Change the settings with the fields `threeDAxesConfig`, `sphereConfig` and
+`defaultAngledCameraPosition`, or with the constructor options of the same names.
+`getSphere({ radius: 1 })` changes one sphere. CE's `cut_axes_at_radius` and
+`low_quality_config` are not ported.
+
+## `VectorScene` and `LinearTransformationScene`
+
+```js
+import { LinearTransformationScene } from "@johnhenry/ecmanim";
+
+class Shear extends LinearTransformationScene {
+  async construct() {
+    this.addUnitSquare();                         // moves with the matrices
+    this.addTitle("A shear");
+    const v = this.addVector([2, 1]);
+    this.labelVector(v, "v");
+    await this.applyMatrix([[1, 1], [0, 1]]);
+    await this.applyInverse([[1, 1], [0, 1]]);    // back again
+    await this.applyNonlinearTransformation(([x, y]) => [x + Math.sin(y), y + Math.sin(x), 0]);
+  }
+}
+```
+
+On both scenes:
+
+- `getVectorLabel(vector, label, config)` makes a name for a vector and `labelVector()` also adds
+  it. A string is TeX, and one letter is set as a vector name. `config`: `atTip`, `direction`
+  (`"left"` or `"right"` of the vector), `rotate` (turn it with the vector), `color`,
+  `labelScaleFactor` (0.8). `getVectorLabel([x, y])` is still the column of components.
+- `getBasisVectors({ iHatColor, jHatColor })`, `addBasisVectors()` and `getBasisVectorLabels()`.
+- `await writeVectorCoordinates(vector)` writes the column of its coordinates beside the tip and
+  returns it (`integerLabels: false` for decimals). `await coordsToVector([x, y])` plays the way
+  from a column to the vector and leaves the scene as it was, unless you pass `cleanUp: false`.
+- `await showGhostMovement(vector)`: a grid of dots appears, moves by the vector and is gone.
+- `lockInFadedGrid()` puts a faded plane at the very back and returns it. In CE it goes into
+  the background of the camera instead, where `clear()` does not reach it.
+- CE's `vector_to_coords` animation is not ported: `vectorToCoords(vector)` returns the
+  coordinates.
+
+On `LinearTransformationScene`:
+
+- `getUnitSquare({ color, opacity, strokeWidth })` and `addUnitSquare()`, which puts it under
+  the vectors.
+- `addTitle(title, { scaleFactor })`: at the top edge and above everything else.
+- `applyInverse(matrix)` and `applyInverseTranspose(matrix)`. A matrix without an inverse
+  throws a `RangeError`.
+- `applyFunction(fn)` moves every point `p` to `fn(p)`; vectors stay straight.
+  `applyNonlinearTransformation(fn)` first cuts the lines of the plane in short pieces, so
+  that they bend. Both take 3 seconds unless you pass `runTime`.
+
+Unlike Manim CE's, the `add...` methods and `labelVector` have no `animate` option and return
+what they added; play an animation of the `get...` form instead, for example
+`play(new Write(this.getVectorLabel(v, "v")))`.
+
+What else can go with the matrices:
+
+- `addTransformableLabel(vector, "v")`: the label goes with its vector and becomes "L(v)".
+  `transformationName` is the "L"; `newLabel` is another text. A label from `labelVector()`
+  stays where it is.
+- `addMovingMobject(mob, target?)`: the center is transformed and the shape stays; with
+  `target` it becomes that on the way.
+- `addBackgroundMobject(...mobs)`: stays where it is, below everything that is transformed.
+- `new LinearTransformationScene({ leaveGhostVectors: true })` leaves a faded copy of the
+  vectors, their labels and the moving mobjects at every transformation, under the vectors.
+  `getGhostVectors()` has one group for each.
 
 ## `fixInFrame()` on a mobject
 
@@ -1421,7 +1650,8 @@ list, the camera and the scene clock. `restoreState()` puts all of it back:
 - **Camera.** The camera's plain fields (`frameCenter`, `frameWidth`,
   `frameHeight`, `zoom`, `rotation`, a `ThreeDCamera`'s `phi` / `theta` /
   `gamma` / `focalDistance`, and so on) and a `MovingCameraScene`'s frame
-  mobject. The camera object itself is not replaced.
+  mobject. The camera object itself is not replaced. Also whether an ambient camera rotation
+  of a `ThreeDScene` is on.
 - **Clock.** `scene.time`, `scene.frameCount` and `scene.playCount`, and the
   play, time-event and sound records made since the save are dropped. Running
   the same steps again after a restore lands on the same times and frames.
@@ -1438,8 +1668,36 @@ Limits:
   function tracks, markers and camera effects.
 - `saveState()` copies every mobject, so call it at checkpoints, not every
   frame. The copies do not use up mobject ids.
-- Not done yet (tracked in #159): `undo()` / `redo()`, named
-  `checkpoint(name)` and the Studio cell mode.
+- Not done yet (tracked in #159): the Studio cell mode.
+
+`scene.checkpoint(name)` takes a snapshot under a name, and `scene.restoreState(name)` goes
+back to it. Any number of them can exist; the same name again replaces the old one.
+
+`scene.undo()` rewinds to where the last step started: a `play()`, a `wait()` or a
+`ThreeDScene`'s `moveCamera()`. `scene.redo()` takes that back until the next step. Both return
+whether there was anything to do.
+They need a number of steps first, because each step copies every mobject:
+
+```js
+scene.undoDepth = 20;
+await scene.play(new Create(circle));
+await scene.play(circle.animate.shift(RIGHT));
+scene.undo();   // circle is back in the middle, and so is the clock
+scene.undo();   // circle is gone
+scene.redo();
+```
+
+- A `play()` that waits for an anchor (`at`) counts as two steps, the wait and the play.
+- What the animations of a step change goes back too when it is not in the scene, such as a
+  `ValueTracker`: after `undo()` of `scene.play(t.animate.setValue(2))`, `t` has its old value.
+  An object that only an updater or your own code changes cannot be found: add it to the scene.
+  `saveState()` and `checkpoint()` know no animations, so for them add a tracker to the scene.
+- What `restoreState()` does not restore otherwise, `undo()` does not either.
+- A lower `undoDepth` drops the older steps, 0 all of them, at the next step, `undo()` or `redo()`. While a file is rendered nothing is
+  remembered.
+- `undo()`, `redo()` and `restoreState()` throw during a `play()`, `wait()` or `moveCamera()`
+  that has not ended, so await it first. Only the `stopCondition` of a `wait()` may call
+  `restoreState()`.
 
 ## `TimeVaryingVectorField`
 
@@ -1487,6 +1745,50 @@ time").
 - `copy()` gives the copy its own time and its own time updater.
 - ManimGL's constructor takes a coordinate system as its second argument; here
   the second argument is the `ArrowVectorField` options.
-- Not done yet (tracked in #164): `moveAlongVectorField` and its relatives,
-  and `AnimatedStreamLines`.
+
+## Moving along a vector field
+
+ManimGL's three functions. Each adds an updater to the mobject and returns the mobject:
+
+```js
+import { moveAlongVectorField, moveSubmobjectsAlongVectorField, movePointsAlongVectorField } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y]) => [-y, x, 0];
+moveAlongVectorField(dot, swirl);               // the dot moves with velocity swirl(its center)
+moveSubmobjectsAlongVectorField(dots, swirl);   // each child of the group on its own
+movePointsAlongVectorField(square, (x, y) => [-y, x], axes); // every point: the shape changes
+this.add(dot, dots, square);
+await this.wait(3);
+```
+
+- The function of the first two gets a point `[x, y, z]`, like that of `ArrowVectorField`.
+  That of `movePointsAlongVectorField` gets and returns coordinates of the axes.
+- Each frame is one step of `velocity * dt`, as in ManimGL. A higher frame rate follows the
+  field more closely.
+- **Not seek-safe:** the place depends on every earlier frame, so seeking to a time means
+  replaying from the start.
+- Children more than a frame width or height away from the origin stop. Where the field has no
+  finite value nothing moves.
+- `mobject.clearUpdaters()` stops it.
+
+## `AnimatedStreamLines`
+
+ManimGL's stream lines that keep flowing by themselves:
+
+```js
+import { StreamLines, AnimatedStreamLines } from "@johnhenry/ecmanim";
+
+const lines = new StreamLines(([x, y]) => [-y, x, 0], { virtualTime: 2 });
+this.add(new AnimatedStreamLines(lines, { lagRange: 1 }));   // not `lines` itself
+await this.wait(4);
+```
+
+Options: `lagRange` (4: each line first waits up to that many seconds), `rateMultiple` (1, the
+speed) and `lineAnimConfig` (options of the flash of each line, default
+`{ rateFunc: linear, timeWidth: 1 }`). One run of a line takes `virtualTime / rateMultiple`
+seconds. The waits are the same on every render. The picture depends only on `elapsed`, the
+seconds it has been flowing; that is counted by an updater, so seeking means replaying.
+
+`StreamLines.startAnimation()` is Manim CE's form of the same idea. ManimGL thins the flash
+towards its ends; here it has one width.
 

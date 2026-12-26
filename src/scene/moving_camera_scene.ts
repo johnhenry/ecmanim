@@ -4,6 +4,7 @@
 // exposes `frame` + preRender(), animating this frame (scale/moveTo) pans and
 // zooms the view: `scene.play(scene.camera.frame.animate.scale(0.5).moveTo(p))`.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
 import { Rectangle } from "../mobject/geometry.ts";
@@ -118,6 +119,7 @@ export class CameraFrameTween extends Animation {
     target: Partial<FrameParams>,
     config: AnimationConfig & { path?: "linear" | "zoom" } = {},
   ) {
+    numberOptions("CameraFrameTween", target, "width", "height", "roll");
     const { path, ...animConfig } = config;
     super(frame, animConfig);
     this.target = target;

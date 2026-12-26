@@ -6,6 +6,7 @@
 // finish/getMobjectsToIntroduce/getMobjectsToRemove), so it wraps a leaf
 // Animation, an AnimationGroup, or a built Timeline identically.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import type { RateFunc } from "../core/types.ts";
@@ -49,6 +50,7 @@ export class Repeat extends Animation {
         `playback belongs in a Studio live-preview loop, not the renderable-clip contract.`,
       );
     }
+    numberOptions("Repeat", config, "repeatDelay");
     const cycleRunTime = animation.runTime;
     const repeatDelay = config.repeatDelay ?? 0;
     const totalRunTime = config.count * cycleRunTime + (config.count - 1) * repeatDelay;

@@ -74,7 +74,7 @@ class FeatureTour extends Scene {
     const springConfig = { mass: 1, damping: 6, stiffness: 90 };
     const springFps = this.fps;
     let elapsed = 0;
-    const springUpdater = (dt: number) => {
+    const springUpdater = (_dot: unknown, dt: number) => {
       elapsed += dt;
       const frame = elapsed * springFps;
       const yAtRest = spring({ frame, fps: springFps, from: restY, to: restY, config: springConfig, velocity0: 0 });
@@ -129,14 +129,8 @@ class FeatureTour extends Scene {
     await this.wait(0.4);
     await this.play(before2.diffTo(after2), { runTime: 1.0 });
     await this.wait(0.6);
-    // diffTo()'s unmatched NEW tokens (here, ", c = 0" and " + c") are real
-    // children of `after2`, individually FadeIn'd -- Scene.play() auto-adds
-    // any animation's introduced mobjects directly to the scene's top-level
-    // mobject list (Scene.ts's getMobjectsToIntroduce() handling), even
-    // though `after2` itself was never explicitly added. Confirmed directly:
-    // fading out only `before2` leaves those tokens behind as permanent,
-    // untracked scene members. Fade out `after2` too to actually clear them.
-    await this.play(new FadeOut(t), new FadeOut(before2), new FadeOut(after2), { runTime: 0.4 });
+    // The new tokens (here ", c = 0" and " + c") belong to `before2` now.
+    await this.play(new FadeOut(t), new FadeOut(before2), { runTime: 0.4 });
 
     // 7. Scene.track()/bindTrack(): a property-keyframe track wired onto a
     // mobject through the ordinary updater mechanism -- the same primitive
