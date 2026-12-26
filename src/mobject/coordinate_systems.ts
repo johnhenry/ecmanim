@@ -1571,7 +1571,12 @@ export class PolarPlane extends VGroup {
 
   _unit: number;
 
-  /** (radius, azimuth) -> world point. */
+  /**
+   * (radius, azimuth) -> the point where the plane was built: around the origin,
+   * at its first size. It does not follow a plane that was moved, scaled or
+   * turned; {@link plotPolarGraph}, {@link getArea}, {@link inputToGraphPoint},
+   * {@link getVector} and {@link getCoordinateLabels} do.
+   */
   polarToPoint(radius: number, azimuth: number): Vec3 {
     const r = radius * this._unit;
     return [r * Math.cos(azimuth), r * Math.sin(azimuth), 0];
@@ -1586,13 +1591,28 @@ export class PolarPlane extends VGroup {
   }
   pt2pr(point: number[]): [number, number] { return this.pointToPolar(point); }
 
+  /** (radius, azimuth) -> the point on the plane as it is now, read from its azimuth lines. */
+  private _pointNow(radius: number, azimuth: number): Vec3 {
+    const lines = (this.radialLines?.submobjects ?? []) as Line[];
+    if (lines.length === 0 || this.radiusMax === 0) return this.polarToPoint(radius, azimuth);
+    const turn = (2 * Math.PI) / lines.length, k = Math.max(1, Math.round(lines.length / 4));
+    const o = lines[0].getStart();
+    const along = (line: Line): Vec3 => V.scale(V.sub(line.getEnd(), o), 1 / this.radiusMax) as Vec3;
+    const a = along(lines[0]);
+    // One or two lines give no second direction: take the one a quarter turn on.
+    const [b, angle] = lines.length > 2 ? [along(lines[k]), k * turn] : [[-a[1], a[0], a[2]] as Vec3, Math.PI / 2];
+    const t = azimuth - this.azimuthOffset;
+    const onB = Math.sin(t) / Math.sin(angle), onA = Math.cos(t) - onB * Math.cos(angle);
+    return [0, 1, 2].map((i) => o[i] + radius * (onA * a[i] + onB * b[i])) as Vec3;
+  }
+
   /**
-   * An arrow from the origin to `[radius, azimuth]`, without a gap. It is not
+   * An arrow from the origin of the plane to `[radius, azimuth]`, without a gap. It is not
    * added to the plane. Differs from CE: its `get_vector` takes x and y on a
    * `PolarPlane` too.
    */
   getVector(coords: number[], config: ArrowConfig = {}): Arrow {
-    return new Arrow(this.coordsToPoint(0, 0), this.coordsToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
+    return new Arrow(this._pointNow(0, 0), this._pointNow(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
   }
 
   _build(includeLabels: boolean): void {
@@ -1643,16 +1663,19 @@ export class PolarPlane extends VGroup {
   }
 
   private _besideCircle<T extends Mobject>(label: T, theta: number, buff: number): T {
-    const at = this.polarToPoint(this.radiusMax, this._labelAngle(theta));
+    const at = this._pointNow(this.radiusMax, this._labelAngle(theta));
+    const outward = V.normalize(V.sub(at, this._pointNow(0, 0)));
     // cos(π/2) is not quite 0, and the sign alone would choose a corner of the label.
-    return label.nextTo(at, V.normalize(at).map((c) => (Math.abs(c) < 1e-9 ? 0 : c)), buff);
+    return label.nextTo(at, outward.map((c) => (Math.abs(c) < 1e-9 ? 0 : c)), buff);
   }
 
   /**
    * CE `get_coordinate_labels(r_values, a_values)`: a group of the radius labels
    * and the azimuth labels, not added to the plane. The defaults are every
    * radius step from 0, and every azimuth line; `aValues` are parts of a full
-   * turn, 0 to 1. The azimuth labels are TeX, in the units of the plane.
+   * turn, 0 to 1. The azimuth labels are TeX, in the units of the plane. They
+   * are upright and at the plane as it is now, also when it was moved, scaled or
+   * turned, and keep their size.
    */
   getCoordinateLabels(rValues?: number[] | null, aValues?: number[] | null): VGroup {
     const line = new NumberLine({
@@ -1660,23 +1683,22 @@ export class PolarPlane extends VGroup {
       labelDirection: V.DL, lineToNumberBuff: 0.1, fontSize: 0.25, ...this.radiusConfig, includeNumbers: false, rotation: 0,
     });
     const n = this.azimuthStep;
-    const radii = (rValues ?? line.getTickRange().filter((r) => r >= 0)).map((r) => line.getNumberMobject(r));
+    const radii = (rValues ?? line.getTickRange().filter((r) => r >= 0)).map((r) =>
+      line.getNumberMobject(r).shift(V.sub(this._pointNow(r, 0), line.numberToPoint(r))));
     const azimuths = (aValues ?? Array.from({ length: Math.ceil(n - 1e-9) }, (_, i) => i / n)).map((a) => {
       const label = this.azimuthUnits === "PI radians" || this.azimuthUnits === "TAU radians"
         ? this.getRadianLabel(a)
         : this._tex(this.azimuthUnits === "degrees" ? `${short(360 * a)}^{\\circ}` : this.azimuthUnits === "gradians" ? `${short(400 * a)}^{g}` : short(a), this.fontSize);
       return this._besideCircle(label, a * 2 * Math.PI, this.azimuthLabelBuff ?? 0.1);
     });
-    this.coordinateLabels = new VGroup(new VGroup(...(radii as any[])), new VGroup(...(azimuths as any[])));
-    // The plane may have been moved since it was built.
-    const spoke = this.radialLines.submobjects[0] as Line | undefined;
-    return spoke ? this.coordinateLabels.shift(spoke.getStart()) : this.coordinateLabels;
+    return (this.coordinateLabels = new VGroup(new VGroup(...(radii as any[])), new VGroup(...(azimuths as any[]))));
   }
 
   /** CE `add_coordinates(r_values, a_values)`: add {@link getCoordinateLabels}, in place of the azimuth labels there are. */
   addCoordinates(rValues?: number[] | null, aValues?: number[] | null): this {
-    if (this.coordinateLabels) this.remove(this.coordinateLabels);
-    this.remove(this.azimuthLabels);
+    // The labels there are: the plain ones, or the group this method added.
+    const old = this.submobjects.find((m) => m === this.azimuthLabels || m.submobjects.includes(this.azimuthLabels));
+    if (old) this.remove(old);
     const labels = this.getCoordinateLabels(rValues, aValues);
     this.azimuthLabels = labels.submobjects[1] as VGroup;
     return this.add(labels);
@@ -1710,7 +1732,7 @@ export class PolarPlane extends VGroup {
     const angles = Array.from({ length: Math.floor((stop - start) / step + 1e-6) + 1 }, (_, i) => start + i * step);
     if (stop - angles[angles.length - 1] > 1e-9) angles.push(stop); // so that a full turn closes
     const graph = new VMobject({ strokeColor: color, color, fillOpacity: 0 });
-    graph.setPointsAsCorners(angles.map((a) => this.polarToPoint(rFn(a), a)).filter((p) => Number.isFinite(p[0] + p[1])));
+    graph.setPointsAsCorners(angles.map((a) => this._pointNow(rFn(a), a)).filter((p) => Number.isFinite(p[0] + p[1])));
     (graph as any).underlyingFunction = rFn;
     return graph;
   }
@@ -1720,14 +1742,14 @@ export class PolarPlane extends VGroup {
     const [start, stop] = thetaRange;
     const n = Math.max(60, Math.ceil(Math.abs(stop - start) / 0.02));
     const edge = Array.from({ length: n + 1 }, (_, i) => this.inputToGraphPoint(start + ((stop - start) * i) / n, graph));
-    return new Polygon([this.polarToPoint(0, 0), ...edge], { color, fillColor: color, strokeWidth: 0, fillOpacity: opacity });
+    return new Polygon([this._pointNow(0, 0), ...edge], { color, fillColor: color, strokeWidth: 0, fillOpacity: opacity });
   }
 
   /** The point at azimuth `theta` of a graph of {@link plotPolarGraph}, or of a function r(azimuth). */
   inputToGraphPoint(theta: number, graph: any): Vec3 {
     const r = typeof graph === "function" ? graph : graph?.underlyingFunction;
     if (typeof r !== "function") throw new Error("graph has no underlyingFunction");
-    return this.polarToPoint(r(theta), theta);
+    return this._pointNow(r(theta), theta);
   }
   i2gp(theta: number, graph: any): Vec3 { return this.inputToGraphPoint(theta, graph); }
 

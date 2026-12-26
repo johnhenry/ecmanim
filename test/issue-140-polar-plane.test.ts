@@ -2,7 +2,7 @@
 // normal and graph points of ThreeDAxes, and the grid lines along one axis.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ComplexPlane, initMathTex, NumberPlane, PolarPlane, ThreeDAxes } from "../src/index.ts";
+import { ComplexPlane, initMathTex, NumberPlane, PolarPlane, ThreeDAxes, VGroup } from "../src/index.ts";
 
 await initMathTex();
 
@@ -78,6 +78,47 @@ test("plotPolarGraph and inputToGraphPoint", () => {
   near(quarter.getCenter(), [0.75, 0.75, 0]);
   assert.throws(() => p.inputToGraphPoint(0, {}), /underlyingFunction/);
   assert.throws(() => p.plotPolarGraph(() => 1, { thetaRange: [0, 1, 0] }), RangeError);
+});
+
+test("graphs, areas, vectors and labels follow a plane that was moved, scaled or turned", () => {
+  const cases: Array<[string, (p: PolarPlane) => void, (x: number, y: number) => number[]]> = [
+    ["moved", (p) => p.shift([4.8, 1, 0]), (x, y) => [x + 4.8, y + 1, 0]],
+    ["scaled", (p) => p.scale(0.5, { aboutPoint: [0, 0, 0] }), (x, y) => [x / 2, y / 2, 0]],
+    ["turned", (p) => p.rotate(Math.PI / 2, { aboutPoint: [0, 0, 0] }), (x, y) => [-y, x, 0]],
+    ["mirrored", (p) => p.stretch(-1, 0, { aboutPoint: [0, 0, 0] } as any), (x, y) => [-x, y, 0]],
+    ["all, in a group", (p) => new VGroup(new VGroup(p)).rotate(Math.PI / 2, { aboutPoint: [0, 0, 0] }).scale(0.5, { aboutPoint: [0, 0, 0] }).shift([4.8, 1, 0]), (x, y) => [-y / 2 + 4.8, x / 2 + 1, 0]],
+  ];
+  for (const azimuthStep of [1, 2, 3, 4, 20]) for (const azimuthOffset of [0, 0.3]) for (const [name, change, where] of cases) {
+    if (name === "mirrored" && azimuthStep < 3) continue; // no line shows it
+    const p = new PolarPlane({ ...base, azimuthStep, azimuthOffset });
+    change(p);
+    const at = (r: number, a: number) => where(r * Math.cos(a), r * Math.sin(a));
+    const curve = p.plotPolarGraph((a) => 1 + a / 4, { thetaRange: [0, 2, 0.5] });
+    near(curve.points[0], at(1, 0));
+    near(curve.points[curve.points.length - 1], at(1.5, 2));
+    near(p.i2gp(1, curve), at(1.25, 1));
+    const area = p.getArea(() => 2, { thetaRange: [0, Math.PI / 2] });
+    near(area.points[0], at(0, 0));
+    near(area.getCenter(), where(1, 1), 1e-3);
+    const arrow = p.getVector([1, 1]);
+    near(arrow.getStart(), at(0, 0));
+    near(arrow.getEnd(), at(1, 1));
+    // Labels stay upright, beside their place, whatever the turn.
+    const [r, a] = p.getCoordinateLabels([1, 2], [0]).submobjects as any[];
+    const gap = (m: any, q: number[]) => m.getCenter().map((c: number, i: number) => c - q[i]);
+    near(gap(r.submobjects[0], at(1, 0)), gap(r.submobjects[1], at(2, 0)), 0.03);
+    assert.ok(Math.hypot(...gap(r.submobjects[0], at(1, 0))) < 0.4, name);
+    assert.ok(Math.hypot(...gap(a.submobjects[0], at(2, azimuthOffset))) < 0.4, name);
+    near(p.polarToPoint(1, 0), [1, 0, 0]);
+  }
+});
+
+test("addCoordinates after getCoordinateLabels leaves one set of labels", () => {
+  const p = new PolarPlane({ ...base }).addCoordinates();
+  p.getCoordinateLabels();
+  p.addCoordinates();
+  assert.equal(p.submobjects.length, 3);
+  assert.ok(p.submobjects.includes(p.coordinateLabels!));
 });
 
 test("ThreeDAxes: zNormal turns the ticks of the z-axis only; graph points", () => {
