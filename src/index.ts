@@ -37,6 +37,7 @@ export * as constants from "./core/constants.ts";
 export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.ts";
 export type { CopyOptions } from "./mobject/Mobject.ts";
 export { VMobject, VGroup } from "./mobject/VMobject.ts";
+export type { RadialGradientShape } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
   Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
@@ -97,7 +98,7 @@ export {
 export type {
   VideoMetaInput, MetaSection, Chapter, ProvenanceInput, ResolvedIIIFVideo,
 } from "./metadata.ts";
-export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
+export { SVGMobject, VMobjectFromSVGPath, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
 export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.ts";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.ts";
 export type { CameraStop } from "./scene/moving_camera_scene.ts";

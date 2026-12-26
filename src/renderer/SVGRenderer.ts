@@ -11,6 +11,7 @@
 
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
+import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { Camera } from "./CanvasRenderer.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -85,6 +86,18 @@ export class SVGRenderer {
       maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
     }
     if (!isFinite(minx)) return null;
+    if (mob.gradientShape) {
+      const id = `grad${this._gradientCounter++}`;
+      const { focus, offsets } = mob.gradientShape;
+      const short = (v: number): string => String(Number(v.toPrecision(6)));
+      const stops = colors.map((c, i) =>
+        `<stop offset="${short(offsets[i] ?? 1)}" stop-color="${colorToCss(c, 1)}"${(c.a ?? 1) < 1 ? ` stop-opacity="${short(c.a)}"` : ""}/>`).join("");
+      this._gradientDefs.push(
+        `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" fx="${short(focus[0])}" fy="${short(focus[1])}" ` +
+        `gradientTransform="matrix(${radialGradientMatrix(mob.gradientShape, minx, miny, maxx, maxy).map(short).join(" ")})">${stops}</radialGradient>`,
+      );
+      return `url(#${id})`;
+    }
     const dir = mob.sheenDirection ?? [-1, 1, 0];
     const dx = dir[0];
     const dy = -(dir[1] ?? 0); // world y-up -> pixel y-down, mirroring CanvasRenderer

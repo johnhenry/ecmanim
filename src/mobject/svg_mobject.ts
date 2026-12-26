@@ -5,13 +5,15 @@
 // turned into cubic-Bezier subpaths via the shared svg_path parser; shapes
 // (rect/circle/ellipse/line/poly) are synthesized directly.
 
-import { VMobject, VGroup } from "./VMobject.ts";
+import { VMobject, VGroup, radialGradientShape } from "./VMobject.ts";
+import type { VMobjectConfig } from "./VMobject.ts";
 import { Color } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
 import { arcBezierPoints } from "../core/math/bezier.ts";
 import { Intersection } from "./boolean_ops.ts";
 import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
 import type { StrokeDash } from "../core/stroke_dash.ts";
+import { FRAME_HEIGHT } from "../core/constants.ts";
 import type { ColorLike } from "../core/types.ts";
 
 /** A parsed XML element node. */
@@ -42,6 +44,20 @@ export interface SVGMobjectConfig {
    * `viewBox`/`width`/`height` box, so its margins are kept.
    */
   fidelity?: "svg" | (string & {});
+  /**
+   * CE `should_center`. `false` leaves the drawing where the file has it,
+   * scaled about its middle, instead of at the origin. Without effect together
+   * with `point` or `fidelity: "svg"`.
+   */
+  shouldCenter?: boolean;
+  /** CE `stroke_width`: the width of every line, instead of the file's. */
+  strokeWidth?: number;
+  /**
+   * Make the lines as wide in the picture as they are in the file: their
+   * widths follow the size of the drawing. Default false: the number in the
+   * file is taken as an ecmanim stroke width. `strokeWidth` is not scaled.
+   */
+  scaleStroke?: boolean;
   [key: string]: any;
 }
 
@@ -251,13 +267,19 @@ type StyleReader = (node: XmlNode) => Record<string, string>;
 const STYLE_KEYS = [
   "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
   "fill-rule", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
-  "stop-color", "color",
+  "stop-color", "stop-opacity", "color",
 ];
 
-interface CssRule {
+/** A tag, an id and classes that one element has to have. */
+interface CssCompound {
   tag: string | null;
   id: string | null;
   classes: string[];
+}
+
+interface CssRule extends CssCompound {
+  /** What has to be above the element, the nearest last; `child` when the next one is directly inside it. */
+  above: Array<CssCompound & { child: boolean }>;
   specificity: number;
   decls: Record<string, string>;
   important: Record<string, string>;
@@ -297,9 +319,48 @@ function splitImportant(style: Record<string, string>): { decls: Record<string, 
   return { decls, important };
 }
 
+/** Selectors with more parts than this are not read. */
+const MAX_SELECTOR_PARTS = 16;
+/** How many ancestors the rules of a file can look at, all together. */
+const MAX_ANCESTOR_STEPS = 5_000_000;
+
+function parseCompound(text: string): CssCompound | null {
+  const m = /^(\*|[A-Za-z][\w-]*)?((?:[.#][\w-]+)*)$/.exec(text);
+  if (!m || m[0] === "") return null;
+  const parts = m[2].match(/[.#][\w-]+/g) ?? [];
+  const ids = parts.filter((t) => t[0] === "#").map((t) => t.slice(1));
+  if (ids.length > 1) return null;
+  return { tag: m[1] && m[1] !== "*" ? m[1] : null, id: ids[0] ?? null, classes: parts.filter((t) => t[0] === ".").map((t) => t.slice(1)) };
+}
+
+// `g.a > .b path` as its compounds, or null for a selector that is not read.
+function parseSelector(text: string): Omit<CssRule, "decls" | "important"> | null {
+  const tokens = text.replace(/>/g, " > ").trim().split(/\s+/);
+  if (tokens.length > 2 * MAX_SELECTOR_PARTS) return null;
+  const chain: Array<CssCompound & { child: boolean }> = [];
+  let expected = true; // a compound, as at the start and after ">"
+  for (const token of tokens) {
+    if (token === ">") {
+      if (expected) return null;
+      chain[chain.length - 1].child = true;
+      expected = true;
+      continue;
+    }
+    const compound = parseCompound(token);
+    if (!compound) return null;
+    chain.push({ ...compound, child: false });
+    expected = false;
+  }
+  if (expected || chain.length > MAX_SELECTOR_PARTS) return null;
+  const specificity = chain.reduce((n, c) => n + (c.id ? 1e6 : 0) + c.classes.length * 1e3 + (c.tag ? 1 : 0), 0);
+  const { child: _child, ...subject } = chain.pop()!;
+  return { ...subject, above: chain, specificity };
+}
+
 // Read the tree's <style> blocks. Only selectors made of a tag, an id and
-// classes are understood (`path`, `.a`, `#b`, `rect.a.b`, `*`, and comma lists
-// of them); a rule with a combinator, an attribute selector or a pseudo-class
+// classes are understood (`path`, `.a`, `#b`, `rect.a.b`, `*`), also one inside
+// another (`.a .b`, `.a > .b`), and comma lists of them; a rule with a sibling
+// combinator, an attribute selector or a pseudo-class
 // is skipped, and so is everything inside an at-rule such as @media. Returned
 // in cascade order: by specificity, then by position.
 function collectCssRules(root: XmlNode): CssRule[] {
@@ -333,23 +394,50 @@ function collectCssRules(root: XmlNode): CssRule[] {
     if (prelude.startsWith("@") || body.includes("{")) continue;
     const { decls, important } = splitImportant(parseStyleString(body));
     for (const selector of prelude.split(",")) {
-      const m = /^(\*|[A-Za-z][\w-]*)?((?:[.#][\w-]+)*)$/.exec(selector.trim());
-      if (!m || m[0] === "") continue;
-      const parts = m[2].match(/[.#][\w-]+/g) ?? [];
-      const ids = parts.filter((t) => t[0] === "#").map((t) => t.slice(1));
-      const classes = parts.filter((t) => t[0] === ".").map((t) => t.slice(1));
-      if (ids.length > 1) continue;
-      const tag = m[1] && m[1] !== "*" ? m[1] : null;
-      rules.push({
-        tag, id: ids[0] ?? null, classes, decls, important,
-        specificity: ids.length * 1e6 + classes.length * 1e3 + (tag ? 1 : 0),
-      });
+      const parsed = parseSelector(selector);
+      if (parsed) rules.push({ ...parsed, decls, important });
     }
   }
   return rules.sort((a, b) => a.specificity - b.specificity); // stable: ties keep file order
 }
 
-function makeStyleReader(rules: CssRule[]): StyleReader {
+const isMatch = (c: CssCompound, node: XmlNode): boolean => {
+  const attrs = node.attrs || {};
+  if ((c.tag !== null && c.tag !== node.tag) || (c.id !== null && c.id !== attrs.id)) return false;
+  if (c.classes.length === 0) return true;
+  const classes = attrs.class ? attrs.class.split(/\s+/) : [];
+  return c.classes.every((name) => classes.includes(name));
+};
+
+function makeStyleReader(rules: CssRule[], root: XmlNode): StyleReader {
+  const parents = new Map<XmlNode, XmlNode>();
+  if (rules.some((r) => r.above.length > 0)) {
+    const visit = (node: XmlNode) => { for (const child of node.children || []) { parents.set(child, node); visit(child); } };
+    visit(root);
+  }
+  let steps = 0;
+  // Walk up once. `open[k]`: everything after above[k] has been found, so an
+  // element may be matched against it; a child combinator asks for the next one up.
+  const isInside = (rule: CssRule, node: XmlNode): boolean => {
+    const { above } = rule;
+    if (above.length === 0) return true;
+    let open = above.map((_, k) => k === above.length - 1);
+    for (let at = parents.get(node); at; at = parents.get(at)) {
+      if (++steps > MAX_ANCESTOR_STEPS) {
+        if (steps === MAX_ANCESTOR_STEPS + 1) console.warn("[ecmanim] SVGMobject: the nested selectors of the file's <style> take too long; the rest of them are ignored.");
+        return false;
+      }
+      const next = above.map((c, k) => open[k] && !c.child); // still looked for further up
+      for (let k = 0; k < above.length; k++) {
+        if (!open[k] || !isMatch(above[k], at)) continue;
+        if (k === 0) return true;
+        next[k - 1] = true;
+      }
+      open = next;
+      if (!open.includes(true)) return false;
+    }
+    return false;
+  };
   return (node) => {
     const attrs = node.attrs || {};
     const props: Record<string, string> = {};
@@ -361,7 +449,8 @@ function makeStyleReader(rules: CssRule[]): StyleReader {
     const matching = rules.filter((r) =>
       (r.tag === null || r.tag === node.tag)
       && (r.id === null || r.id === attrs.id)
-      && r.classes.every((c) => classes.includes(c)));
+      && r.classes.every((c) => classes.includes(c))
+      && isInside(r, node));
     for (const r of matching) layer(r.decls);
     const inline = splitImportant(attrs.style ? parseStyleString(attrs.style) : {});
     layer(inline.decls);
@@ -619,6 +708,68 @@ function resolveGradientFill(
   return { colors, direction: [dx, -dy] };
 }
 
+// `fill: url(#id)` to a <radialGradient>: its colors, and its circle as a
+// matrix from the unit circle to the coordinates the shape was written in.
+// Attributes and stops that it does not have come from the gradient its `href`
+// names. Outside the circle the last color goes on (`spreadMethod="pad"`), also
+// when the file asks for another one, and `fr` is not read.
+function resolveRadialFill(
+  fillTok: string,
+  defs: Map<string, XmlNode>,
+  subpaths: number[][][],
+  userSpace: Viewport | null,
+  styleOf: StyleReader,
+): { colors: Color[]; offsets: number[]; matrix: Affine; focus: number[] } | null {
+  const match = /^url\(\s*["']?#([^)"']+?)["']?\s*\)/.exec(fillTok.trim());
+  let node = match ? defs.get(match[1]) : undefined;
+  if (!node || node.tag !== "radialGradient") return null;
+  const attrs: Record<string, string> = {};
+  let stops: XmlNode[] = [];
+  for (const seen = new Set<XmlNode>(); node && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
+    seen.add(node);
+    for (const [k, v] of Object.entries(node.attrs)) if (!(k in attrs)) attrs[k] = v;
+    if (stops.length === 0) stops = (node.children || []).filter((c) => c.tag === "stop");
+    const href: string = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
+    node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
+  }
+  if (stops.length === 0) return null;
+  const inUserSpace = attrs.gradientUnits === "userSpaceOnUse";
+  const size = inUserSpace ? userSpace ?? { width: 0, height: 0 } : { width: 1, height: 1 };
+  const read = (v: string | undefined, whole: number, d: number): number =>
+    v == null ? d : v.trim().endsWith("%") ? (num(v) / 100) * whole : num(v, d);
+  const cx = read(attrs.cx, size.width, size.width / 2), cy = read(attrs.cy, size.height, size.height / 2);
+  const diagonal = Math.hypot(size.width, size.height) / Math.SQRT2;
+  const r = read(attrs.r, diagonal, diagonal / 2);
+  if (!(r > 0)) return null;
+  const fx = read(attrs.fx, size.width, cx), fy = read(attrs.fy, size.height, cy);
+  let matrix: Affine = compose(attrs.gradientTransform ? parseTransform(attrs.gradientTransform) : (IDENTITY.slice() as Affine), [r, 0, 0, r, cx, cy]);
+  if (!inUserSpace) {
+    const [minX, minY, maxX, maxY] = boundsOf(subpaths);
+    if (!(maxX > minX && maxY > minY)) return null;
+    matrix = compose([maxX - minX, 0, 0, maxY - minY, minX, minY], matrix);
+  }
+  const colors = stops.map((stop) => {
+    const c = parseStopColor(stop, styleOf);
+    const alpha = Number(styleOf(stop)["stop-opacity"] ?? 1);
+    return new Color(c.r, c.g, c.b, c.a * (Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1));
+  });
+  return { colors, offsets: stops.map((stop) => pctOrFrac(stop.attrs.offset, 0)), matrix, focus: [(fx - cx) / r, (fy - cy) / r] };
+}
+
+/** `[minX, minY, maxX, maxY]` of all points. */
+function boundsOf(subpaths: number[][][]): [number, number, number, number] {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const sp of subpaths) {
+    for (const p of sp) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+  }
+  return [minX, minY, maxX, maxY];
+}
+
 // The element a <use> points at: `href`, or the older `xlink:href`, to an id
 // in the same document.
 function useTarget(node: XmlNode, defs: Map<string, XmlNode>): XmlNode | null {
@@ -726,7 +877,7 @@ export class SVGMobject extends VGroup {
     this.config = config;
     const tree = parseXML(String(svgString));
     const defs = collectDefs(tree);
-    const styleOf = makeStyleReader(collectCssRules(tree));
+    const styleOf = makeStyleReader(collectCssRules(tree), tree);
     const specDefaults = config.fidelity === "svg";
     const viewBox = parseViewBox(tree.attrs?.viewBox);
     const rootWidth = absoluteLength(tree.attrs?.width), rootHeight = absoluteLength(tree.attrs?.height);
@@ -741,6 +892,8 @@ export class SVGMobject extends VGroup {
     const overrideStroke = config.strokeColor ?? null;
 
     const mobs: VMobject[] = [];
+    // How much the transforms in the file enlarge a shape.
+    const fileScale = new Map<VMobject, number>();
 
     // Depth-first walk accumulating transform (parent->child), style, and the
     // nearest id (an element's own id wins over an inherited <g id>).
@@ -790,8 +943,9 @@ export class SVGMobject extends VGroup {
           // stroke/opacity normally, then layer the gradient's colors on top
           // (config-level overrideFill still wins over an SVG-authored fill,
           // gradient or otherwise -- matching the existing override contract).
+          const radial = !gradient && style.fill ? resolveRadialFill(style.fill, defs, subpaths, userSpace, styleOf) : null;
           let styleForResolve = style;
-          if (gradient) { const { fill: _fill, ...rest } = style; styleForResolve = rest; }
+          if (gradient || radial) { const { fill: _fill, ...rest } = style; styleForResolve = rest; }
           const s = resolveStyle(styleForResolve, overrideFill, overrideStroke, specDefaults ? 1 : 4);
           mob.fillColor = s.fillColor;
           mob.fillOpacity = s.fillOpacity;
@@ -802,6 +956,10 @@ export class SVGMobject extends VGroup {
             mob.fillColor = gradient.colors[0];
             mob.gradientColors = gradient.colors;
             mob.sheenDirection = gradient.direction;
+          }
+          if (radial && overrideFill == null) {
+            mob.fillColor = radial.colors[0];
+            mob.gradientColors = radial.colors;
           }
           const fillRule = keyword(style["fill-rule"], ["nonzero", "evenodd"]) ?? (specDefaults ? "nonzero" : undefined);
           if (fillRule) mob.fillRule = fillRule;
@@ -815,6 +973,14 @@ export class SVGMobject extends VGroup {
             }
           }
           // Set on the final mobject: clipping builds a new one.
+          if (radial && overrideFill == null) {
+            const [minX, minY, maxX, maxY] = boundsOf([mob.points]);
+            // From the file's coordinates to parts of the box, and y up.
+            const w = maxX - minX || 1, h = maxY - minY || 1;
+            const toBox = compose([1 / w, 0, 0, -1 / h, -minX / w, maxY / h], compose(m, radial.matrix));
+            mob.gradientShape = radialGradientShape(toBox, radial.focus, radial.offsets);
+          }
+          if (config.strokeWidth != null) mob.strokeWidth = config.strokeWidth;
           // Round caps would fill the gaps between dashes, so dashes have SVG's own.
           const gaps = dash?.pattern.some((v, i) => i % 2 === 1 && v > 0);
           const cap = keyword(style["stroke-linecap"], ["butt", "round", "square"]) ?? (specDefaults || gaps ? "butt" : undefined);
@@ -827,6 +993,7 @@ export class SVGMobject extends VGroup {
           if (dash) mob.strokeDash = dash;
           if (mob.points.length) {
             mobs.push(mob);
+            if (config.scaleStroke) fileScale.set(mob, Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
             // Record on the FINAL mob (applyClipPath may have replaced it).
             if (effectiveId) {
               const list = this.ids.get(effectiveId) ?? [];
@@ -942,11 +1109,18 @@ export class SVGMobject extends VGroup {
     }
     if (minX <= maxX) this.sourceBounds = { minX, minY, maxX, maxY };
 
+    // An ecmanim stroke width is a pixel of a picture 1080 high.
+    const scaleStrokes = (scale: number): void => {
+      if (!config.scaleStroke || config.strokeWidth != null) return;
+      for (const mob of mobs) mob.strokeWidth *= fileScale.get(mob)! * scale * (1080 / FRAME_HEIGHT);
+    };
+
     if (specDefaults && viewport) {
       // Fit the document's box, not its shapes: y-down user space -> viewport
       // -> world, with the box centred on `point`.
       const fit = viewBox ? viewBoxTransform(viewBox, viewport, tree.attrs.preserveAspectRatio) : IDENTITY;
       const scale = config.width != null ? config.width / viewport.width : (config.height ?? 2) / viewport.height;
+      scaleStrokes(fit[0] * scale);
       const c = config.point ?? [0, 0, 0];
       this.applyToPoints((p) => {
         const [x, y] = applyAffine(fit, p[0], p[1]);
@@ -960,6 +1134,7 @@ export class SVGMobject extends VGroup {
     this.applyToPoints((p) => [p[0], -p[1], p[2]]);
 
     // Size to world units (preserve aspect) and place.
+    const before = Math.hypot(this.getWidth(), this.getHeight());
     if (config.width != null && this.getWidth() > 1e-9) {
       this.setWidth(config.width);
     } else {
@@ -968,8 +1143,10 @@ export class SVGMobject extends VGroup {
       else if (this.getWidth() > 1e-9) this.setWidth(h);
     }
 
+    if (before > 1e-9) scaleStrokes(Math.hypot(this.getWidth(), this.getHeight()) / before);
+
     if (config.point) this.moveTo(config.point);
-    else this.center();
+    else if (config.shouldCenter !== false) this.center();
   }
 
   hasId(id: string): boolean {
@@ -989,6 +1166,30 @@ export class SVGMobject extends VGroup {
     const group = new VGroup();
     for (const mob of list) group.submobjects.push(mob); // as in the constructor: may be too many to spread
     return group;
+  }
+}
+
+/**
+ * CE `VMobjectFromSVGPath`: one mobject from the `d` of an SVG `<path>`, with
+ * the numbers as they are. SVG's y axis points down, so what `SVGMobject`
+ * shows upright is upside down here; `flip([1, 0, 0])` turns it over.
+ *
+ * ```ts
+ * new VMobjectFromSVGPath("M 0 0 L 2 0 L 1 2 Z", { color: BLUE, fillOpacity: 1 });
+ * ```
+ */
+export class VMobjectFromSVGPath extends VMobject {
+  /** The path it was made from. */
+  readonly pathData: string;
+
+  constructor(pathData: string, config: VMobjectConfig = {}) {
+    super(config);
+    this.pathData = String(pathData);
+    for (const subpath of parsePathToSubpaths(this.pathData)) {
+      if (subpath.length === 0) continue;
+      this.subpathStarts.push(this.points.length);
+      for (const p of subpath) this.points.push([p[0], p[1], 0]);
+    }
   }
 }
 

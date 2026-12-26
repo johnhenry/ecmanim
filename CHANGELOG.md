@@ -29,6 +29,19 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `VMobject.setRadialGradient(colors, { center, radius, focus, offsets })` for Canvas and SVG output (#152).
+- `SVGMobject` options `shouldCenter`, `strokeWidth` and `scaleStroke`, and `VMobjectFromSVGPath` from CE (#152).
+
+### Changed (breaking)
+
+- `SVGMobject` of a file with a `<radialGradient>` or with `<style>` rules such as `.a .b` looks different (#152): the file's own colours come instead of black or the default. See Fixed.
+
+### Fixed
+
+- `SVGMobject` draws `<radialGradient>` fills, which came out black, and applies `<style>` rules for elements inside others (`.a .b`, `.a > .b`), which were skipped (#152). Pictures of files that have these change.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

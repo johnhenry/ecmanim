@@ -213,6 +213,7 @@ function extraPaint(m: any, print: Fingerprinter): string {
   if (m.zIndex) parts.push(`z${m.zIndex}`);
   if (m.fillRule) parts.push(`rule:${m.fillRule}`);
   if (m.gradientColors?.length) parts.push(`gradient:${m.gradientColors.map(colorText).join(",")}`);
+  if (m.gradientShape && m.gradientColors?.length) parts.push(`radial:${print.value(m.gradientShape)}:${m.gradientColors.map((c: any) => round(c?.a, 1)).join(",")}`);
   if (m.sheenFactor) parts.push(`sheen:${round(m.sheenFactor)}`);
   if ((m.sheenFactor || m.gradientColors?.length) && m.sheenDirection) parts.push(`dir:${print.value(m.sheenDirection)}`);
   if (m.effects?.length) parts.push(`effects:${print.value(m.effects)}`);
