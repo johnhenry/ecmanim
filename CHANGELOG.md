@@ -46,6 +46,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `new Rotate(a, { angle: PI })` rotates (#387), as `Rotate(a, angle=PI)` in Manim CE. It gave NaN points, so the mobject was gone and the video black, without an error. The other options can stand in the same object, and without an angle it is `PI`. Also by name now, which is what `py2ts` writes for a Python keyword: `ScaleInPlace(a, { scaleFactor })`, `ChangeDecimalToValue(d, { targetNumber })`, `CountInFrom(d, { sourceNumber })`, `rotate({ angle, axis, aboutPoint })`, `rotateAboutOrigin({ angle })`, `scale({ scaleFactor })`, `setX({ x })`, `setWidth({ width })`, `scaleToFitWidth({ width })` and the same for the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `toEdge(UP, { buff })`, `toCorner`, `alignOnBorder`, `setAngle({ angle })` and `setLength({ length })` of a line, and `rate` of `alwaysShift` and `alwaysRotate`.
+- In a file from `record({ audio: true })` a sound starts with its picture, however slow the page is (#380). A sound added ahead of time (`addSound(file, { timeOffset })`) came too early on a page that could not draw every frame in time, by seconds in a long scene. A new sound that comes while another is playing is no longer cut at its start there.
 
 ## 0.22.2 — 2026-12-26
 

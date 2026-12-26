@@ -354,8 +354,11 @@ recordings are as before.
   clip that had to be waited for starts after a pause of about 0.1 s. Heavy
   work in `construct()` that blocks the page is not left out: it is a still
   picture in the file, and the next sound starts after it.
-  Sound and picture are within about a tenth of a second of each other; use
-  `recordMp4()` where they must match exactly.
+  A sound starts within about a tenth of a second of its picture, also on a page
+  that is too slow to draw every frame in time: the picture then takes longer, and
+  the sound waits for it. A sound that is playing meanwhile, such as music, goes
+  on, so by then it is ahead of the scene. Use `recordMp4()` where sound and
+  picture must match exactly or the page is slow.
 - **GIF, APNG and ZIP** have no sound; `audio` does nothing there.
 - A sound that cannot be loaded or decoded fails the recording with its URL. A
   sound from another origin needs CORS headers.
