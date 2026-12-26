@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

@@ -5,6 +5,7 @@
 import { VMobject, VGroup } from "./VMobject.ts";
 import * as V from "../core/math/vector.ts";
 import { Line, DashedLine, Arrow, Dot, Circle, Polygon, Rectangle } from "./geometry.ts";
+import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { MathTex } from "./mathtex.ts";
 import { RasterDecimalNumber } from "./value_tracker.ts";
@@ -1386,6 +1387,11 @@ export class NumberPlane extends Axes {
     if (this.fadedLines.submobjects.length) this.submobjects = [this.fadedLines, ...this.submobjects];
   }
 
+  /** CE `get_vector(coords)`: an arrow from the origin of the plane to `coords`, without a gap. It is not added to the plane. */
+  getVector(coords: number[], config: ArrowConfig = {}): Arrow {
+    return new Arrow(this.coordsToPoint(0, 0), this.coordsToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
+  }
+
   /** CE `_get_lines_parallel_to_axis`: `ratio - 1` lines inside every grid step. */
   private _buildFadedLines(style: NonNullable<NumberPlaneConfig["fadedLineStyle"]>): VGroup {
     const group = new VGroup();
@@ -1514,6 +1520,11 @@ export class PolarPlane extends VGroup {
     return [r, Math.atan2(point[1], point[0])];
   }
   pt2pr(point: number[]): [number, number] { return this.pointToPolar(point); }
+
+  /** CE `get_vector(coords)`: an arrow from the origin to `[radius, azimuth]`, without a gap. It is not added to the plane. */
+  getVector(coords: number[], config: ArrowConfig = {}): Arrow {
+    return new Arrow(this.coordsToPoint(0, 0), this.coordsToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
+  }
 
   _build(includeLabels: boolean): void {
     // Concentric circles.

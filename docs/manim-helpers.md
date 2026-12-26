@@ -781,6 +781,19 @@ const wave = axes.bindGraphToFunc(axes.plot(Math.sin), (x) => Math.sin(a.getValu
 the grid lines' colour, half their width and half their opacity. The lines are in
 `plane.fadedLines`.
 
+## Vectors on a plane, curves on `ThreeDAxes`
+
+```js
+plane.getVector([2, 1], { color: "#FFFF00" });       // an Arrow from the plane's origin
+polarPlane.getVector([2, Math.PI / 4]);              // [radius, azimuth]
+
+const axes = new ThreeDAxes();
+axes.plotParametricCurve((t) => [Math.cos(t), Math.sin(t), t / 4], { tRange: [0, 4 * Math.PI, 0.05] });
+axes.plot((x) => Math.sin(x), { xRange: [-3, 3] });  // y = f(x), in the xy-plane
+```
+
+All of them return the mobject without adding it. For z = f(x, y) use `axes.plotSurface()`.
+
 ## ComplexPlane
 
 `getCoordinateLabels(...numbers)` returns the labels `addCoordinates(...numbers)` would
