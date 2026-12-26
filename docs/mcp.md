@@ -17,11 +17,11 @@ subcommand loads them (it prints the install command when they are missing).
 
 ```bash
 npm install @johnhenry/ecmanim @modelcontextprotocol/server zod
-npx ecmanim mcp --project .
+npx -p @johnhenry/ecmanim ecmanim mcp --project .
 ```
 
 ```json
-{ "mcpServers": { "ecmanim": { "command": "npx", "args": ["ecmanim", "mcp", "--project", "."] } } }
+{ "mcpServers": { "ecmanim": { "command": "npx", "args": ["-y", "-p", "@johnhenry/ecmanim", "ecmanim", "mcp", "--project", "."] } } }
 ```
 
 | Flag or variable | Meaning |
