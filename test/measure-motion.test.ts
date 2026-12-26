@@ -98,9 +98,11 @@ test("sequential, seeked and segmented runs report the same frames", async () =>
   // Segmented: a backend that skips every segment (counts frames, draws none) sees the same problems.
   const seg = await inspectMotion(null, { sceneFactory: () => { const s = sweep(30).factory(); s.onSegment = () => ({ skip: true }); return s; } });
   assert.deepEqual(overlaps(seg).map((x: any) => [x.check, x.first.frame, x.last.frame, x.worst.frame]), overlaps(seq).map((x: any) => [x.check, x.first.frame, x.last.frame, x.worst.frame]));
-  // Repeated runs are identical.
-  const again = await inspectMotion(null, { sceneFactory: fx.factory });
-  assert.equal(JSON.stringify(again), JSON.stringify(seq));
+  // Repeated runs are identical. Each has its own texts: moving the same ones back leaves a rounding
+  // remainder. So their ids differ, and the reports are compared with names in their place.
+  const report = (r: any, { a, b }: { a: Text; b: Text }) => JSON.stringify(r).replaceAll(mobjectId(a), "Static").replaceAll(mobjectId(b), "Mover");
+  const second = sweep(30);
+  assert.equal(report(await inspectMotion(null, { sceneFactory: second.factory }), second), report(seq, fx));
 });
 
 test("scoped exemptions separate intentional overlaps from passes", async () => {
