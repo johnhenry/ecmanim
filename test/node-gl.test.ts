@@ -8,6 +8,8 @@
 //     is reachable, but is expected to PASS (produce a nonzero video) when one
 //     is. We prefer t.skip(reason) over hard failure for environment gaps,
 //     EXCEPT we assert real success once CDP + a build are both available.
+//     In CI the browser-measure job starts that Chrome, and there a missing
+//     endpoint is a failure (ECMANIM_REQUIRE_BROWSER).
 
 /// <reference types="node" />
 import { test } from "node:test";
@@ -162,7 +164,9 @@ test("probeCDP returns false for an unreachable endpoint", async () => {
 test("renderGL produces a nonzero video via headless Chrome (WebGL)", { timeout: 240_000 }, async (t) => {
   const up = await probeCDP(CDP_URL);
   if (!up) {
-    t.skip(`no CDP endpoint reachable at ${CDP_URL}`);
+    const reason = `no CDP endpoint reachable at ${CDP_URL}`;
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(reason);
+    t.skip(reason);
     return;
   }
 
@@ -207,8 +211,7 @@ test("renderGL produces a nonzero video via headless Chrome (WebGL)", { timeout:
   try {
     // The GL path drives a shared headless-Chrome service and is CPU-heavy
     // (software rasterization). Under Node's concurrent test-file execution it
-    // can transiently time out, so retry once; only if it still fails do we skip
-    // (rather than fail the whole suite on an infrastructure hiccup).
+    // can transiently time out, so try twice. Failing both times is a fault.
     let res: Awaited<ReturnType<typeof renderGL>> | undefined;
     let lastErr: any;
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -230,10 +233,7 @@ test("renderGL produces a nonzero video via headless Chrome (WebGL)", { timeout:
         if (attempt < 2) await new Promise((r) => setTimeout(r, 2000));
       }
     }
-    if (!res) {
-      t.skip(`renderGL transient failure under load after retry: ${lastErr?.message ?? lastErr}`);
-      return;
-    }
+    if (!res) throw lastErr;
 
     assert.equal(res.renderer, "gl");
     assert.equal(res.format, "webm");
@@ -275,7 +275,9 @@ test("renderGL produces a nonzero video via headless Chrome (WebGL)", { timeout:
 test("renderGL with postProcessing (bloom) produces nonzero video", { timeout: 240_000 }, async (t) => {
   const up = await probeCDP(CDP_URL);
   if (!up) {
-    t.skip(`no CDP endpoint reachable at ${CDP_URL}`);
+    const reason = `no CDP endpoint reachable at ${CDP_URL}`;
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(reason);
+    t.skip(reason);
     return;
   }
   const bundle = join(PROJECT_ROOT, "dist", "browser-three.js");
@@ -313,8 +315,8 @@ test("renderGL with postProcessing (bloom) produces nonzero video", { timeout: 2
       // bug in browser-three's record()). Real sub-second low-quality
       // captures are several KB. Under full-suite load the shared headless
       // Chrome can also transiently emit truncated captures, so a too-small
-      // file counts as a failed ATTEMPT (retried, then skipped) rather than
-      // an instant failure -- but a healthy run must clear the floor.
+      // file counts as a failed ATTEMPT (retried once) rather than an instant
+      // failure -- but a healthy run must clear the floor.
       const MIN_REAL_CAPTURE_BYTES = 1000;
       let ok = false, lastErr: any;
       for (let attempt = 1; attempt <= 2 && !ok; attempt++) {
@@ -338,10 +340,7 @@ test("renderGL with postProcessing (bloom) produces nonzero video", { timeout: 2
         }
         if (!ok && attempt < 2) await new Promise((r) => setTimeout(r, 2000));
       }
-      if (!ok) {
-        t.skip(`renderGL(${label}) transient failure under load after retry: ${lastErr?.message ?? lastErr}`);
-        return;
-      }
+      if (!ok) assert.fail(`renderGL(${label}) failed twice: ${lastErr?.message ?? lastErr}`);
     }
   } finally {
     rmSync(fixtureDir, { recursive: true, force: true });

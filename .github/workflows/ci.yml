@@ -142,7 +142,25 @@ jobs:
       - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
         env:
           ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts test/browser-record-audio.test.ts test/issue-379-end-of-recording.test.ts test/issue-380-sound-with-picture.test.ts
+        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts test/browser-record-audio.test.ts test/issue-379-end-of-recording.test.ts test/issue-380-sound-with-picture.test.ts test/load-video-browser.test.ts
+
+      # renderGL drives a Chrome that is already running, through its debugging port.
+      - name: renderGL in headless Chrome
+        env:
+          ECMANIM_REQUIRE_BROWSER: "1"
+          MANIM_CDP_URL: http://127.0.0.1:9222
+        run: |
+          npm run build
+          chrome=$(node -p "require('playwright-core').chromium.executablePath()")
+          "$chrome" --headless=new --no-sandbox --enable-unsafe-swiftshader --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
+          for i in $(seq 30); do curl -sf "$MANIM_CDP_URL/json/version" && break; sleep 1; done
+          node --test --test-concurrency=1 test/node-gl.test.ts test/node-gl-webcodecs.test.ts || { tail -50 "$RUNNER_TEMP/chrome.log"; exit 1; }
+
+      # Last, so that the tests above are drawn with the fonts they always had.
+      - name: Noto Sans digits
+        run: |
+          sudo apt-get install -y fonts-noto-core
+          ECMANIM_TEST_NOTO_SANS=/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf node --test test/text-glyph-nonfinite.test.ts
 
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
