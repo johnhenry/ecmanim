@@ -840,6 +840,32 @@ axes.plot((x) => Math.sin(x), { xRange: [-3, 3] });  // y = f(x), in the xy-plan
 ```
 
 All of them return the mobject without adding it. For z = f(x, y) use `axes.plotSurface()`.
+`axes.inputToGraphPoint(x, graph)` (`i2gp`) is the point of a graph of `plot` at `x`. The option
+`zNormal: [0, -1, 0]` lays the ticks of the z-axis along x, as in Manim CE; without it they lie
+along y. ManimGL's `plane.getLinesParallelToAxis(axis1, axis2)` builds the grid lines along one
+axis again, and those between them, as two groups.
+
+## PolarPlane
+
+```js
+const plane = new PolarPlane({ size: 6, radiusMax: 3, azimuthStep: 12 }).addCoordinates();
+const rose = plane.plotPolarGraph((a) => 2 * Math.sin(3 * a));
+const tip = plane.i2gp(Math.PI / 6, rose);
+const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
+```
+
+- `addCoordinates(rValues, aValues)` writes the radii along the axis to the right, and the
+  azimuths as TeX around the circle, in place of the plain ones a new plane has. `aValues` are
+  parts of a full turn. `getCoordinateLabels()` returns the same two groups without adding them.
+  `getRadianLabel(0.25)` is the label for a quarter turn.
+- `azimuthUnits` chooses what is written. `azimuthCompactFraction: false` puts π behind the
+  fraction. `azimuthLabelBuff` is the gap to the circle, and `radiusConfig` has `NumberLine`
+  options for the radii.
+- `azimuthOffset` (radians) and `azimuthDirection: "CW"` turn the lines and the labels. As in
+  Manim CE they do not change `polarToPoint()` and the graphs.
+- The graph, area, vector and label methods work on the plane as it is when you call them, also
+  after it was moved, scaled or turned. `polarToPoint()` does not: it gives points around the
+  origin of the scene, at the plane's first size.
 
 ## ComplexPlane
 

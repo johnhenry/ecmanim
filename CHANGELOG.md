@@ -39,6 +39,7 @@ compatibility rules" section of `AGENTS.md`.
 - `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
 - `Slider` from ManimGL (#164): a number line whose tip and number follow a `ValueTracker`.
 - Also from CE's vector scenes (#145): `writeVectorCoordinates`, `coordsToVector`, `showGhostMovement`, `lockInFadedGrid`, `positionXCoordinate` and `positionYCoordinate` on `VectorScene`; `addBackgroundMobject`, `addMovingMobject`, `addTransformableLabel`, `getPieceMovement`, `getGhostVectors` and the option `leaveGhostVectors` on `LinearTransformationScene`.
+- On `PolarPlane` (#140): the options `azimuthOffset`, `azimuthDirection`, `azimuthCompactFraction`, `azimuthLabelBuff` and `radiusConfig`, and `getCoordinateLabels`, `addCoordinates`, `getRadianLabel`, `plotPolarGraph`, `getArea` and `inputToGraphPoint`. Also the option `zNormal` and `inputToGraphPoint` on `ThreeDAxes`, and ManimGL's `getLinesParallelToAxis` on `NumberPlane`.
 
 ### Changed (breaking)
 
