@@ -157,7 +157,7 @@ ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--w
 
 Prints the resolved default config as JSON (defaults < loaded config file <
 overrides). `--write` saves it to `manim.config.json` in the current directory
-instead of printing.
+instead of printing; give it to `render` with `-c manim.config.json`.
 
 ---
 
@@ -290,8 +290,9 @@ exposing the coordinator beyond loopback.
 
 ## Config file format
 
-`render` and `cfg` can load a `manim.config.{js,mjs,json}` (auto-discovered in the
-cwd, or an explicit `--config <file>`). It feeds the **middle layer** of a
+`render` and `cfg` load the file you give with `--config <file>` (`-c`). A file
+in the current folder is not loaded by itself, whatever its name; in code,
+`loadConfigFile()` without a path takes `manim.config.{js,mjs,json}` from there. It feeds the **middle layer** of a
 three-tier config (hard-coded defaults < config file < CLI/per-call overrides).
 
 A JSON file is the settings object directly; a JS/MJS module may `export default`
@@ -336,7 +337,11 @@ The format does not follow the name in `-o`: with `"format": "gif"` in the file,
 `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer`, a
 value of the wrong type stops the render with an error that names the key, and
 so does an unknown `renderer`. A value that is not used, because an option
-overrides it, is not checked. The same holds for `config` in code.
+overrides it, is not checked. The same holds for `config` in code. On the command
+line, `pixelWidth`, `pixelHeight` and `fps` are checked too.
+
+A given `-q` replaces `quality`, `pixelWidth`, `pixelHeight` and `fps` of the file
+together. `-r` replaces the size only, and `--fps` the frame rate only.
 
 A given `-n` replaces `from_animation_number` and `upto_animation_number`
 together.

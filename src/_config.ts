@@ -222,6 +222,9 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
 
 /** What a render takes from `config`, checked. */
 export interface RenderConfig {
+  pixelWidth: number;
+  pixelHeight: number;
+  fps: number;
   format: string;
   transparent: boolean;
   save_last_frame: boolean;
@@ -245,7 +248,12 @@ export function renderConfig(): RenderConfig {
     throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
   };
   const flag = (key: string): boolean => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
+  const pixels = (key: "pixelWidth" | "pixelHeight"): number =>
+    read(key, "a whole number of pixels from 1", (v) => Number.isInteger(v) && v > 0) ?? DEFAULTS[key];
   return {
+    get pixelWidth() { return pixels("pixelWidth"); },
+    get pixelHeight() { return pixels("pixelHeight"); },
+    get fps() { return read("fps", "a number above 0", (v) => Number.isFinite(v) && v > 0) ?? DEFAULTS.fps; },
     get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
     get transparent() { return flag("transparent"); },
     get save_last_frame() { return flag("save_last_frame"); },

@@ -32,6 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Changed
 
 - `ecmanim render` follows `transparent`, `format`, `save_last_frame`, `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer` of the config file (#343). They did nothing. `render()` and `renderParallel()` follow the first five from `config` too. An option you give still wins. A value of the wrong type and an unknown `renderer` are an error that names the key; see "Config file format" in `docs/cli.md`.
+- `ecmanim render` follows `quality`, `pixelWidth`, `pixelHeight` and `fps` of the config file (#351). They did nothing: without `-q` the video was 1280x720 at 30 fps. `-q`, `-r` and `--fps` still win, and without a config file nothing changes, also for a scene with a size of its own.
 
 ### Changed (breaking)
 
@@ -41,6 +42,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`. An `A.mov` that is there already is replaced, and an old `A.webm` stays. `ecmanim render` prints a note when the file has another name than the one given with `-o`.
+- `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
 
 ## 0.21.1 — 2026-12-25
 
