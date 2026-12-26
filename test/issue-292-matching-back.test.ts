@@ -209,7 +209,7 @@ test("backwards, or there and back, the step before is not held at its end", () 
   }
 });
 
-test("a function that is called per frame gets one more call when a matching step begins, not one per frame", async () => {
+test("a function that is called per frame is not called more often when a matching step follows", async () => {
   const calls = async (...then: any[]): Promise<number> => {
     let n = 0;
     const a = new Text("ab"), b = new Text("ba"), scene = new Scene({ fps: 10 });
@@ -218,5 +218,6 @@ test("a function that is called per frame gets one more call when a matching ste
     await scene.play(new Succession([new UpdateFromFunc(new Square(), () => { n++; }, { runTime: 0.35 }), step]));
     return n;
   };
-  assert.equal(await calls("matching") - await calls(), 1);
+  // Every step of a Succession ends in its turn (#381), so there is no extra call.
+  assert.equal(await calls("matching"), await calls());
 });

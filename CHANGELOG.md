@@ -41,6 +41,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Changed (breaking)
 
 - A value that is not a number is a `TypeError` that names the argument (#387) in the methods and animations listed under Fixed below, in `stretch`, `nextTo` (`buff`), `arrange`, `play()` (`runTime`), `wait()`, and in the number options of the animations, such as `runTime`, `lagRatio`, `pathArc`, `scaleFactor` or `buff`. The same for `NaN` and `Infinity`. The mobject was gone from there on, or the animation had no frames. **A scene in which such a value happened to do no harm stops now.** A string such as `"2"` still counts as a number. Points and directions are not checked. `wait(Infinity, { stopCondition })` and `waitUntil(fn, Infinity)` throw too: give a long finite time, such as `waitUntil(fn, 3600)`.
+- Each animation of a `Succession` begins when the one before it is over, as in Manim CE, so it draws the same as separate `scene.play()` calls (#381). Before, all of them began together and the last one hid the others on the same mobject: of `new Succession([new Rotate(a, 1), new FadeOut(a)])` only the `FadeOut` was seen. With different mobjects it looks as before, except when an animation measures something that an earlier one moves, or when a mobject that comes in later is in the scene already: it is seen until its `FadeIn` or `Create` begins. An `AnimationGroup` with `lagRatio: 1` still begins all of them together, as in Manim CE; use it for the old pictures.
 
 ### Fixed
 

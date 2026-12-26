@@ -20,7 +20,8 @@ function tracing(fps = 10) {
 
 test("without timeSpan a play renders the frames and cache keys it rendered before", async () => {
   // Recorded on main at 9d0aa0d with this same sequence of calls. The
-  // hashes again for #275, which put what an animation does in the key.
+  // hashes again for #275, which put what an animation does in the key, and the
+  // last one for #381: the FadeIn begins after the FadeOut now, so it draws other frames.
   const { s, sq, c, trace } = tracing();
   await s.play(sq.animate.shift([2, 0, 0]), c.animate.shift([0, 1, 0]));
   await s.play(new AnimationGroup([sq.animate.shift([1, 0, 0]), c.animate.shift([0, 1, 0])], { lagRatio: 0.5 }), { _playConfig: true, runTime: 0.8 });
@@ -28,7 +29,7 @@ test("without timeSpan a play renders the frames and cache keys it rendered befo
   assert.deepEqual(s.playRecords, [
     { index: 0, kind: "play", hash: "a0732cef", startFrame: 0, endFrame: 10 },
     { index: 1, kind: "play", hash: "167b7b84", startFrame: 10, endFrame: 18 },
-    { index: 2, kind: "play", hash: "af2a5b1b", startFrame: 18, endFrame: 38 },
+    { index: 2, kind: "play", hash: "0337a078", startFrame: 18, endFrame: 38 },
   ]);
   assert.deepEqual(trace.slice(0, 18), [
     [0.022893159, 0.01144658], [0.08257132, 0.04128566], [0.22807306, 0.11403653], [0.531613156, 0.265806578], [1, 0.5],

@@ -99,18 +99,20 @@ export class AnimationGroup extends Animation {
    * An animation that puts one mobject in the scene in the place of another
    * (hand_over.ts) ends when its time is over, and one that comes after
    * everything before it begins only then: the next one may go on with its
-   * target. So does an animation of a mobject that came in this way.
+   * target. So does an animation of a mobject that came in this way. In a
+   * `Succession` every animation does, as in Manim CE (#381).
    * For each animation: null when it runs from the start to the end of the
    * group, as it does in a group without a swap; false when it ends in its
    * turn; true when it begins in its turn too. Empty when all are null.
    */
   private _waits(inScene: boolean): Array<boolean | null> {
-    if (!inScene || !this.timings.some(({ anim }) => targetsOf(anim).length)) return [];
+    const oneByOne = this._oneByOne;
+    if (!inScene || !(oneByOne || this.timings.some(({ anim }) => targetsOf(anim).length))) return [];
     const came = new Set<Mobject>();
     let end = 0;
     const waits = this.timings.map((t): boolean | null => {
       const targets = targetsOf(t.anim), after = t.start > EPS && t.start >= end - EPS;
-      const part = targets.length > 0 || (after && touches(t.anim, came));
+      const part = oneByOne || targets.length > 0 || (after && touches(t.anim, came));
       end = Math.max(end, t.end);
       for (const target of targets) for (const m of target.getFamily()) came.add(m);
       return part ? after : null;
@@ -123,6 +125,9 @@ export class AnimationGroup extends Animation {
     });
     return waits;
   }
+
+  /** @internal Whether each animation begins when the one before it is over: a `Succession` of two or more. */
+  get _oneByOne(): boolean { return false; }
 
   interpolate(alpha: number): void {
     // Apply the group's rate function, then dispatch to each child by its window.
@@ -215,7 +220,7 @@ export class AnimationGroup extends Animation {
   _hashExtra(print = new Fingerprinter()): string {
     // One that ends in its turn draws other frames than it did up to 0.21.1.
     const inTurn = this.animations.some((a) => { const swap = activeSwap(a); return swap && !swap.own; });
-    return (inTurn ? "in turn;" : "") + this.animations
+    return (this._oneByOne ? "one by one;" : inTurn ? "in turn;" : "") + this.animations
       .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra(print) : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
       .join(";");
   }
@@ -231,6 +236,8 @@ export class Succession extends AnimationGroup {
   constructor(animations: any[], config: AnimationConfig = {}) {
     super(animations, { lagRatio: 1, ...config });
   }
+
+  get _oneByOne(): boolean { return this.animations.length > 1; }
 }
 
 // Apply the same animation factory to many mobjects with a stagger. The
