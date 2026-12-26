@@ -10,6 +10,7 @@ import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
 import type { EncoderSettings } from "../core/encoder_settings.ts";
+import { hasTempFilesIn, isTemporary } from "./leftovers.ts";
 
 // The encoders that keep an alpha channel.
 const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
@@ -42,6 +43,7 @@ function tempSuffix(): string {
 export function tempPathFor(outPath: string): string {
   const ext = extname(outPath);
   const stem = basename(outPath, ext);
+  hasTempFilesIn(dirname(outPath));
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
@@ -252,6 +254,7 @@ export function runFfmpeg(args: string[], verbose: boolean, throwOnFail = false)
 export async function concatPartials(partials: string[], outPath: string, verbose: boolean, filter?: string): Promise<void> {
   const listPath = outPath.replace(/\.[^.]+$/, "") + ".concat.txt";
   const body = partials.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n";
+  isTemporary(listPath);
   writeFileSync(listPath, body);
   const args = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...(filter ? ["-vf", filter] : ["-c", "copy"]), outPath];
   const ok = await runFfmpeg(args, verbose, filter !== undefined);

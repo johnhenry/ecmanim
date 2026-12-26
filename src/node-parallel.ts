@@ -43,6 +43,7 @@ import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/re
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.ts";
+import { hasTempFilesIn, isTemporary } from "./renderer/leftovers.ts";
 import { stayAwake } from "./renderer/stay_awake.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.ts";
@@ -344,6 +345,7 @@ export async function renderParallel(
   // The workers hand their segments over as files, so without the cache they
   // need another place for them (#329).
   const partialDir = mkdtempSync(join(os.tmpdir(), "ecmanim-partial-"));
+  isTemporary(partialDir);
   try {
     return await renderSegments(sceneModulePath, sceneExportName, { ...options, disableCaching: true }, partialDir);
   } finally {
@@ -456,6 +458,7 @@ async function renderSegments(
   const buckets = partitionSegments(manifest, workers);
 
   mkdirSync(r.cacheDir, { recursive: true });
+  hasTempFilesIn(r.cacheDir);
   mkdirSync(dirname(r.outPath), { recursive: true });
   // Frames drawn outside a segment are never reused, so none may be left over.
   for (let i = -1; i < segmentCount; i++) rmSync(names.loose(i), { force: true });
