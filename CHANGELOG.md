@@ -34,6 +34,7 @@ compatibility rules" section of `AGENTS.md`.
 - `record({ audio: true })` keeps the end of the scene on a slow machine (#379). It stopped the recorder while frames were still being encoded, and those were lost: up to 3 of 4.8 s under heavy load.
 - `record()` without sound writes the right duration into the file (#382). In Chromium it said 0.001 s, so a player could not seek. The same on `ecmanim/browser-three`.
 - `record()` of the 2D renderer without sound records all frames when the page needs longer than a frame to draw one (#382). Only the first was in the file.
+- A job of the render service with `transparent: true` and no other format gives a `.mov` (#341), as `render()` does. It failed with "render produced no output file". `artifactExtension()` says `mov` for it, and a `.mov` is sent as `video/quicktime`, not `video/mp4`.
 
 ## 0.22.1 — 2026-12-26
 
