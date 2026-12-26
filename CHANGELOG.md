@@ -32,6 +32,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - From Manim CE's vector scenes (#145): `getBasisVectors`, `addBasisVectors`, `getBasisVectorLabels`, `labelVector` and `getVectorLabel(vector, label)` on `VectorScene`; `getUnitSquare`, `addUnitSquare`, `addTitle`, `applyInverse`, `applyInverseTranspose`, `applyFunction` and `applyNonlinearTransformation` on `LinearTransformationScene`.
+- Also from CE's vector scenes (#145): `writeVectorCoordinates`, `coordsToVector`, `showGhostMovement`, `lockInFadedGrid`, `positionXCoordinate` and `positionYCoordinate` on `VectorScene`; `addBackgroundMobject`, `addMovingMobject`, `addTransformableLabel`, `getPieceMovement`, `getGhostVectors` and the option `leaveGhostVectors` on `LinearTransformationScene`.
 
 ## 0.22.1 — 2026-12-26
 

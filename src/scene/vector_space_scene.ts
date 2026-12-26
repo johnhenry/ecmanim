@@ -8,14 +8,18 @@ import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
 import { NumberPlane, Axes } from "../mobject/coordinate_systems.ts";
 import { Vector } from "../mobject/vectors.ts";
-import { Arrow, Rectangle } from "../mobject/geometry.ts";
+import { Arrow, Dot, Line, Rectangle } from "../mobject/geometry.ts";
+import { Matrix } from "../mobject/matrix.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import { Mobject } from "../mobject/Mobject.ts";
-import { Transform } from "../animation/Animation.ts";
+import { Create, FadeOut, Transform, Write } from "../animation/Animation.ts";
+import { AnimationGroup } from "../animation/composition.ts";
+import { rushFrom, rushInto } from "../animation/rate_functions.ts";
 import { ApplyMatrix, ApplyPointwiseFunction } from "../animation/transform_extra.ts";
 import { MathTex, Tex } from "../mobject/mathtex.ts";
 import * as V from "../core/math/vector.ts";
-import { YELLOW, GREEN, RED } from "../core/color.ts";
+import { YELLOW, GREEN, RED, WHITE, BLACK } from "../core/color.ts";
+import { FRAME_X_RADIUS, FRAME_Y_RADIUS } from "../core/constants.ts";
 
 /** A vector as [x, y] or [x, y, z] world point. */
 type VecArg = number[];
@@ -141,6 +145,94 @@ export class VectorScene extends Scene {
     return new VGroup(...(labels as any[]));
   }
 
+  /** CE `position_x_coordinate`: put a number beside the x part of `vector`, on the side away from it, in green. Returns it. */
+  positionXCoordinate<T extends Mobject>(xCoord: T, xLine: Mobject, vector: VecArg): T {
+    xCoord.nextTo(xLine, [0, -Math.sign(vector[1] ?? 0), 0]);
+    (xCoord as any).setColor?.(GREEN);
+    return xCoord;
+  }
+
+  /** CE `position_y_coordinate`: put a number beside the y part of `vector`, on the side away from the origin, in red. Returns it. */
+  positionYCoordinate<T extends Mobject>(yCoord: T, yLine: Mobject, vector: VecArg): T {
+    yCoord.nextTo(yLine, [Math.sign(vector[0] ?? 0), 0, 0]);
+    (yCoord as any).setColor?.(RED);
+    return yCoord;
+  }
+
+  /**
+   * CE `write_vector_coordinates`: write the column of the coordinates of
+   * `vector` beside its tip. `integerLabels` (default true) rounds them;
+   * without it they have two decimals at most.
+   */
+  async writeVectorCoordinates(vector: Arrow, { integerLabels = true, color, scale = 0.8 }: { integerLabels?: boolean; color?: any; scale?: number } = {}): Promise<Matrix> {
+    const end = vector.getEnd();
+    const round = integerLabels ? Math.round : (x: number): number => Math.round(x * 100) / 100;
+    const column = new Matrix([[round(end[0]) + 0], [round(end[1]) + 0]]);
+    column.scale(scale);
+    column.shift(V.sub(end, end[0] >= 0 ? V.add(column.getLeft(), [-0.25, 0, 0]) : V.add(column.getRight(), [0.25, 0, 0])));
+    if (color != null) (column as any).setColor(color);
+    await this.play(new Write(column));
+    return column;
+  }
+
+  /**
+   * CE `coords_to_vector`: write `vector` as a column at `coordsStart`, take
+   * its numbers to the x and y parts, and draw the vector from them. With
+   * `cleanUp` (default true) the scene is as before when it is over.
+   */
+  async coordsToVector(vector: VecArg, { coordsStart = [2, 2, 0], cleanUp = true }: { coordsStart?: number[]; cleanUp?: boolean } = {}): Promise<void> {
+    const before = [...this.mobjects];
+    const [x, y] = toPoint(vector);
+    const column = new Matrix([[x], [y]]).shift(toPoint(coordsStart));
+    const arrow = new Vector([x, y, 0]);
+    const xLine = new Line([0, 0, 0], [x, 0, 0], { color: GREEN, strokeColor: GREEN });
+    const yLine = new Line([x, 0, 0], [x, y, 0], { color: RED, strokeColor: RED });
+    const [[xCoord], [yCoord]] = column.getMobMatrix();
+    await this.play(new Write(column, { runTime: 1 }));
+    await this.wait();
+    await this.play(new Transform(xCoord, this.positionXCoordinate(xCoord.copy(), xLine, vector)));
+    await this.play(new Create(xLine));
+    await this.play(
+      new Transform(yCoord, this.positionYCoordinate(yCoord.copy(), yLine, vector)),
+      new FadeOut(column.getBrackets()),
+    );
+    column.remove(column.getBrackets());
+    await this.play(new Create(yLine));
+    await this.play(new Create(arrow));
+    await this.wait();
+    if (cleanUp) this.removeAllExcept(...before);
+  }
+
+  /**
+   * CE `show_ghost_movement`: a grid of dots appears, moves by `vector` and is
+   * gone again, as if the whole plane moved.
+   */
+  async showGhostMovement(vector: Arrow | VecArg): Promise<void> {
+    const by = vector instanceof Arrow ? V.sub(vector.getEnd(), vector.getStart()) : toPoint(vector);
+    const xMax = Math.trunc(FRAME_X_RADIUS + Math.abs(by[0])), yMax = Math.trunc(FRAME_Y_RADIUS + Math.abs(by[1]));
+    const dots = new VGroup();
+    for (let x = -xMax; x < xMax; x++) for (let y = -yMax; y < yMax; y++) dots.add(new Dot({ point: [x, y, 0], color: BLACK, fillOpacity: 0 }));
+    const halfway = dots.copy().shift(V.scale(by, 0.5));
+    for (const dot of halfway.submobjects as any[]) dot.setFill(WHITE, 1);
+    await this.play(new Transform(dots, halfway, { rateFunc: rushInto }));
+    await this.play(new Transform(dots, dots.copy().shift(V.scale(by, 0.5)).setFill(BLACK, 0), { rateFunc: rushFrom }));
+    this.remove(dots);
+  }
+
+  /**
+   * After CE `lock_in_faded_grid`: put a faded plane, with white faded axes, at
+   * the very back, for a brighter one to move over it. CE draws it into the
+   * background of the camera; here it is a mobject, which is returned.
+   */
+  lockInFadedGrid({ dimness = 0.7, axesDimness = 0.5 }: { dimness?: number; axesDimness?: number } = {}): NumberPlane {
+    const plane = new NumberPlane();
+    const axes = [plane.xAxis, plane.yAxis] as Mobject[];
+    for (const part of plane.submobjects) if (!axes.includes(part)) part.fade(dimness);
+    for (const axis of axes) { (axis as any).setColor(WHITE); axis.fade(axesDimness); }
+    this.bringToBack(plane);
+    return plane;
+  }
+
   /** Add a vector plus a component label next to its tip. */
   writeVector(coords: VecArg, config: { color?: any; [key: string]: any } = {}): Arrow {
     const arrow = this.addVector(coords, config);
@@ -165,6 +257,8 @@ export interface LinearTransformationSceneConfig extends SceneConfig {
    */
   includeForegroundPlane?: boolean;
   showBasisVectors?: boolean;
+  /** Leave a faded copy of the vectors, labels and moving mobjects where they were at every transformation. Default false. */
+  leaveGhostVectors?: boolean;
   iHatColor?: any;
   jHatColor?: any;
   backgroundPlaneConfig?: { [key: string]: any };
@@ -182,6 +276,14 @@ export interface UnitSquareConfig {
   strokeWidth?: number;
 }
 
+/** Options for {@link LinearTransformationScene.addTransformableLabel}. */
+export interface TransformableLabelConfig extends VectorLabelConfig {
+  /** Default "L": the label "v" becomes "L(v)". */
+  transformationName?: string;
+  /** What the label becomes instead, as TeX. */
+  newLabel?: string;
+}
+
 export class LinearTransformationScene extends VectorScene {
   showBasisVectors: boolean;
   iHatColor: any;
@@ -197,6 +299,13 @@ export class LinearTransformationScene extends VectorScene {
   square?: Rectangle;
   /** What {@link addTitle} added last. */
   title?: Mobject;
+  leaveGhostVectors: boolean;
+  /** One group per transformation; empty without `leaveGhostVectors`. */
+  ghostVectors: VGroup;
+  backgroundMobjects: Mobject[];
+  /** Mobjects whose center follows the transformations, with what each one becomes. */
+  private _moving: Array<{ mobject: Mobject; target: Mobject | null }>;
+  private _labels: Array<{ label: Mobject; vector: Arrow; text: string; config: VectorLabelConfig }>;
 
   constructor(config: LinearTransformationSceneConfig = {}) {
     super(config);
@@ -205,6 +314,11 @@ export class LinearTransformationScene extends VectorScene {
     this.jHatColor = config.jHatColor ?? RED;
     this.transformableMobjects = [];
     this.basisVectors = new VGroup();
+    this.leaveGhostVectors = config.leaveGhostVectors ?? false;
+    this.ghostVectors = new VGroup();
+    this.backgroundMobjects = [];
+    this._moving = [];
+    this._labels = [];
     this.setupScene(config);
   }
 
@@ -261,11 +375,89 @@ export class LinearTransformationScene extends VectorScene {
     const square = this.getUnitSquare(config);
     this.square = square;
     this.addTransformableMobject(square);
-    // Under the lowest vector; what lies above the vectors stays there.
-    const at = this.mobjects.findIndex((m) => m instanceof Arrow && this.transformableMobjects.includes(m));
-    this.add(square);
-    if (at >= 0) this.mobjects.splice(at, 0, ...this.mobjects.splice(this.mobjects.indexOf(square), 1));
+    this._addBelow(square, (m) => m instanceof Arrow && this.transformableMobjects.includes(m));
     return square;
+  }
+
+  /** Add `mob` right below the lowest mobject for which `test` is true; what lies above that stays there. */
+  private _addBelow(mob: Mobject, test: (m: Mobject) => boolean): void {
+    const at = this.mobjects.findIndex(test);
+    this.add(mob);
+    if (at >= 0) this.mobjects.splice(at, 0, ...this.mobjects.splice(this.mobjects.indexOf(mob), 1));
+  }
+
+  /** CE `add_background_mobject`: add mobjects that stay where they are, below everything that is transformed. */
+  addBackgroundMobject(...mobs: Mobject[]): this {
+    for (const m of mobs) {
+      if (this.backgroundMobjects.includes(m)) continue;
+      this.backgroundMobjects.push(m);
+      this._addBelow(m, (other) => this.transformableMobjects.includes(other));
+    }
+    return this;
+  }
+
+  /**
+   * CE `add_moving_mobject`: add a mobject whose center is transformed while
+   * its shape stays. With `target` it also becomes `target` on the way.
+   */
+  addMovingMobject(mobject: Mobject, target: Mobject | null = null): this {
+    if (!this._moving.some((m) => m.mobject === mobject)) this._moving.push({ mobject, target });
+    this.add(mobject);
+    return this;
+  }
+
+  /**
+   * CE `add_transformable_label`: {@link labelVector}, and at the next
+   * transformation the label goes with the vector and becomes `L(label)`, or
+   * `newLabel`. `transformationName` is the "L".
+   */
+  addTransformableLabel(
+    vector: Arrow,
+    label: string,
+    { transformationName = "L", newLabel, ...config }: TransformableLabelConfig = {},
+  ): Mobject {
+    if (typeof label !== "string") throw new TypeError("addTransformableLabel: label must be a TeX string.");
+    const mob = this.labelVector(vector, label, config);
+    this._labels.push({ label: mob, vector, text: newLabel ?? `${transformationName}(${vectorName(label)})`, config });
+    return mob;
+  }
+
+  /** CE `get_ghost_vectors`: the copies that `leaveGhostVectors` left, one group per transformation. */
+  getGhostVectors(): VGroup {
+    return this.ghostVectors;
+  }
+
+  /**
+   * CE `get_piece_movement`: an animation that takes each mobject to its
+   * `target` (see `generateTarget()`), leaving ghosts if `leaveGhostVectors` is
+   * on. Mobjects without a target are left out.
+   */
+  getPieceMovement(pieces: Iterable<Mobject>): AnimationGroup {
+    const moving = [...pieces].filter((m: any) => m.target);
+    this._leaveGhosts(moving);
+    return new AnimationGroup(moving.map((m: any) => new Transform(m, m.target)));
+  }
+
+  private _leaveGhosts(pieces: Mobject[]): void {
+    if (!this.leaveGhostVectors || pieces.length === 0) return;
+    const ghosts = new VGroup(...(pieces.map((m) => dimmed(m.copy(), 0.3)) as any[]));
+    this.ghostVectors.add(ghosts);
+    this._addBelow(ghosts, (m) => m instanceof Arrow && this.transformableMobjects.includes(m));
+  }
+
+  /** Labels and moving mobjects for a transformation by `fn`. Leaves the ghosts too. */
+  private _followers(fn: (p: number[]) => number[], config: { [key: string]: any }): any[] {
+    const labels = this._labels.map(({ label, vector, text, config: style }) => {
+      const at = arrowBetween(vector, fn(vector.getStart()), fn(vector.getEnd()));
+      return new Transform(label, this.getVectorLabel(at, text, style), config);
+    });
+    const moving = this._moving.map(({ mobject, target }) =>
+      new Transform(mobject, (target ?? mobject).copy().moveTo(fn(mobject.getCenter())), config));
+    this._leaveGhosts([
+      ...this.transformableMobjects.filter((m) => m instanceof Arrow),
+      ...this._labels.map((l) => l.label), ...this._moving.map((m) => m.mobject),
+    ]);
+    return [...labels, ...moving];
   }
 
   /**
@@ -316,7 +508,13 @@ export class LinearTransformationScene extends VectorScene {
     matrix: number[][],
     { addedAnims = [], ...config }: { addedAnims?: any[]; [key: string]: any } = {},
   ): Promise<any[]> {
-    const anims = [...this.buildMatrixAnimations(matrix, config), ...addedAnims];
+    const about = toPoint(config.aboutPoint ?? V.ORIGIN);
+    const { aboutPoint: _, ...transformConfig } = config;
+    const fn = (p: number[]): number[] => {
+      const [x, y, z] = applyMatrixToPoint(matrix, V.sub(p, about));
+      return V.add([x, y, matrix.length === 2 ? p[2] - about[2] : z], about);
+    };
+    const anims = [...this.buildMatrixAnimations(matrix, config), ...this._followers(fn, transformConfig), ...addedAnims];
     await this.play(...anims);
     return anims;
   }
@@ -358,7 +556,7 @@ export class LinearTransformationScene extends VectorScene {
     const moves = this.transformableMobjects.map((m) => m instanceof Arrow
       ? new Transform(m, arrowBetween(m, to(m.getStart()), to(m.getEnd())), { ...config, runTime })
       : new ApplyPointwiseFunction(to, m, { ...config, runTime }));
-    const anims = [...moves, ...addedAnims];
+    const anims = [...moves, ...this._followers(to, { ...config, runTime }), ...addedAnims];
     await this.play(...anims);
     return anims;
   }
@@ -378,12 +576,25 @@ export class LinearTransformationScene extends VectorScene {
 
 // --- helpers ---------------------------------------------------------------
 
+/** Multiply every opacity; `fade()` sets them, which would fill an outline. */
+function dimmed(mob: Mobject, by: number): Mobject {
+  for (const m of mob.getFamily() as any[]) {
+    for (const key of ["fillOpacity", "strokeOpacity", "opacity"]) if (typeof m[key] === "number") m[key] *= by;
+  }
+  return mob;
+}
+
+/** One letter is the name of a vector: an arrow over a bold letter. */
+function vectorName(name: string): string {
+  return [...name].length === 1 ? `\\vec{\\textbf{${name}}}` : name;
+}
+
 /** CE `VectorScene.get_vector_label`. */
 function nameLabel(vector: Arrow, name: string | Mobject, config: VectorLabelConfig): Mobject {
   const { atTip = false, direction = "left", rotate = false, color = vector.strokeColor, labelScaleFactor = 0.8 } = config;
   let label: Mobject;
   if (typeof name === "string") {
-    label = new MathTex([...name].length === 1 ? `\\vec{\\textbf{${name}}}` : name);
+    label = new MathTex(vectorName(name));
     (label as any).setColor(color);
   } else if (name instanceof Mobject) {
     label = name;
