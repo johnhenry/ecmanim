@@ -657,8 +657,9 @@ export class ThreeDAxes extends VGroup {
     const [start, stop, step = (stop - start) / 200] = tRange;
     if (!(step > 0) || !Number.isFinite(stop - start)) throw new RangeError(`plotParametricCurve: tRange must be [min, max, step > 0], got ${JSON.stringify(tRange)}`);
     const corners: number[][] = [];
-    for (let i = 0, n = Math.floor((stop - start) / step + 1e-6); i <= n; i++) {
-      const [x, y, z = 0] = fn(start + i * step);
+    // A last step that is shorter than the others still ends at `stop`, as in CE.
+    for (let i = 0, n = Math.ceil((stop - start) / step - 1e-6); i <= n; i++) {
+      const [x, y, z = 0] = fn(i < n ? start + i * step : stop);
       if (Number.isFinite(x + y + z)) corners.push(this.coordsToPoint(x, y, z));
     }
     const graph = new VMobject({ strokeColor: color, color });

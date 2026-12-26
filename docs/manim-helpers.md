@@ -785,7 +785,7 @@ the grid lines' colour, half their width and half their opacity. The lines are i
 
 ```js
 plane.getVector([2, 1], { color: "#FFFF00" });       // an Arrow from the plane's origin
-polarPlane.getVector([2, Math.PI / 4]);              // [radius, azimuth]
+polarPlane.getVector([2, Math.PI / 4]);              // [radius, azimuth]; CE takes x and y here
 
 const axes = new ThreeDAxes();
 axes.plotParametricCurve((t) => [Math.cos(t), Math.sin(t), t / 4], { tRange: [0, 4 * Math.PI, 0.05] });

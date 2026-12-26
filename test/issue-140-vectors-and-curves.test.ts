@@ -30,6 +30,11 @@ test("ThreeDAxes.plotParametricCurve: a helix in the coordinates of the axes", (
   assert.equal(helix.strokeColor.toHex().toLowerCase(), "#00ff00");
   assert.equal(axes.plotParametricCurve((t) => [t, 1 / t, 0], { tRange: [-1, 1, 0.5] }).getNumCurves(), 3, "1/0 is left out");
   assert.equal(axes.plotParametricCurve((t) => [t, t], { tRange: [0, 1] }).getNumCurves(), 200);
+  // The end of the range is always reached, also with a last step that is shorter.
+  const uneven = axes.plotParametricCurve((t) => [t, t], { tRange: [0, 1, 0.3] });
+  assert.equal(uneven.getNumCurves(), 4);
+  near(uneven.points.at(-1)!, axes.coordsToPoint(1, 1, 0));
+  near((axes.plot((x) => x, { xRange: [0, 1, 0.3] }) as any).points.at(-1), axes.coordsToPoint(1, 1, 0));
   assert.throws(() => axes.plotParametricCurve((t) => [t, t], { tRange: [0, 1, 0] }), RangeError);
 });
 

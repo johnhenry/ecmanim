@@ -1521,7 +1521,11 @@ export class PolarPlane extends VGroup {
   }
   pt2pr(point: number[]): [number, number] { return this.pointToPolar(point); }
 
-  /** CE `get_vector(coords)`: an arrow from the origin to `[radius, azimuth]`, without a gap. It is not added to the plane. */
+  /**
+   * An arrow from the origin to `[radius, azimuth]`, without a gap. It is not
+   * added to the plane. Differs from CE: its `get_vector` takes x and y on a
+   * `PolarPlane` too.
+   */
   getVector(coords: number[], config: ArrowConfig = {}): Arrow {
     return new Arrow(this.coordsToPoint(0, 0), this.coordsToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
   }
