@@ -68,6 +68,8 @@ export class Slider extends VGroup {
   decimal: VectorDecimalNumber;
   labelBuff: number;
   labelDirection: number[];
+  /** Length of one unit of the line as it was built, to see how much the slider was scaled since. */
+  private _unit: number;
 
   constructor(valueTracker: ValueTracker, config: SliderConfig = {}) {
     if (typeof valueTracker?.getValue !== "function") throw new TypeError("Slider: the first argument must be a ValueTracker.");
@@ -85,6 +87,7 @@ export class Slider extends VGroup {
       xRange, length: width, tickSize, rotation: angle, includeNumbers: addTickLabels,
       fontSize: tickLabelFontSize, labelDirection: away, lineToNumberBuff: 2 * tickSize, ...config.numberLineConfig,
     });
+    this._unit = this._unitNow();
     this.tip = new ArrowTriangleFilledTip({ tipLength: arrowLength, tipWidth: arrowWidth, color: arrowColor, ...config.arrowTipConfig });
     this.tip.rotate(V.angleOf(away) - this.tip.getTipAngle());
     this.decimal = new VectorDecimalNumber(valueTracker.getValue(), { fontSize, numDecimalPlaces, ...config.decimalConfig });
@@ -112,7 +115,14 @@ export class Slider extends VGroup {
     const value = this.valueTracker.getValue();
     this.tip.shift(V.sub(this.numberLine.numberToPoint(value), this.tip.getTipPoint()));
     this.decimal.setValue(value);
-    this.label.nextTo(this.tip, this.labelDirection, this.labelBuff);
+    // The digits are new and have the size they were made with.
+    const scale = this._unitNow() / this._unit;
+    if (Math.abs(scale - 1) > 1e-9) this.decimal.scale(scale, { aboutPoint: this.decimal.getBoundaryPoint(this.decimal.edgeToFix) });
+    this.label.nextTo(this.tip, this.labelDirection, this.labelBuff * scale);
     return this;
+  }
+
+  private _unitNow(): number {
+    return V.length(V.sub(this.numberLine.numberToPoint(1), this.numberLine.numberToPoint(0)));
   }
 }
