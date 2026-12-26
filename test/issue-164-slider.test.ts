@@ -1,7 +1,7 @@
 // #164: ManimGL's Slider.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initMathTex, Scene, Slider, ValueTracker } from "../src/node.ts";
+import { initMathTex, LogBase, Scene, Slider, ValueTracker } from "../src/node.ts";
 
 await initMathTex();
 const near = (a: number[], b: number[], eps = 1e-6) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < eps, `${a} vs ${b}`));
@@ -76,4 +76,21 @@ test("cache keys: by value; a copy with its updaters drives itself", async () =>
   near(copy.tip.getTipPoint(), slider.numberLine.numberToPoint(3));
   near(slider.tip.getTipPoint(), slider.numberLine.numberToPoint(1));
   assert.throws(() => new Slider(3 as any), TypeError);
+});
+
+test("no name for an empty one, a logarithmic line, and clear errors (#414)", () => {
+  assert.equal(new Slider(new ValueTracker(1), { varName: "" }).label.submobjects.length, 1);
+  const log = { xRange: [1, 100], width: 4, numberLineConfig: { scaling: new LogBase(10) } };
+  const x = new ValueTracker(10), slider = new Slider(x, log);
+  near(slider.tip.getTipPoint(), [0, 0, 0]);
+  x.setValue(0);
+  assert.throws(() => slider.showValue(), /value 0 has no place on the line/);
+  assert.throws(() => new Slider(x, { ...log, xRange: [0, 3] }), /range 0 to 3 does not fit/);
+});
+
+test("a faded slider stays faded when its value changes (#414)", () => {
+  const x = new ValueTracker(1), slider = new Slider(x).setOpacity(0.3);
+  x.setValue(12);
+  slider.update(0.1);
+  for (const d of slider.decimal.submobjects as any[]) assert.equal(d.fillOpacity, 0.3);
 });

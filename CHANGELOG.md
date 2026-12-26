@@ -68,6 +68,7 @@ compatibility rules" section of `AGENTS.md`.
 - `SVGMobject` draws `<radialGradient>` fills, which came out black, and applies `<style>` rules for elements inside others (`.a .b`, `.a > .b`), which were skipped (#152). Pictures of files that have these change.
 - After `a.diffTo(b)`, `a` is the code of `b` (#403): it has the new tokens, as copies, and the new lines and source. So removing, fading out, moving or coloring `a` reaches all of it, and the next `a.diffTo(c)` starts from there. The new tokens stayed on the screen until the end of the video, and a second diff started from the first code. Scenes that let the tokens of `b` glow or move afterwards should use those of `a`.
 - `TexTemplate` no longer warns that MathJax does not know `mathrsfs`, whose `\mathscr` it has, and no longer gives MathJax the names of text fonts such as `\rmdefault` (#153).
+- `VectorDecimalNumber` keeps the opacity and the stroke that were set after it was built when its value changes (#414). The new digits were drawn at full opacity and without a stroke.
 
 ## 0.22.2 — 2026-12-26
 

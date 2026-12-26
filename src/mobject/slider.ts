@@ -43,7 +43,7 @@ export interface SliderConfig {
   numberLineConfig?: NumberLineConfig;
   arrowTipConfig?: ArrowTipConfig;
   decimalConfig?: VectorDecimalNumberConfig;
-  /** Turn the line by this angle, in radians. Default 0. */
+  /** Turn the line by this angle, in radians. Default 0. The name and the value stay upright; `rotate()` later would turn the name and not the value. */
   angle?: number;
   /** The side of the line with the tip and the value. Default up, turned by `angle`. */
   labelDirection?: number[];
@@ -68,8 +68,8 @@ export class Slider extends VGroup {
   decimal: VectorDecimalNumber;
   labelBuff: number;
   labelDirection: number[];
-  /** Length of one unit of the line as it was built, to see how much the slider was scaled since. */
-  private _unit: number;
+  /** Length of the line as it was built, to see how much the slider was scaled since. */
+  private _length: number;
 
   constructor(valueTracker: ValueTracker, config: SliderConfig = {}) {
     if (typeof valueTracker?.getValue !== "function") throw new TypeError("Slider: the first argument must be a ValueTracker.");
@@ -87,12 +87,13 @@ export class Slider extends VGroup {
       xRange, length: width, tickSize, rotation: angle, includeNumbers: addTickLabels,
       fontSize: tickLabelFontSize, labelDirection: away, lineToNumberBuff: 2 * tickSize, ...config.numberLineConfig,
     });
-    this._unit = this._unitNow();
+    this._length = this._lengthNow();
+    if (!Number.isFinite(this._length)) throw new RangeError(`Slider: the range ${this.numberLine.xMin} to ${this.numberLine.xMax} does not fit the scaling of its line. A logarithmic line takes only numbers above 0.`);
     this.tip = new ArrowTriangleFilledTip({ tipLength: arrowLength, tipWidth: arrowWidth, color: arrowColor, ...config.arrowTipConfig });
     this.tip.rotate(V.angleOf(away) - this.tip.getTipAngle());
     this.decimal = new VectorDecimalNumber(valueTracker.getValue(), { fontSize, numDecimalPlaces, ...config.decimalConfig });
     this.label = new VGroup();
-    if (varName != null) {
+    if (varName) {
       // Set with a zero, which tells the size and the place of the value.
       const tex = new MathTex(varName, "=", "0");
       const [name, equals, zero] = tex.submobjects;
@@ -113,16 +114,18 @@ export class Slider extends VGroup {
   /** Put the tip and the number at the tracker's value now. The slider does this itself on every frame. */
   showValue(): this {
     const value = this.valueTracker.getValue();
-    this.tip.shift(V.sub(this.numberLine.numberToPoint(value), this.tip.getTipPoint()));
+    const at = this.numberLine.numberToPoint(value);
+    if (!at.every(Number.isFinite)) throw new RangeError(`Slider: the value ${value} has no place on the line, whose range is ${this.numberLine.xMin} to ${this.numberLine.xMax}. A logarithmic line takes only numbers above 0.`);
+    this.tip.shift(V.sub(at, this.tip.getTipPoint()));
     this.decimal.setValue(value);
     // The digits are new and have the size they were made with.
-    const scale = this._unitNow() / this._unit;
+    const scale = this._lengthNow() / this._length;
     if (Math.abs(scale - 1) > 1e-9) this.decimal.scale(scale, { aboutPoint: this.decimal.getBoundaryPoint(this.decimal.edgeToFix) });
     this.label.nextTo(this.tip, this.labelDirection, this.labelBuff * scale);
     return this;
   }
 
-  private _unitNow(): number {
-    return V.length(V.sub(this.numberLine.numberToPoint(1), this.numberLine.numberToPoint(0)));
+  private _lengthNow(): number {
+    return V.length(V.sub(this.numberLine.numberToPoint(this.numberLine.xMax), this.numberLine.numberToPoint(this.numberLine.xMin)));
   }
 }
