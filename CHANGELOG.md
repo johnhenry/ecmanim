@@ -37,7 +37,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
-- `docs/cli.md` said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
+- `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
 
 ## 0.21.1 — 2026-12-25
 
