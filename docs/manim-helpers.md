@@ -870,6 +870,9 @@ const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
   options for the radii.
 - `azimuthOffset` (radians) and `azimuthDirection: "CW"` turn the lines and the labels. As in
   Manim CE they do not change `polarToPoint()` and the graphs.
+- The graph, area, vector and label methods work on the plane as it is when you call them, also
+  after it was moved, scaled or turned. `polarToPoint()` does not: it gives points around the
+  origin of the scene, at the plane's first size.
 
 ## ComplexPlane
 
