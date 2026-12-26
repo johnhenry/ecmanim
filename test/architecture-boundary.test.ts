@@ -25,6 +25,8 @@ const NODE_ONLY_ALLOWLIST = new Set([
   "renderer/finish_video.ts",
   // Keeps Node alive while a scene waits; imported only by node.ts and node-parallel.ts.
   "renderer/stay_awake.ts",
+  // Removes unfinished files after a signal; imported only by Node-only files.
+  "renderer/leftovers.ts",
   // Reads bitmaps and font files for the cache key; imported only by node.ts and node-parallel.ts.
   "scene/known_classes.ts",
   "video-node.ts",
