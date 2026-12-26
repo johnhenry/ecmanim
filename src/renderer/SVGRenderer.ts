@@ -12,7 +12,7 @@
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
-import { dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
+import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { Camera } from "./CanvasRenderer.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -328,7 +328,7 @@ export class SVGRenderer {
   // Build SVG path data for a VMobject, honoring strokeEnd (proportion) and
   // strokeStart (startProportion) using partialBezier — mirrors
   // CanvasRenderer.tracePath exactly.
-  private tracePathData(mob: any, proportion = 1, startProportion = 0): string {
+  private tracePathData(mob: any, proportion = 1, startProportion = 0, close = false): string {
     const { camera } = this;
     const subpaths: number[][][] = mob.getSubpaths ? mob.getSubpaths() : [];
     const totalCurves = subpaths.reduce(
@@ -372,6 +372,7 @@ export class SVGRenderer {
         );
         drawn += 1;
       }
+      if (close && comesBack(sp)) out.push("Z");
     }
     return out.join("");
   }
@@ -480,7 +481,7 @@ export class SVGRenderer {
       attrs.push(`stroke-opacity="${this.strokeAlpha(strokeOpacity * opacity, share)}"`);
       attrs.push(`stroke-linejoin="${escapeXml(lineJoin)}"`);
       attrs.push(`stroke-linecap="${escapeXml(lineCap)}"${extras}`);
-      const d = this.tracePathData(mob, 1);
+      const d = this.tracePathData(mob, 1, 0, closesCorners(mob, 1, 0));
       if (!d) return null;
       return `<path ${attrs.join(" ")} d="${d}"/>`;
     }

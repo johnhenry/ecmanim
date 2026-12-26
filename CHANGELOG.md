@@ -33,6 +33,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - `ScaleInPlace`, `.animate` and the like inside a `ChangeSpeed` or `TransformAnimations` go on from where the mobject is after the wait of a `play()` with `at` or `offset` (#423).
 - Each ring of a `Broadcast` is eased with `smooth`, as in Manim CE (#424). It changed at a constant speed. `{ rateFunc: linear }` gives the old picture.
+- The corner where a closed shape begins is drawn like its other corners (#425). With `butt` caps, as in an SVG file with `fidelity: "svg"`, a notch was missing there, and with `lineJoin: "miter"` it was round. With round caps and joins, the default, nothing changes.
 
 ## 0.23.0 — 2026-12-26
 
