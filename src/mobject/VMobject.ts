@@ -516,6 +516,9 @@ export class VMobject extends Mobject {
   pointwiseBecomePartial(vmobject: VMobject, a: number, b: number): this {
     a = Math.max(0, Math.min(1, a));
     b = Math.max(0, Math.min(1, b));
+    // The whole of one outline is open or closed as that is; a part of it says nothing about it.
+    const closed = a === 0 && b === 1 && vmobject.subpathStarts.length <= 1 ? vmobject._closed : undefined;
+    if (closed || this._closed) this._closed = closed;
     const curves = vmobject._allCurves();
     const nc = curves.length;
     if (nc === 0) {
