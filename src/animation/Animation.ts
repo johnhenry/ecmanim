@@ -467,6 +467,11 @@ export class ReplacementTransform extends Transform {
     this.introduced = target;
   }
 
+  /** @internal What it does to the scene at its end (hand_over.ts). */
+  get _swap(): { source: Mobject; target: Mobject } | undefined {
+    return this.introduced ? { source: this.mobject, target: this.introduced } : undefined;
+  }
+
   finish(): this {
     super.finish();
     // Leave the target geometry in place under the original mobject.

@@ -14,6 +14,7 @@ import * as V from "../../core/math/vector.ts";
 import { Transform, Animation, FadeOut } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
 import { AnimationGroup } from "../../animation/composition.ts";
+import { setSwap } from "../../animation/hand_over.ts";
 import { TransformMatchingAuto } from "../../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
 import { cssReader, markupReader } from "./code_markup.ts";
@@ -716,6 +717,10 @@ export class Code extends VGroup {
    * to fully clear the diff's result -- same pattern real manim's
    * `TransformMatchingTex` callers already have to follow.
    *
+   * In one `Succession` with another diff that goes on from `other`
+   * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
+   * in the scene, and the last one is there at the end.
+   *
    * FadeOut-vs-nested-token bug (found via extracted golden-parity frames,
    * showcase-parity/01-hackreels -- was mistaken at first glance for a pure
    * positioning issue, since it also happened to coincide with a real
@@ -778,6 +783,8 @@ export class Code extends VGroup {
       }
       return group;
     }, { hashExtra: () => "hide faded tokens" });
+    // Alone, `this` stays in the scene in the shape of `other`; when another one goes on from `other`, that takes over.
+    setSwap(group, { source: this, target: other, restore: true, onlyInChain: true });
     return group;
   }
 
@@ -837,6 +844,7 @@ export class Code extends VGroup {
       // hashExtra: both are in the cache key already, as fields of the animation.
       (animation as any).getMobjectsToRemove = Object.assign(() => [...introduced, self], { hashExtra: () => "swap" });
       (animation as any).introduced = target;
+      setSwap(animation, { source: self, target, restore: true });
       return { animation, target, before } as CodeEditResult & { before: string };
     };
   }
