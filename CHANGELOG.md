@@ -38,6 +38,7 @@ compatibility rules" section of `AGENTS.md`.
 - From Manim CE's vector scenes (#145): `getBasisVectors`, `addBasisVectors`, `getBasisVectorLabels`, `labelVector` and `getVectorLabel(vector, label)` on `VectorScene`; `getUnitSquare`, `addUnitSquare`, `addTitle`, `applyInverse`, `applyInverseTranspose`, `applyFunction` and `applyNonlinearTransformation` on `LinearTransformationScene`.
 - `plot` and `plotParametricCurve` on `ThreeDAxes`, and `getVector(coords)` on `NumberPlane` and `PolarPlane` (#140).
 - `Slider` from ManimGL (#164): a number line whose tip and number follow a `ValueTracker`.
+- Also from CE's vector scenes (#145): `writeVectorCoordinates`, `coordsToVector`, `showGhostMovement`, `lockInFadedGrid`, `positionXCoordinate` and `positionYCoordinate` on `VectorScene`; `addBackgroundMobject`, `addMovingMobject`, `addTransformableLabel`, `getPieceMovement`, `getGhostVectors` and the option `leaveGhostVectors` on `LinearTransformationScene`.
 
 ### Changed (breaking)
 

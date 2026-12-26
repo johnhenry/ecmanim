@@ -1199,6 +1199,14 @@ On both scenes:
   (`"left"` or `"right"` of the vector), `rotate` (turn it with the vector), `color`,
   `labelScaleFactor` (0.8). `getVectorLabel([x, y])` is still the column of components.
 - `getBasisVectors({ iHatColor, jHatColor })`, `addBasisVectors()` and `getBasisVectorLabels()`.
+- `await writeVectorCoordinates(vector)` writes the column of its coordinates beside the tip and
+  returns it (`integerLabels: false` for decimals). `await coordsToVector([x, y])` plays the way
+  from a column to the vector and leaves the scene as it was, unless you pass `cleanUp: false`.
+- `await showGhostMovement(vector)`: a grid of dots appears, moves by the vector and is gone.
+- `lockInFadedGrid()` puts a faded plane at the very back and returns it. In CE it goes into
+  the background of the camera instead, where `clear()` does not reach it.
+- CE's `vector_to_coords` animation is not ported: `vectorToCoords(vector)` returns the
+  coordinates.
 
 On `LinearTransformationScene`:
 
@@ -1213,8 +1221,19 @@ On `LinearTransformationScene`:
 
 Unlike Manim CE's, the `add...` methods and `labelVector` have no `animate` option and return
 what they added; play an animation of the `get...` form instead, for example
-`play(new Write(this.getVectorLabel(v, "v")))`. Labels do not follow the matrices
-([#145](https://github.com/johnhenry/ecmanim/issues/145)).
+`play(new Write(this.getVectorLabel(v, "v")))`.
+
+What else can go with the matrices:
+
+- `addTransformableLabel(vector, "v")`: the label goes with its vector and becomes "L(v)".
+  `transformationName` is the "L"; `newLabel` is another text. A label from `labelVector()`
+  stays where it is.
+- `addMovingMobject(mob, target?)`: the center is transformed and the shape stays; with
+  `target` it becomes that on the way.
+- `addBackgroundMobject(...mobs)`: stays where it is, below everything that is transformed.
+- `new LinearTransformationScene({ leaveGhostVectors: true })` leaves a faded copy of the
+  vectors, their labels and the moving mobjects at every transformation, under the vectors.
+  `getGhostVectors()` has one group for each.
 
 ## `fixInFrame()` on a mobject
 
