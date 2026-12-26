@@ -139,6 +139,15 @@ test("a transparent background in the WebGL renderer", { timeout: 180_000 }, asy
       }
     });
 
+    await t.test("bloom keeps the colours of opaque objects", async () => {
+      const mild = { strength: 0.4, radius: 0.1, threshold: 0.5 };
+      for (const post of [{ bloom: {} }, { bloom: { strength: 0 } }, { bloom: mild }, { bloom: mild, smaa: true }, { bloom: mild, output: true }]) {
+        const clear = at(await draw({ background: "transparent" }, post), 45, 45);
+        const opaque = at(await draw({ background: "#000000" }, post), 45, 45);
+        near(clear, opaque, JSON.stringify(post), 2);
+      }
+    });
+
     /** Straight RGBA of a frame of a video. */
     const frame = (file: string, ...decoder: string[]) =>
       [...execFileSync("ffmpeg", ["-v", "error", ...decoder, "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 })];

@@ -31,7 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
-- The WebGL renderer keeps a transparent `background` transparent (#348), on a page, in the webm of `record()` and in the webm and mov of `renderGL()`, with post-processing too. It drew the colour without the alpha, and white for `"#00000000"`. Files without an alpha channel (`recordMp4()`, `renderGL()` to mp4 or with `capture: "webcodecs"`) still get the colour, now black for `"#00000000"` as in `render()`. For the old picture give an opaque `background`, or `alpha: false`. A `custom` post-processing pass gets premultiplied colours and has to hand on the alpha.
+- The WebGL renderer keeps a transparent `background` transparent (#348), on a page, in the webm of `record()` and in the webm and mov of `renderGL()`, with post-processing too. It drew the colour without the alpha, and white for `"#00000000"`. Files without an alpha channel (`recordMp4()`, `renderGL()` to mp4 or with `capture: "webcodecs"`) still get the colour, now black for `"#00000000"` as in `render()`. For the old picture give an opaque `background`, or `alpha: false`. A `custom` post-processing pass gets premultiplied colours and has to hand on the alpha. With `bloom`, opaque objects look as on an opaque background; half-transparent ones come out darker than with `bloom` on an opaque background.
 
 ## 0.21.1 — 2026-12-25
 

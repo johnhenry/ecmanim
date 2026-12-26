@@ -91,6 +91,7 @@ uniform sampler2D tDiffuse;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(tDiffuse, vUv);
+  c.a = min(c.a, 1.0); // bloom adds to it
   gl_FragColor = vec4(${rgb}, c.a);
 }
 `,
@@ -98,6 +99,23 @@ void main() {
 const UNPREMULTIPLY = "c.a > 0.0 ? c.rgb / c.a : vec3(0.0)";
 const PREMULTIPLY = "c.rgb * c.a";
 const COPY = "c.rgb";
+
+/** Make the bloom pass keep the alpha when it draws to the canvas itself. It draws the
+ *  frame opaque with a material of its own, `_basic`. That is a private field of
+ *  three's: without it the answer is false, and nothing is changed. The colours are
+ *  divided by the alpha for the sRGB step in that material, as on an opaque background. */
+function bloomKeepsAlpha(THREE: any, bloom: any): boolean {
+  const material = bloom._basic;
+  if (!material?.isMaterial) return false;
+  material.transparent = true;
+  material.blending = THREE.NoBlending;
+  material.premultipliedAlpha = true;
+  material.onBeforeCompile = (shader: any) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
+      "#include <map_fragment>\n\tif (diffuseColor.a > 0.0) diffuseColor.rgb /= diffuseColor.a;");
+  };
+  return true;
+}
 
 /** Dynamically import exactly the postprocessing modules `config` needs.
  *  Throws a clear error if three isn't installed (it's an optionalDependency).
@@ -227,8 +245,8 @@ export function buildComposer(
   if (config.smaa && modules.SMAAPass) add(new modules.SMAAPass());
   if (config.output && modules.OutputPass) addMapping(new modules.OutputPass());
 
-  // The bloom pass is opaque when it draws to the canvas itself.
-  if (clear && passes.at(-1) === bloom && modules.ShaderPass) add(new modules.ShaderPass(alphaShader(COPY)));
+  // Without the material of the bloom pass, a pass after it hands on the alpha. It leaves out the sRGB step.
+  if (clear && bloom && !bloomKeepsAlpha(THREE, bloom) && passes.at(-1) === bloom && modules.ShaderPass) add(new modules.ShaderPass(alphaShader(COPY)));
 
   let elapsed = 0;
   return {
