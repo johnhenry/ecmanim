@@ -29,8 +29,13 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Changed
+
+- `ecmanim render` follows `transparent`, `format`, `save_last_frame`, `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer` of the config file (#343). They did nothing. `render()` and `renderParallel()` follow the first five from `config` too. An option you give still wins. A value of the wrong type and an unknown `renderer` are an error that names the key; see "Config file format" in `docs/cli.md`.
+
 ### Fixed
 
+- `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - A render whose scene waits for something that does not keep Node running, such as a timer with `.unref()`, `AbortSignal.timeout()` or `Atomics.waitAsync()`, goes on when it comes (#346). With `--workers`, with `-s`, with other formats than a video and before the first animation the command ended without a video, without a message and with exit code 0.
 - A scene that gives no new frame for 30 seconds because it waits prints a note with the number of the last animation (#346), and the render goes on waiting. It hung without a message. In a program that calls `render()`, `renderStill()` or another render function itself, a render that waits keeps the process running until this note; after it, the process can end if nothing else keeps it running. Before, it could end at once. `ecmanim render` waits on without a limit. A scene that waits forever in a worker only is an error, as before, now after 30 seconds.
 

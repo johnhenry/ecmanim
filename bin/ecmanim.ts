@@ -593,12 +593,30 @@ async function cmdRender(args: any) {
 
   // Resolve common options.
   const quality = args.quality ?? "medium";
-  let format = args.format ?? "mp4";
-  const saveLastFrame = !!args.save_last_frame;
-  const transparent = !!args.transparent;
+  // What the command line leaves out comes from the config file.
+  const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
+  const { renderConfig } = await import(nodePath("../src/_config.ts"));
+  const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
+  const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
+  let filled: any, outputDir = "", renderer: string;
+  try {
+    // Only what is not given is read, so a value that is overridden cannot fail.
+    const configured = renderConfig();
+    filled = fillFromConfig({
+      format: args.format,
+      saveLastFrame: args.save_last_frame,
+      transparent: args.transparent,
+      fromAnimationNumber: range?.from,
+      uptoAnimationNumber: range?.upto,
+    });
+    if (ownOutput === undefined) outputDir = configured.output_dir;
+    renderer = args.renderer ?? configured.renderer;
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
+  const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
-  const { from: fromAnimationNumber, upto: uptoAnimationNumber } =
-    args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -635,7 +653,7 @@ async function cmdRender(args: any) {
     return fmt === "png-sequence" ? "mp4" : fmt;
   };
 
-  if (args.renderer && args.renderer === "webgl") {
+  if (renderer === "webgl") {
     console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
@@ -645,8 +663,13 @@ async function cmdRender(args: any) {
   for (const { name, target, exportName = name } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
-    const defaultOut = join("media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
-    const output = (targets.length === 1 && args.output) ? args.output : defaultOut;
+    const output = ownOutput ?? join(outputDir, `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
+
+    // Without this, a file name that says otherwise looks like the choice of a format.
+    const named = ownOutput?.match(/\.(mp4|webm|gif|mov|apng|zip)$/i)?.[1].toLowerCase();
+    if (args.format === undefined && named && named !== ext.toLowerCase() && format !== "mp4" && !saveLastFrame) {
+      console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
+    }
 
     if (args.flush_cache) {
       try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }

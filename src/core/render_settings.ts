@@ -1,7 +1,7 @@
 // The size, frame rate, background and font of a Node render, resolved from its
 // options. render() and renderParallel() both use this, so a scene looks the
 // same with and without workers.
-import { config as manimConfig } from "../_config.ts";
+import { config as manimConfig, renderConfig } from "../_config.ts";
 import { findQuality, qualityOrMedium } from "./quality.ts";
 
 export interface RenderSettings {
@@ -12,6 +12,33 @@ export interface RenderSettings {
   fps: number;
   background: string;
   vectorFont?: string;
+}
+
+/**
+ * `options` with what it leaves out taken from `config`: the format, the
+ * transparent background, the last frame only, the animation range. What the
+ * caller gave always wins. That includes a `format` against the two settings
+ * that would replace it: a given format is written as a video although `config`
+ * says `save_last_frame`, and a given "mp4", which has no alpha channel, stays
+ * opaque although `config` says `transparent`. Throws when a value it
+ * takes from `config` cannot be used, see renderConfig().
+ *
+ * `picture`: one frame of the whole scene is drawn, so the format, the last
+ * frame and the range in `config` are not for it.
+ */
+export function fillFromConfig<T extends Record<string, any>>(options: T, picture = options.stillFrame != null || options.stillTime != null): T {
+  const configured = renderConfig();
+  const { format, transparent, saveLastFrame, fromAnimationNumber: from, uptoAnimationNumber: upto } = options;
+  // A range is taken whole, or not at all: `2,` means "to the end".
+  const ownRange = picture || from !== undefined || upto !== undefined;
+  return {
+    ...options,
+    format: format ?? (picture ? undefined : configured.format),
+    transparent: transparent ?? (format === "mp4" ? false : configured.transparent),
+    saveLastFrame: saveLastFrame ?? (picture || format != null ? false : configured.save_last_frame),
+    fromAnimationNumber: ownRange ? from : configured.from_animation_number,
+    uptoAnimationNumber: ownRange ? upto : configured.upto_animation_number,
+  };
 }
 
 export async function resolveRenderSettings(sceneOrConstruct: any, options: Record<string, any>): Promise<RenderSettings> {

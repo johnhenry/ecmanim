@@ -10,7 +10,7 @@ import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
-import { adoptSceneCamera, resolveRenderSettings } from "./core/render_settings.ts";
+import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
@@ -218,7 +218,7 @@ function drawSnapshot(renderer: CanvasRenderer, snap: SceneSnapshot): void {
  * default; pass `keep` to bound memory on long scenes.
  */
 export async function createFrameSeeker(sceneOrConstruct: any, options: FrameSeekerOptions = {}): Promise<FrameSeeker> {
-  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+  const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
   const { recordScene } = await import("./scene/seek.ts");
   const recording = await recordScene(sceneOrConstruct, {
     keep: options.keep ?? "all",
@@ -267,7 +267,7 @@ export async function renderFrameAt(
   let prep: Awaited<ReturnType<typeof prepareRender>> | null = null;
   const seekOptions: { sceneFactory: () => Promise<Scene>; params?: Record<string, any> } = {
     sceneFactory: async () => {
-      prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+      prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
       // construct() receives the schema-resolved params, as in render().
       seekOptions.params = prep.resolvedParams;
       return prep.scene;
@@ -584,7 +584,8 @@ export async function renderStill(
 // Shared setup for render() and the frame seeker: resolve params, size, fps,
 // fonts and camera exactly as render() always has, then build the canvas,
 // renderer and Scene. Returns the resolved values; writes nothing to disk.
-async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {}) {
+async function prepareRender(sceneOrConstruct: any, given: RenderOptions = {}, picture?: boolean) {
+  const options = fillFromConfig(given, picture);
   const verbose = options.verbose ?? true;
   // Refuse a bad encoderPreset / crf / threads before anything is built.
   const encoderSettings = resolveEncoderSettings(options);
@@ -603,6 +604,7 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
   // (shared with node-parallel.ts -- see core/render_format.ts)
   const { format, output } = resolveOutputFormat({
     format: options.format, output: options.output, transparent, encoder: options.encoder,
+    picture: saveLastFrame || options.stillFrame != null || options.stillTime != null,
   });
 
   const { createCanvas, GlobalFonts } = await loadCanvas();
@@ -672,7 +674,8 @@ async function prepareRender(sceneOrConstruct: any, options: RenderOptions = {})
  * await render(MyScene, { output: "out.mp4", timeline: true });
  * // -> out.mp4 + out.timeline.json
  */
-export async function render(sceneOrConstruct: any, options: RenderOptions = {}) {
+export async function render(sceneOrConstruct: any, given: RenderOptions = {}) {
+  const options = fillFromConfig(given);
   if (!options.timeline) return renderInner(sceneOrConstruct, options);
   const { TimelineRecorder } = await import("./timeline/recorder.ts");
   // With a range, frames of skipped segments are not in the video, so the
