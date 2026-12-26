@@ -37,6 +37,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Changed (breaking)
 
 - `Repeat` and `Sequence` use a `rateFunc` from `scene.play()`, from the `defaults` of a `Timeline` or from `setRateFunc()` (#325). It was ignored without a warning, so **a scene that passes one looks different now**: it eases the whole, all cycles or the time before the start included, and the wrapped animation keeps its own inside it, as in an `AnimationGroup`. A `rateFunc` in the options of `new Repeat()` is still not used. To keep the old motion, leave the option out; under a `Timeline` with a default `rateFunc`, call `setRateFunc(linear)` on the `Repeat` or `Sequence` after adding it.
+- `setPointsByEnds()` of `Line`, `Arrow` and `DashedLine` starts on the nearest part of a group (#321), such as two circles next to each other or the letters of a formula. Within 5 degrees of facing the group squarely it started in the gap between two parts, on neither, so **a line to a group can end elsewhere now**. When two parts are equally near it is still the middle between them, and a single shape, boxes that touch and a dashed outline are as before. The exception is the open side of a `Brace`, which is drawn as two outlines: a line to it starts on the nearer end. To get the old line to the middle of a side, give the point, for example `group.getTop()`.
 
 ### Fixed
 

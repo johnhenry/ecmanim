@@ -1,11 +1,13 @@
 // Where a line that is laid between two mobjects meets the outline of one.
 import { Mobject } from "./Mobject.ts";
 import { VMobject } from "./VMobject.ts";
+import { DashedLine } from "./geometry.ts";
+import { DashedVMobject } from "./dashed.ts";
 import * as V from "../core/math/vector.ts";
 
 type XY = [number, number];
-/** The control points of one curve, or a single point; `flat` when nothing bends. */
-interface Piece { points: number[][]; flat: boolean }
+/** The control points of one curve, or a single point; `flat` when nothing bends. `part`: pieces of one outline have the same. */
+interface Piece { points: number[][]; flat: boolean; part: number }
 
 /** Half the angle over which a line's end moves along a flat side, from one corner to the other. */
 const BLEND = (5 * Math.PI) / 180;
@@ -29,8 +31,14 @@ function pointAt([a, b, c, d]: number[][], t: number): number[] {
 
 function piecesOf(mobject: Mobject): Piece[] {
   const pieces: Piece[] = [];
-  const single = (p: number[]) => { pieces.push({ points: [p], flat: true }); };
+  let part = 0;
+  const single = (p: number[]) => { pieces.push({ points: [p], flat: true, part }); };
+  // The dashes of a line or an outline are one part.
+  const dashed = new Set<Mobject>();
   for (const m of mobject.getFamily()) {
+    if (!dashed.has(m)) part++;
+    const whole = dashed.has(m) || m instanceof DashedLine || m instanceof DashedVMobject;
+    if (whole) for (const s of m.getFamily()) dashed.add(s);
     if (m.getBoundingBox !== Mobject.prototype.getBoundingBox) {
       // Larger than its points, such as the dots of a DotCloud.
       const { min, max } = m.getBoundingBox();
@@ -39,11 +47,12 @@ function piecesOf(mobject: Mobject): Piece[] {
       m.points.forEach(single);
     } else {
       for (const path of m.getSubpaths()) {
+        if (!whole) part++;
         if (path.length && path.length < 4) single(path[0]);
         for (let i = 0; i + 3 < path.length; i += 3) {
           const points = path.slice(i, i + 4), chord = V.sub(points[3], points[0]), length = V.length(chord);
           const off = (p: number[]) => V.length(V.cross(V.sub(p, points[0]), chord));
-          pieces.push({ points, flat: off(points[1]) + off(points[2]) <= 1e-6 * length * length });
+          pieces.push({ points, flat: off(points[1]) + off(points[2]) <= 1e-6 * length * length, part });
         }
       }
     }
@@ -60,6 +69,10 @@ function piecesOf(mobject: Mobject): Piece[] {
  * degrees of that the point moves on to the corner, so that the end of a line
  * does not jump when a square turns or slides past. In 3D, where the points
  * are not in one plane with `direction`, there is no such blend.
+ *
+ * With several parts, the point stays on the one that is furthest: it jumps to
+ * the next when the direction passes the middle between them. Only when both are
+ * equally far is it the middle, which can be in the gap.
  */
 export function outermostPoint(mobject: Mobject, direction: number[]): number[] {
   const pieces = V.length(direction) < 1e-12 ? [] : piecesOf(mobject);
@@ -88,7 +101,7 @@ export function outermostPoint(mobject: Mobject, direction: number[]): number[] 
   // From here on in the plane: `x` along the outline, `y` towards `direction`.
   const [dx, dy] = direction, flatten = (p: number[]): XY => [p[1] * dx - p[0] * dy, p[0] * dx + p[1] * dy];
   const start = tied.map(flatten).reduce((a, b) => (b[0] < a[0] ? b : a));
-  const shift = sideShift(pieces.map(({ points, flat }) => ({ points: points.map(flatten), flat })), start);
+  const shift = sideShift(pieces.map(({ points, flat, part }) => ({ points: points.map(flatten), flat, part })), start);
   if (!shift) return middle;
   const [x, y] = [start[0] + shift[0], start[1] + shift[1]];
   return [y * dx - x * dy, y * dy + x * dx, middle[2]];
@@ -96,7 +109,9 @@ export function outermostPoint(mobject: Mobject, direction: number[]): number[] 
 
 /**
  * How far to move from `start`, the outermost point (the first one, when a whole
- * side is), towards the other ends of the sides that almost face up.
+ * side is), towards the other ends of the sides that almost face up. A side can
+ * have gaps, between parts: it counts up to the first one. Undefined when nothing
+ * moves, and when `start` is as far out as the other end of a side with a gap.
  */
 function sideShift(pieces: Piece[], start: XY): XY | undefined {
   // Only what is within the angle, seen from `start`, can be on such a side.
@@ -140,19 +155,50 @@ function sideShift(pieces: Piece[], start: XY): XY | undefined {
     }
     return top;
   };
-  let moved: XY | undefined;
-  for (let i = 0; i + 1 < hull.length; i++) {
-    if (onCurve(hull[i], hull[i + 1])) continue;
-    let a = hull[i].at, b = hull[i + 1].at;
-    for (let round = 0; round < 6; round++) {
-      const nx = a[1] - b[1], ny = b[0] - a[0];
-      [a, b] = [furthest(hull[i], nx, ny), furthest(hull[i + 1], nx, ny)];
+  // How much of the side from `a` to `b` belongs together, from the end that `start` is at: 1 when there is no gap.
+  const joined = (a: XY, b: XY, from: Sample, to: Sample, fromA: boolean): number => {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]), [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    const spans = new Map<number, [number, number]>();
+    const on = (part: number, at: number) => {
+      const span = spans.get(part);
+      if (span) { span[0] = Math.min(span[0], at); span[1] = Math.max(span[1], at); } else spans.set(part, [at, at]);
+    };
+    for (const [k] of from.of) on(close[k].part, 0);
+    for (const [k] of to.of) on(close[k].part, length);
+    const eps = 1e-7 * length + tiny;
+    for (const { points, flat, part } of close) {
+      if (!flat) continue;
+      for (const [x, y] of points) {
+        const at = (x - a[0]) * ux + (y - a[1]) * uy;
+        if (Math.abs((x - a[0]) * uy - (y - a[1]) * ux) <= eps && at >= -eps && at <= length + eps) on(part, at);
+      }
     }
-    const angle = Math.atan2(Math.abs(b[1] - a[1]), b[0] - a[0]);
-    if (!(angle < BLEND)) continue;
-    // Half of the side when it faces up, none at the end of the blend.
-    const u = (1 - angle / BLEND) / 2, share = u * u * (3 - 2 * u) * (a[0] + b[0] > 2 * start[0] ? 1 : -1);
-    moved = [(moved?.[0] ?? 0) + share * (b[0] - a[0]), (moved?.[1] ?? 0) + share * (b[1] - a[1])];
+    const sorted = [...spans.values()].map(([lo, hi]) => (fromA ? [lo, hi] : [length - hi, length - lo])).sort((p, q) => p[0] - q[0]);
+    let end = 0;
+    for (const [lo, hi] of sorted) { if (lo > end + eps) return end / length; end = Math.max(end, hi); }
+    return 1;
+  };
+
+  let moved: XY | undefined;
+  // From `start` to the right, then to the left.
+  const first = hull.findIndex(({ at }, i) => i + 1 === hull.length || at[0] + hull[i + 1].at[0] > 2 * start[0]);
+  for (const step of [1, -1]) {
+    for (let i = step > 0 ? first : first - 1; i >= 0 && i + 1 < hull.length; i += step) {
+      if (onCurve(hull[i], hull[i + 1])) continue;
+      let a = hull[i].at, b = hull[i + 1].at;
+      for (let round = 0; round < 6; round++) {
+        const nx = a[1] - b[1], ny = b[0] - a[0];
+        [a, b] = [furthest(hull[i], nx, ny), furthest(hull[i + 1], nx, ny)];
+      }
+      const angle = Math.atan2(Math.abs(b[1] - a[1]), b[0] - a[0]);
+      if (!(angle < BLEND)) continue;
+      const whole = joined(a, b, hull[i], hull[i + 1], step > 0);
+      if (whole < 1 && Math.abs(b[1] - a[1]) <= tiny) return undefined;
+      // Half of the side when it faces up, none at the end of the blend.
+      const u = (1 - angle / BLEND) / 2, share = u * u * (3 - 2 * u) * step * whole;
+      moved = [(moved?.[0] ?? 0) + share * (b[0] - a[0]), (moved?.[1] ?? 0) + share * (b[1] - a[1])];
+      if (whole < 1) break;
+    }
   }
   return moved;
 }
