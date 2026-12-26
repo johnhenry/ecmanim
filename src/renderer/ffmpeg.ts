@@ -10,6 +10,7 @@ import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
 import type { EncoderSettings } from "../core/encoder_settings.ts";
+import { filterNumber } from "../core/ffmpeg_args.ts";
 import { hasTempFilesIn, isTemporary, processMark } from "./leftovers.ts";
 
 // The encoders that keep an alpha channel.
@@ -19,7 +20,7 @@ const PRORES_ALPHA = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yu
 const RGBA_MOV = ["-c:v", "qtrle", "-pix_fmt", "argb"];
 /** One palette for the whole gif, with a transparent entry when a frame needs it. */
 const GIF_PALETTE = "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse";
-export const gifFilter = (fps: number): string => `fps=${fps},${GIF_PALETTE}`;
+export const gifFilter = (fps: number): string => `fps=${filterNumber("fps", fps)},${GIF_PALETTE}`;
 
 // Process- and thread-unique, monotonically-increasing suffix for temp partial
 // files (see encodeFrames() below). worker_threads share one process.pid, so
@@ -251,6 +252,9 @@ export function runFfmpeg(args: string[], verbose: boolean, throwOnFail = false)
 // stream-copy fails (e.g. mismatched partials). With `filter` they are always
 // encoded, through that video filter.
 export async function concatPartials(partials: string[], outPath: string, verbose: boolean, filter?: string): Promise<void> {
+  // The list is read line by line, with no escape for a line break.
+  const broken = partials.find((p) => /[\r\n]/.test(p));
+  if (broken !== undefined) throw new Error(`cannot join ${JSON.stringify(broken)}: the path contains a line break`);
   const listPath = outPath.replace(/\.[^.]+$/, "") + ".concat.txt";
   const body = partials.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n";
   isTemporary(listPath);
@@ -405,10 +409,11 @@ export async function extractFrames(
   const { fps, scale, dir, start, end } = opts;
   mkdirSync(dir, { recursive: true });
 
-  const filters: string[] = [`fps=${fps}`];
+  const filters: string[] = [`fps=${filterNumber("fps", fps)}`];
   if (scale != null) {
-    if (Array.isArray(scale)) filters.push(`scale=${scale[0]}:${scale[1]}`);
-    else filters.push(`scale=${scale}:-1`);
+    const size = (value: unknown): number => filterNumber("scale", value);
+    if (Array.isArray(scale)) filters.push(`scale=${size(scale[0])}:${size(scale[1])}`);
+    else filters.push(`scale=${size(scale)}:-1`);
   }
 
   const args: string[] = ["-y"];

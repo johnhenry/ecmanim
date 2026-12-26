@@ -1,11 +1,13 @@
 // Watermark overlay for rendered video (Node/ffmpeg): burn a text or image
 // watermark into a finished video via an ffmpeg filter, in place. Node-only.
 
+import { filterNumber, filterValue } from "./ffmpeg_args.ts";
+
 export type WatermarkPosition =
   | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "center";
 
 export interface WatermarkConfig {
-  /** Watermark text, drawn as it is. One with `%{`, such as `%{pts}`, is expanded by ffmpeg's drawtext. */
+  /** Watermark text, drawn as it is, except for `%{pts}`, `%{n}`, `%{localtime}`, `%{gmtime}` and `%{pict_type}`, which ffmpeg's drawtext expands. */
   text?: string;
   /** Watermark image path (overlay). Takes precedence over text if both set. */
   image?: string;
@@ -46,6 +48,21 @@ function posExpr(position: WatermarkPosition, margin: number, kind: "text" | "im
   }
 }
 
+// The expansions that only print a value. The others are drawn as they are
+// written: `%{e:...}` and `%{eif:...}` evaluate an expression, which may never end.
+const EXPANSION = /%\{(?:pts|n|frame_num|localtime|gmtime|pict_type)(?::[^{}]*)?\}/g;
+
+/** The text for drawtext with `expansion=normal`: only an {@link EXPANSION} keeps its meaning. */
+function expandable(text: string): string {
+  const escape = (s: string): string => s.replace(/[\\%]/g, "\\$&");
+  let out = "", at = 0;
+  for (const m of text.matchAll(EXPANSION)) {
+    out += escape(text.slice(at, m.index)) + m[0];
+    at = m.index + m[0].length;
+  }
+  return out + escape(text.slice(at));
+}
+
 /**
  * Apply a watermark to `videoPath` in place (via a temp file + rename).
  * `transparent: true` keeps the alpha channel of a `.mov` or `.webm`; render()
@@ -55,9 +72,12 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
   const { spawn } = await import("node:child_process");
   const { renameSync, existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
   const { resolve: absolute, join } = await import("node:path");
+  videoPath = absolute(videoPath); // a name that starts with "-" is not an option
   const position = config.position ?? "bottom-right";
-  const opacity = config.opacity ?? 0.6;
-  const margin = config.margin ?? 24;
+  // These go into the filter graph, which has its own syntax.
+  const opacity = filterNumber("watermark opacity", config.opacity ?? 0.6);
+  const margin = filterNumber("watermark margin", config.margin ?? 24);
+  const fontSize = filterNumber("watermark fontSize", config.fontSize ?? 36);
   const tmp = videoPath.replace(/(\.[^.]+)$/, ".wm$1");
 
   const alpha = options.transparent
@@ -82,20 +102,17 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
       return;
     }
     const { x, y } = posExpr(position, margin, "text");
-    const text = config.text ?? "";
+    const text = String(config.text ?? "");
     // The text goes through a file, so that no character of it is read as a
     // part of the filter. ffmpeg runs in the folder of that file: a path in the
     // filter would have to be escaped as well.
-    // ffmpeg expands %{...}. What stands inside keeps its own escapes, as in
-    // %{localtime:%H\:%M}; outside, a backslash and a lone % are plain characters.
-    const expand = text.includes("%{");
+    const expand = text.search(EXPANSION) >= 0;
     cwd = mkdtempSync(join((await import("node:os")).tmpdir(), "ecmanim-watermark-"));
     (await import("../renderer/leftovers.ts")).isTemporary(cwd);
-    writeFileSync(join(cwd, "text.txt"), expand ? text.replace(/%\{[^{}]*\}|[\\%]/g, (m) => (m.length > 1 ? m : `\\${m}`)) : text);
-    const color = config.color ?? "white";
-    const fontSize = config.fontSize ?? 36;
-    const draw = `drawtext=textfile=text.txt:expansion=${expand ? "normal" : "none"}:fontcolor=${color}@${opacity}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
-    args = ["-y", ...alpha.input, "-i", absolute(videoPath), "-vf", draw + last, ...alpha.output, "-c:a", "copy", absolute(tmp)];
+    writeFileSync(join(cwd, "text.txt"), expand ? expandable(text) : text);
+    const color = filterValue(`${config.color ?? "white"}@${opacity}`);
+    const draw = `drawtext=textfile=text.txt:expansion=${expand ? "normal" : "none"}:fontcolor=${color}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
+    args = ["-y", ...alpha.input, "-i", videoPath, "-vf", draw + last, ...alpha.output, "-c:a", "copy", tmp];
   }
 
   try {
