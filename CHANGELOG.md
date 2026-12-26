@@ -29,7 +29,7 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
-### Fixed
+### Changed (breaking)
 
 - `Repeat` and `Sequence` use a `rateFunc` from `scene.play()`, from the `defaults` of a `Timeline` or from `setRateFunc()` (#325). It was ignored without a warning, so **a scene that passes one looks different now**: it eases the whole, all cycles or the time before the start included, and the wrapped animation keeps its own inside it, as in an `AnimationGroup`. A `rateFunc` in the options of `new Repeat()` is still not used. To keep the old motion, leave the option out; under a `Timeline` with a default `rateFunc`, call `setRateFunc(linear)` on the `Repeat` or `Sequence` after adding it.
 
