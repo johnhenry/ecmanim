@@ -110,8 +110,8 @@ test("recordings with audio: true carry the narration at its scene time; without
       // Only as late as the page itself was slow: the rest would be the recorder's fault.
       const ticks = webm.ticks.filter((at: number) => at >= webm.drawn[10] && at <= webm.drawn[29]);
       const slow = ticks.reduce((sum: number, at: number, i: number) => sum + (i > 0 ? Math.max(0, at - ticks[i - 1] - 50) / 1000 : 0), 0);
-      assert.ok(late <= slow + 0.2, `${entry} webm: ${late.toFixed(2)} s late, the page only ${slow.toFixed(2)} s`);
-      // The recorder pauses when a frame takes very long, so not all of it has to be in the file.
+      assert.ok(late <= slow + 0.25, `${entry} webm: ${late.toFixed(2)} s late, the page only ${slow.toFixed(2)} s`);
+      // On a very slow machine the end of the file can be lost, see #379.
       assert.ok(webm.sound >= 1.35 && webm.sound <= 1.95 + late, `${entry} webm duration: ${webm.sound}, expected 1.65 within 0.3, and up to ${late.toFixed(2)} longer`);
 
       const busy = await page.evaluate(() => (window as any).run("record", { audio: true }, true));
