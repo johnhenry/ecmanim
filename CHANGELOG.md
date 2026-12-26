@@ -29,6 +29,12 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- Ctrl-C or another signal during `ecmanim render` leaves no unfinished files (#370). It left `.tmp-` files beside the output or in `partial/`, and with `--workers --disable_caching` the folder with the segments in the temporary folder. They are removed by a small `sh` process that waits for the end of the render, so the signal still ends it at once; about a second can pass before it is done. Not on Windows, and not for a program that calls `render()` itself.
+
+## 0.22.0 — 2026-12-25
+
 ### Changed
 
 - `ecmanim render` follows `transparent`, `format`, `save_last_frame`, `from_animation_number`, `upto_animation_number`, `output_dir` and `renderer` of the config file (#343). They did nothing. `render()` and `renderParallel()` follow the first five from `config` too. An option you give still wins. A value of the wrong type and an unknown `renderer` are an error that names the key; see "Config file format" in `docs/cli.md`.
@@ -42,6 +48,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `ecmanim render -ql`, `-qm`, `-qh`, `-qk` and `-qp` give the quality, as in Manim (#371), also as `-pql`. They did not, and took the next argument as the quality; `-qh` printed the help. A value can also follow other flags at once, as in `-n2,5`. `-q l` and `--quality l` work too. **A value directly after a flag now wins over the next argument**: `-qp low` was low and is production, and `-op x.png` was `-o x.png` and is `-o p`. An argument that is not used gives a warning. `-r 854,480` works like `-r 854x480`; it was ignored.
 - `-s -t` writes `A.png` (#342), not `A.png.png`. The same for `renderStill()` and `saveLastFrame` with `transparent: true`.
 - A transparent render to `A.webm` without a format writes `A.mov` (#355), as one to `A.mp4` does, not `A.webm.mov`. The same for `.gif`, `.apng`, `.m4v`, `.mkv` and `.avi`. The file is a ProRes `.mov` as before; for a transparent webm give `--format webm`. An `A.mov` that is there already is replaced, and an old `A.webm` stays. `ecmanim render` prints a note when the file has another name than the one given with `-o`.
 - `docs/cli.md` and the `ecmanim-render-cli` skill said that `render` and `cfg` find `manim.config.{js,mjs,json}` by themselves (#351). They load only the file given with `-c`.
@@ -51,7 +58,6 @@ compatibility rules" section of `AGENTS.md`.
 - The WebGL renderer keeps a transparent `background` transparent (#348), on a page, in the webm of `record()` and in the webm and mov of `renderGL()`, with post-processing too. It drew the colour without the alpha, and white for `"#00000000"`. Files without an alpha channel (`recordMp4()`, `renderGL()` to mp4 or with `capture: "webcodecs"`) still get the colour, now black for `"#00000000"` as in `render()`. For the old picture give an opaque `background`, or `alpha: false`. A `custom` post-processing pass gets premultiplied colours and has to hand on the alpha. With `bloom`, opaque objects look as on an opaque background; half-transparent ones come out darker than with `bloom` on an opaque background.
 - Animations that replace one mobject by another work in a group and after each other in one `Succession` (#318): `ReplacementTransform`, `Code.edit()`, `Code.diffTo()`, `diffDiagrams()` and `matchTex()`. **`new AnimationGroup([new ReplacementTransform(a, b)])` ended with an empty scene**, and so did a `Succession` of two of them; `a.diffTo(b)` followed by `b.diffTo(c)` stopped with "Cannot read properties of undefined". Now each one begins when the one before it is over and goes on with its target, and the last target is in the scene at the end. When the source is part of a group in the scene, the target takes its place there. After a matching transform, or one of these, an animation of the target, such as `Transform(b, c)`, begins in its turn too, and a mobject it takes out is gone from then on. The source of a swap is gone from then on too: a later `FadeIn(a)` in the same group does not bring it back and hides it from the start, so play it separately. A single `a.diffTo(b)`, also in a group, still leaves `a` in the scene. Groups without these animations draw the same frames and keep their cached segments.
 - `matchTex()` of an expression that is part of a group in the scene draws the new expression once (#318). It was in the group and in the scene.
-- Ctrl-C or another signal during `ecmanim render` leaves no unfinished files (#370). It left `.tmp-` files beside the output or in `partial/`, and with `--workers --disable_caching` the folder with the segments in the temporary folder. They are removed by a small `sh` process that waits for the end of the render, so the signal still ends it at once; a second or two can pass before it is done. Not on Windows, and not for a program that calls `render()` itself.
 
 ## 0.21.1 — 2026-12-25
 

@@ -39,6 +39,14 @@ const SHORT_BOOL: Record<string, string> = {
   v: "verbose",
   h: "help",
 };
+// Manim's letters for the quality, as in -ql.
+const QUALITY_LETTER: Record<string, string> = {
+  l: "low",
+  m: "medium",
+  h: "high",
+  p: "production",
+  k: "fourk",
+};
 
 function parseArgs(argv: string[]) {
   const args: any = { _: [] };
@@ -60,7 +68,12 @@ function parseArgs(argv: string[]) {
       for (let c = 0; c < chars.length; c++) {
         const ch = chars[c];
         if (SHORT_VALUE[ch]) {
-          // consumes the next argv token (only valid as the last char of a bundle)
+          const rest = chars.slice(c + 1).join("");
+          // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
+          if (rest && ((ch === "q" && QUALITY_LETTER[rest.toLowerCase()]) || !/^[stavh]+$/.test(rest))) {
+            args[SHORT_VALUE[ch]] = rest;
+            break;
+          }
           args[SHORT_VALUE[ch]] = argv[++i];
         } else if (SHORT_BOOL[ch]) {
           args[SHORT_BOOL[ch]] = true;
@@ -72,6 +85,8 @@ function parseArgs(argv: string[]) {
       args._.push(a);
     }
   }
+  const letter = String(args.quality).toLowerCase();
+  if (Object.hasOwn(QUALITY_LETTER, letter)) args.quality = QUALITY_LETTER[letter];
   return args;
 }
 
@@ -104,7 +119,8 @@ Usage:
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
-  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium)
+  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
+                             -ql -qm -qh -qk -qp for short, as in Manim
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
       --fps <n>              Frames per second (overrides preset)
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
@@ -196,7 +212,7 @@ function nodePath(rel: string): string {
 }
 
 function parseResolution(s: string): [number, number] | undefined {
-  const m = /^(\d+)\s*[xX]\s*(\d+)$/.exec(String(s).trim());
+  const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
   return m ? [Number(m[1]), Number(m[2])] : undefined;
 }
 
@@ -547,6 +563,8 @@ async function cmdRender(args: any) {
     console.error(`Scene file not found: ${file}`);
     process.exit(1);
   }
+  // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
+  if (args._.length > 3) console.error(`warning: not used: ${args._.slice(3).join(" ")}`);
 
   const nodeMod: any = await import(nodePath("../src/node.ts"));
   const { render, flushCache } = nodeMod;
@@ -919,7 +937,7 @@ async function main() {
       const awake = setInterval(() => {}, 60_000);
       const { removeLeftoversAtEnd } = await import(nodePath("../src/renderer/leftovers.ts"));
       const finished = removeLeftoversAtEnd();
-      try { return await cmdRender(args); } finally { clearInterval(awake); finished(); }
+      try { return await cmdRender(args); } finally { await finished(); clearInterval(awake); }
     }
     case "serve": return cmdServe(args);
     case "worker": return cmdWorker(args);

@@ -10,7 +10,7 @@ import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
 import type { EncoderSettings } from "../core/encoder_settings.ts";
-import { hasTempFilesIn, isTemporary } from "./leftovers.ts";
+import { hasTempFilesIn, isTemporary, processMark } from "./leftovers.ts";
 
 // The encoders that keep an alpha channel.
 const VP9_ALPHA = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"];
@@ -25,13 +25,12 @@ export const gifFilter = (fps: number): string => `fps=${fps},${GIF_PALETTE}`;
 // files (see encodeFrames() below). worker_threads share one process.pid, so
 // pid alone can't distinguish concurrent workers -- threadId does (0 = main
 // thread, unique per Worker). The counter guards against two temp files from
-// the SAME thread landing in the same call. Deliberately not Date.now()/
-// Math.random(): this is a filesystem-safety concern, not scene/animation
-// content, so it doesn't touch this project's render-determinism contract --
-// but a plain counter is simpler and just as sufficient here regardless.
+// the SAME thread landing in the same call. The random tag in processMark is a
+// filesystem-safety concern, not scene/animation content, so it doesn't touch
+// this project's render-determinism contract.
 let _tempFileCounter = 0;
 function tempSuffix(): string {
-  return `pid${process.pid}-t${threadId}-${_tempFileCounter++}`;
+  return `${processMark}-t${threadId}-${_tempFileCounter++}`;
 }
 
 // The temp path a caller should write to before renameSync()-ing into
@@ -50,7 +49,7 @@ export function tempPathFor(outPath: string): string {
 /** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
 export function removeTempFilesOf(thread: number, dir: string): void {
   if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.includes(`.tmp-pid${process.pid}-t${thread}-`)) rmSync(join(dir, f), { force: true });
+  for (const f of readdirSync(dir)) if (f.includes(`.tmp-${processMark}-t${thread}-`)) rmSync(join(dir, f), { force: true });
 }
 
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
