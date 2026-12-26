@@ -1,0 +1,59 @@
+// record() in a real Chromium that is slow: nothing may be lost at the end (#379),
+// and the file has all frames and its right duration, also without sound (#382).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { launchBrowser, startSourceServer } from "./_browser_util.ts";
+
+const html = `<!doctype html><button>go</button><script type="module">
+import * as E from "/src/browser.ts";
+import { WebMFrameCounter } from "/src/recorder_drain.ts";
+class S extends E.Scene { async construct() { await this.wait(1.5); } }
+let drawn = [], slow = 0, noise = false;
+const proto = CanvasCaptureMediaStreamTrack.prototype, requestFrame = proto.requestFrame;
+proto.requestFrame = function () {
+  // Slow to draw, or a picture that is slow to encode.
+  for (const until = performance.now() + slow; performance.now() < until;);
+  if (noise) {
+    const ctx = this.canvas.getContext("2d"), image = ctx.createImageData(this.canvas.width, this.canvas.height), px = new Uint32Array(image.data.buffer);
+    let s = drawn.length + 1;
+    for (let i = 0; i < px.length; i++) { s = (s * 1664525 + 1013904223) | 0; px[i] = s | 0xff000000; }
+    ctx.putImageData(image, 0, 0);
+  }
+  drawn.push(performance.now());
+  return requestFrame.call(this);
+};
+window.run = async (audio, how) => {
+  drawn = []; slow = how === "slow to draw" ? 100 : 0; noise = how === "slow to encode";
+  const blob = await E.record(S, { audio, fps: 20, pixelWidth: noise ? 1920 : 320, pixelHeight: noise ? 1080 : 180 });
+  const file = new WebMFrameCounter().push(new Uint8Array(await blob.arrayBuffer()));
+  const v = document.createElement("video");
+  v.muted = true; v.src = URL.createObjectURL(blob);
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
+  const duration = v.duration, middle = duration / 2;
+  await new Promise((r) => { v.onseeked = r; v.currentTime = middle; });
+  return { drawn: drawn.length, span: (drawn.at(-1) - drawn[0]) / 1000, frames: file.frames, lastFrame: file.lastFrame / 1000, last: file.last / 1000, duration, sought: Math.abs(v.currentTime - middle) < 0.1 };
+};
+window.ready = true;
+</script>`;
+
+test("a recording on a slow page is whole and says how long it is", async (t) => {
+  const b = await launchBrowser();
+  if (!b.ok) { t.skip(b.reason); return; }
+  const server = await startSourceServer({ "/": { body: html, type: "text/html" } });
+  try {
+    const page = await b.browser.newPage();
+    await page.goto(server.url);
+    await page.waitForFunction("window.ready");
+    await page.click("button"); // the browser plays sound only after a click
+    for (const audio of [true, false]) for (const how of ["", "slow to draw", "slow to encode"]) {
+      const r = await page.evaluate(([a, h]: any) => (window as any).run(a, h), [audio, how]), what = `${audio ? "with sound" : "silent"} ${how}: ${JSON.stringify(r)}`;
+      assert.equal(r.drawn, 30, what);
+      // An encoder that cannot keep up drops frames on the way, at times the last one or two too.
+      if (how !== "slow to encode") assert.ok(r.frames >= 30, what);
+      assert.ok(r.lastFrame >= r.span - (how === "slow to encode" ? 0.3 : 0.06), what);
+      assert.ok(r.duration >= r.last - 0.01 && r.duration <= r.last + 0.12, what);
+      assert.ok(Math.abs(r.duration - r.span) < 0.35, what);
+      assert.ok(r.sought, what);
+    }
+  } finally { await b.close(); await server.close(); }
+});
