@@ -1078,6 +1078,42 @@ It is not an alias: `fovy: 45 * DEGREES` is a focal distance of about 9.66, not 
 - `setFovy` throws a `RangeError` outside (0, pi). `moveCamera()` and
   `setCameraOrientation()` take `focalDistance`, not `fovy`.
 
+### `reorient()` and `setEulerAngles()`
+
+```js
+this.reorient(-30, 70);                       // ManimGL's frame.reorient(-30, 70)
+this.reorient(0, 0, 0, [2, 1, 0], 4);         // front view, centred on (2, 1), 4 units high
+this.camera.setEulerAngles({ phi: 70 * DEGREES });
+```
+
+Both take **ManimGL's angles**. ManimGL counts `theta` from the plain front view, where the
+field `theta` here, as in Manim CE, is -90 degrees: `reorient(-30, 70)` is
+`setCameraOrientation({ theta: -120 * DEGREES, phi: 70 * DEGREES })`. `reorient` takes degrees,
+in the order theta, phi, gamma; an argument that is left out or null keeps what is set.
+`center` is `frameCenter`. `height` is how many units the frame shows from top to bottom and
+sets `zoom`; the perspective stays the same, while in ManimGL it goes with the height.
+
+### `SpecialThreeDScene`
+
+Manim CE's 3D scene with ready-made settings:
+
+```js
+import { SpecialThreeDScene } from "@johnhenry/ecmanim";
+
+class Demo extends SpecialThreeDScene {
+  async construct() {
+    this.setCameraToDefaultPosition();             // phi 70, theta -110 degrees
+    this.add(this.getAxes(), this.getSphere());    // radius 2, resolution [24, 48]
+    await this.moveCamera({ ...this.getDefaultCameraPosition(), zoom: 2 });
+  }
+}
+```
+
+Change the settings with the fields `threeDAxesConfig`, `sphereConfig` and
+`defaultAngledCameraPosition`, or with the constructor options of the same names.
+`getSphere({ radius: 1 })` changes one sphere. CE's `cut_axes_at_radius` and
+`low_quality_config` are not ported.
+
 ## `fixInFrame()` on a mobject
 
 ManimGL's `mob.fix_in_frame()` keeps a mobject in screen space while the 3D

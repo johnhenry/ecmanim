@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `reorient(theta, phi, gamma, center, height)` on `ThreeDScene` and `ThreeDCamera`, and `setEulerAngles()` on the camera, from ManimGL (#148). They take ManimGL's angles, in which `theta` is 0 in the front view.
+- `SpecialThreeDScene` from Manim CE (#148), with `getAxes()`, `getSphere()`, `getDefaultCameraPosition()` and `setCameraToDefaultPosition()`.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed
