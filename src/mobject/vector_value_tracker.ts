@@ -4,11 +4,14 @@
 // mirrors DecimalNumber's formatting + edge-fix-on-change behavior.
 
 import { VMobject, VGroup } from "./VMobject.ts";
+import type { Mobject } from "./Mobject.ts";
 import { Color } from "../core/color.ts";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.ts";
 import { glyphPathData } from "./text_shaping.ts";
 import { getDefaultFont, getRegisteredFont } from "./vectorized_text.ts";
 import type { ColorLike } from "../core/types.ts";
+
+interface DigitStyle { fillOpacity?: number; strokeWidth?: number; strokeOpacity?: number }
 
 export interface VectorDecimalNumberConfig {
   numDecimalPlaces?: number;
@@ -71,6 +74,8 @@ export class VectorDecimalNumber extends VGroup {
   protected _fontSizeValue: number;
   protected _font: any;
   protected _cfg: VectorDecimalNumberConfig;
+  /** What the style methods set since the number was built; setValue() makes new digits, which need it. */
+  protected declare _digitStyle?: DigitStyle;
 
   constructor(value = 0, config: VectorDecimalNumberConfig = {}) {
     super();
@@ -154,12 +159,50 @@ export class VectorDecimalNumber extends VGroup {
       }
       mob.fillColor = Color.parse(this.fillColor);
       mob.strokeColor = Color.parse(this.strokeColor);
-      mob.fillOpacity = cfg.fillOpacity ?? 1;
-      mob.strokeWidth = cfg.strokeWidth ?? 0;
-      mob.strokeOpacity = cfg.strokeOpacity ?? (cfg.strokeWidth ? 1 : 0);
+      const set = this._digitStyle;
+      mob.fillOpacity = set?.fillOpacity ?? cfg.fillOpacity ?? 1;
+      mob.strokeWidth = set?.strokeWidth ?? cfg.strokeWidth ?? 0;
+      mob.strokeOpacity = set?.strokeOpacity ?? cfg.strokeOpacity ?? (cfg.strokeWidth ? 1 : 0);
       if (mob.points.length) this.add(mob);
       x += glyph.advance * scaleFactor;
     }
+  }
+
+  private _noteStyle({ fillOpacity, strokeWidth, strokeOpacity }: DigitStyle): this {
+    const old = this._digitStyle;
+    const next = {
+      fillOpacity: fillOpacity ?? old?.fillOpacity, strokeWidth: strokeWidth ?? old?.strokeWidth,
+      strokeOpacity: strokeOpacity ?? old?.strokeOpacity,
+    };
+    if (Object.values(next).some((v) => v !== undefined)) this._digitStyle = next;
+    return this;
+  }
+
+  setOpacity(o: number): this {
+    return super.setOpacity(o)._noteStyle({ fillOpacity: o, strokeOpacity: o });
+  }
+
+  setFill(...args: Parameters<VGroup["setFill"]>): this {
+    super.setFill(...args);
+    const [, opacity, family = true] = args, given = typeof opacity === "object" && opacity !== null ? opacity : { opacity: opacity ?? undefined };
+    return given.family ?? family ? this._noteStyle({ fillOpacity: given.opacity }) : this;
+  }
+
+  setStroke(...args: Parameters<VGroup["setStroke"]>): this {
+    super.setStroke(...args);
+    const [, width, opacity, family = true] = args;
+    const given = typeof width === "object" && width !== null ? width : { width: width ?? undefined, opacity: opacity ?? undefined };
+    return given.family ?? family ? this._noteStyle({ strokeWidth: given.width, strokeOpacity: given.opacity }) : this;
+  }
+
+  setStyle(style: Parameters<VGroup["setStyle"]>[0] = {}): this {
+    super.setStyle(style);
+    return style.family === false ? this : this._noteStyle(style);
+  }
+
+  matchStyle(vmobject: Mobject, family = true): this {
+    super.matchStyle(vmobject, family);
+    return family && this.submobjects.length ? this._noteStyle(this.submobjects[0] as VMobject) : this;
   }
 
   getValue(): number {
@@ -199,6 +242,9 @@ export class VectorDecimalNumber extends VGroup {
     // A value somebody else is driving meanwhile (ChangeDecimalToValue during a FadeIn) is left alone.
     if (start.value !== target.value) this.value = blend(start.value, target.value);
     if (start._fontSizeValue !== target._fontSizeValue) this._fontSizeValue = Math.max(0, blend(start._fontSizeValue, target._fontSizeValue));
+    const style = (alpha < 1 ? start : target)._digitStyle;
+    if (style) this._digitStyle = style;
+    else if (this._digitStyle) delete this._digitStyle;
     const from = start.submobjects, to = target.submobjects;
     if (from.length !== to.length) {
       const shared = Math.min(from.length, to.length);
