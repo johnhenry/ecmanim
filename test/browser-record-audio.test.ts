@@ -41,8 +41,14 @@ class Busy extends E.Scene {
     await beep();
   }
 }
+const drawn = []; // when each frame of the scene was captured
+const ticks = []; // when the page could draw, whatever the recorder does
+requestAnimationFrame(function tick() { ticks.push(performance.now()); requestAnimationFrame(tick); });
+const track = window.CanvasCaptureMediaStreamTrack?.prototype;
+if (track) { const requestFrame = track.requestFrame; track.requestFrame = function () { drawn.push(performance.now()); return requestFrame.call(this); }; }
 window.run = async (how, options, busy = false) => {
   provider.clear(); // ask the slow service again
+  drawn.length = ticks.length = 0;
   const blob = await E[how](busy ? Busy : S, { pixelWidth: 160, pixelHeight: 90, fps: 20, ...options });
   const bytes = await blob.arrayBuffer();
   let onset = null, length = null, sound = null, loud = 0;
@@ -57,7 +63,7 @@ window.run = async (how, options, busy = false) => {
   v.muted = true; v.src = URL.createObjectURL(blob);
   await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
   if (v.duration === Infinity) { await new Promise((r) => { v.ondurationchange = r; v.currentTime = 1e9; }); }
-  return { type: blob.type, size: blob.size, video: v.duration, sound, onset, length, loud: loud / ${RATE} };
+  return { type: blob.type, size: blob.size, video: v.duration, drawn: [...drawn], ticks: [...ticks], sound, onset, length, loud: loud / ${RATE} };
 };
 window.ready = true;
 </script>`;
@@ -98,7 +104,15 @@ test("recordings with audio: true carry the narration at its scene time; without
       // Real time: the slow service is left out, a short lead before the sound is not.
       near(webm.onset, 0.65, 0.2, `${entry} webm onset`);
       near(webm.length, 0.5, 0.15, `${entry} webm beep length`);
-      near(webm.sound, 1.65, 0.3, `${entry} webm duration`);
+      // Frames 10 to 29 come after the wait for the service. A machine that cannot draw 20 a second makes the file longer (#357).
+      assert.equal(webm.drawn.length, 30);
+      const late = Math.max(0, (webm.drawn[29] - webm.drawn[10]) / 1000 - 19 / 20);
+      // Only as late as the page itself was slow: the rest would be the recorder's fault.
+      const ticks = webm.ticks.filter((at: number) => at >= webm.drawn[10] && at <= webm.drawn[29]);
+      const slow = ticks.reduce((sum: number, at: number, i: number) => sum + (i > 0 ? Math.max(0, at - ticks[i - 1] - 50) / 1000 : 0), 0);
+      assert.ok(late <= slow + 0.25, `${entry} webm: ${late.toFixed(2)} s late, the page only ${slow.toFixed(2)} s`);
+      // On a very slow machine the end of the file can be lost, see #379.
+      assert.ok(webm.sound >= 1.35 && webm.sound <= 1.95 + late, `${entry} webm duration: ${webm.sound}, expected 1.65 within 0.3, and up to ${late.toFixed(2)} longer`);
 
       const busy = await page.evaluate(() => (window as any).run("record", { audio: true }, true));
       near(busy.loud, 2 * mp4.loud, 0.15, `${entry} webm: both beeps are whole after a blocked page`);
