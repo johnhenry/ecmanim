@@ -7,7 +7,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
-import { drainRecorder } from "./recorder_drain.ts";
+import { drainRecorder, webmFrom } from "./recorder_drain.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 import { codeFromUrl } from "./mobject/text/code_file.ts";
 import type { Code, CodeConfig } from "./mobject/text/code.ts";
@@ -214,20 +214,25 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   // pacing in `ecmanim/browser-three`'s `record()`.
   const start = performance.now();
   let frame = 0;
+  let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     // Push exactly one frame into the capture stream.
     if (track.requestFrame) track.requestFrame();
+    lastAt = performance.now();
+    if (frame === 0) firstAt = lastAt;
     frame++;
     const target = start + (frame * 1000) / fps;
-    while (performance.now() < target) await nextFrame();
+    // Yield at least once a frame: a page that is always late would never let
+    // the browser capture the canvas, and only the first frame would be recorded.
+    do { await nextFrame(); } while (performance.now() < target);
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  await drainRecorder(recorder, frame);
+  await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
-  return new Blob(chunks, { type: "video/webm" });
+  return await webmFrom(chunks, 1000 / fps);
 }
 
 // Convenience: trigger a browser download of a recorded scene.
