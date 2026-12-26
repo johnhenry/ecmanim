@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- `new Rotate(a, { angle: PI })` rotates (#387), as `Rotate(a, angle=PI)` in Manim CE. It gave NaN points, so the mobject was gone and the video black, without an error. The other options can stand in the same object, and without an angle it is `PI`. Also by name now, which is what `py2ts` writes for a Python keyword: `ScaleInPlace(a, { scaleFactor })`, `ChangeDecimalToValue(d, { targetNumber })`, `CountInFrom(d, { sourceNumber })`, `rotate({ angle, axis, aboutPoint })`, `rotateAboutOrigin({ angle })`, `scale({ scaleFactor })`, `setX({ x })`, `setWidth({ width })`, `scaleToFitWidth({ width })` and the same for the other axes, `spaceOutSubmobjects({ factor })`, `roundCorners({ radius })`, `toEdge(UP, { buff })`, `toCorner`, `alignOnBorder`, `setAngle({ angle })` and `setLength({ length })` of a line, and `rate` of `alwaysShift` and `alwaysRotate`.
+- A value that is not a number is a `TypeError` that names the argument (#387) in the methods and animations above, in `stretch`, `nextTo` (`buff`), `arrange`, `play()` (`runTime`), `wait()`, and in the number options of the animations, such as `runTime`, `lagRatio`, `pathArc`, `scaleFactor` or `buff`. The same for `NaN` and `Infinity`. The mobject was gone from there on, or the animation had no frames. **A scene in which such a value happened to do no harm stops now.** A string such as `"2"` still counts as a number. Points and directions are not checked.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

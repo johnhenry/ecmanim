@@ -1,6 +1,7 @@
 // Additional indication animations mirroring ManimCommunity
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation, Create, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { Succession } from "./composition.ts";
@@ -34,6 +35,7 @@ export class ShowPassingFlash extends Animation {
 
   constructor(vmobject: Mobject, config: PassingFlashConfig = {}) {
     super(vmobject, { ...config, remover: true });
+    numberOptions(this.constructor.name, config, "timeWidth");
     this.timeWidth = config.timeWidth ?? 0.1;
     this.startStroke = [];
   }
@@ -172,6 +174,7 @@ export class ApplyWave extends Animation {
       runTime: config.runTime ?? 1,
       ...config,
     });
+    numberOptions(this.constructor.name, config, "amplitude", "wavelength", "timeWidth", "ripples");
     this.direction = config.direction ?? V.UP;
     this.amplitude = config.amplitude ?? 0.2;
     this.wavelength = config.wavelength ?? 1;
@@ -277,6 +280,7 @@ export class Blink extends Animation {
   startOpacities: Array<{ fill: number; stroke: number; op: number }>;
 
   constructor(mobject: Mobject, config: BlinkConfig = {}) {
+    numberOptions("Blink", config, "timeOn", "timeOff", "blinks");
     const timeOn = config.timeOn ?? 0.5;
     const timeOff = config.timeOff ?? 0.5;
     const blinks = config.blinks ?? 1;
@@ -370,6 +374,7 @@ export class FlashAround extends ShowPassingFlash {
   path: any;
 
   constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
+    numberOptions("FlashAround", config, "buff", "strokeWidth");
     const { buff = 0.1, color = YELLOW, strokeWidth = 4, ...rest } = config;
     const path = matchFixedFlags(new.target.buildPath(mobject, buff, color, strokeWidth), mobject);
     super(path, { timeWidth: 1, ...rest, introducer: true });
@@ -443,6 +448,7 @@ export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
   path: any;
 
   constructor(mobject: Mobject, config: AroundConfig = {}) {
+    numberOptions("ShowCreationThenFadeAround", config, "buff", "strokeWidth");
     const { buff = 0.1, color = YELLOW, strokeWidth = 2, ...rest } = config;
     const path = matchFixedFlags(new SurroundingRectangle(mobject, { buff, color, strokeWidth }), mobject);
     super(path, rest);
@@ -466,6 +472,7 @@ export class CircleIndicate extends Transform {
   path: any;
 
   constructor(mobject: Mobject, config: CircleIndicateConfig = {}) {
+    numberOptions("CircleIndicate", config, "buff", "strokeWidth", "scaleFactor");
     const { buff = 0.25, color = YELLOW, strokeWidth = 3, scaleFactor = 1.2, ...rest } = config;
     const circle: any = matchFixedFlags(new Circle({ radius: mobject.getWidth() / 2 + buff, color, strokeWidth }), mobject);
     circle.moveTo(mobject.getCenter());
