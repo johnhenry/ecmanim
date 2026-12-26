@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- From Manim CE's vector scenes (#145): `getBasisVectors`, `addBasisVectors`, `getBasisVectorLabels`, `labelVector` and `getVectorLabel(vector, label)` on `VectorScene`; `getUnitSquare`, `addUnitSquare`, `addTitle`, `applyInverse`, `applyInverseTranspose`, `applyFunction` and `applyNonlinearTransformation` on `LinearTransformationScene`.
+
 ## 0.22.1 — 2026-12-26
 
 ### Fixed

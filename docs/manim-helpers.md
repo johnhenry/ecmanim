@@ -1078,6 +1078,48 @@ It is not an alias: `fovy: 45 * DEGREES` is a focal distance of about 9.66, not 
 - `setFovy` throws a `RangeError` outside (0, pi). `moveCamera()` and
   `setCameraOrientation()` take `focalDistance`, not `fovy`.
 
+## `VectorScene` and `LinearTransformationScene`
+
+```js
+import { LinearTransformationScene } from "@johnhenry/ecmanim";
+
+class Shear extends LinearTransformationScene {
+  async construct() {
+    this.addUnitSquare();                         // moves with the matrices
+    this.addTitle("A shear");
+    const v = this.addVector([2, 1]);
+    this.labelVector(v, "v");
+    await this.applyMatrix([[1, 1], [0, 1]]);
+    await this.applyInverse([[1, 1], [0, 1]]);    // back again
+    await this.applyNonlinearTransformation(([x, y]) => [x + Math.sin(y), y + Math.sin(x), 0]);
+  }
+}
+```
+
+On both scenes:
+
+- `getVectorLabel(vector, label, config)` makes a name for a vector and `labelVector()` also adds
+  it. A string is TeX, and one letter is set as a vector name. `config`: `atTip`, `direction`
+  (`"left"` or `"right"` of the vector), `rotate` (turn it with the vector), `color`,
+  `labelScaleFactor` (0.8). `getVectorLabel([x, y])` is still the column of components.
+- `getBasisVectors({ iHatColor, jHatColor })`, `addBasisVectors()` and `getBasisVectorLabels()`.
+
+On `LinearTransformationScene`:
+
+- `getUnitSquare({ color, opacity, strokeWidth })` and `addUnitSquare()`, which puts it under
+  the vectors.
+- `addTitle(title, { scaleFactor })`: at the top edge and above everything else.
+- `applyInverse(matrix)` and `applyInverseTranspose(matrix)`. A matrix without an inverse
+  throws a `RangeError`.
+- `applyFunction(fn)` moves every point `p` to `fn(p)`; vectors stay straight.
+  `applyNonlinearTransformation(fn)` first cuts the lines of the plane in short pieces, so
+  that they bend. Both take 3 seconds unless you pass `runTime`.
+
+Unlike Manim CE's, the `add...` methods and `labelVector` have no `animate` option and return
+what they added; play an animation of the `get...` form instead, for example
+`play(new Write(this.getVectorLabel(v, "v")))`. Labels do not follow the matrices
+([#145](https://github.com/johnhenry/ecmanim/issues/145)).
+
 ## `fixInFrame()` on a mobject
 
 ManimGL's `mob.fix_in_frame()` keeps a mobject in screen space while the 3D
