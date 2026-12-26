@@ -13,10 +13,21 @@ interface PathToken {
 function tokenize(d: string): PathToken[] {
   const tokens: PathToken[] = [];
   const re = /([a-zA-Z])|(-?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
-  let m;
+  let m, arc = -1; // which of the seven numbers of an arc comes next
   while ((m = re.exec(d)) !== null) {
-    if (m[1]) tokens.push({ cmd: m[1] });
-    else tokens.push({ num: parseFloat(m[2]) });
+    if (m[1]) {
+      tokens.push({ cmd: m[1] });
+      arc = /a/i.test(m[1]) ? 0 : -1;
+      continue;
+    }
+    let num = m[2];
+    // The two flags of an arc are one digit each; the next number may follow at once, as in "a1 1 0 011 1".
+    if ((arc === 3 || arc === 4) && /^[01]./.test(num)) {
+      num = num[0];
+      re.lastIndex = m.index + 1;
+    }
+    tokens.push({ num: parseFloat(num) });
+    if (arc >= 0) arc = (arc + 1) % 7;
   }
   return tokens;
 }
@@ -245,10 +256,7 @@ export function parsePath(d: string): { subpaths: number[][][]; closed: boolean[
         break;
       case "A":
         // Elliptical arc: endpoint-to-center parameterization, converted to
-        // cubic segments (arcs > 90° are split). NOTE: the tokenizer assumes
-        // whitespace/comma-separated numbers, so the compact no-separator
-        // flag form ("a1 1 0 011 1") is not supported (mermaid/MathJax/
-        // inkscape all emit separated numbers).
+        // cubic segments (arcs > 90° are split).
         while (hasNum()) {
           const rx = nextNum(), ry = nextNum(), rot = nextNum();
           const laf = nextNum(), sweep = nextNum();

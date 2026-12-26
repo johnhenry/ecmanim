@@ -29,6 +29,21 @@ test("path data is read up to where it is not valid", () => {
   assert.equal(svg.submobjects.length, 2);
 });
 
+test("the flags of an arc need no space after them", () => {
+  const long = E.parsePathToSubpaths("M1 2A3 3 0 0 1 4 5A3 3 0 1 0 -.5 6L7 8");
+  assert.deepEqual(E.parsePathToSubpaths("M1 2A3 3 0 014 5A3 3 0 10-.5 6L7 8"), long);
+  assert.deepEqual(E.parsePathToSubpaths("M1 2A3 3 0 014 5 3 3 0 1 0-.5 6L7 8"), long);
+  assert.deepEqual(E.parsePathToSubpaths("M1 2A3 3 0 01.5.5 3 3 0 1010 11"), E.parsePathToSubpaths("M1 2A3 3 0 0 1 .5 .5A3 3 0 1 0 10 11"));
+  assert.deepEqual(E.parsePathToSubpaths("M1 2A10 11 10 0 1 10 11"), E.parsePathToSubpaths("M1 2A10,11,10,0,1,10,11"));
+});
+
+test("a radial gradient is found by its id, with quotes and spaces", () => {
+  for (const url of ["url(#a b)", "url( '#a b' )", 'url(#a b  )']) {
+    const svg: any = new E.SVGMobject(`<svg viewBox="0 0 9 9"><radialGradient id="a b"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient><rect width="9" height="9" fill="${url}"/></svg>`);
+    assert.equal(svg.submobjects[0].gradientColors?.length, 2, url);
+  }
+});
+
 test("colors and transforms: as before", () => {
   const same = (a: string, b: string) => assert.deepEqual(E.Color.parse(a), E.Color.parse(b), a);
   same("rgb( 255 , 0, 0 )", "#ff0000");

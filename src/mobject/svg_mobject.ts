@@ -743,8 +743,8 @@ function resolveRadialFill(
   styleOf: StyleReader,
   known: GradientsRead,
 ): { colors: Color[]; offsets: readonly number[]; matrix?: Affine; focus: number[] } | null {
-  const match = /^url\(\s*["']?#([^)"']+?)["']?\s*\)/.exec(fillTok.trim());
-  const node = match ? defs.get(match[1]) : undefined;
+  const match = /^url\(\s*["']?#([^)"']+)["']?\s*\)/.exec(fillTok.trim());
+  const node = match ? defs.get(match[1].trimEnd()) : undefined;
   if (!node || node.tag !== "radialGradient") return null;
   let gradient = known.radial.get(node);
   if (!gradient) known.radial.set(node, (gradient = readRadialGradient(node, defs, styleOf, known)));
