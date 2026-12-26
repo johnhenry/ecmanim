@@ -751,7 +751,7 @@ export class Scene {
     // untouched throughout) rather than the disposable "before" driver
     // copies, so any later code holding a reference to the originals still
     // affects what's rendered.
-    this.remove(...before.submobjects);
+    this.remove(after, ...before.submobjects);
     this.add(...after.submobjects);
     return this;
   }
@@ -1106,6 +1106,7 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
+    for (const a of anims) a._enterScene?.(this);
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
@@ -1459,11 +1460,13 @@ export class Scene {
               task.current = { runTime: Math.max(0, step), elapsed: 0 };
             } else if (step && typeof step.begin === "function") {
               const anim = step._isAnimateBuilder ? step.build() : step;
+              anim._enterScene?.(this);
               anim.begin();
               for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else if (step && step._isAnimateBuilder) {
               const anim = step.build();
+              anim._enterScene?.(this);
               anim.begin();
               for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };

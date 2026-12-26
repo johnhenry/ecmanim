@@ -70,6 +70,13 @@ export class Repeat extends Animation {
     }
   }
 
+  /** @internal */
+  _enterScene(scene: any): void { this.animation._enterScene?.(scene); }
+  /** @internal */
+  get _handsOver(): boolean { return this.animation?._handsOver === true; }
+  /** @internal */
+  _rewind(): void { this.animation._rewind(); }
+
   begin(): this {
     this.started = true;
     this.animation.begin();

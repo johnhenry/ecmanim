@@ -168,7 +168,20 @@ scene's `play()` / `wait()` segments, shares them out between worker threads,
 renders each worker's share to partial movie files and joins them. It takes the
 scene as a module path plus an export name, not a class, because each worker
 imports the module itself. It resolves to
-`{ outPath, segments, workers, reused }`.
+`{ outPath, segments, workers, reused, sounds }`.
+
+It takes the options of `render()`, and the video is the same: sounds and
+voiceover, `saveSections`, `transparent`, `watermark`, `style` and
+`aspectRatio` included. Sounds, sections and the watermark are added once, after
+the segments are joined. What cannot be shared out is rendered without workers,
+and `workers` in the result is then 1: `saveLastFrame`, `stillFrame` /
+`stillTime`, `fromAnimationNumber` / `uptoAnimationNumber`, the formats `png`,
+`svg`, `apng`, `zip` and `encoder: "js"`, a `camera` that is a `Camera` instance
+rather than options, and a scene with fewer than two segments per worker.
+A `gif` has no sound: a scene with sound gives a note.
+
+Each worker runs the scene's module, not your script. Register plugins, custom
+voices and the like in that module.
 
 The three steps are exported too, for a scheduler of your own (other machines, a
 job queue):

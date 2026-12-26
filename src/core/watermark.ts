@@ -46,8 +46,12 @@ function posExpr(position: WatermarkPosition, margin: number, kind: "text" | "im
   }
 }
 
-/** Apply a watermark to `videoPath` in place (via a temp file + rename). */
-export async function applyWatermark(videoPath: string, config: WatermarkConfig): Promise<void> {
+/**
+ * Apply a watermark to `videoPath` in place (via a temp file + rename).
+ * `transparent: true` keeps the alpha channel of a `.mov` or `.webm`; render()
+ * sets it when the background is transparent.
+ */
+export async function applyWatermark(videoPath: string, config: WatermarkConfig, options: { transparent?: boolean } = {}): Promise<void> {
   const { spawn } = await import("node:child_process");
   const { renameSync, existsSync } = await import("node:fs");
   const position = config.position ?? "bottom-right";
@@ -55,12 +59,17 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig)
   const margin = config.margin ?? 24;
   const tmp = videoPath.replace(/(\.[^.]+)$/, ".wm$1");
 
+  const alpha = options.transparent
+    ? (await import("../renderer/ffmpeg.ts")).keepAlphaArgs(videoPath)
+    : { input: [], output: [], filter: undefined };
+  const keepsAlpha = alpha.output.length > 0 || alpha.filter !== undefined;
+  const last = alpha.filter ? `,${alpha.filter}` : "";
   let args: string[];
   if (config.image) {
     const { x, y } = posExpr(position, margin, "image");
     // Scale the logo alpha by opacity, then overlay.
-    const filter = `[1:v]format=rgba,colorchannelmixer=aa=${opacity}[wm];[0:v][wm]overlay=${x}:${y}`;
-    args = ["-y", "-i", videoPath, "-i", config.image, "-filter_complex", filter, "-c:a", "copy", tmp];
+    const filter = `[1:v]format=rgba,colorchannelmixer=aa=${opacity}[wm];[0:v][wm]overlay=${x}:${y}${keepsAlpha ? ":format=rgb" : ""}${last}`;
+    args = ["-y", ...alpha.input, "-i", videoPath, "-i", config.image, "-filter_complex", filter, ...alpha.output, "-c:a", "copy", tmp];
   } else {
     if (!(await ffmpegHasDrawtext())) {
       console.warn(
@@ -75,7 +84,7 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig)
     const color = config.color ?? "white";
     const fontSize = config.fontSize ?? 36;
     const draw = `drawtext=text='${text}':fontcolor=${color}@${opacity}:fontsize=${fontSize}:x=${x}:y=${y}:box=0`;
-    args = ["-y", "-i", videoPath, "-vf", draw, "-c:a", "copy", tmp];
+    args = ["-y", ...alpha.input, "-i", videoPath, "-vf", draw + last, ...alpha.output, "-c:a", "copy", tmp];
   }
 
   await new Promise<void>((resolve, reject) => {
