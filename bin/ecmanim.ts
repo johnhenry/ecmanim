@@ -935,7 +935,9 @@ async function main() {
     case "render": {
       // A scene may wait for something that does not keep Node running (#346).
       const awake = setInterval(() => {}, 60_000);
-      try { return await cmdRender(args); } finally { clearInterval(awake); }
+      const { removeLeftoversAtEnd } = await import(nodePath("../src/renderer/leftovers.ts"));
+      const finished = removeLeftoversAtEnd();
+      try { return await cmdRender(args); } finally { await finished(); clearInterval(awake); }
     }
     case "serve": return cmdServe(args);
     case "worker": return cmdWorker(args);

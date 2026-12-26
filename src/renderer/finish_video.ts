@@ -12,6 +12,7 @@ import { applyWatermark } from "../core/watermark.ts";
 import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
 import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
+import { isTemporary } from "./leftovers.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
 const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
@@ -90,6 +91,7 @@ async function muxAudio(videoPath: string, sounds: any[], format: string, verbos
   const audioLabel = sounds.length === 1 ? "[a0]" : "[aout]";
   const audioCodec = format === "webm" ? "libopus" : "aac";
   const tmp = videoPath.replace(/(\.[^.]+)$/, ".withaudio$1");
+  isTemporary(tmp);
 
   const args = [
     "-y", ...inputs,

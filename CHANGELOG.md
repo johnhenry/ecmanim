@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- Ctrl-C or another signal during `ecmanim render` leaves no unfinished files (#370). It left `.tmp-` files beside the output or in `partial/`, and with `--workers --disable_caching` the folder with the segments in the temporary folder. They are removed by a small `sh` process that waits for the end of the render, so the signal still ends it at once; about a second can pass before it is done. Not on Windows, and not for a program that calls `render()` itself.
+
 ## 0.22.0 — 2026-12-25
 
 ### Changed
