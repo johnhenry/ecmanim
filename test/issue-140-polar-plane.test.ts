@@ -143,3 +143,9 @@ test("getLinesParallelToAxis: one line for each step but 0, and those between", 
   near([upright.submobjects[0].getHeight()], [p.yAxis.axisLine.getHeight()]);
   assert.equal(none.submobjects.length, 0);
 });
+
+test("a range that has no end or no steps is refused", () => {
+  for (const config of [{ radiusMax: Infinity }, { radiusMax: NaN }, { radiusStep: 0 }, { radiusStep: -1 }]) {
+    assert.throws(() => new PolarPlane(config), /radiusMax must be finite and radiusStep above 0/);
+  }
+});

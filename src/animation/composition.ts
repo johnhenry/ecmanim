@@ -5,7 +5,7 @@ import { Fingerprinter } from "../scene/fingerprint.ts";
 import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
-import { setRetargetAfterHold } from "./retarget.ts";
+import { retargetInTurn, retargetKeys, setRetargetAfterHold } from "./retarget.ts";
 import { Turn, activeSwap, noteChains, sourcesOf, targetsOf, touches } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -171,6 +171,7 @@ export class AnimationGroup extends Animation {
   private _beginNow({ stage, turns }: Stages, i: number): void {
     const { anim } = this.timings[i], scene = scenes.get(this);
     anim._enterScene?.(scene, true); // what it finds now, not when the group began
+    if (this._oneByOne) retargetInTurn(anim);
     const turn = turns[i] = new Turn(anim, scene);
     anim.begin();
     turn.enter();
@@ -222,7 +223,7 @@ export class AnimationGroup extends Animation {
     const inTurn = this.animations.some((a) => { const swap = activeSwap(a); return swap && !swap.own; });
     return (this._oneByOne ? "one by one;" : inTurn ? "in turn;" : "") + this.animations
       .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra(print) : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
-      .join(";");
+      .join(";") + (this._oneByOne ? this.animations.flatMap(retargetKeys).map((k) => `;at its turn:${print.value(k)}`).join("") : "");
   }
 }
 
@@ -317,7 +318,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
       setRetargetAfterHold(transform, () => {
         state._retarget();
         transform.target = state._target;
-      });
+      }, { written: true });
       return transform;
     },
     // Recompute the target from the mobject's CURRENT state by replaying the

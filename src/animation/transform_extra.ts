@@ -33,7 +33,7 @@ export class TransformFromCopy extends Transform {
     // its hold so the copy starts where the original is when the play starts.
     setRetargetAfterHold(this, () => {
       this.mobject = (mobject as any).copy();
-    });
+    }, { key: [mobject] });
   }
 }
 
@@ -88,7 +88,7 @@ export class ApplyFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -103,7 +103,7 @@ export class ApplyPointwiseFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -120,7 +120,7 @@ export class ApplyPointwiseFunctionToCenter extends Transform {
       const t = (mobject as any).copy();
       t.moveTo(fn(mobject.getCenter()));
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -139,7 +139,7 @@ export class ApplyMatrix extends Transform {
       const t = (mobject as any).copy();
       t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
       this.target = t;
-    });
+    }, { key: [matrix, config.aboutPoint] });
   }
 }
 
@@ -157,7 +157,7 @@ export class ApplyComplexFunction extends Transform {
       const t = (mobject as any).copy();
       t.applyComplexFunction(fn);
       this.target = t;
-    });
+    }, { key: [fn] });
   }
 }
 
@@ -179,7 +179,7 @@ export class ScaleInPlace extends Transform {
       const t = (mobject as any).copy();
       t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
       this.target = t;
-    });
+    }, { key: [scaleFactor] });
   }
 }
 

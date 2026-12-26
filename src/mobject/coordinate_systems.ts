@@ -1602,6 +1602,7 @@ export class PolarPlane extends VGroup {
     this.size = config.size ?? 6;
     this.radiusMax = config.radiusMax ?? config.radius_max ?? this.size / 2;
     this.radiusStep = config.radiusStep ?? 1;
+    if (!(this.radiusMax < Infinity && this.radiusStep > 0)) throw new RangeError(`PolarPlane: radiusMax must be finite and radiusStep above 0, got ${this.radiusMax} and ${this.radiusStep}.`);
     this.azimuthUnits = config.azimuthUnits ?? config.azimuth_units ?? "PI radians";
     this.azimuthStep =
       config.azimuthStep ?? config.azimuth_step ?? (this.azimuthUnits === "degrees" ? 12 : 20);

@@ -211,7 +211,7 @@ export class GrowFromCenter extends GrowFromPoint {
     super(mobject, mobject.getCenter(), config);
     // The grow point is the center when the animation is built; an anchored
     // play() retakes it after its hold, where the mobject is then.
-    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
+    setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); }, { written: true });
   }
 }
 
@@ -219,7 +219,7 @@ export class GrowFromCenter extends GrowFromPoint {
 export class GrowFromEdge extends GrowFromPoint {
   constructor(mobject: any, edge: any, config: ExtraConfig = {}) {
     super(mobject, mobject.getBoundaryPoint(edge), config);
-    setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); });
+    setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); }, { written: true });
   }
 }
 
@@ -228,7 +228,7 @@ export class GrowFromEdge extends GrowFromPoint {
 export class GrowArrow extends GrowFromPoint {
   constructor(arrow: any, config: ExtraConfig = {}) {
     super(arrow, [...arrow.getStart()], config);
-    setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; });
+    setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; }, { written: true });
   }
 }
 
