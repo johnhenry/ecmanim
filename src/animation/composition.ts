@@ -6,7 +6,7 @@ import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
-import { Turn, activeSwap, noteChains, targetsOf, touches } from "./hand_over.ts";
+import { Turn, activeSwap, noteChains, sourcesOf, targetsOf, touches } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 // Interpolate a scalar (used for timing math).
@@ -117,9 +117,8 @@ export class AnimationGroup extends Animation {
     });
     // What moved the source of a swap before it is over by then, or it would move it again at the end of the group.
     this.timings.forEach(({ anim, start }, i) => {
-      const swap = activeSwap(anim);
-      if (!waits[i] || !swap || swap.own) return;
-      const source = new Set(swap.source.getFamily());
+      if (!waits[i]) return;
+      const source = new Set(sourcesOf(anim).flatMap((m) => m.getFamily()));
       for (let k = 0; k < i; k++) if (waits[k] === null && this.timings[k].end <= start + EPS && touches(this.timings[k].anim, source)) waits[k] = false;
     });
     return waits;

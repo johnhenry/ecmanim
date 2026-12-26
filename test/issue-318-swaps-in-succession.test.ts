@@ -4,8 +4,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AnimationGroup, ChangeSpeed, Circle, Code, FadeOut, MathTex, ReplacementTransform, Scene, Square, Succession, Text, ThreeDScene, Transform,
-  TransformMatchingShapes, TransformMatchingTex, Triangle, VGroup, Wait, diffDiagrams, initMathTex, matchTex,
+  AnimationGroup, ChangeSpeed, Circle, Code, FadeIn, FadeOut, GrowFromCenter, Homotopy, Indicate, MathTex, ReplacementTransform, Rotate, Scene, Square, Succession, Text, ThreeDScene, Transform,
+  TransformMatchingShapes, TransformMatchingTex, Triangle, VGroup, Wait, diffDiagrams, initMathTex, matchTex, Wiggle,
 } from "../src/node.ts";
 import { loadMermaid } from "../src/loaders/mermaid_loader.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
@@ -89,6 +89,39 @@ test("ReplacementTransforms look the same as with separate plays, also after ano
   assert.ok(JSON.stringify([one.end, one.a]) === JSON.stringify([many.end, many.a]));
   one.frames.forEach((f, i) => { if (i % 10 !== 9) assert.ok(JSON.stringify(f) === JSON.stringify(many.frames[i]), `frame ${i}`); });
 });
+
+const BEFORE: Record<string, (a: any) => any> = {
+  FadeIn: (a) => new FadeIn(a, quick),
+  "FadeIn in a group": (a) => new AnimationGroup([new FadeIn(a, quick)]),
+  GrowFromCenter: (a) => new GrowFromCenter(a, quick),
+  Rotate: (a) => new Rotate(a, { angle: 1, ...quick }),
+  Indicate: (a) => new Indicate(a, quick),
+  Wiggle: (a) => new Wiggle(a, quick),
+  Homotopy: (a) => new Homotopy((x: number, y: number, z: number, t: number) => [x + t, y, z], a, quick),
+  shift: (a) => a.animate(quick).shift([1, 0, 0]),
+};
+const NESTED: Record<string, (swap: any, label: any) => any> = {
+  AnimationGroup: (swap, label) => new AnimationGroup([swap, new FadeIn(label, quick)]),
+  "two deep": (swap, label) => new AnimationGroup([new Succession([swap]), new FadeIn(label, quick)]),
+  "ChangeSpeed of a group": (swap, label) => new ChangeSpeed(new AnimationGroup([swap, new FadeIn(label, quick)]), { 0: 1, 1: 2 }),
+};
+for (const [name, first] of Object.entries(BEFORE)) {
+  for (const [how, nest] of Object.entries(NESTED)) {
+    test(`${name}, then ReplacementTransforms inside a nested group (${how}), as with separate plays`, async () => {
+      for (const back of [false, true]) {
+        const run = async (together: boolean) => {
+          const a = new Square(), b = new Triangle(), one = new Square().shift([0, 3, 0]), two = new Square().shift([0, -3, 0]), scene = new Scene({ fps: 10 });
+          const steps = [() => first(a), () => nest(new ReplacementTransform(a, b, quick), one), ...(back ? [() => nest(new ReplacementTransform(b, a, quick), two)] : [])];
+          if (together) await scene.play(new Succession(steps.map((s) => s())));
+          else for (const s of steps) await scene.play(s());
+          assert.ok(scene.mobjects.includes(back ? a : b) && !scene.mobjects.includes(back ? b : a) && scene.mobjects.includes(one));
+          return JSON.stringify([a, b, one, two].map(look));
+        };
+        assert.ok((await run(true)) === (await run(false)), back ? "there and back" : "one way");
+      }
+    });
+  }
+}
 
 test("one of them in a group on its own", async () => {
   for (const wrap of [(x: any) => new AnimationGroup([x]), (x: any) => new Succession([x, new Wait(0.2)])]) {

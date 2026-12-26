@@ -57,6 +57,12 @@ export function targetsOf(anim: any): Mobject[] {
   return swap ? [swap.target] : partsOf(anim).flatMap(targetsOf);
 }
 
+/** What the animation, or one inside it, takes the place of. Not for the matching transforms, which put their source back by themselves. */
+export function sourcesOf(anim: any): Mobject[] {
+  const swap = activeSwap(anim);
+  return swap ? (swap.own ? [] : [swap.source]) : partsOf(anim).flatMap(sourcesOf);
+}
+
 /** Whether the animation moves one of these mobjects. */
 export function touches(anim: any, mobjects: Set<Mobject>): boolean {
   if (!mobjects.size) return false;
