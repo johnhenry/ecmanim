@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- SVG: the limit for clip paths grows with the shapes and points of a file, not with its length, so a comment does not change what is drawn.
+
 ## 0.24.1 — 2026-12-26
 
 Only fixes.
