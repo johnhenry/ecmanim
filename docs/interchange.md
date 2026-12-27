@@ -50,15 +50,19 @@ is negated on export/import.
 
 An animated Lottie file is drawn up to a limit of layers, points and repeated
 shapes, so that a file that asks for too much does not stop the program. What
-is over a limit is left out, with a note in `warnings`.
+is over a limit is left out, with a note in `warnings`. The limits are an option:
 
-| in one file or frame | limit |
-| --- | --- |
-| layers, those of a precomp counted wherever it is used | 10,000 |
-| points of a star or polygon | 10,000 |
-| points of the shapes of one frame, before the repeaters | 2,000,000 |
-| shapes that the repeaters make in one frame | 20,000 |
-| points in these shapes | 2,000,000 |
+```js
+const anim = loadLottie(json, { limits: { layers: 20_000, repeatedShapes: 50_000 } });
+```
+
+| `limits` | default | |
+| --- | --- | --- |
+| `layers` | 10,000 | layers, those of a precomp counted wherever it is used |
+| `starPoints` | 10,000 | points of a star or polygon |
+| `points` | 2,000,000 | points of the shapes of one frame, before the repeaters; small shapes, masks, gradient stops, text, trims and group transforms count too |
+| `repeatedShapes` | 20,000 | shapes that the repeaters make in one frame |
+| `repeatedPoints` | 2,000,000 | points in these shapes |
 
 ## Watermark
 

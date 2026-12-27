@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `loadLottie(json, { limits })` sets how much of a Lottie file is drawn: `layers`, `starPoints`, `points`, `repeatedShapes` and `repeatedPoints`. The defaults are the limits of 0.24.1. A value that is not a number of 0 or more counts as not given.
+
 ### Fixed
 
 - `record()` in Firefox writes every frame, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much.

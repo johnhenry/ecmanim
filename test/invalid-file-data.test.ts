@@ -81,16 +81,19 @@ test("Lottie: repeaters, stars and precomps have limits, and say so", () => {
   const star = (points: number) => E.loadLottie(lottie([shapes({ ty: "sr", sy: 2, pt: { k: points }, p: { k: [0, 0] }, or: { k: 9 } }, fl)])).warnings;
   assert.deepEqual(star(10_000), []);
   assert.match(star(1e15).join(), /more than 10000 points/);
+  // The limits are an option, and the warning says which one.
   const poly = { ty: "sr", sy: 2, pt: { k: 50 }, p: { k: [0, 0] }, or: { k: 9 } };
-  let m = E.loadLottie(lottie([shapes(...Array(100).fill({ ...poly, pt: { k: 10_000 } }), fl)]));
-  assert.match(m.warnings.join(), /more than 2000000 points in a frame/);
-  assert.ok(count(m) > 50 && count(m) < 100);
+  let m = E.loadLottie(lottie([shapes(poly, fl)]), { limits: { starPoints: 20 } });
+  assert.match(m.warnings.join(), /more than 20 points/);
+  m = E.loadLottie(lottie([shapes(poly, poly, poly, fl)]), { limits: { points: 100 } });
+  assert.match(m.warnings.join(), /more than 100 points in a frame/);
+  assert.equal(count(m), 1);
   assert.ok(m.getFamily().filter((x: any) => x.points?.length).every((x: any) => x.fillOpacity === 1), "what is drawn has its fill");
   const rp = { ty: "rp", c: { k: 3 }, tr: { p: { k: [5, 0] } } };
   assert.equal(count(E.loadLottie(lottie([shapes(poly, fl, rp)]))), 3);
-  m = E.loadLottie(lottie([shapes(el, fl, { ...rp, c: { k: 20_000 } }), shapes(el, fl, rp)]));
+  m = E.loadLottie(lottie([shapes(poly, fl, rp), shapes(poly, fl, rp)]), { limits: { repeatedShapes: 3 } });
   assert.match(m.warnings.join(), /repeater/);
-  assert.equal(count(m), 20_001, "what a repeater over the limit repeats is still there");
+  assert.equal(count(m), 4, "what a repeater over the limit repeats is still there");
   let group: any = { ty: "gr", it: [poly, fl] };
   for (let i = 0; i < 400; i++) group = { ty: "gr", it: [group] };
   assert.equal(count(E.loadLottie(lottie([shapes(group)]))), 1);
@@ -112,6 +115,12 @@ test("Lottie: repeaters, stars and precomps have limits, and say so", () => {
   // Many parents, and many mattes in a row.
   assert.deepEqual(E.loadLottie(lottie(Array.from({ length: 8000 }, (_, i) => ({ ty: 3, ind: i, parent: i + 1 })))).warnings, []);
   assert.match(E.loadLottie(lottie(Array(3000).fill({ ...shapes(poly, fl), tt: 1 }))).warnings.join(), /track mattes/);
+  // A limit that is not a number counts as not given.
+  for (const bad of [NaN, -1, "x", null]) {
+    const m = E.loadLottie(lottie([shapes(poly, fl, rp)]), { limits: { layers: bad, starPoints: bad, points: bad, repeatedShapes: bad, repeatedPoints: bad } } as any);
+    assert.deepEqual([count(m), m.warnings], [3, []]);
+  }
+  assert.equal(count(E.loadLottie(lottie([shapes(poly, fl, { ...rp, c: { k: 150_000 } })]), { limits: { starPoints: 1, repeatedShapes: 200_000 } })), 150_000);
   // Over the limit the transforms of the groups still apply.
   let moved: any = { ty: "gr", it: [{ ...poly, pt: { k: 10_000 } }, { ...poly, pt: { k: 10_000 } }, fl] };
   for (let i = 0; i < 100; i++) moved = { ty: "gr", it: [moved, { ty: "tr", p: { k: [1, 0] } }] };

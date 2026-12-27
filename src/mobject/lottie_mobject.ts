@@ -98,6 +98,23 @@ export interface LottieConfig {
   speed?: number;
   /** Loop playback in attachTo (default true). */
   loop?: boolean;
+  /**
+   * How much of a file is drawn, so that one that asks for too much does not
+   * stop the program. What is over a limit is left out, with a note in
+   * `warnings`. Give the ones to change.
+   */
+  limits?: {
+    /** Layers, those of a precomp counted wherever it is used (default 10,000). */
+    layers?: number;
+    /** Points of a star or polygon (default 10,000). */
+    starPoints?: number;
+    /** Points of the shapes of one frame, before the repeaters; again for each trim and group transform (default 2,000,000). */
+    points?: number;
+    /** Shapes that the repeaters make in one frame (default 20,000). */
+    repeatedShapes?: number;
+    /** Points in the shapes that the repeaters make in one frame (default 2,000,000). */
+    repeatedPoints?: number;
+  };
 }
 
 /** Load a Lottie animation (object or JSON string) into a LottieMobject.
@@ -120,28 +137,18 @@ interface MaskSlot {
   defs: any[];
 }
 
-/** What a shape, a mask path or a solid counts in `LIMITS.points`, besides its points. */
+/** What a shape, a mask path or a solid counts in `limits.points`, besides its points. */
 const SHAPE_COST = 10;
 /** How many layers may be the matte of the next one, in a row. */
 const MAX_MATTE_CHAIN = 100;
-/** What a character of a text layer counts in `LIMITS.points`. */
+/** What a character of a text layer counts in `limits.points`. */
 const CHARACTER_COST = 400;
 /** The most different notes in `warnings`. */
 const MAX_WARNINGS = 1000;
 /** How deep groups of shapes may be nested. */
 const MAX_GROUP_DEPTH = 500;
-/**
- * How much of a file is drawn, so that one that asks for too much does not stop
- * the program. What is over a limit is left out, with a note in `warnings`.
- */
-const LIMITS = {
-  /** Layers, those of a precomp counted wherever it is used. */
-  layers: 10_000,
-  /** Points of the shapes of one frame, before the repeaters; again for each trim and group transform. */
-  points: 2_000_000,
-  /** Shapes that the repeaters make in one frame, and points in them. */
-  repeatedShapes: 20_000,
-  repeatedPoints: 2_000_000,
+const DEFAULT_LIMITS: Required<NonNullable<LottieConfig["limits"]>> = {
+  layers: 10_000, starPoints: MAX_STAR_POINTS, points: 2_000_000, repeatedShapes: 20_000, repeatedPoints: 2_000_000,
 };
 
 interface LayerInst {
@@ -276,6 +283,7 @@ export class LottieMobject extends Group {
   private _worldMat: Mat2D;
   private _clock = 0;
   private _layers = 0;
+  private _limits = { ...DEFAULT_LIMITS };
   private _repeated = { shapes: 0, points: 0 };
   private _points = 0;
   private _currentFrame: number;
@@ -291,6 +299,10 @@ export class LottieMobject extends Group {
     this.duration = this.totalFrames / (this.fps || 30);
     this.compWidth = anim.w;
     this.compHeight = anim.h;
+    for (const k of Object.keys(DEFAULT_LIMITS) as Array<keyof typeof DEFAULT_LIMITS>) {
+      const given = Number(config.limits?.[k] ?? NaN);
+      this._limits[k] = given >= 0 ? given : DEFAULT_LIMITS[k];
+    }
     this.speed = config.speed ?? 1;
     this.loop = config.loop ?? true;
 
@@ -398,8 +410,8 @@ export class LottieMobject extends Group {
         this._warn("a layer without data skipped");
         continue;
       }
-      if (++this._layers > LIMITS.layers) {
-        this._warn(`more than ${LIMITS.layers} layers — the rest skipped`);
+      if (++this._layers > this._limits.layers) {
+        this._warn(`more than ${this._limits.layers} layers — the rest skipped`);
         break;
       }
       const content = new Group();
@@ -468,8 +480,8 @@ export class LottieMobject extends Group {
         }
         for (const r of rest) {
           // Each is drawn on a layer of its own.
-          if (++this._layers > LIMITS.layers) {
-            this._warn(`more than ${LIMITS.layers} layers and masks — the rest skipped`);
+          if (++this._layers > this._limits.layers) {
+            this._warn(`more than ${this._limits.layers} layers and masks — the rest skipped`);
             break;
           }
           const mob = makeMaskMob(r.op);
@@ -701,7 +713,7 @@ export class LottieMobject extends Group {
       this._points++;
       if (!item || item.hd) continue;
       // Over the limit no more shapes, but the ones there are get their style.
-      if (this._points >= LIMITS.points && !/^(fl|st|gf|gs|tm|rp|tr)$/.test(item.ty)) {
+      if (this._points >= this._limits.points && !/^(fl|st|gf|gs|tm|rp|tr)$/.test(item.ty)) {
         this._tooManyPoints();
         continue;
       }
@@ -724,7 +736,7 @@ export class LottieMobject extends Group {
           break;
         case "sr": {
           const points = evalScalar(item.pt, frame);
-          if (points >= MAX_STAR_POINTS + 1) this._warn(`star or polygon with more than ${MAX_STAR_POINTS} points — the rest skipped`);
+          if (points >= this._limits.starPoints + 1) this._warn(`star or polygon with more than ${this._limits.starPoints} points — the rest skipped`);
           addRaw(polystarPath({
             type: item.sy === 2 ? 2 : 1,
             points,
@@ -734,7 +746,7 @@ export class LottieMobject extends Group {
             innerRadius: item.ir != null ? evalScalar(item.ir, frame) : 0,
             outerRoundness: item.os != null ? evalScalar(item.os, frame) : 0,
             innerRoundness: item.is != null ? evalScalar(item.is, frame) : 0,
-          }));
+          }, this._limits.starPoints));
           break;
         }
         case "fl":
@@ -797,12 +809,12 @@ export class LottieMobject extends Group {
   }
 
   private _tooManyPoints(): void {
-    this._warn(`more than ${LIMITS.points} points in a frame — the rest skipped`);
+    this._warn(`more than ${this._limits.points} points in a frame — the rest skipped`);
   }
 
   /** Count other work, in points. False when there is too much of it. */
   private _spend(work: number): boolean {
-    if (this._points >= LIMITS.points + LIMITS.repeatedPoints) {
+    if (this._points >= this._limits.points + this._limits.repeatedPoints) {
       this._tooManyPoints();
       return false;
     }
@@ -814,7 +826,7 @@ export class LottieMobject extends Group {
   private _count(leaves: ShapeLeaf[]): boolean {
     let points = this._points;
     for (const leaf of leaves) points += leaf.mob.points.length;
-    if (points > LIMITS.points + LIMITS.repeatedPoints) return false;
+    if (points > this._limits.points + this._limits.repeatedPoints) return false;
     this._points = points;
     return true;
   }
@@ -946,8 +958,8 @@ export class LottieMobject extends Group {
     if (!scope.length) return;
     const asked = Math.max(0, Math.round(evalScalar(item.c, frame)) || 0);
     const points = scope.reduce((n, leaf) => n + leaf.mob.points.length + (leaf.mob.gradientColors?.length ?? 0), 0);
-    const made = this._repeated;
-    const copies = Math.min(asked, Math.floor((LIMITS.repeatedShapes - made.shapes) / scope.length), Math.floor((LIMITS.repeatedPoints - made.points) / Math.max(1, points)));
+    const made = this._repeated, limits = this._limits;
+    const copies = Math.min(asked, Math.floor((limits.repeatedShapes - made.shapes) / scope.length), Math.floor((limits.repeatedPoints - made.points) / Math.max(1, points)));
     made.shapes += copies * scope.length;
     made.points += copies * points;
     if (copies < asked) {
@@ -1028,7 +1040,7 @@ export class LottieMobject extends Group {
     const fontSize = (Number(doc.s) || 24) * scale;
     const fc = Array.isArray(doc.fc) ? normalizeColor(doc.fc) : [1, 1, 1, 1];
     const text = String(doc.t).replace(/\r/g, "\n");
-    if (this._points + CHARACTER_COST * text.length > LIMITS.points + LIMITS.repeatedPoints) {
+    if (this._points + CHARACTER_COST * text.length > this._limits.points + this._limits.repeatedPoints) {
       this._tooManyPoints();
       return null;
     }
