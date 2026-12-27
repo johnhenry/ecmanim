@@ -107,8 +107,10 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       execFileSync("ffmpeg", ["-v", "error", ...args, clip]);
       files[`/${name}.mp4`] = { body: readFileSync(clip), type: "video/mp4" };
     }
-    execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "10.webm"), "-t", "0.3", "-c", "copy", join(dir, "short.webm")]);
-    files["/short.webm"] = { body: readFileSync(join(dir, "short.webm")), type: "video/webm" };
+    for (const [name, length] of [["short", "0.3"], ["one", "0.1"]]) {
+      execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "10.webm"), "-t", length, "-c", "copy", join(dir, `${name}.webm`)]);
+      files[`/${name}.webm`] = { body: readFileSync(join(dir, `${name}.webm`)), type: "video/webm" };
+    }
     const damaged = Buffer.from(files["/30.webm"].body);
     for (let i = damaged.length >> 1; i < damaged.length; i++) damaged[i] = (i * 73) & 255;
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
@@ -149,6 +151,8 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       assert.equal(r.copies, 0, "the copy is given back");
     }
     assert.match((await direct("/10.webm", "element")).error, /its server does not answer range requests/);
+    assert.deepEqual(await direct("/one.webm", "element"), { copies: 0, greys: [0] }, "one frame needs no seeking");
+    assert.deepEqual(await direct("/one.webm"), { copies: 0, greys: [0] });
     assert.deepEqual(await direct("/10.webm", "live"), { copies: 0, greys: [] });
     const wait = (how: string) => page.evaluate((h: string) => (window as any).wait(h), how);
     for (const how of ["children", "second child", "not loaded yet", "loading", "loaded", "set in the same turn"]) assert.equal(await wait(how), "read 10", how);

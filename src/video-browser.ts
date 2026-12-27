@@ -253,7 +253,8 @@ function seekTo(video: any, t: number): Promise<boolean> {
     };
     const onSeeked = () => {
       // Chromium stays at the start of a video from a server that does not answer range requests (#459).
-      if (!canSeek(video, t)) return fail("the browser cannot seek it, because its server does not answer range requests. Pass the URL, or a blob: URL of the file");
+      // The start is right for the first frame, and a clip may have no other.
+      if (t > INTO_FRAME && !canSeek(video, t)) return fail("the browser cannot seek it, because its server does not answer range requests. Pass the URL, or a blob: URL of the file");
       stop();
       resolve(true);
     };
