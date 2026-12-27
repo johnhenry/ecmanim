@@ -193,13 +193,18 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
     });
   }
 
-  const { stream, capture, whole } = streamOf(canvas);
   const mime = options.mimeType ?? (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
     ? "video/webm;codecs=vp9" : "video/webm");
   const chunks: any[] = [];
-  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
-  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  recorder.start();
+  let recorder: any, capture = () => {}, whole = false;
+  // At the first frame and not before: Firefox begins the file with a picture of the canvas as it was.
+  const begin = () => {
+    const from = streamOf(canvas);
+    ({ capture, whole } = from);
+    recorder = new MediaRecorder(from.stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
+    recorder.ondataavailable = (e: any) => { if (e.data.size) chunks.push(e.data); };
+    recorder.start();
+  };
 
   const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
   const scene = makeScene(sceneOrConstruct, { fps, camera });
@@ -211,16 +216,17 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   // fires far faster than `fps`) compresses the whole capture into a fraction
   // of `runTime` and produces a WebM with a nonsensical frame rate. Mirrors the
   // pacing in `ecmanim/browser-three`'s `record()`.
-  const start = performance.now();
+  let start = 0;
   let frame = 0;
   let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     // Push exactly one frame into the capture stream.
+    if (frame === 0) begin();
     capture();
     lastAt = performance.now();
-    if (frame === 0) firstAt = lastAt;
+    if (frame === 0) start = firstAt = lastAt; // the file begins here, however long the first frame took to draw
     frame++;
     const target = start + (frame * 1000) / fps;
     // Yield at least once a frame: a page that is always late would never let
@@ -229,6 +235,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
+  if (frame === 0) begin(); // a scene without a frame
   if (!whole) await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return await webmFrom(chunks, 1000 / fps);

@@ -142,7 +142,7 @@ jobs:
       - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
         env:
           ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts test/browser-record-audio.test.ts test/issue-379-end-of-recording.test.ts test/issue-380-sound-with-picture.test.ts test/load-video-browser.test.ts
+        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts test/browser-record-audio.test.ts test/issue-379-end-of-recording.test.ts test/issue-380-sound-with-picture.test.ts test/issue-444-firefox-record.test.ts test/load-video-browser.test.ts
 
       # renderGL drives a Chrome that is already running, through its debugging port.
       - name: renderGL in headless Chrome
@@ -163,7 +163,8 @@ jobs:
           ECMANIM_TEST_NOTO_SANS=/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf node --test test/text-glyph-nonfinite.test.ts
 
   firefox:
-    # record() in Firefox, headless and with a window (#444).
+    # record() in Firefox, headless and with a window (#444). A runner has no
+    # sound output: PulseAudio brings one that nobody hears.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,10 +177,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Install Firefox
+      - name: Install Firefox and a silent sound output
         run: |
           npx playwright-core install --with-deps firefox
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb pulseaudio libgl1-mesa-dri libegl1 libgles2
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=n norewinds=1 rate=48000"
 
       - name: record() in Firefox
         env:

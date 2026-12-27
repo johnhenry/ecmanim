@@ -88,6 +88,7 @@ test("Lottie: repeaters, stars and precomps have limits, and say so", () => {
   m = E.loadLottie(lottie([shapes(poly, poly, poly, fl)]), { limits: { points: 100 } });
   assert.match(m.warnings.join(), /more than 100 points in a frame/);
   assert.equal(count(m), 1);
+  assert.match(E.loadLottie(lottie([shapes(...Array(100).fill({ ...poly, pt: { k: 10_000 } }), fl)])).warnings.join(), /more than 2000000 points in a frame/);
   assert.ok(m.getFamily().filter((x: any) => x.points?.length).every((x: any) => x.fillOpacity === 1), "what is drawn has its fill");
   const rp = { ty: "rp", c: { k: 3 }, tr: { p: { k: [5, 0] } } };
   assert.equal(count(E.loadLottie(lottie([shapes(poly, fl, rp)]))), 3);
@@ -115,8 +116,9 @@ test("Lottie: repeaters, stars and precomps have limits, and say so", () => {
   // Many parents, and many mattes in a row.
   assert.deepEqual(E.loadLottie(lottie(Array.from({ length: 8000 }, (_, i) => ({ ty: 3, ind: i, parent: i + 1 })))).warnings, []);
   assert.match(E.loadLottie(lottie(Array(3000).fill({ ...shapes(poly, fl), tt: 1 }))).warnings.join(), /track mattes/);
-  // A limit that is not a number counts as not given.
-  for (const bad of [NaN, -1, "x", null]) {
+  // Whole numbers; what is not a number of 1 or more counts as not given.
+  assert.match(E.loadLottie(lottie([shapes(poly, fl)]), { limits: { starPoints: 20.9 } }).warnings.join(), /more than 20 points/);
+  for (const bad of [NaN, -1, 0, 0.9, "x", null]) {
     const m = E.loadLottie(lottie([shapes(poly, fl, rp)]), { limits: { layers: bad, starPoints: bad, points: bad, repeatedShapes: bad, repeatedPoints: bad } } as any);
     assert.deepEqual([count(m), m.warnings], [3, []]);
   }
