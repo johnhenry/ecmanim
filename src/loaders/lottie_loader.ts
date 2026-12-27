@@ -442,10 +442,19 @@ export function parseGradientStops(g: any, frame: number): GradientStop[] {
     for (let i = 0; i + 1 < tail.length; i += 2) {
       alphas.push([Number(tail[i]) || 0, Math.min(1, Math.max(0, Number(tail[i + 1]) || 0))]);
     }
+    let furthest = -Infinity;
+    const reach = alphas.map(([at]) => (furthest = Math.max(furthest, at)));
     const alphaAt = (off: number): number => {
       if (!alphas.length) return 1;
       if (off <= alphas[0][0]) return alphas[0][1];
-      for (let i = 0; i < alphas.length - 1; i++) {
+      // The first stop at or after `off`; not one by one, as there may be as many as colors.
+      let from = 0, to = alphas.length - 1;
+      while (from < to) {
+        const mid = (from + to) >> 1;
+        if (reach[mid + 1] >= off) to = mid;
+        else from = mid + 1;
+      }
+      for (let i = from; i < alphas.length - 1; i++) {
         const [o0, a0] = alphas[i];
         const [o1, a1] = alphas[i + 1];
         if (off <= o1) {
@@ -632,7 +641,7 @@ export interface PolystarValues {
 }
 
 /** The most points of a star or polygon, as in After Effects. */
-const MAX_STAR_POINTS = 10_000;
+export const MAX_STAR_POINTS = 10_000;
 
 /** Polystar (sr) → closed path, following lottie-web's vertex/tangent
  *  construction (roundness = fraction of the circumscribed arc segment). */

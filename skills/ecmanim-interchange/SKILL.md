@@ -81,6 +81,9 @@ affects `attachTo`'s clock), `loop?` (default `true`, only affects
 `attachTo`). `attachTo(scene)` is the sugar path (adds a clock updater that
 advances by `dt·speed` and re-poses via `setTime`); scrubbing manually with
 `setFrame`/`setTime` always works whether or not `attachTo` was used.
+A file is drawn up to 10,000 layers, 10,000 points in a star, 2,000,000 points
+in a frame, and 20,000 shapes that repeaters make in a frame. What is over a
+limit is left out, with a note on `warnings`.
 
 Supported: shape/solid/null/precomp layers (with `ip`/`op`/time-remap),
 groups/transforms, path/rect/ellipse/polystar shapes, fills/strokes/gradient
