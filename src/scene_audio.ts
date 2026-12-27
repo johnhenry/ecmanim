@@ -10,7 +10,7 @@
 // Import-safe anywhere: Web Audio, WebCodecs and MediaRecorder are only touched
 // when a function runs.
 
-import { WebMFrameCounter, drainRecorder, isWebM, readSoFar, webmFrom } from "./recorder_drain.ts";
+import { WebMFrameCounter, drainRecorder, isWebM, readSoFar, streamOf, webmFrom } from "./recorder_drain.ts";
 
 /** One entry of `scene.sounds`. */
 export interface PlacedSound {
@@ -194,7 +194,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     silence.offset.value = 0;
     silence.connect(out);
     silence.start();
-    const video = canvas.captureStream(0).getVideoTracks()[0];
+    const { track: video, capture, whole } = streamOf(canvas);
     tracks.push(video, ...out.stream.getAudioTracks());
     const stream = new MediaStream(tracks);
     const mimeType = options.mimeType
@@ -268,7 +268,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       clearTimeout(stallTimer);
       // Chromium drops frames once about ten wait to be encoded. On a machine
       // that is too busy to encode, stop the clock until it has caught up.
-      if (frame > 0 && !looking && !paused && isWebM(rec) && performance.now() - lookedAt > LOOK_MS) {
+      if (!whole && frame > 0 && !looking && !paused && isWebM(rec) && performance.now() - lookedAt > LOOK_MS) {
         const looked = look().catch(() => { looking = false; }); // a recorder that has failed: its end says so
         // A page that is late may have no time for the recorder's events either: then wait for them.
         if (ctx.currentTime > base + frame / fps) await looked;
@@ -311,7 +311,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
       if (frame > 0) await until(base + frame / fps);
       const drawFrom = performance.now();
       render(last = mobjects);
-      (video as any).requestFrame?.();
+      capture();
       lastAt = performance.now() - pausedFor;
       if (frame === 0) firstAt = lastAt;
       drawing = (performance.now() - drawFrom) / 1000;
@@ -326,11 +326,11 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     await until(base + frame / fps); // the last frame's own duration
     // Chromium holds a frame back until it has the next one, so a scene of one
     // frame is seen, silently, a moment longer, and captured again (#411).
-    if (frame === 1 && isWebM(rec) && (video as any).requestFrame) {
+    if (frame === 1 && !whole && isWebM(rec)) {
       const from = performance.now();
       while (!file.frames && performance.now() - from < AGAIN_MS) {
         drawAgain();
-        (video as any).requestFrame();
+        capture();
         await until(ctx.currentTime + 0.05);
         await readSoFar(rec, file);
       }
@@ -339,7 +339,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     // no more sound, so the file does not get longer while it waits for the frames.
     await ctx.suspend();
     while (looking) await new Promise<void>((r) => setTimeout(r, 5));
-    await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
+    if (!whole) await drainRecorder(rec, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps), file });
     rec.stop();
     await stopped;
     return await webmFrom(chunks, 1000 / fps);

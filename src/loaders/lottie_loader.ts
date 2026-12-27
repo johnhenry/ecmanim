@@ -645,9 +645,9 @@ export const MAX_STAR_POINTS = 10_000;
 
 /** Polystar (sr) → closed path, following lottie-web's vertex/tangent
  *  construction (roundness = fraction of the circumscribed arc segment). */
-export function polystarPath(v: PolystarValues): LottiePath {
+export function polystarPath(v: PolystarValues, maxPoints = MAX_STAR_POINTS): LottiePath {
   const star = v.type !== 2;
-  const sides = Math.min(MAX_STAR_POINTS, Math.max(1, Math.floor(v.points)));
+  const sides = Math.min(maxPoints, Math.max(1, Math.floor(v.points)));
   const numPts = star ? sides * 2 : sides;
   const angleStep = (2 * Math.PI) / numPts;
   const rotRad = (((v.rotation ?? 0) - 90) * Math.PI) / 180;
