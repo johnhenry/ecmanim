@@ -27,7 +27,7 @@ window.run = async (mode, fps, clip, how = "") => {
   const mob = await loadVideo(url, { fps, mode, height: 2 }), p = mob.provider;
   const out = { duration: p.duration, width: p.width, height: p.height, aspect: mob.aspect, first: grey(mob.image), kind: p.frameAt(0).constructor.name };
   if (mode === "live") return out;
-  out.greys = Array.from({ length: fps }, (_, i) => grey(p.frameAt(i / fps)));
+  out.greys = Array.from({ length: Math.round(p.duration * fps) }, (_, i) => grey(p.frameAt(i / fps)));
   const first = mob.image;
   mob.seekTo(0.5);
   out.sought = grey(mob.image);
@@ -83,6 +83,17 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=black:s=96x64:r=${fps}:d=1,format=yuv420p,geq=lum='16+${step(fps)}*N':cb=128:cr=128`, "-c:v", codec, "-b:v", "1M", clip]);
       files[`/${fps}.${ext}`] = { body: readFileSync(clip), type: `video/${ext}` };
     }
+    // Clips that do not begin with the time 0 of their pictures (#437).
+    const plain = join(dir, "10.mp4");
+    for (const [name, args] of Object.entries({
+      cut: ["-ss", "0.4", "-i", plain, "-c", "copy"], // an edit list that leaves out the first four
+      behind: ["-f", "lavfi", "-i", "sine=d=1.5", "-itsoffset", "0.5", "-i", plain, "-c:v", "copy", "-c:a", "libopus"], // after the sound
+      alone: ["-itsoffset", "0.5", "-i", plain, "-c", "copy"], // as late, but there is nothing before
+    })) {
+      const clip = join(dir, `${name}.mp4`);
+      execFileSync("ffmpeg", ["-v", "error", ...args, clip]);
+      files[`/${name}.mp4`] = { body: readFileSync(clip), type: "video/mp4" };
+    }
     const damaged = Buffer.from(files["/30.webm"].body);
     for (let i = damaged.length >> 1; i < damaged.length; i++) damaged[i] = (i * 73) & 255;
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
@@ -98,7 +109,15 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       assert.deepEqual([r.width, r.height, r.aspect], [96, 64, 1.5], what);
       assert.equal(r.kind, "ImageBitmap", what);
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+      assert.equal(r.greys.length, fps, what);
       assert.ok(r.swapped && r.sought === r.greys[fps / 2] && r.first < 4, what);
+    }
+    for (const [clip, frames] of [["cut", [4, 5, 6, 7, 8, 9]], ["behind", [0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]], ["alone", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]] as [string, number[]][]) {
+      // Alone, Chromium's element shows the first frame for the 0.5 s and leaves out the end.
+      for (const mode of clip === "alone" ? ["webcodecs"] : ["precapture", "webcodecs"]) {
+        const r = await run(mode, 10, `/${clip}.mp4`);
+        assert.deepEqual(r.greys.map((g: number) => Math.round((g * 219) / 255 / step(10))), frames, `${mode} ${clip}: ${JSON.stringify(r)}`);
+      }
     }
     for (const how of ["busy", "hidden"]) {
       const from = performance.now();
