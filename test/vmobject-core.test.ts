@@ -132,6 +132,27 @@ test("a part of an outline up to 1 ends where the outline ends (#440)", () => {
   assert.equal(new VMobject().setPointsAsCorners([[0, 0, 0], [1, 0, 0]]).getSubcurve(0.5, 1).points.at(-1)![0], 1, "one curve");
 });
 
+test("getSubcurve(a, b) with a > b goes through the start of a closed outline (#443)", () => {
+  const near = (p: number[], q: number[], what: string) => assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9, `${what}: ${p} and ${q}`);
+  for (const shape of [new Square(), new Circle({ radius: 1 })]) {
+    const total = shape.getArcLength(200);
+    for (const [a, b] of [[0.75, 0.25], [0.9, 0.05], [0.6, 0.55], [0.5, 0], [1, 0.5], [2, -1]]) {
+      const part = shape.getSubcurve(a, b), what = `${a} to ${b}`, from = Math.min(a, 1), to = Math.max(b, 0);
+      near(part.points[0], shape.pointFromProportion(from), what);
+      near(part.points.at(-1)!, shape.pointFromProportion(to), what);
+      assert.ok(Math.abs(part.getArcLength(200) - (1 - from + to) * total) < 2e-3 * total, what);
+      assert.equal(part.subpathStarts.length, 1, what);
+      assert.equal(part.points.length % 3, 1, what);
+    }
+    // The rest of the outline, without a gap at the start.
+    const over = shape.getSubcurve(0.75, 0.25);
+    near(over.points[(over.points.length - 1) / 2], shape.points[0], "in the middle");
+  }
+  const open = new VMobject().setPointsAsCorners([[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
+  assert.equal(open.getSubcurve(0.75, 0.25).points.length, 1, "open: a point");
+  assert.equal(new VMobject().getSubcurve(0.75, 0.25).points.length, 0, "nothing");
+});
+
 test("the whole of an outline stays open or closed as it was", () => {
   // Both return to their start; only the second has a Z, and so a corner there.
   const [open, shut] = ["M0 0H4V4L0 0", "M0 0H4V4L0 0Z"].map((d) => new VMobjectFromSVGPath(d));
