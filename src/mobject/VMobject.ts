@@ -575,7 +575,11 @@ export class VMobject extends Mobject {
     return this;
   }
 
-  // Return a NEW VMobject that is the [a, b] slice of this one's outline.
+  /**
+   * Return a NEW VMobject that is the [a, b] slice of this one's outline. On an
+   * outline that ends where it begins, `a > b` goes through that point: from `a`
+   * to the end, and on from the start to `b`. On an open one it is a point.
+   */
   getSubcurve(a: number, b: number): VMobject {
     const vm = new VMobject();
     vm.setStyle({
@@ -586,6 +590,10 @@ export class VMobject extends Mobject {
       strokeOpacity: this.strokeOpacity,
     });
     vm.pointwiseBecomePartial(this, a, b);
+    if (a > b && this.points.length > 1 && isClosed(this.points)) {
+      vm.pointwiseBecomePartial(this, a, 1);
+      vm.points = vm.points.concat(new VMobject().pointwiseBecomePartial(this, 0, b).points.slice(1));
+    }
     return vm;
   }
 
