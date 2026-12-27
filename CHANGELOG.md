@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- Which frame of an MP4 or MOV file `loadVideo()` shows in the browser at a time, when the file has B-frames, was cut without encoding it again, or its picture begins later than its sound (#437).
+
+### Fixed
+
+- `loadVideo()` with WebCodecs, the default for MP4 and MOV files, counts the times of a clip from where it begins, and stops where it ends, as the video element does (#437). It took the times in the file and ignored its edit list: frames were late, and what was cut away was there. The length of a file in fragments no longer depends on `fps`.
+
 ## 0.25.0 — 2026-12-26
 
 An option for the limits of a Lottie file, and `record()` in Firefox. Nothing breaks.
