@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `record()` in Firefox writes each frame of the scene, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much. A page that draws more than Firefox can encode, such as 3840x2160 at 60 fps, still loses frames.
+- `record()` keeps the length of the scene when the first frame takes long to draw, as with WebGL. The frames after it were too fast, and the file too short.
 - `record({ audio: true })` waits up to 5 s for the sound output to start, not 1 s: some start slowly.
 
 ## 0.24.1 — 2026-12-26

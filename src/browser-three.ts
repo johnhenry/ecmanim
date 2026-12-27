@@ -185,7 +185,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   // paced to its real target time — exactly like play() below — or rAF firing
   // faster than `fps` (e.g. unthrottled headless Chrome) compresses the whole
   // clip into a fraction of its intended runTime.
-  const start = performance.now();
+  let start = 0;
   let frame = 0;
   let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
@@ -193,7 +193,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
     renderer.render(mobjects);
     capture();
     lastAt = performance.now();
-    if (frame === 0) firstAt = lastAt;
+    if (frame === 0) start = firstAt = lastAt; // the file begins here, however long the first frame took to draw
     frame++;
     const target = start + (frame * 1000) / fps;
     // ALWAYS yield at least one rAF per frame (do-while, not while): when a
