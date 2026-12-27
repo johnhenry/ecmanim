@@ -35,6 +35,19 @@ window.run = async (mode, fps, clip, how = "") => {
   mob.dispose();
   return out;
 };
+// Straight from the server, which does not answer range requests: Chromium cannot seek that (#459).
+window.direct = async (clip, how) => {
+  page = "";
+  const made = URL.createObjectURL, revoked = URL.revokeObjectURL;
+  let copies = 0;
+  URL.createObjectURL = (b) => (copies++, made.call(URL, b)); URL.revokeObjectURL = (u) => (copies--, revoked.call(URL, u));
+  const v = document.createElement("video");
+  if (how === "element") v.src = clip;
+  try {
+    const p = (await loadVideo(how === "element" ? v : clip, { fps: 10, mode: how === "live" ? "live" : "precapture" })).provider;
+    return { copies, greys: how === "live" ? [] : Array.from({ length: p.frameCount }, (_, i) => grey(p.frameAt(i / 10))) };
+  } catch (e) { return { copies, error: e.message }; } finally { URL.createObjectURL = made; URL.revokeObjectURL = revoked; }
+};
 // What loadVideo() says when \`meddle\` does something to the video while it is read.
 window.fail = async (meddle) => {
   page = "";
@@ -94,6 +107,10 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       execFileSync("ffmpeg", ["-v", "error", ...args, clip]);
       files[`/${name}.mp4`] = { body: readFileSync(clip), type: "video/mp4" };
     }
+    for (const [name, length] of [["short", "0.3"], ["one", "0.1"]]) {
+      execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "10.webm"), "-t", length, "-c", "copy", join(dir, `${name}.webm`)]);
+      files[`/${name}.webm`] = { body: readFileSync(join(dir, `${name}.webm`)), type: "video/webm" };
+    }
     const damaged = Buffer.from(files["/30.webm"].body);
     for (let i = damaged.length >> 1; i < damaged.length; i++) damaged[i] = (i * 73) & 255;
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
@@ -126,6 +143,17 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       else assert.ok(r.greys.length === 10 && performance.now() - from < 8000, what); // it ends, after a few tries
     }
     for (const meddle of ["removed", "replaced"]) assert.match(await page.evaluate((m: string) => (window as any).fail(m), meddle), /cannot read the video at 0\.\d\d s/, meddle);
+    const direct = (clip: string, how = "") => page.evaluate(([c, h]: string[]) => (window as any).direct(c, h), [clip, how]);
+    for (const clip of ["/10.webm", "/short.webm"]) {
+      const r = await direct(clip), what = JSON.stringify(r);
+      assert.equal(r.greys?.length, clip === "/short.webm" ? 3 : 10, what);
+      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (20 * i * 255) / 219) < 4, `frame ${i} of ${clip}: ${what}`));
+      assert.equal(r.copies, 0, "the copy is given back");
+    }
+    assert.match((await direct("/10.webm", "element")).error, /its server does not answer range requests/);
+    assert.deepEqual(await direct("/one.webm", "element"), { copies: 0, greys: [0] }, "one frame needs no seeking");
+    assert.deepEqual(await direct("/one.webm"), { copies: 0, greys: [0] });
+    assert.deepEqual(await direct("/10.webm", "live"), { copies: 0, greys: [] });
     const wait = (how: string) => page.evaluate((h: string) => (window as any).wait(h), how);
     for (const how of ["children", "second child", "not loaded yet", "loading", "loaded", "set in the same turn"]) assert.equal(await wait(how), "read 10", how);
     assert.match(await wait("nothing"), /the video has no source/);
