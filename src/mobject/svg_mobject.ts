@@ -947,13 +947,35 @@ function viewBoxTransform([bx, by, bw, bh]: [number, number, number, number], vi
 
 /**
  * The most work for the clip paths of a file, and how many pairs of sides are
- * looked at: see `payForClip`. A long file may have more, by its characters:
- * a plot with a clip needs about 9 for a point, which takes 10 or more to write.
+ * looked at: see `payForClip`. A file with many shapes and points may have more,
+ * by `drawnCharacters`: a plot with a clip needs about 9 for a point, which
+ * takes 10 or more to write.
  */
 const MAX_CLIP_WORK = 400_000;
 const CLIP_WORK_PER_CHARACTER = 1;
 const MAX_CLIP_PAIRS = 20_000_000;
 const CLIP_PAIRS_PER_CHARACTER = 40;
+
+/**
+ * How many characters of a file are for what it draws: its shapes and copies,
+ * and the numbers of their outlines, each with a usual length. Comments, text
+ * and spaces do not count. Not more than the `characters` that it has.
+ */
+function drawnCharacters(tree: XmlNode, characters: number): number {
+  let n = 0;
+  for (const node of allNodes(tree)) {
+    if (!DRAWABLE.has(node.tag) && node.tag !== "use") continue;
+    n += 100;
+    const outline = node.attrs?.d ?? node.attrs?.points ?? "";
+    let inNumber = false;
+    for (let i = 0; i < outline.length; i++) {
+      const c = outline.charCodeAt(i), digit = (c > 47 && c < 58) || c === 46;
+      if (digit && !inNumber) n += 8;
+      inNumber = digit;
+    }
+  }
+  return Math.min(n, characters);
+}
 
 /** An outline made of the contents of a <clipPath>, under one transform. */
 interface ClipOutline { transform: string; mob: VMobject; sides: Float64Array; finite: boolean }
@@ -1244,7 +1266,7 @@ export class SVGMobject extends VGroup {
       return tooMany();
     };
 
-    const clips = new Clips(defs, String(svgString).length);
+    const clips = new Clips(defs, drawnCharacters(tree, String(svgString).length));
     const gradients: GradientsRead = { linear: new Map(), radial: new Map(), stops: new Map(), names: [new Map(), new Map()] };
     let gradientStops = 0, tooManyStops = false;
     // A shape that is over the limit is not counted, so it does not cost the others their gradients.

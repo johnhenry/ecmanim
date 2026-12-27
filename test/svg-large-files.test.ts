@@ -46,6 +46,15 @@ test("clips: a few are computed, and past the limit they are left out with one w
   assert.equal(seen.length, 1);
   assert.match(seen[0], /clip-path/);
   assert.equal(m.submobjects.length, 300);
+  // A comment, text and spaces do not raise the limit.
+  const clipped = (more: string): number => {
+    const seen = warnings(() => { m = svg(`${more}${clip(zigzag(500))}${repeat(300, () => '<rect width="90" height="90" clip-path="url(#c)"/>')}`); });
+    assert.equal(seen.length, 1);
+    return m.submobjects.slice(-300).filter((s: any) => s.points.length > 100).length;
+  };
+  const some = clipped(""), padding = " ".repeat(1_000_000);
+  assert.ok(some > 0 && some < 300);
+  assert.equal(clipped(`<!--${padding}--><desc>${padding}</desc><path d="M0 0H1${padding}"/>`), some);
 });
 
 test("clips: a plotted line with 20,000 points is within the limit", () => {

@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `record()` in Firefox writes every frame, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much.
+- SVG: the limit for clip paths grows with the shapes and points of a file, not with its length, so a comment does not change what is drawn.
 
 ## 0.24.1 — 2026-12-26
 
