@@ -36,6 +36,8 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `loadVideo()` with WebCodecs, the default for MP4 and MOV files, counts the times of a clip from where it begins, and stops where it ends, as the video element does (#437). It took the times in the file and ignored its edit list: frames were late, and what was cut away was there. The length of a file in fragments no longer depends on `fps`.
+- `loadVideo(element)` ends with an error when the video has no source, when none of its `<source>` elements can be loaded, or when its source is taken away before the metadata is there (#439). It never returned. Set the source before the call, or in the same turn; set later, it comes too late now.
+- `mathTexDvisvgm(tex, { color, strokeWidth })` leaves a fraction bar from a PDF as thick as it is, as without a color (#438). `fillOpacity` goes for the bar too when there is a color.
 
 ## 0.25.0 — 2026-12-26
 

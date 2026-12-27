@@ -670,6 +670,8 @@ async function normalizeVideo(src: string | any, crossOrigin: string): Promise<a
 }
 
 // Resolve once the element's metadata (duration + dimensions) is available.
+// Rejects when it cannot come: the file does not load, there is no source, or
+// the source is taken away.
 function waitForMetadata(video: any): Promise<void> {
   const ready = () =>
     video.readyState >= 1 && Number.isFinite(video.duration) && video.videoWidth > 0;
@@ -682,21 +684,46 @@ function waitForMetadata(video: any): Promise<void> {
       cleanup();
       resolve();
     };
-    const onError = () => {
+    const fail = (why: string) => {
       cleanup();
-      reject(new Error("loadVideo(): failed to load video metadata"));
+      reject(new Error(`loadVideo(): ${why}`));
     };
+    const onError = (e: any) => {
+      // Not of the video but of a <source> in it: the browser tries the next one, if there is one.
+      if (e && e.target !== video && e.target?.localName === "source") later(() => { if (video.networkState === NO_SOURCE) onError(null); });
+      else fail("failed to load video metadata");
+    };
+    // load() below fires these too, before "loadstart".
+    let started = false;
+    const onStart = () => { started = true; };
+    const onGone = () => { if (started) fail("its source was removed or replaced"); };
+    // Without a source there is no event, but the state says so once the browser has looked for one.
+    const look = () => {
+      if (video.networkState === EMPTY) fail("the video has no source");
+      else if (!started && video.networkState === NO_SOURCE) later(look, 20); // not yet
+    };
+    let timer: any;
+    const later = (f: () => void, ms = 0) => { clearTimeout(timer); timer = setTimeout(f, ms); };
     const cleanup = () => {
+      clearTimeout(timer);
       video.removeEventListener("loadedmetadata", onLoaded);
-      video.removeEventListener("error", onError);
+      video.removeEventListener("error", onError, true);
+      video.removeEventListener("loadstart", onStart);
+      for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
     };
     video.addEventListener("loadedmetadata", onLoaded);
-    video.addEventListener("error", onError);
+    video.addEventListener("error", onError, true); // that of a <source> does not bubble
+    video.addEventListener("loadstart", onStart);
+    for (const gone of ["emptied", "abort"]) video.addEventListener(gone, onGone);
     // Nudge the load if the element hasn't started.
     try {
       video.load?.();
     } catch {
       /* ignore */
     }
+    later(look);
   });
 }
+
+/** Values of `networkState`: nothing to load, and nothing that can be loaded. */
+const EMPTY = 0, NO_SOURCE = 3;
