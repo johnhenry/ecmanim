@@ -180,7 +180,7 @@ jobs:
       - name: Install Firefox and a silent sound output
         run: |
           npx playwright-core install --with-deps firefox
-          sudo apt-get install -y xvfb pulseaudio
+          sudo apt-get install -y xvfb pulseaudio libgl1-mesa-dri libegl1 libgles2
           pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=n norewinds=1 rate=48000"
 
       - name: record() in Firefox

@@ -30,7 +30,7 @@ async function launchFirefox(): Promise<any> {
   try {
     const { firefox } = await import("playwright-core") as any;
     const executablePath = process.env.ECMANIM_FIREFOX ?? firefox.executablePath();
-    return existsSync(executablePath) ? await firefox.launch({ executablePath, headless: !process.env.ECMANIM_FIREFOX_WINDOW, firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0 } }) : null;
+    return existsSync(executablePath) ? await firefox.launch({ executablePath, headless: !process.env.ECMANIM_FIREFOX_WINDOW, firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "webgl.force-enabled": true } }) : null;
   } catch (e) { if (required) throw e; return null; }
 }
 
