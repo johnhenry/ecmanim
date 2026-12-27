@@ -17,6 +17,7 @@ import {
   WebCodecsProvider,
   webCodecsAvailable,
   loadVideo,
+  placeInClip,
 } from "../src/video-browser.ts";
 
 // ---------------------------------------------------------------------------
@@ -248,6 +249,24 @@ test("WebCodecsProvider honors explicit dims/duration and disposes frames", () =
 
 test("WebCodecsProvider.frameAt returns null with no frames", () => {
   assert.equal(new WebCodecsProvider({ fps: 30 }).frameAt(0), null);
+});
+
+test("where a video track lies in its clip (#437)", () => {
+  // Units of the track: 100 a second. Of the movie: 10 a second.
+  const video = (first: number, end: number, ...edits: [number, number][]) => ({ timescale: 100, first, end, ...(edits.length ? { edits: edits.map(([segment_duration, media_time]) => ({ segment_duration, media_time })) } : {}) });
+  const place = (...tracks: any[]) => { const p = placeInClip(tracks, 0, 10); return [p.shift, p.duration].map((x) => +x.toFixed(6)); };
+  assert.deepEqual(place(video(0, 300)), [0, 3]);
+  assert.deepEqual(place(video(0, 304, [30, 0])), [0, 3.04], "the length in the edit list is rounded");
+  assert.deepEqual(place(video(20, 320, [30, 20])), [0.2, 3], "B-frames: the first picture has the time 0.2");
+  assert.deepEqual(place(video(20, 320)), [0.2, 3], "and without an edit list");
+  assert.deepEqual(place(video(20, 320, [30, 0])), [0.2, 2.8], "with one that begins before the first picture");
+  assert.deepEqual(place(video(0, 300, [10, 150])), [1.5, 1], "a part");
+  assert.deepEqual(place(video(0, 300, [0, 150])), [1.5, 1.5], "no length: up to the end");
+  assert.deepEqual(place(video(0, 300, [5, -1], [30, 0])), [0, 3], "alone, a late track begins the clip");
+  const sound = (...edits: [number, number][]) => ({ ...video(0, 0, ...edits), timescale: 1000 });
+  assert.deepEqual(place(video(0, 300, [5, -1], [30, 0]), sound([30, 21])), [-0.5, 3.5], "later than the sound");
+  assert.deepEqual(place(video(50, 350), sound()), [0, 3.5]);
+  assert.deepEqual(place(video(0, 300), sound([5, -1], [30, 0])), [0, 3], "before the sound");
 });
 
 // loadVideo() in a real browser: test/load-video-browser.test.ts.
