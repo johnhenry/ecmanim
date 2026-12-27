@@ -17,7 +17,7 @@ import type { PlacedSound } from "./scene_audio.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
-import { drainRecorder, webmFrom } from "./recorder_drain.ts";
+import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.ts";
 
 export * from "./index.ts";
 export { ThreeRenderer };
@@ -170,8 +170,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
     });
   }
 
-  const stream = canvas.captureStream(0);
-  const track = stream.getVideoTracks()[0];
+  const { stream, capture, whole } = streamOf(canvas);
   const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
   const chunks: any[] = [];
   const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
@@ -192,7 +191,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
     renderer.render(mobjects);
-    if (track.requestFrame) track.requestFrame();
+    capture();
     lastAt = performance.now();
     if (frame === 0) firstAt = lastAt;
     frame++;
@@ -208,7 +207,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
+  if (!whole) await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return await webmFrom(chunks, 1000 / fps);
 }

@@ -162,5 +162,31 @@ jobs:
           sudo apt-get install -y fonts-noto-core
           ECMANIM_TEST_NOTO_SANS=/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf node --test test/text-glyph-nonfinite.test.ts
 
+  firefox:
+    # record() in Firefox, headless and with a window (#444).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - run: npm ci
+
+      - name: Install Firefox
+        run: |
+          npx playwright-core install --with-deps firefox
+          sudo apt-get install -y xvfb
+
+      - name: record() in Firefox
+        env:
+          ECMANIM_REQUIRE_FIREFOX: "1"
+        run: |
+          node --test test/issue-444-firefox-record.test.ts
+          ECMANIM_FIREFOX_WINDOW=1 xvfb-run -a node --test test/issue-444-firefox-record.test.ts
+
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1

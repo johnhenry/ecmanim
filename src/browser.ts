@@ -7,7 +7,7 @@ import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
-import { drainRecorder, webmFrom } from "./recorder_drain.ts";
+import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.ts";
 import { cancelWebSpeech } from "./voiceover/web-speech.ts";
 import { codeFromUrl } from "./mobject/text/code_file.ts";
 import type { Code, CodeConfig } from "./mobject/text/code.ts";
@@ -193,8 +193,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
     });
   }
 
-  const stream = canvas.captureStream(0);
-  const track = stream.getVideoTracks()[0];
+  const { stream, capture, whole } = streamOf(canvas);
   const mime = options.mimeType ?? (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
     ? "video/webm;codecs=vp9" : "video/webm");
   const chunks: any[] = [];
@@ -219,7 +218,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   scene.frameHandler = async (mobjects: any) => {
     renderer.renderScene(mobjects);
     // Push exactly one frame into the capture stream.
-    if (track.requestFrame) track.requestFrame();
+    capture();
     lastAt = performance.now();
     if (frame === 0) firstAt = lastAt;
     frame++;
@@ -230,7 +229,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   };
   try { await runConstruct(sceneOrConstruct, scene); } finally { scene.writingFrames = false; }
 
-  await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
+  if (!whole) await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
   await new Promise<void>((res) => { recorder.onstop = () => res(); recorder.stop(); });
   return await webmFrom(chunks, 1000 / fps);
 }
