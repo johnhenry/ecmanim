@@ -393,6 +393,35 @@ function codecDescription(file: any, trackId: number, DataStream: any): Uint8Arr
   return undefined;
 }
 
+/**
+ * Where the video track of a file lies in the clip, as a video element plays it.
+ * The times of the samples are not the times of the clip: an edit list says at
+ * which one the track begins (after the frames kept back for B-frames, or after a
+ * cut), how much of it is played, and how much later than the clip it begins (an
+ * edit without media). The clip begins with the first of its tracks. Of several
+ * edits with media the first one counts, up to the end of the track.
+ *
+ * `first` and `end` are times of samples, in units of the track.
+ */
+export function placeInClip(
+  tracks: { timescale: number; first: number; end: number; edits?: { segment_duration: number; media_time: number }[] }[],
+  index: number,
+  movieTimescale: number,
+): { shift: number; duration: number } {
+  const placed = tracks.map(({ timescale, first, end, edits = [] }) => {
+    const at = edits.findIndex((e) => e.media_time >= 0), edit = edits[at];
+    const from = edit ? edit.media_time / timescale : 0;
+    const delay = edit ? edits.slice(0, at).reduce((sum, e) => sum + e.segment_duration, 0) / movieTimescale : 0;
+    let length = end / timescale - from;
+    // Within a unit of the movie, which is coarser, it is the whole track.
+    const played = edit && edits.length === at + 1 ? edit.segment_duration / movieTimescale : 0;
+    if (played > 0 && played < length - 1 / movieTimescale) length = played;
+    return { from, delay, length, start: delay + Math.max(0, first / timescale - from) };
+  });
+  const { from, delay, length } = placed[index], start = Math.min(...placed.map((p) => p.start));
+  return { shift: from - delay + start, duration: delay + length - start };
+}
+
 // Fetch + demux (mp4box) + decode (WebCodecs) `url`, returning frames resampled
 // onto the target fps grid as ImageBitmaps. Throws on any unsupported step.
 async function demuxAndDecode(
@@ -413,7 +442,8 @@ async function demuxAndDecode(
 
   const file = createFile();
   const chunks: any[] = [];
-  let track: any = null;
+  let track: any = null, movie: any = null;
+  let first = Infinity, end = 0;
 
   // mp4box parses and delivers samples SYNCHRONOUSLY during appendBuffer/flush,
   // so extraction must be armed inside onReady (before the data is processed) —
@@ -422,6 +452,7 @@ async function demuxAndDecode(
   await new Promise<void>((resolve, reject) => {
     file.onError = (e: any) => reject(new Error("mp4box: " + e));
     file.onReady = (info: any) => {
+      movie = info;
       track = info.videoTracks && info.videoTracks[0];
       if (!track) { reject(new Error("no video track (WebCodecs path needs an mp4/mov)")); return; }
       file.setExtractionOptions(track.id, null, { nbSamples: track.nb_samples });
@@ -429,6 +460,8 @@ async function demuxAndDecode(
     };
     file.onSamples = (_id: number, _user: any, samples: any[]) => {
       for (const s of samples) {
+        first = Math.min(first, s.cts);
+        end = Math.max(end, s.cts + s.duration);
         chunks.push(new g.EncodedVideoChunk({
           type: s.is_sync ? "key" : "delta",
           timestamp: Math.round((s.cts * 1e6) / s.timescale),
@@ -469,9 +502,10 @@ async function demuxAndDecode(
 
   // Presentation order (B-frames decode out of order).
   decoded.sort((a, b) => a.timestamp - b.timestamp);
-  const duration = track.duration && track.timescale
-    ? track.duration / track.timescale
-    : decoded.length / targetFps;
+  const tracks = [track, ...(movie.tracks ?? []).filter((t: any) => t.id !== track.id && t.timescale > 0 && (t.type === "audio" || t.type === "video"))];
+  const { shift, duration } = placeInClip(tracks.map((t: any) => t === track
+    ? { timescale: t.timescale, first, end, edits: t.edits }
+    : { timescale: t.timescale, first: file.getTrackById(t.id)?.samples?.[0]?.cts ?? 0, end: 0, edits: t.edits }), 0, movie.timescale);
 
   // Resample onto the target fps grid -> stable ImageBitmaps, then release the
   // (memory-heavy) VideoFrames.
@@ -479,7 +513,7 @@ async function demuxAndDecode(
   const frames: any[] = [];
   let cursor = 0;
   for (let i = 0; i < total; i++) {
-    const tUs = (i / targetFps + INTO_FRAME) * 1e6;
+    const tUs = (i / targetFps + INTO_FRAME + shift) * 1e6;
     while (cursor + 1 < decoded.length && decoded[cursor + 1].timestamp <= tUs) cursor++;
     frames.push(await createImageBitmap(decoded[Math.min(cursor, decoded.length - 1)]));
   }
@@ -609,6 +643,8 @@ async function normalizeVideo(src: string | any, crossOrigin: string): Promise<a
 }
 
 // Resolve once the element's metadata (duration + dimensions) is available.
+// Rejects when it cannot come: the file does not load, there is no source, or
+// the source is taken away.
 function waitForMetadata(video: any): Promise<void> {
   const ready = () =>
     video.readyState >= 1 && Number.isFinite(video.duration) && video.videoWidth > 0;
@@ -621,21 +657,46 @@ function waitForMetadata(video: any): Promise<void> {
       cleanup();
       resolve();
     };
-    const onError = () => {
+    const fail = (why: string) => {
       cleanup();
-      reject(new Error("loadVideo(): failed to load video metadata"));
+      reject(new Error(`loadVideo(): ${why}`));
     };
+    const onError = (e: any) => {
+      // Not of the video but of a <source> in it: the browser tries the next one, if there is one.
+      if (e && e.target !== video && e.target?.localName === "source") later(() => { if (video.networkState === NO_SOURCE) onError(null); });
+      else fail("failed to load video metadata");
+    };
+    // load() below fires these too, before "loadstart".
+    let started = false;
+    const onStart = () => { started = true; };
+    const onGone = () => { if (started) fail("its source was removed or replaced"); };
+    // Without a source there is no event, but the state says so once the browser has looked for one.
+    const look = () => {
+      if (video.networkState === EMPTY) fail("the video has no source");
+      else if (!started && video.networkState === NO_SOURCE) later(look, 20); // not yet
+    };
+    let timer: any;
+    const later = (f: () => void, ms = 0) => { clearTimeout(timer); timer = setTimeout(f, ms); };
     const cleanup = () => {
+      clearTimeout(timer);
       video.removeEventListener("loadedmetadata", onLoaded);
-      video.removeEventListener("error", onError);
+      video.removeEventListener("error", onError, true);
+      video.removeEventListener("loadstart", onStart);
+      for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
     };
     video.addEventListener("loadedmetadata", onLoaded);
-    video.addEventListener("error", onError);
+    video.addEventListener("error", onError, true); // that of a <source> does not bubble
+    video.addEventListener("loadstart", onStart);
+    for (const gone of ["emptied", "abort"]) video.addEventListener(gone, onGone);
     // Nudge the load if the element hasn't started.
     try {
       video.load?.();
     } catch {
       /* ignore */
     }
+    later(look);
   });
 }
+
+/** Values of `networkState`: nothing to load, and nothing that can be loaded. */
+const EMPTY = 0, NO_SOURCE = 3;
