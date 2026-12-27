@@ -57,6 +57,7 @@ window.wait = async (how) => {
   else if (how === "loaded") { v.src = clip; await new Promise((r) => v.onloadeddata = r); }
   else if (how === "bad") v.src = "/nothing.webm";
   const read = loadVideo(v, { fps: 10, mode: "precapture" }).then((m) => "read " + m.provider.frameCount, (e) => e.message);
+  if (how === "set in the same turn") v.src = clip;
   const meddle = () => { if (/removed/.test(how)) { v.removeAttribute("src"); v.load(); } else if (/replaced/.test(how)) v.src = clip; };
   if (/at once/.test(how)) meddle(); else if (/while/.test(how)) setTimeout(meddle, 200);
   return Promise.race([read, new Promise((r) => setTimeout(() => r("never"), 5000))]);
@@ -107,7 +108,7 @@ test("loadVideo: every frame is in its place, and live has the element", async (
     }
     for (const meddle of ["removed", "replaced"]) assert.match(await page.evaluate((m: string) => (window as any).fail(m), meddle), /cannot read the video at 0\.\d\d s/, meddle);
     const wait = (how: string) => page.evaluate((h: string) => (window as any).wait(h), how);
-    for (const how of ["children", "second child", "not loaded yet", "loading", "loaded"]) assert.equal(await wait(how), "read 10", how);
+    for (const how of ["children", "second child", "not loaded yet", "loading", "loaded", "set in the same turn"]) assert.equal(await wait(how), "read 10", how);
     assert.match(await wait("nothing"), /the video has no source/);
     assert.match(await wait("removed at once while it waits"), /the video has no source/);
     for (const how of ["removed while it waits", "replaced while it waits"]) assert.match(await wait(how), /its source was removed or replaced/, how);
