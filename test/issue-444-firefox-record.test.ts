@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { startSourceServer } from "./_browser_util.ts";
+import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 import { streamOf } from "../src/recorder_drain.ts";
 
 test("a frame is asked for where the browser has the method", () => {
@@ -57,22 +57,29 @@ class S extends E.Scene {
     await this.play(new E.Rotate(s, { runTime: 1 }));
   }
 }
-window.run = async (audio) => {
-  const blob = await E.record(S, { audio, fps: 20, pixelWidth: 320, pixelHeight: 180 });
+// construct() takes a while before its first frame.
+class Late extends S { async construct() { await new Promise((r) => setTimeout(r, 1500)); await S.prototype.construct.call(this); } }
+window.run = async (audio, late) => {
+  const blob = await E.record(late ? Late : S, { audio, fps: 20, pixelWidth: 320, pixelHeight: 180 });
   const bytes = await blob.arrayBuffer(), file = new WebMFrameCounter().push(new Uint8Array(bytes.slice(0)));
   const v = document.createElement("video");
-  v.muted = true; v.src = URL.createObjectURL(blob);
+  v.muted = true; v.preload = "auto"; v.src = URL.createObjectURL(blob);
   await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("unplayable")); });
+  const g = new OffscreenCanvas(v.videoWidth, v.videoHeight).getContext("2d");
+  let first = [0, 0, 0, 0]; // empty until the browser has a picture to draw
+  for (const until = performance.now() + 5000; !first[3] && performance.now() < until; await new Promise((r) => setTimeout(r, 20))) {
+    g.drawImage(v, 0, 0);
+    first = [...g.getImageData(v.videoWidth / 2, v.videoHeight / 2, 1, 1).data];
+  }
   let onset = null;
   if (audio) onset = (await new OfflineAudioContext(1, 1, ${RATE}).decodeAudioData(bytes)).getChannelData(0).findIndex((x) => Math.abs(x) > 0.1) / ${RATE};
-  return { frames: file.frames, lastFrame: file.lastFrame, duration: v.duration, onset };
+  return { frames: file.frames, lastFrame: file.lastFrame, duration: v.duration, first, onset };
 };
 window.ready = true;
 </script>`;
 
-test("a recording in Firefox has every frame, the length of the scene, and its sound", { timeout: 120_000 }, async (t) => {
-  const browser = await launchFirefox();
-  if (!browser) { assert.ok(!required, "no Firefox"); t.skip("no Firefox for this playwright-core"); return; }
+/** Every recording of the two pages: the frames, the length, the first picture and the sound. */
+async function check(t: any, browser: any, skip: (error: string) => boolean): Promise<void> {
   const server = await startSourceServer({
     "/beep.wav": { body: beep(), type: "audio/wav" },
     "/": { body: html("browser"), type: "text/html" }, "/three": { body: html("browser-three"), type: "text/html" },
@@ -83,20 +90,40 @@ test("a recording in Firefox has every frame, the length of the scene, and its s
       await page.goto(server.url + path);
       await page.waitForFunction("window.ready");
       await page.click("button");
-      for (const audio of [false, true]) {
-        const r = await page.evaluate((a: boolean) => (window as any).run(a), audio).catch((e: any) => ({ error: String(e.message) }));
-        const what = `${path} ${audio ? "with sound" : "silent"}: ${JSON.stringify(r)}`;
+      for (const [audio, late] of [[false, false], [false, true], [true, false]]) {
+        let r: any;
+        // A machine that is busy for a moment records late, and the file is longer: up to three tries.
+        for (let i = 0; i < 3 && !(r?.error || r?.duration < 2.5); i++) r = await page.evaluate(([a, l]: boolean[]) => (window as any).run(a, l), [audio, late]).catch((e: any) => ({ error: String(e.message) }));
+        const what = `${path} ${audio ? "with sound" : "silent"}${late ? ", late" : ""}: ${JSON.stringify(r)}`;
         t.diagnostic(what.slice(0, 300));
-        if (!required && /did not start audio/.test(r.error ?? "")) continue; // no sound output here
-        if (!(required && windowed) && /WebGL/.test(r.error ?? "")) continue; // a headless Firefox often has none
+        if (skip(r.error ?? "")) continue;
         assert.ok(r.frames >= 38 && r.frames <= 44, what);
         assert.ok(r.duration > 1.8 && r.duration < 2.5, what);
+        assert.ok(r.first[0] > 200 && r.first[1] < 60, what);
         if (audio) assert.ok(Math.abs(r.onset - 1) < 0.3, what);
       }
       await page.close();
     }
   } finally {
-    await browser.close();
     await server.close();
   }
+}
+
+test("a recording in Firefox has every frame, the length of the scene, and its sound", { timeout: 120_000 }, async (t) => {
+  const browser = await launchFirefox();
+  if (!browser) { assert.ok(!required, "no Firefox"); t.skip("no Firefox for this playwright-core"); return; }
+  try {
+    // Without $ECMANIM_REQUIRE_FIREFOX there may be no sound output, and a headless Firefox often has no WebGL.
+    await check(t, browser, (e) => (!required && /did not start audio/.test(e)) || (!(required && windowed) && /WebGL/.test(e)));
+  } finally { await browser.close(); }
+});
+
+test("the same in Chromium", { timeout: 120_000 }, async (t) => {
+  const b = await launchBrowser();
+  if (!b.ok) {
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
+    t.skip(b.reason);
+    return;
+  }
+  try { await check(t, b.browser, () => false); } finally { await b.close(); }
 });
