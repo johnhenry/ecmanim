@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- `loadVideo(element)` ends with an error when the video has no source, when none of its `<source>` elements can be loaded, or when its source is taken away before the metadata is there (#439). It never returned.
+
 ## 0.25.0 — 2026-12-26
 
 An option for the limits of a Lottie file, and `record()` in Firefox. Nothing breaks.
