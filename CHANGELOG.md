@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- What is drawn with `getSubcurve(a, b)` when `a` is greater than `b` and the outline is closed (#443).
+
+### Fixed
+
+- `getSubcurve(a, b)` with `a > b` goes through the start of a closed outline, as in Manim CE: from `a` to the end, and on to `b` (#443). It gave a point.
+
 ## 0.25.0 — 2026-12-26
 
 An option for the limits of a Lottie file, and `record()` in Firefox. Nothing breaks.
