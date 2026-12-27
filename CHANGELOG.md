@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- `mathTexDvisvgm(tex, { color, strokeWidth })` leaves a fraction bar from a PDF as thick as it is, as without a color (#438). `fillOpacity` goes for the bar too when there is a color.
+
 ## 0.25.0 — 2026-12-26
 
 An option for the limits of a Lottie file, and `record()` in Firefox. Nothing breaks.
