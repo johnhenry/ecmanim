@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.25.0 — 2026-12-26
+
+An option for the limits of a Lottie file, and `record()` in Firefox. Nothing breaks.
+
+**Pictures that change:**
+
+- An SVG file of more than 400,000 characters, much of it not shapes, in which a clip path is over the limit. A warning says so.
+
 ### Added
 
 - `loadLottie(json, { limits })` sets how much of a Lottie file is drawn: `layers`, `starPoints`, `points`, `repeatedShapes` and `repeatedPoints`. The defaults are the limits of 0.24.1. They are whole numbers; a value that is not a number of 1 or more counts as not given.
