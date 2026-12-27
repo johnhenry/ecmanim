@@ -194,6 +194,7 @@ jobs:
     # The whole suite on Apple silicon (#407): other numbers in the last digits,
     # other fonts, a file system that ignores case. Not on pull requests, which
     # would wait for the few macOS runners. By hand: "Run workflow", on any branch.
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 40
     permissions:
