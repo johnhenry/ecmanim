@@ -141,6 +141,15 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     assert.deepEqual(await drawn({ fillOpacity: 0, strokeWidth: 2, strokeColor: "#0000ff" }), ["0 1 2 #0000ff", "0 0 12.6 #ffffff"]);
     assert.deepEqual(await drawn({ fillOpacity: 0.3 }), ["0.3 0 0 #000000", "0 0.3 12.6 #ffffff"]);
     assert.deepEqual(await drawn({ strokeWidth: 2 }, mathTexDvisvgm), ["1 1 2 #000000", "0 1 0.4 #000000"]);
+    // #438: and with a color, which mathTexDvisvgm gives to the fill of every shape.
+    for (const fill of [{}, { color: "#00ff00" }, { fillColor: "#00ff00" }, { color: "#ff0000", fillColor: "#00ff00" }]) for (const stroke of [{}, { strokeColor: "#0000ff" }]) for (const strokeWidth of [undefined, 0, 2]) {
+      const config = { ...fill, ...stroke, ...(strokeWidth == null ? {} : { strokeWidth }) }, what = JSON.stringify(config);
+      const [glyph, bar] = (await mathTexDvisvgm("\\frac{1}{2}", { ...pdf, ...config })).submobjects as any[];
+      assert.deepEqual([glyph.strokeWidth, bar.strokeWidth, bar.strokeOpacity], [strokeWidth ?? 0, 0.4, 1], what);
+      assert.equal(glyph.strokeColor.toHex().toLowerCase(), "strokeColor" in stroke ? "#0000ff" : strokeWidth != null && Object.keys(fill).length ? "#00ff00" : "#000000", what);
+    }
+    const [half, faint] = (await mathTexDvisvgm("\\frac{1}{2}", { ...pdf, color: "#00ff00", fillOpacity: 0.5 })).submobjects as any[];
+    assert.deepEqual([half.fillOpacity, faint.strokeOpacity], [0.5, 0.5], "the bar goes with the glyphs");
     // The fallback says why, once, when TeX is there.
     await initMathTex();
     const said: string[] = [], warn = console.warn;
