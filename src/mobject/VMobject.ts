@@ -592,7 +592,7 @@ export class VMobject extends Mobject {
     vm.pointwiseBecomePartial(this, a, b);
     if (a > b && this.points.length > 1 && isClosed(this.points)) {
       vm.pointwiseBecomePartial(this, a, 1);
-      vm.points.push(...new VMobject().pointwiseBecomePartial(this, 0, b).points.slice(1));
+      vm.points = vm.points.concat(new VMobject().pointwiseBecomePartial(this, 0, b).points.slice(1));
     }
     return vm;
   }

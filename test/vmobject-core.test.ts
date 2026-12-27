@@ -151,6 +151,9 @@ test("getSubcurve(a, b) with a > b goes through the start of a closed outline (#
   const open = new VMobject().setPointsAsCorners([[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
   assert.equal(open.getSubcurve(0.75, 0.25).points.length, 1, "open: a point");
   assert.equal(new VMobject().getSubcurve(0.75, 0.25).points.length, 0, "nothing");
+  const n = 100_000, ring = Array.from({ length: n + 1 }, (_, i) => [Math.cos((2 * Math.PI * (i % n)) / n), Math.sin((2 * Math.PI * (i % n)) / n), 0]);
+  const curves = new VMobject().setPointsAsCorners(ring).getSubcurve(0.95, 0.9).getNumCurves();
+  assert.ok(Math.abs(curves - 0.95 * n) <= 1, `many points: ${curves}`);
 });
 
 test("the whole of an outline stays open or closed as it was", () => {
