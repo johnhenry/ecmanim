@@ -1,4 +1,4 @@
-// loadVideo() in a real Chromium: every frame of a clip is the frame of its time (#418, #435).
+// loadVideo() in a real Chromium: every frame of a clip is the frame of its time (#418, #435, #439).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -44,6 +44,24 @@ window.fail = async (meddle) => {
   v.addEventListener("seeking", () => { if (++n === 5) { if (meddle === "removed") { v.removeAttribute("src"); v.load(); } else v.src = URL.createObjectURL(new Blob(["no video"])); } });
   return Promise.race([loadVideo(v, { fps: 30, mode: "precapture" }).then(() => "read", (e) => e.message), new Promise((r) => setTimeout(() => r("never"), 5000))]);
 };
+// The same while it waits for the metadata, or before that (#439).
+window.wait = async (how) => {
+  page = "";
+  const v = document.createElement("video"), clip = URL.createObjectURL(await (await fetch("/10.webm")).blob());
+  const source = (src) => { const s = document.createElement("source"); s.src = src; v.append(s); };
+  if (how === "children" || how === "second child") { if (how === "second child") source("/nothing.webm"); source(clip); }
+  else if (how === "bad children") { source("/nothing.webm"); source("/nothing-2.webm"); }
+  else if (how === "slow" || /while/.test(how)) v.src = "/slow.webm";
+  else if (how === "not loaded yet") { v.preload = "none"; v.src = clip; }
+  else if (how === "loading") { v.src = clip; await new Promise((r) => v.onloadstart = r); }
+  else if (how === "loaded") { v.src = clip; await new Promise((r) => v.onloadeddata = r); }
+  else if (how === "bad") v.src = "/nothing.webm";
+  const read = loadVideo(v, { fps: 10, mode: "precapture" }).then((m) => "read " + m.provider.frameCount, (e) => e.message);
+  if (how === "set in the same turn") v.src = clip;
+  const meddle = () => { if (/removed/.test(how)) { v.removeAttribute("src"); v.load(); } else if (/replaced/.test(how)) v.src = clip; };
+  if (/at once/.test(how)) meddle(); else if (/while/.test(how)) setTimeout(meddle, 200);
+  return Promise.race([read, new Promise((r) => setTimeout(() => r("never"), 5000))]);
+};
 window.ready = true;
 </script>`;
 
@@ -70,6 +88,7 @@ test("loadVideo: every frame is in its place, and live has the element", async (
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
     server = await startSourceServer({ "/": { body: html, type: "text/html" }, ...files });
     const page = await b.browser.newPage();
+    await page.route("**/slow.webm", () => {}); // it never answers
     await page.goto(server.url);
     await page.waitForFunction("window.ready");
     const run = (mode: string, fps: number, clip: string) => page.evaluate(([m, f, c]: any) => (window as any).run(m, f, c), [mode, fps, clip]);
@@ -88,6 +107,12 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       else assert.ok(r.greys.length === 10 && performance.now() - from < 8000, what); // it ends, after a few tries
     }
     for (const meddle of ["removed", "replaced"]) assert.match(await page.evaluate((m: string) => (window as any).fail(m), meddle), /cannot read the video at 0\.\d\d s/, meddle);
+    const wait = (how: string) => page.evaluate((h: string) => (window as any).wait(h), how);
+    for (const how of ["children", "second child", "not loaded yet", "loading", "loaded", "set in the same turn"]) assert.equal(await wait(how), "read 10", how);
+    assert.match(await wait("nothing"), /the video has no source/);
+    assert.match(await wait("removed at once while it waits"), /the video has no source/);
+    for (const how of ["removed while it waits", "replaced while it waits"]) assert.match(await wait(how), /its source was removed or replaced/, how);
+    for (const how of ["bad", "bad children"]) assert.match(await wait(how), /failed to load video metadata/, how);
     // A file whose second half is noise: an error, or the frames that could be read, but an end.
     assert.notEqual(await page.evaluate(() => Promise.race([(window as any).run("precapture", 30, "/damaged.webm").then(() => "read", (e: any) => e.message), new Promise((r) => setTimeout(() => r("never"), 20_000))])), "never");
     assert.equal((await run("live", 10, "/10.webm")).kind, "HTMLVideoElement");
