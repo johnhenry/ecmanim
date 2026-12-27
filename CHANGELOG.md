@@ -29,10 +29,17 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.26.0 — 2026-12-27
+
+Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
+`loadVideo()` showed most files with B-frames, which is what ffmpeg writes by default, two frames late and left out their last two.
+
 **Pictures that change:**
 
 - Which frame of an MP4 or MOV file `loadVideo()` shows in the browser at a time, when the file has B-frames, was cut without encoding it again, or its picture begins later than its sound (#437).
+- Every frame but the first of a video that `loadVideo()` could not seek, as from a web server that does not answer range requests (#459).
 - What is drawn with `getSubcurve(a, b)` when `a` is greater than `b` and the outline is closed (#443).
+- The fraction bar of `mathTexDvisvgm()` with PDF output and a color, beside a `strokeWidth` or `fillOpacity` (#438).
 
 ### Fixed
 
