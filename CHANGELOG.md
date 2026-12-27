@@ -29,9 +29,20 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.24.1 — 2026-12-26
+
+Only fixes.
+
+**Pictures that change:**
+
+- The fading outline of `AnimatedBoundary`, which has all its sides now (#440).
+- SVG and Lottie files that are over one of the limits below. A warning says so.
+
 ### Fixed
 
 - `getSubcurve(a, 1)` and `pointwiseBecomePartial(mob, a, 1)` go to the end of the outline (#440). They left out its last curve, so `new Square().getSubcurve(0, 1)` had three sides. The fading outline of `AnimatedBoundary` now has all its sides, which changes its picture. The whole of an outline from a file, `getSubcurve(0, 1)`, is open or closed as that is.
+- Large SVG files are read faster: rules of a `<style>` are found by id, class and element name, and what `<use>` copies, a clip path and inherited values are read once. Elements may be nested to any depth; very deep ones were an error. Clip paths and style rules have a limit for the whole file, for clip paths a higher one in a long file; what is over it is left out, with one warning. Values of more than 1,000 characters are cut, except paths, lists, transforms and names.
+- Lottie: a frame has at most 2,000,000 points before the repeaters; small shapes, masks, gradient stops, text, trims and group transforms count too. Masks that subtract or intersect, and inverted ones, count as layers. Groups may be nested 500 deep, and 100 layers in a row may be track mattes of each other. What is over a limit is left out, with a note in `warnings`, also for a star. What a repeater repeats stays when no copies are left. An empty layer entry is skipped, and thousands of layers may be parents of each other; both were an error. Trims over several shapes with many points are faster. A setting for these limits follows in a later version.
 
 ## 0.24.0 — 2026-12-26
 

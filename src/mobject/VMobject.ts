@@ -467,7 +467,11 @@ export class VMobject extends Mobject {
 
   // Numerically integrate the arc length of the nth curve.
   getNthCurveLength(n: number, samples = 10): number {
-    const f = this.getNthCurveFunction(n);
+    return this._curveLength(this._allCurves()[n], samples);
+  }
+
+  private _curveLength([a, b, c, d]: number[][], samples: number): number {
+    const f = (t: number): Vec3 => bezier(a, b, c, d, t);
     let length = 0;
     let prev = f(0);
     for (let i = 1; i <= samples; i++) {
@@ -481,17 +485,17 @@ export class VMobject extends Mobject {
   // Total arc length of the whole outline.
   getArcLength(samples = 10): number {
     let total = 0;
-    const nc = this._allCurves().length;
-    for (let i = 0; i < nc; i++) total += this.getNthCurveLength(i, samples);
+    for (const curve of this._allCurves()) total += this._curveLength(curve, samples);
     return total;
   }
 
   // [[function, length], ...] for every curve.
   getCurveFunctionsWithLengths(samples = 10): Array<[(t: number) => Vec3, number]> {
     const curves = this._allCurves();
-    return curves.map(([a, b, c, d], i) => {
+    return curves.map((curve) => {
+      const [a, b, c, d] = curve;
       const f = (t: number) => bezier(a, b, c, d, t);
-      return [f, this.getNthCurveLength(i, samples)] as [(t: number) => Vec3, number];
+      return [f, this._curveLength(curve, samples)] as [(t: number) => Vec3, number];
     });
   }
 

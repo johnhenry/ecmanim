@@ -48,6 +48,18 @@ is negated on export/import.
 - Round-tripping is supported for what's in scope: `loadLottie(vmobjectToLottieJSON(m))`
   reproduces the geometry.
 
+An animated Lottie file is drawn up to a limit of layers, points and repeated
+shapes, so that a file that asks for too much does not stop the program. What
+is over a limit is left out, with a note in `warnings`.
+
+| in one file or frame | limit |
+| --- | --- |
+| layers, those of a precomp counted wherever it is used | 10,000 |
+| points of a star or polygon | 10,000 |
+| points of the shapes of one frame, before the repeaters | 2,000,000 |
+| shapes that the repeaters make in one frame | 20,000 |
+| points in these shapes | 2,000,000 |
+
 ## Watermark
 
 ```js
