@@ -97,7 +97,8 @@ async function check(t: any, browser: any, skip: (error: string) => boolean, lon
         const what = `${path} ${audio ? "with sound" : "silent"}${late ? ", late" : ""}: ${JSON.stringify(r)}`;
         t.diagnostic(what.slice(0, 300));
         if (skip(r.error ?? "")) continue;
-        assert.ok(r.frames >= 38 && r.frames <= 44, what);
+        // Software WebGL falls behind at times, and the browser leaves frames out.
+        assert.ok(r.frames >= (path === "/three" ? 30 : 38) && r.frames <= 44, what);
         assert.ok(r.duration > 1.8 && r.duration < longest(path), what);
         assert.ok(r.first[0] > 200 && r.first[1] < 60, what);
         if (audio) assert.ok(r.onset > 0.7 && r.onset < 1.3 + Math.max(0, r.duration - 2.5), what); // later when the frames before it took longer
