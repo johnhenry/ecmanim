@@ -29,6 +29,15 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.24.1 — 2026-12-26
+
+Only fixes.
+
+**Pictures that change:**
+
+- The fading outline of `AnimatedBoundary`, which has all its sides now (#440).
+- SVG and Lottie files that are over one of the limits below. A warning says so.
+
 ### Fixed
 
 - `getSubcurve(a, 1)` and `pointwiseBecomePartial(mob, a, 1)` go to the end of the outline (#440). They left out its last curve, so `new Square().getSubcurve(0, 1)` had three sides. The fading outline of `AnimatedBoundary` now has all its sides, which changes its picture. The whole of an outline from a file, `getSubcurve(0, 1)`, is open or closed as that is.
