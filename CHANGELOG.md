@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- `record()` in Firefox writes every frame, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much.
+
 ## 0.24.1 — 2026-12-26
 
 Only fixes.
