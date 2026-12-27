@@ -252,6 +252,8 @@ function seekTo(video: any, t: number): Promise<boolean> {
       for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
     };
     const onSeeked = () => {
+      // Chromium stays at the start of a video from a server that does not answer range requests (#459).
+      if (!canSeek(video, t)) return fail("the browser cannot seek it, because its server does not answer range requests. Pass the URL, or a blob: URL of the file");
       stop();
       resolve(true);
     };
@@ -271,6 +273,12 @@ function seekTo(video: any, t: number): Promise<boolean> {
       resolve(false);
     }
   });
+}
+
+/** Whether the browser can go to `t`, or near it: `seekable` may end before the last frame does. Without `seekable`, as in a test double, it can. */
+function canSeek(video: any, t: number): boolean {
+  const n = video.seekable?.length;
+  return n === undefined || t <= 0 || (n > 0 && video.seekable.end(n - 1) >= t - Math.min(0.5, t / 2));
 }
 
 /** Listen for the next frame the browser shows, from now on. The result waits for it, and says whether it came. */
@@ -604,14 +612,33 @@ export async function loadVideo(
   if (mode === "live") {
     return new VideoMobject(new LiveVideoProvider(video, fps), options);
   }
+  let copy: string | undefined;
+  if (typeof src === "string" && !canSeek(video, video.duration)) copy = await readIntoMemory(video, src);
   const pre = new PreCapturedProvider({ video, fps });
   try {
     await pre.init();
   } catch (e) {
     pre.dispose();
     throw e;
+  } finally {
+    if (copy) URL.revokeObjectURL(copy);
   }
   return new VideoMobject(pre, options);
+}
+
+/** Give a <video> that cannot be sought its file from memory. Returns the blob: URL. */
+async function readIntoMemory(video: any, src: string): Promise<string> {
+  const resp = await fetch(src, { credentials: video.crossOrigin === "use-credentials" ? "include" : "same-origin" });
+  if (!resp.ok) throw new Error(`loadVideo(): cannot read ${src}: ${resp.status}`);
+  const copy = URL.createObjectURL(await resp.blob());
+  try {
+    video.src = copy;
+    await waitForMetadata(video);
+  } catch (e) {
+    URL.revokeObjectURL(copy);
+    throw e;
+  }
+  return copy;
 }
 
 // Turn `src` into a ready <video> (metadata loaded). Accepts an existing
