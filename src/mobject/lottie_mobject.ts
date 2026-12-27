@@ -101,7 +101,7 @@ export interface LottieConfig {
   /**
    * How much of a file is drawn, so that one that asks for too much does not
    * stop the program. What is over a limit is left out, with a note in
-   * `warnings`. Give the ones to change.
+   * `warnings`. Give the ones to change, as whole numbers from 1.
    */
   limits?: {
     /** Layers, those of a precomp counted wherever it is used (default 10,000). */
@@ -300,8 +300,8 @@ export class LottieMobject extends Group {
     this.compWidth = anim.w;
     this.compHeight = anim.h;
     for (const k of Object.keys(DEFAULT_LIMITS) as Array<keyof typeof DEFAULT_LIMITS>) {
-      const given = Number(config.limits?.[k] ?? NaN);
-      this._limits[k] = given >= 0 ? given : DEFAULT_LIMITS[k];
+      const given = Math.floor(Number(config.limits?.[k] ?? NaN));
+      this._limits[k] = given >= 1 ? given : DEFAULT_LIMITS[k];
     }
     this.speed = config.speed ?? 1;
     this.loop = config.loop ?? true;

@@ -163,7 +163,8 @@ jobs:
           ECMANIM_TEST_NOTO_SANS=/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf node --test test/text-glyph-nonfinite.test.ts
 
   firefox:
-    # record() in Firefox, headless and with a window (#444).
+    # record() in Firefox, headless and with a window (#444). A runner has no
+    # sound output: PulseAudio brings one that nobody hears.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,10 +177,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Install Firefox
+      - name: Install Firefox and a silent sound output
         run: |
           npx playwright-core install --with-deps firefox
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb pulseaudio
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=n norewinds=1 rate=48000"
 
       - name: record() in Firefox
         env:

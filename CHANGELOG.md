@@ -31,11 +31,12 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
-- `loadLottie(json, { limits })` sets how much of a Lottie file is drawn: `layers`, `starPoints`, `points`, `repeatedShapes` and `repeatedPoints`. The defaults are the limits of 0.24.1. A value that is not a number of 0 or more counts as not given.
+- `loadLottie(json, { limits })` sets how much of a Lottie file is drawn: `layers`, `starPoints`, `points`, `repeatedShapes` and `repeatedPoints`. The defaults are the limits of 0.24.1. They are whole numbers; a value that is not a number of 1 or more counts as not given.
 
 ### Fixed
 
-- `record()` in Firefox writes every frame, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much.
+- `record()` in Firefox writes each frame of the scene, and a file as long as the scene, with `ecmanim/browser` and `ecmanim/browser-three` (#444). It wrote one picture a second and up to 3 s too much. A page that draws more than Firefox can encode, such as 3840x2160 at 60 fps, still loses frames.
+- `record({ audio: true })` waits up to 5 s for the sound output to start, not 1 s: some start slowly.
 
 ## 0.24.1 — 2026-12-26
 

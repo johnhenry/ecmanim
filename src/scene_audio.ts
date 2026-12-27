@@ -154,6 +154,8 @@ export interface RecordSceneOptions {
 
 /** How long construct() may leave the recorder without a frame before the recording is paused. */
 const STALL_MS = 40;
+/** How long the browser may take to start sound. Without a click it never does; a slow output, such as a virtual one, was seen to need 2 s. */
+const START_MS = 5000;
 /** How often to look what the recorder has written, and how far it may be behind (ms). */
 const LOOK_MS = 500, BEHIND_MS = 1000;
 /** How long, at most, a single frame is captured again until it is written (ms). */
@@ -183,7 +185,7 @@ export async function recordSceneWithAudio(scene: any, run: () => Promise<void>,
     // resume() stays pending while the browser waits for a user gesture.
     const running = await Promise.race([
       ctx.resume().then(() => true),
-      new Promise<boolean>((r) => setTimeout(() => r(false), 1000)),
+      new Promise<boolean>((r) => setTimeout(() => r(false), START_MS)),
     ]);
     if (!running && ctx.state !== "running") {
       throw new Error("record({ audio: true }): the browser did not start audio. It keeps audio off until the user has clicked or pressed a key on the page, so start the recording from such an event; it also needs an audio output on this device.");

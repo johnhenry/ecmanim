@@ -326,6 +326,11 @@ A captured frame is read back and encoded in the background, so the recorder is
 stopped only once every frame has been written. If some never come (the page was
 not drawn), it stops a second after the last one.
 
+A browser that cannot encode as fast as the page draws leaves frames out, for
+example at 3840x2160 and 60 fps without a hardware encoder. The file keeps its
+length; the picture stands still for the missing ones. Use a smaller size or
+`fps`, or `recordMp4()`, which waits for the encoder.
+
 ### Frame-exact capture with WebCodecs (`capture: "webcodecs"`)
 
 `renderGL({ ..., capture: "webcodecs" })` encodes each frame in the page with a
