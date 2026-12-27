@@ -290,8 +290,11 @@ function fromSVG(tex: string, svg: string, config: MathTexConfig, factory = fals
     scaleStroke: factory,
   });
   const { fillOpacity, strokeWidth, strokeOpacity = strokeWidth ? 1 : 0 } = config;
-  for (const m of svgMob.getFamily() as any[]) {
-    const glyph = m.fillOpacity > 0;
+  // A color fills every shape, also a bar without a fill of its own (#438): what is a glyph is then in the file.
+  const colored = (config.color ?? config.fillColor) != null && (fillOpacity != null || strokeWidth != null);
+  const inFile = colored ? new SVGMobject(svg).getFamily() as any[] : null;
+  for (const [i, m] of (svgMob.getFamily() as any[]).entries()) {
+    const glyph = (inFile ? inFile[i] : m).fillOpacity > 0;
     if (!glyph && !(m.strokeOpacity > 0 && m.strokeWidth > 0)) continue;
     // A fraction bar from a PDF is a stroke: it goes with the fill of the glyphs, and stays as thick as it is.
     if (fillOpacity != null) m[glyph ? "fillOpacity" : "strokeOpacity"] = fillOpacity;
