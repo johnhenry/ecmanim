@@ -1,7 +1,7 @@
 // record() in Firefox, where requestFrame() is a method of the stream and not of
 // the track (#444): every frame is asked for, and the file is as long as the scene.
-// ECMANIM_REQUIRE_FIREFOX=1 (CI's Firefox job) turns a missing Firefox,
-// sound output or WebGL into a failure; ECMANIM_FIREFOX_WINDOW=1 opens one with a window.
+// ECMANIM_REQUIRE_FIREFOX=1 (CI's Firefox job) turns a missing Firefox or
+// sound output into a failure, and with ECMANIM_FIREFOX_WINDOW=1, which opens one with a window, missing WebGL too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -23,14 +23,14 @@ test("a frame is asked for where the browser has the method", () => {
   assert.deepEqual(canvas(false, false), [[], false]);
 });
 
-const required = !!process.env.ECMANIM_REQUIRE_FIREFOX;
+const required = !!process.env.ECMANIM_REQUIRE_FIREFOX, windowed = !!process.env.ECMANIM_FIREFOX_WINDOW;
 
 /** $ECMANIM_FIREFOX, the Firefox of this playwright-core, or null. */
 async function launchFirefox(): Promise<any> {
   try {
     const { firefox } = await import("playwright-core") as any;
     const executablePath = process.env.ECMANIM_FIREFOX ?? firefox.executablePath();
-    return existsSync(executablePath) ? await firefox.launch({ executablePath, headless: !process.env.ECMANIM_FIREFOX_WINDOW, firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "webgl.force-enabled": true } }) : null;
+    return existsSync(executablePath) ? await firefox.launch({ executablePath, headless: !windowed, firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "webgl.force-enabled": true } }) : null;
   } catch (e) { if (required) throw e; return null; }
 }
 
@@ -87,7 +87,8 @@ test("a recording in Firefox has every frame, the length of the scene, and its s
         const r = await page.evaluate((a: boolean) => (window as any).run(a), audio).catch((e: any) => ({ error: String(e.message) }));
         const what = `${path} ${audio ? "with sound" : "silent"}: ${JSON.stringify(r)}`;
         t.diagnostic(what.slice(0, 300));
-        if (!required && /did not start audio|WebGL/i.test(r.error ?? "")) continue; // no sound output or no GPU here
+        if (!required && /did not start audio/.test(r.error ?? "")) continue; // no sound output here
+        if (!(required && windowed) && /WebGL/.test(r.error ?? "")) continue; // a headless Firefox often has none
         assert.ok(r.frames >= 38 && r.frames <= 44, what);
         assert.ok(r.duration > 1.8 && r.duration < 2.5, what);
         if (audio) assert.ok(Math.abs(r.onset - 1) < 0.3, what);
