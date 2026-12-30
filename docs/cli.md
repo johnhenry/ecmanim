@@ -99,6 +99,10 @@ default export (with a warning, when the name is not its own) → the first expo
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
+|  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file |
+|  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
+|  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
+|  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
 | `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production`, or Manim's letters: `-ql`, `-qm`, `-qh`, `-qk`, `-qp` |
 | `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` or `1920,1080` (overrides quality dims) |
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
@@ -153,12 +157,14 @@ ecmanim render scene.ts --flush_cache -q high
 ## `cfg`
 
 ```
-ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--write]
+ecmanim cfg [show] [--config <file>] [--quality <q>] [--format <f>] [--bg <color>]
+ecmanim cfg export [dir] [the same options]
 ```
 
 Prints the resolved default config as JSON (defaults < loaded config file <
-overrides). `--write` saves it to `manim.config.json` in the current directory
-instead of printing; give it to `render` with `-c manim.config.json`.
+overrides). `export` saves it to `manim.config.json` in `dir`, or in the current
+directory, instead of printing; give it to `render` with `-c manim.config.json`.
+`cfg --write` is the same as `cfg export`. A file that is there is replaced.
 
 ---
 
@@ -341,6 +347,8 @@ explicitly.
   "from_animation_number": null,// alias: fromAnimationNumber
   "upto_animation_number": null,// alias: uptoAnimationNumber; null or -1 = to the end
   "save_sections": false,       // alias: saveSections
+  "dry_run": false,             // alias: dryRun; draw every frame, write nothing
+  "zero_pad": 6,                // alias: zeroPad; digits in the names of a png or svg sequence
   "renderer": "canvas"          // canvas | webgl
 }
 ```
