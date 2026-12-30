@@ -41,29 +41,31 @@ test("the default config has no max_files_cached, and the alias resolves", () =>
 test("prunePartialCache: deletes least recently used first, keeps the concat list, ignores other files", () => {
   const dir = freshDir("unit");
   try {
-    const names = ["a.mp4", "b.mp4", "c.webm", "d.mov", "e.mp4"];
+    const [a, b, c, d, e] = ["mp4", "mp4", "webm", "mov", "mp4"].map((ext, i) => `${i}ef71d78-c786f6a8-vceaadee9.${ext}`);
+    const names = [a, b, c, d, e], temp = "5ef71d78-c786f6a8-vceaadee9.tmp-123abc.mp4", sub = "6ef71d78-c786f6a8-vceaadee9.mp4";
     names.forEach((n, i) => {
       const p = join(dir, n);
       writeFileSync(p, n);
       const t = new Date(Date.now() - (100 - i) * 60_000); // a oldest ... e newest
       utimesSync(p, t, t);
     });
-    writeFileSync(join(dir, "f.tmp-123abc.mp4"), "being written");
+    writeFileSync(join(dir, temp), "being written");
     writeFileSync(join(dir, "notes.txt"), "not a partial");
-    mkdirSync(join(dir, "sub.mp4"));
+    writeFileSync(join(dir, "my film.mp4"), "not a partial either");
+    mkdirSync(join(dir, sub));
 
-    const before = statSync(join(dir, "b.mp4")).mtimeMs;
-    const res = prunePartialCache(dir, 3, [join(dir, "b.mp4")]);
+    const before = statSync(join(dir, b)).mtimeMs;
+    const res = prunePartialCache(dir, 3, [join(dir, b)]);
     assert.equal(res.total, 5);
     // a is oldest and goes; b is next oldest but is kept (and refreshed); c goes instead.
-    assert.deepEqual(res.removed.map((p) => p.slice(dir.length + 1)), ["a.mp4", "c.webm"]);
-    assert.deepEqual(readdirSync(dir).sort(), ["b.mp4", "d.mov", "e.mp4", "f.tmp-123abc.mp4", "notes.txt", "sub.mp4"]);
-    assert.ok(statSync(join(dir, "b.mp4")).mtimeMs > before, "kept files are marked as used now");
+    assert.deepEqual(res.removed.map((p) => p.slice(dir.length + 1)), [a, c]);
+    assert.deepEqual(readdirSync(dir).sort(), [b, d, e, temp, sub, "my film.mp4", "notes.txt"]);
+    assert.ok(statSync(join(dir, b)).mtimeMs > before, "kept files are marked as used now");
 
     // More kept files than the limit: nothing kept is removed.
-    const keepAll = ["b.mp4", "d.mov", "e.mp4"].map((n) => join(dir, n));
+    const keepAll = [b, d, e].map((n) => join(dir, n));
     assert.deepEqual(prunePartialCache(dir, 0, keepAll).removed, []);
-    assert.equal(prunePartialCache(dir, 0, [join(dir, "e.mp4")]).removed.length, 2);
+    assert.equal(prunePartialCache(dir, 0, [join(dir, e)]).removed.length, 2);
     assert.deepEqual(prunePartialCache(join(dir, "missing"), 1), { total: 0, removed: [] });
     assert.throws(() => prunePartialCache(dir, -1), /non-negative integer/);
   } finally {

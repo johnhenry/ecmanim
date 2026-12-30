@@ -174,8 +174,11 @@ the least recently used first, each with its time and its size in bytes.
 `clear` deletes them. `dir` is the directory the videos are written to, or its
 `partial/` directory; without it, the `output_dir` of the config (`media`).
 
-Only partial movies in a directory named `partial` are listed and deleted.
-Your videos beside it stay, and so do files that a render is writing. Do not
+Only files with the names that a render gives its partials are listed and
+deleted, in a directory named `partial`. Any other file stays, also in there, and
+so do files that a render is writing and partials of a version before 0.21
+(`--flush_cache` deletes the whole directory). An option that `cache` does not
+have, and a config file that is not there, are an error. Do not
 clear a cache while a render uses it: the render still needs its partials at
 the end.
 
@@ -542,6 +545,8 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
 - A render never deletes the partials of the video it has just written, so a
   scene with more segments than the limit still renders and still reuses all
   of its segments next time; the directory then holds more than `n` files.
+- Only files with the names that a render gives its partials are counted and
+  deleted, not another movie in that directory.
 - The cache is one directory per output directory, shared by every scene
   written there. The limit counts all of them. Do not set a limit on renders
   that run at the same time into one output directory: one may delete a
