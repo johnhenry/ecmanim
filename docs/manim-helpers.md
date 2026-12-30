@@ -1333,7 +1333,8 @@ camera as usual.
 `fixOrientation()` is the same for a label at a point in space: its centre
 moves with the camera, and it stays turned to the viewer. It sets the flag of
 `ThreeDScene.addFixedOrientationMobjects()`; `unfixOrientation()` and
-`isFixedOrientation()` go with it. A mobject with both flags is drawn as fixed
+`isFixedOrientation()` go with it. A group, such as a formula, is placed as one,
+by the centre of the outermost mobject with the flag, and keeps its shape. A mobject with both flags is drawn as fixed
 in the frame.
 
 ## Scene z-order and mobject accessors
