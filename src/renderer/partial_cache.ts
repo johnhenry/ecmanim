@@ -31,6 +31,25 @@ export function resolveMaxFilesCached(value: unknown): number | null {
   return n;
 }
 
+/**
+ * The partial files in `cacheDir`, least recently used first: not the files being
+ * written, nor anything that is not a partial movie. None when it does not exist.
+ */
+export function partialFiles(cacheDir: string): Array<{ path: string; mtime: number; size: number }> {
+  if (!existsSync(cacheDir)) return [];
+  const files: Array<{ path: string; mtime: number; size: number }> = [];
+  for (const name of readdirSync(cacheDir)) {
+    if (!PARTIAL_RE.test(name) || TEMP_RE.test(name)) continue;
+    const path = resolve(join(cacheDir, name));
+    try {
+      const st = statSync(path);
+      if (st.isFile()) files.push({ path, mtime: st.mtimeMs, size: st.size });
+    } catch { /* removed meanwhile */ }
+  }
+  // The name breaks ties so the order is stable.
+  return files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 export interface PrunePartialCacheResult {
   /** Partial files found before pruning. */
   total: number;
@@ -54,19 +73,8 @@ export function prunePartialCache(cacheDir: string, maxFiles: number, keep: Iter
     kept.add(abs);
     try { utimesSync(abs, now, now); } catch { /* gone or not ours: nothing to refresh */ }
   }
-  if (!existsSync(cacheDir)) return { total: 0, removed: [] };
-  const files: Array<{ path: string; mtime: number }> = [];
-  for (const name of readdirSync(cacheDir)) {
-    if (!PARTIAL_RE.test(name) || TEMP_RE.test(name)) continue;
-    const path = resolve(join(cacheDir, name));
-    try {
-      const st = statSync(path);
-      if (st.isFile()) files.push({ path, mtime: st.mtimeMs });
-    } catch { /* removed meanwhile */ }
-  }
+  const files = partialFiles(cacheDir);
   const total = files.length;
-  // Oldest first; the name breaks ties so the order is stable.
-  files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const removed: string[] = [];
   let remaining = total;
   for (const f of files) {
