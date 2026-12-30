@@ -1309,7 +1309,7 @@ What else can go with the matrices:
   vectors, their labels and the moving mobjects at every transformation, under the vectors.
   `getGhostVectors()` has one group for each.
 
-## `fixInFrame()` on a mobject
+## `fixInFrame()` and `fixOrientation()` on a mobject
 
 ManimGL's `mob.fix_in_frame()` keeps a mobject in screen space while the 3D
 camera moves. `fixInFrame()` sets the flag that
@@ -1328,6 +1328,12 @@ under a 3D camera by the Canvas renderer's z-buffer path and by the Three/WebGL
 renderer, the same as `addFixedInFrameMobjects`. A 2D camera, and a 3D camera
 with `disableZBuffer` on the Canvas renderer, draw the mobject through the
 camera as usual.
+
+`fixOrientation()` is the same for a label at a point in space: its centre
+moves with the camera, and it stays turned to the viewer. It sets the flag of
+`ThreeDScene.addFixedOrientationMobjects()`; `unfixOrientation()` and
+`isFixedOrientation()` go with it. A mobject with both flags is drawn as fixed
+in the frame.
 
 ## Scene z-order and mobject accessors
 
