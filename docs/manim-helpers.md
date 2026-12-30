@@ -290,6 +290,8 @@ number of `Dot`s.
   particles are: a surface in front does not hide it.
 - The Three.js renderer does not draw it yet and warns once.
 - A `Transform` between clouds with different numbers of dots does not match the dots up.
+- `inspectFrame()`, `measureBounds()` and `pickAt()` count the dots with their radii. A glowing
+  dot counts up to its rim, where the glow has faded out.
 - CE's `PMobject` family is not built.
 
 ## Updaters
