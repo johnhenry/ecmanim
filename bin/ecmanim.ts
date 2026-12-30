@@ -16,7 +16,7 @@
 
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 
 // ---------------------------------------------------------------------------
 // argv parsing
@@ -247,19 +247,29 @@ async function cmdCfg(args: any) {
   }
 }
 
-// `cache list` and `cache clear`: only partial movies in a directory named `partial`, never another file.
+// `cache list` and `cache clear`: only files named as a render names its partials, in a directory named `partial`.
 async function cmdCache(args: any) {
   const [, action, given, ...more] = args._;
   if ((action !== "list" && action !== "clear") || more.length) {
     console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
     process.exit(1);
   }
+  // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
+  const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
+  if (unknown.length) {
+    console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
+    process.exit(1);
+  }
+  if ("config" in args) {
+    if (typeof args.config !== "string" || !args.config) { console.error("cache: -c needs a config file"); process.exit(1); }
+    if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) { console.error(`No such config file: ${args.config}`); process.exit(1); }
+  }
   const cfg = await import(nodePath("../src/_config.ts"));
   const { partialFiles, prunePartialCache } = await import(nodePath("../src/renderer/partial_cache.ts"));
   if (args.config) await cfg.loadConfigFile(args.config);
   const dir = resolve(given ?? cfg.renderConfig().output_dir);
-  if (given !== undefined && !existsSync(dir)) {
-    console.error(`No such directory: ${dir}`);
+  if (given !== undefined && (given === "" || !existsSync(dir))) {
+    console.error(`No such directory: ${given && dir}`);
     process.exit(1);
   }
   const cache = basename(dir) === "partial" ? dir : join(dir, "partial");
