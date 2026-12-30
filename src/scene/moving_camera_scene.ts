@@ -396,8 +396,8 @@ export class MovingCameraScene extends Scene {
     const frame = this.getFrame();
     // Config fields are set directly on the built Animation rather than
     // passed into ApplyMethod's constructor -- its trailing-args config
-    // detection only fires for objects marked `_animConfig` (never actually
-    // set anywhere in this codebase), so a plain config object passed as a
+    // detection only fires for objects marked `_animConfig`, as Shift and
+    // FadeToColor do, so a plain config object passed as a
     // constructor arg would silently be treated as an extra method argument
     // instead of runTime/rateFunc, same pattern transitions.ts's
     // buildTransition() already uses for exactly this reason.
