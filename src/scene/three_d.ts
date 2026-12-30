@@ -455,13 +455,14 @@ export class ThreeDScene extends Scene {
     for (const m of mobs) m._fixedInFrame = false;
     return this;
   }
-  // Fixed-orientation: positioned in 3D but drawn un-rotated (billboards).
+  // Fixed-orientation: positioned in 3D but drawn un-rotated (billboards). A
+  // group, such as a formula, is placed as one, by its centre.
   addFixedOrientationMobjects(...mobs: any[]): this {
     for (const m of mobs) { m._fixedOrientation = true; this.add(m); }
     return this;
   }
   removeFixedOrientationMobjects(...mobs: any[]): this {
-    for (const m of mobs) m._fixedOrientation = false;
+    for (const mob of mobs) for (const m of mob.getFamily()) m._fixedOrientation = false; // fixOrientation() flags the family
     return this;
   }
 

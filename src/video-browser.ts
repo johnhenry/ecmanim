@@ -244,7 +244,10 @@ export class PreCapturedProvider implements VideoFrameProvider {
  * (`srcObject`): that has no end, and is one picture.
  */
 async function lengthOf(video: any, fps: number): Promise<number> {
-  if (video.duration !== Infinity || video.srcObject) return Number.isFinite(video.duration) ? video.duration : 0;
+  if (video.duration !== Infinity || video.srcObject) {
+    if (!Number.isFinite(video.duration)) return 0;
+    return await endsWithStartOfLastFrame(video) ? toEndOfLastFrame(video.duration, fps) : video.duration;
+  }
   const shown = nextShown(video);
   await new Promise<void>((resolve, reject) => {
     const stop = () => {
@@ -262,9 +265,33 @@ async function lengthOf(video: any, fps: number): Promise<number> {
     video.currentTime = 1e9;
   });
   await shown?.(); // or it would be taken for the first frame
-  // The browser counts to the start of the last frame, in whole milliseconds.
-  // So the frame that is shown then is the last one.
-  return (Math.floor(video.duration * fps + 0.05) + 1) / fps;
+  return toEndOfLastFrame(video.duration, fps);
+}
+
+/**
+ * For a length that Chromium found by itself: it counts to the start of the last
+ * frame, in whole milliseconds. So the frame that is shown then is the last one.
+ */
+function toEndOfLastFrame(duration: number, fps: number): number {
+  return (Math.floor(duration * fps + 0.05) + 1) / fps;
+}
+
+/**
+ * Whether a finite length is one that the browser found by itself. It does so
+ * when it has read the file to its end, which can be before we look: a small
+ * file is read at once, and an element may have been played before. A length
+ * that the file gives is later than the start of the last frame.
+ */
+async function endsWithStartOfLastFrame(video: any): Promise<boolean> {
+  const end = video.duration;
+  if (!(end > INTO_FRAME) || !canSeek(video, end) || typeof video.requestVideoFrameCallback !== "function") return false;
+  if (Math.abs(video.currentTime - end) < 1e-4) await seekTo(video, 0); // a frame is only told when it is new
+  let start = -1;
+  const id = video.requestVideoFrameCallback((_now: number, frame: any) => { start = frame?.mediaTime ?? -1; });
+  const shown = nextShown(video);
+  if (await seekTo(video, end)) await shown?.();
+  video.cancelVideoFrameCallback?.(id);
+  return Math.abs(end - start) < 2e-3;
 }
 
 // Seek a <video> to `t` and resolve once the `seeked` event fires. Resolves
