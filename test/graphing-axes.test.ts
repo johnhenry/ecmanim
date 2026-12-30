@@ -121,6 +121,34 @@ test("plotParametricCurve of a circle has finite points", () => {
   }
 });
 
+test("plot and plotParametricCurve draw to the end of a range that is not a multiple of the step (#402)", () => {
+  const ax = new Axes({ xRange: [-2, 2, 1], yRange: [-2, 2, 1] });
+  const xs = (curve: any): number[] => curve.getAnchors().map((p: number[]) => Number(ax.pointToCoords(p)[0].toFixed(9)));
+  for (const range of [[0, 1, 0.3], [0, 1, 0.4], [0, 0.2, 1]]) {
+    const inside = range[2] === 0.3 ? [0, 0.3, 0.6, 0.9] : range[2] === 0.4 ? [0, 0.4, 0.8] : [0];
+    assert.deepEqual(xs(ax.plotParametricCurve((t) => [t, t], { tRange: range })), [...inside, range[1]]);
+    const graph: any = ax.plot((x) => x, { xRange: range });
+    assert.deepEqual(xs(graph), [...inside, range[1]]);
+    assert.deepEqual(graph._domainSamples.at(-1), [range[1], range[1]]);
+  }
+  // The default range is a full turn in steps of 0.02: the circle closes.
+  for (const circle of [ax.plotParametricCurve((t) => [Math.cos(t), Math.sin(t)]), ax.plotPolarGraph(() => 1)]) {
+    const [first, last] = [circle.points[0], circle.points.at(-1)!];
+    assert.ok(Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-9);
+  }
+});
+
+test("a range that is a multiple of the step keeps exactly the samples it had (#402)", () => {
+  const ax = new Axes({ xRange: [-3, 3, 1], yRange: [-2, 2, 1] });
+  for (const range of [[-3, 3, 0.03], [-1, 1, 0.1], [0, 1, 0.25], [0, 0, 1], [-3, 3]]) {
+    const step = range[2] ?? (range[1] - range[0]) / 200, before: number[] = [];
+    for (let x = range[0]; x <= range[1] + 1e-6 * step; x += step) before.push(x);
+    const graph: any = ax.plot((x) => 1 / x, { xRange: range });
+    assert.deepEqual(graph._domainSamples, before.map((x) => [x, 1 / x]).filter(([, y]) => Number.isFinite(y)));
+  }
+  assert.equal(ax.plot((x) => x, { xRange: [1, 0, 0.5] }).points.length, 0, "a range the wrong way round is empty, as before");
+});
+
 test("PolarPlane builds concentric circles", () => {
   const pp = new PolarPlane({ size: 6, radiusMax: 3, radiusStep: 1 });
   assert.equal(pp.circles.submobjects.length, 3);
