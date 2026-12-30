@@ -149,6 +149,11 @@ export function getRegisteredFont(family: string): any {
   return typeof family === "string" ? _fontRegistry.get(familyKey(family))?.font : undefined;
 }
 
+/** The names given to `registerFont`, in alphabetical order (Manim's `Text.font_list()`, but only for registered fonts). */
+export function fontList(): string[] {
+  return [..._fontRegistry.values()].map((f) => f.family).sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
+}
+
 /** Remove a registered family. Returns whether it was registered. */
 export function unregisterFont(family: string): boolean {
   return typeof family === "string" ? _fontRegistry.delete(familyKey(family)) : false;
