@@ -163,7 +163,6 @@ test("the number options of animations", () => {
 });
 
 // Every animation with the number options it uses, besides runTime and lagRatio ("-": it has not both).
-// Not here: FadeToColor, Shift, MoveTo and ScaleAnim, which take no notice of any option (#420).
 const sq = () => new e.Square(), other = () => new e.Circle().shift([2, 0, 0]), at = [1, 0, 0];
 const OPTIONS: Array<[string, (config: any) => any, string]> = [
   ["FadeIn", (c) => new e.FadeIn(sq(), c), "scale"],
@@ -180,6 +179,10 @@ const OPTIONS: Array<[string, (config: any) => any, string]> = [
   ["ApplyPointwiseFunctionToCenter", (c) => new e.ApplyPointwiseFunctionToCenter((p: any) => p, sq(), c), "pathArc"],
   ["ApplyMatrix", (c) => new e.ApplyMatrix([[1, 1], [0, 1]], sq(), c), "pathArc"],
   ["ApplyComplexFunction", (c) => new e.ApplyComplexFunction((z: any) => z, sq(), c), "pathArc"],
+  ["FadeToColor", (c) => new e.FadeToColor(sq(), "#ff0000", c), "pathArc"],
+  ["Shift", (c) => e.Shift(sq(), at, c), "pathArc"],
+  ["MoveTo", (c) => e.MoveTo(sq(), at, c), "pathArc"],
+  ["ScaleAnim", (c) => e.ScaleAnim(sq(), 2, c), "pathArc"],
   ["ScaleInPlace", (c) => new e.ScaleInPlace(sq(), 2, c), "pathArc"],
   ["FadeTransform", (c) => new e.FadeTransform(sq(), other(), c), "pathArc dimToMatch"],
   ["FadeTransformPieces", (c) => new e.FadeTransformPieces(shape(), shape(), c), "pathArc dimToMatch"],

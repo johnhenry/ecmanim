@@ -366,6 +366,21 @@ export class Animation {
 // Kept beside the animations, as their fields are part of the cache key.
 const ownStarts = new WeakMap<object, Map<number, [number[][], number[][]]>>();
 
+/** Put the points of `mobject` where `path` has them at `alpha`, between those of `start` and `target`. */
+function movePoints(mobject: any, start: any, target: any, path: PathFunc, alpha: number): void {
+  const live = mobject.getFamily(), starts = start.getFamily(), targets = target.getFamily();
+  const nm = Math.min(live.length, starts.length, targets.length);
+  for (let k = 0; k < nm; k++) {
+    const lp = live[k].points;
+    const sp = starts[k].points;
+    const tp = targets[k].points;
+    const n = Math.min(lp.length, sp.length, tp.length);
+    if (n === 0) continue;
+    const moved = path(sp.slice(0, n), tp.slice(0, n), alpha);
+    for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
+  }
+}
+
 export class Transform extends Animation {
   target: any;
   replace: boolean;
@@ -436,21 +451,7 @@ export class Transform extends Animation {
     if (this._aligned) blendRest(this.mobject, this.startState, this.targetCopy, alpha);
     // ...then, when a curved path is active, override the point positions so
     // each point travels along the path function rather than a straight line.
-    if (this.pathFunc) {
-      const live = this.mobject.getFamily();
-      const starts = this.startState.getFamily();
-      const targets = this.targetCopy.getFamily();
-      const nm = Math.min(live.length, starts.length, targets.length);
-      for (let k = 0; k < nm; k++) {
-        const lp = live[k].points;
-        const sp = starts[k].points;
-        const tp = targets[k].points;
-        const n = Math.min(lp.length, sp.length, tp.length);
-        if (n === 0) continue;
-        const moved = this.pathFunc(sp.slice(0, n), tp.slice(0, n), alpha);
-        for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
-      }
-    }
+    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
     // At either end the outlines are the source's or the target's own again, for
     // what comes next: a stroke, a Create. Also when a there-and-back ends here.
     const own = this.matchStarts && ownStarts.get(this), end = Math.abs(alpha) < 1e-9 ? 0 : Math.abs(alpha - 1) < 1e-9 ? 1 : null;
@@ -902,6 +903,8 @@ export class ApplyMethod extends Animation {
   method: string | ((...args: any[]) => any);
   args: any[];
   targetCopy: any;
+  /** From `pathFunc` or `pathArc`; only there when one was given. */
+  declare pathFunc?: PathFunc;
 
   // Records the effect of calling `method(...args)` on a copy, then tweens to it.
   constructor(mobject: Mobject, method: string | ((...args: any[]) => any), ...args: any[]) {
@@ -912,8 +915,11 @@ export class ApplyMethod extends Animation {
       config = args.pop();
     }
     super(mobject, config);
+    numberOptions(this.constructor.name, config, "pathArc");
     this.method = method;
     this.args = args;
+    if (config.pathFunc) this.pathFunc = config.pathFunc;
+    else if (config.pathArc) this.pathFunc = pathAlongArc(config.pathArc);
   }
 
   setup(): void {
@@ -929,19 +935,24 @@ export class ApplyMethod extends Animation {
 
   interpolateMobject(alpha: number): void {
     this.mobject.interpolate(this.startState, this.targetCopy, alpha);
+    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
   }
 }
 
+/** Marked, so that `ApplyMethod` does not take the options for an argument of the method. */
+const options = (config?: AnimationConfig | null): AnimationConfig => ({ ...config, _animConfig: true });
+
 // Convenience factories mirroring manim's mobject.animate syntax.
-export const Shift = (mob: Mobject, vec: number[], config?: AnimationConfig) => new ApplyMethod(mob, "shift", vec, config);
-export const MoveTo = (mob: Mobject, pt: number[], config?: AnimationConfig) => new ApplyMethod(mob, "moveTo", pt, config);
-export const ScaleAnim = (mob: Mobject, f: number, config?: AnimationConfig) => new ApplyMethod(mob, "scale", f, config);
+export const Shift = (mob: Mobject, vec: number[], config?: AnimationConfig) => new ApplyMethod(mob, "shift", vec, options(config));
+export const MoveTo = (mob: Mobject, pt: number[], config?: AnimationConfig) => new ApplyMethod(mob, "moveTo", pt, options(config));
+/** `config` goes to `scale()` too, for its `aboutPoint` and `scaleStroke`. */
+export const ScaleAnim = (mob: Mobject, f: number, config?: AnimationConfig) => new ApplyMethod(mob, "scale", f, ...(config ? [config] : []), options(config));
 // NOTE: the animated `Rotate` lives in ./extra.js (a full Animation subclass with
 // about_point support). Do not re-add a factory named `Rotate` here — it caused a
 // duplicate-export collision.
 
 export class FadeToColor extends ApplyMethod {
   constructor(mobject: Mobject, color: any, config: AnimationConfig = {}) {
-    super(mobject, "setColor", color, config);
+    super(mobject, "setColor", color, options(config));
   }
 }

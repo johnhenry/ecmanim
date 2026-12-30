@@ -29,6 +29,19 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- Scenes that give options, such as `runTime` or `rateFunc`, to `FadeToColor`, `Shift`, `MoveTo` or `ScaleAnim`: the options count now, so such a scene can get longer or shorter (#420).
+- `MoveTo` with options: the middle of the mobject goes to the point. It was the lower left corner (#420).
+
+### Added
+
+- `ApplyMethod` takes `pathArc` and `pathFunc`, as `Transform` does, in options marked with `_animConfig: true`.
+
+### Changed (breaking)
+
+- `FadeToColor`, `Shift`, `MoveTo` and `ScaleAnim` use their options: `runTime`, `rateFunc`, `lagRatio`, `remover`, `timeSpan`, `pathArc` and the rest (#420). They were given to the method that is animated, and did nothing; `MoveTo` took them for the edge to align. Without options nothing changes. To keep the old picture, leave the options out, and for `MoveTo` play `mob.animate.moveTo(point, [-1, -1, -1])`. A number option that is not a number is a `TypeError`, as with the other animations.
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
