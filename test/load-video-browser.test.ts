@@ -94,6 +94,17 @@ window.endless = async (what) => {
   const read = loadVideo(what === "camera" ? v : "/endless.webm", { fps: 10, mode: "precapture" }).then((m) => m.provider.frameCount, (e) => e.message);
   try { return await Promise.race([read, new Promise((r) => wait(() => r("never"), 8000))]); } finally { window.setTimeout = wait; clearInterval(timer); }
 };
+// An element whose file does not say how long it is, but whose end was seen already.
+window.seen = async (clip, fps) => {
+  page = "";
+  const v = document.createElement("video");
+  v.muted = true; v.src = URL.createObjectURL(await (await fetch(clip)).blob());
+  await new Promise((r) => v.onloadeddata = r);
+  const before = v.duration;
+  await new Promise((r) => { v.onseeked = r; v.currentTime = 1e9; });
+  const known = v.duration, p = (await loadVideo(v, { fps, mode: "precapture" })).provider;
+  return { before: String(before), known, greys: Array.from({ length: p.frameCount }, (_, i) => grey(p.frameAt(i / fps))) };
+};
 window.ready = true;
 </script>`;
 
@@ -184,12 +195,21 @@ test("loadVideo: every frame is in its place, and live has the element", async (
         v.onloadedmetadata = () => ok(String(v.duration));
         v.src = clip;
       }), `/live-${fps}.webm`);
-      assert.equal(said, "Infinity", `the length that Chromium gives for live-${fps}.webm`);
+      // Or, when Chromium has read all of the small file by then, the start of the last frame. Not the length, 1 s.
+      assert.ok(said === "Infinity" || Number(said) < 0.98, `Chromium says ${said} for live-${fps}.webm`);
     }
     for (const fps of [10, 30]) for (const mode of ["precapture", "auto"]) {
       const r = await run(mode, fps, `/live-${fps}.webm`), what = `${mode} live-${fps}: ${JSON.stringify(r)}`;
       assert.equal(r.greys.length, fps, what);
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+    }
+    for (const fps of [10, 30]) {
+      const r = await page.evaluate(([c, f]: any) => (window as any).seen(c, f), [`/live-${fps}.webm`, fps]), what = `seen live-${fps}: ${JSON.stringify(r)}`;
+      assert.ok(r.before === "Infinity" && r.known < 1, what);
+      assert.equal(r.greys.length, fps, what);
+      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+      const whole = await page.evaluate(([c, f]: any) => (window as any).seen(c, f), [`/${fps}.webm`, fps]);
+      assert.equal(whole.greys.length, fps, `a length that the file gives: ${JSON.stringify(whole)}`);
     }
     const slower = await run("precapture", 10, "/live-30.webm");
     assert.equal(slower.greys.length, 10, "every third frame, and none after the end");
