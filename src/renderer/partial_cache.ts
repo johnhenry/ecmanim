@@ -12,9 +12,11 @@ import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync
 import { join, resolve } from "node:path";
 import { fnv1a } from "../scene/fingerprint.ts";
 
-const PARTIAL_RE = /\.(mp4|webm|mov)$/i;
-// Files being written use `<stem>.tmp-<suffix>.<ext>` (ffmpeg.ts tempPathFor).
-const TEMP_RE = /\.tmp-[^.]*\.[^.]+$/;
+// The names that partialNames() below makes, such as `0ef71d78-c786f6a8-vceaadee9.mp4` and
+// `after3-c786f6a8-enc-veryfast-28-vceaadee9-1b2c3d4e.mp4`: only these files are ever deleted.
+// Not the ones being written, `<stem>.tmp-<suffix>.<ext>` (ffmpeg.ts tempPathFor), and not
+// those of ecmanim before 0.21, which had no `-v` part.
+const PARTIAL_RE = /^(?:(?:\d+-)?[0-9a-f]{8}|after(?:-1|\d+))-[0-9a-f]{8}(?:-[\w.-]+)?-v[0-9a-f]{8}(?:-[0-9a-f]{8})?\.(?:mp4|webm|mov)$/;
 
 /**
  * Resolve a `max_files_cached` value: `undefined`, `null`, `-1` (Manim CE's
@@ -31,6 +33,25 @@ export function resolveMaxFilesCached(value: unknown): number | null {
   return n;
 }
 
+/**
+ * The partial files in `cacheDir`, least recently used first: only files with a name
+ * that a render gives them, not the files being written. None when it does not exist.
+ */
+export function partialFiles(cacheDir: string): Array<{ path: string; mtime: number; size: number }> {
+  if (!existsSync(cacheDir)) return [];
+  const files: Array<{ path: string; mtime: number; size: number }> = [];
+  for (const name of readdirSync(cacheDir)) {
+    if (!PARTIAL_RE.test(name)) continue;
+    const path = resolve(join(cacheDir, name));
+    try {
+      const st = statSync(path);
+      if (st.isFile()) files.push({ path, mtime: st.mtimeMs, size: st.size });
+    } catch { /* removed meanwhile */ }
+  }
+  // The name breaks ties so the order is stable.
+  return files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 export interface PrunePartialCacheResult {
   /** Partial files found before pruning. */
   total: number;
@@ -42,8 +63,8 @@ export interface PrunePartialCacheResult {
  * Mark `keep` as used now, then delete the least recently used partial files
  * in `cacheDir` until at most `maxFiles` remain. Files in `keep` (the current
  * render's concat list) are never deleted, even when there are more of them
- * than `maxFiles`. Files being written and anything that is not a partial
- * movie are left alone. A missing directory is not an error.
+ * than `maxFiles`. Files being written and files with any other name than a
+ * render gives its partials are left alone. A missing directory is not an error.
  */
 export function prunePartialCache(cacheDir: string, maxFiles: number, keep: Iterable<string> = []): PrunePartialCacheResult {
   if (!Number.isInteger(maxFiles) || maxFiles < 0) throw new Error(`prunePartialCache: maxFiles must be a non-negative integer (got ${String(maxFiles)})`);
@@ -54,19 +75,8 @@ export function prunePartialCache(cacheDir: string, maxFiles: number, keep: Iter
     kept.add(abs);
     try { utimesSync(abs, now, now); } catch { /* gone or not ours: nothing to refresh */ }
   }
-  if (!existsSync(cacheDir)) return { total: 0, removed: [] };
-  const files: Array<{ path: string; mtime: number }> = [];
-  for (const name of readdirSync(cacheDir)) {
-    if (!PARTIAL_RE.test(name) || TEMP_RE.test(name)) continue;
-    const path = resolve(join(cacheDir, name));
-    try {
-      const st = statSync(path);
-      if (st.isFile()) files.push({ path, mtime: st.mtimeMs });
-    } catch { /* removed meanwhile */ }
-  }
+  const files = partialFiles(cacheDir);
   const total = files.length;
-  // Oldest first; the name breaks ties so the order is stable.
-  files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const removed: string[] = [];
   let remaining = total;
   for (const f of files) {
@@ -96,6 +106,7 @@ export function packageVersion(): string | undefined {
  * shared by every output in the directory. A segment that is drawn every time,
  * and the frames drawn outside any segment, are named by the output as well.
  * With `everySegment` no two segments of a render share a file, whatever their keys.
+ * `PARTIAL_RE` above has to match every name made here.
  */
 export function partialNames(cacheDir: string, config: string, ext: string, outPath: string, everySegment = false) {
   // A release can draw the same scene in another way.

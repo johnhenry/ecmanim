@@ -16,6 +16,7 @@ ecmanim submit <scene> [--coordinator <url>] [options]
 ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json]
 ecmanim cfg [--write]
+ecmanim cache <list|clear> [dir]
 ecmanim init [file]
 ecmanim plugins
 ecmanim checkhealth
@@ -107,7 +108,7 @@ default export (with a warning, when the name is not its own) → the first expo
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
-|  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
+|  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering. `--clear-cache` is the same |
 |  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
 |  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
@@ -158,6 +159,28 @@ ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--w
 Prints the resolved default config as JSON (defaults < loaded config file <
 overrides). `--write` saves it to `manim.config.json` in the current directory
 instead of printing; give it to `render` with `-c manim.config.json`.
+
+---
+
+## `cache`
+
+```
+ecmanim cache list [dir] [-c <config>]
+ecmanim cache clear [dir] [-c <config>]
+```
+
+`list` prints the files of the [partial cache](#caching-partial-movie-files),
+the least recently used first, each with its time and its size in bytes.
+`clear` deletes them. `dir` is the directory the videos are written to, or its
+`partial/` directory; without it, the `output_dir` of the config (`media`).
+
+Only files with the names that a render gives its partials are listed and
+deleted, in a directory named `partial`. Any other file stays, also in there, and
+so do files that a render is writing and partials of a version before 0.21
+(`--flush_cache` deletes the whole directory). An option that `cache` does not
+have, and a config file that is not there, are an error. Do not
+clear a cache while a render uses it: the render still needs its partials at
+the end.
 
 ---
 
@@ -522,6 +545,8 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
 - A render never deletes the partials of the video it has just written, so a
   scene with more segments than the limit still renders and still reuses all
   of its segments next time; the directory then holds more than `n` files.
+- Only files with the names that a render gives its partials are counted and
+  deleted, not another movie in that directory.
 - The cache is one directory per output directory, shared by every scene
   written there. The limit counts all of them. Do not set a limit on renders
   that run at the same time into one output directory: one may delete a
@@ -535,8 +560,8 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
 
 To empty the cache, use `--flush_cache` or `flushCache()`. From code,
 `prunePartialCache(cacheDir, maxFiles, keep?)` in `@johnhenry/ecmanim/node`
-runs the same pruning on a directory. An `ecmanim cache clear` command is
-planned (#146).
+runs the same pruning on a directory. `ecmanim cache list` shows what is in the
+cache and `ecmanim cache clear` empties it without a render ([`cache`](#cache)).
 
 The render summary reports how many partials were reused.
 

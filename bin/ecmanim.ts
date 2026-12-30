@@ -16,7 +16,7 @@
 
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 
 // ---------------------------------------------------------------------------
 // argv parsing
@@ -93,7 +93,7 @@ function parseArgs(argv: string[]) {
 // Long flags that are always boolean (never consume the next token).
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
-  "disable_caching", "flush_cache", "save_sections", "write",
+  "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
   "wait", "watch", "timeline", "sources", "draft",
 ]);
 
@@ -111,6 +111,7 @@ Usage:
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
   ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
   ecmanim cfg [--write]
+  ecmanim cache <list|clear> [dir]
   ecmanim init [file]
   ecmanim plugins
   ecmanim checkhealth
@@ -131,7 +132,7 @@ Render options:
   -a, --write_all            Render every exported Scene in the file
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache
-      --flush_cache          Delete the media/partial cache before rendering
+      --flush_cache          Delete the media/partial cache before rendering (also: --clear-cache)
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
@@ -181,6 +182,8 @@ Inspect (layout checks without rendering):
 
 Subcommands:
   cfg          Print the resolved default config (--write to save manim.config.json)
+  cache list [dir]   List the files of the partial cache in an output directory, the least recently used first
+  cache clear [dir]  Delete them (default directory: media, or output_dir of the config file given with -c)
   init [file]  Scaffold a starter scene file (default: scene.js)
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
@@ -241,6 +244,49 @@ async function cmdCfg(args: any) {
     console.log(`Wrote ${out}`);
   } else {
     console.log(cfg.configToJSON(resolved));
+  }
+}
+
+// `cache list` and `cache clear`: only files named as a render names its partials, in a directory named `partial`.
+async function cmdCache(args: any) {
+  const [, action, given, ...more] = args._;
+  if ((action !== "list" && action !== "clear") || more.length) {
+    console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
+    process.exit(1);
+  }
+  // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
+  const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
+  if (unknown.length) {
+    console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
+    process.exit(1);
+  }
+  if ("config" in args) {
+    if (typeof args.config !== "string" || !args.config) { console.error("cache: -c needs a config file"); process.exit(1); }
+    if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) { console.error(`No such config file: ${args.config}`); process.exit(1); }
+  }
+  const cfg = await import(nodePath("../src/_config.ts"));
+  const { partialFiles, prunePartialCache } = await import(nodePath("../src/renderer/partial_cache.ts"));
+  if (args.config) await cfg.loadConfigFile(args.config);
+  const dir = resolve(given ?? cfg.renderConfig().output_dir);
+  if (given !== undefined && (given === "" || !existsSync(dir))) {
+    console.error(`No such directory: ${given && dir}`);
+    process.exit(1);
+  }
+  const cache = basename(dir) === "partial" ? dir : join(dir, "partial");
+  const files: Array<{ path: string; mtime: number; size: number }> = partialFiles(cache);
+  const megabytes = (list: typeof files) => `${(list.reduce((sum, f) => sum + f.size, 0) / 1e6).toFixed(1)} MB`;
+  const count = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+  if (action === "list") {
+    for (const f of files) console.log(`${new Date(f.mtime).toISOString()}  ${String(f.size).padStart(10)}  ${basename(f.path)}`);
+    console.log(`${count(files.length)}, ${megabytes(files)} in ${cache}`);
+    return;
+  }
+  const removed = new Set<string>(prunePartialCache(cache, 0).removed);
+  console.log(`Deleted ${count(removed.size)}, ${megabytes(files.filter((f) => removed.has(f.path)))} from ${cache}`);
+  const left = partialFiles(cache).length;
+  if (left) {
+    console.error(`${count(left)} could not be deleted.`);
+    process.exit(1);
   }
 }
 
@@ -705,7 +751,7 @@ async function cmdRender(args: any) {
       console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
     }
 
-    if (args.flush_cache) {
+    if (args.flush_cache || args["clear-cache"]) {
       try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }
     }
 
@@ -946,6 +992,7 @@ async function main() {
     case "plan": return cmdPlan(args);
     case "inspect": process.exit(await cmdInspect());
     case "cfg": return cmdCfg(args);
+    case "cache": return cmdCache(args);
     case "init": return cmdInit(args);
     case "plugins": return cmdPlugins();
     case "validate-timeline": {

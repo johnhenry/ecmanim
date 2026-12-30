@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchBrowser, startSourceServer } from "./_browser_util.ts";
@@ -75,6 +77,34 @@ window.wait = async (how) => {
   if (/at once/.test(how)) meddle(); else if (/while/.test(how)) setTimeout(meddle, 200);
   return Promise.race([read, new Promise((r) => setTimeout(() => r("never"), 5000))]);
 };
+// What a source without an end gives, when the page waits half a second for it, not 30 (#462).
+window.endless = async (what) => {
+  page = "";
+  const wait = window.setTimeout;
+  window.setTimeout = (f, ms, ...a) => wait(f, ms === 30_000 ? 500 : ms, ...a);
+  const v = document.createElement("video"), c = document.createElement("canvas");
+  let timer;
+  if (what === "camera") {
+    c.width = 96; c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, 96, 64);
+    timer = setInterval(() => x.fillRect(0, 0, 96, 64), 20);
+    v.srcObject = c.captureStream();
+  }
+  const read = loadVideo(what === "camera" ? v : "/endless.webm", { fps: 10, mode: "precapture" }).then((m) => m.provider.frameCount, (e) => e.message);
+  try { return await Promise.race([read, new Promise((r) => wait(() => r("never"), 8000))]); } finally { window.setTimeout = wait; clearInterval(timer); }
+};
+// An element whose file does not say how long it is, but whose end was seen already.
+window.seen = async (clip, fps) => {
+  page = "";
+  const v = document.createElement("video");
+  v.muted = true; v.src = URL.createObjectURL(await (await fetch(clip)).blob());
+  await new Promise((r) => v.onloadeddata = r);
+  const before = v.duration;
+  await new Promise((r) => { v.onseeked = r; v.currentTime = 1e9; });
+  const known = v.duration, p = (await loadVideo(v, { fps, mode: "precapture" })).provider;
+  return { before: String(before), known, greys: Array.from({ length: p.frameCount }, (_, i) => grey(p.frameAt(i / fps))) };
+};
 window.ready = true;
 </script>`;
 
@@ -86,6 +116,7 @@ test("loadVideo: every frame is in its place, and live has the element", async (
     return;
   }
   const dir = mkdtempSync(join(tmpdir(), "load-video-"));
+  let stream: Server | undefined;
   let server: Awaited<ReturnType<typeof startSourceServer>> | undefined;
   try {
     // One second in which frame n is a plain grey that gets lighter with n.
@@ -111,12 +142,19 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "10.webm"), "-t", length, "-c", "copy", join(dir, `${name}.webm`)]);
       files[`/${name}.webm`] = { body: readFileSync(join(dir, `${name}.webm`)), type: "video/webm" };
     }
+    // Without a length, as from a live recording (#462).
+    for (const fps of [10, 30]) files[`/live-${fps}.webm`] = { body: execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, `${fps}.webm`), "-c", "copy", "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-live", "1", "-f", "webm", "pipe:1"]), type: "video/webm" };
     const damaged = Buffer.from(files["/30.webm"].body);
     for (let i = damaged.length >> 1; i < damaged.length; i++) damaged[i] = (i * 73) & 255;
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
     server = await startSourceServer({ "/": { body: html, type: "text/html" }, ...files });
     const page = await b.browser.newPage();
     await page.route("**/slow.webm", () => {}); // it never answers
+    // It begins, with as much as Chromium wants to see first, and does not end.
+    const begin = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=4", "-c:v", "libvpx", "-b:v", "2M", "-f", "webm", "pipe:1"], { maxBuffer: 1 << 26 });
+    stream = createServer((_req, res) => { res.writeHead(200, { "content-type": "video/webm", "access-control-allow-origin": "*" }); res.write(begin); });
+    await new Promise<void>((ok) => stream!.listen(0, "127.0.0.1", ok));
+    await page.route("**/endless.webm", (route: any) => route.fulfill({ status: 302, headers: { location: `http://127.0.0.1:${(stream!.address() as any).port}/` } }));
     await page.goto(server.url);
     await page.waitForFunction("window.ready");
     const run = (mode: string, fps: number, clip: string) => page.evaluate(([m, f, c]: any) => (window as any).run(m, f, c), [mode, fps, clip]);
@@ -150,6 +188,37 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (20 * i * 255) / 219) < 4, `frame ${i} of ${clip}: ${what}`));
       assert.equal(r.copies, 0, "the copy is given back");
     }
+    // From memory, as run() does, and straight from the server.
+    for (const fps of [10, 30]) {
+      const said = await page.evaluate((clip: string) => new Promise((ok) => {
+        const v = document.createElement("video");
+        v.onloadedmetadata = () => ok(String(v.duration));
+        v.src = clip;
+      }), `/live-${fps}.webm`);
+      // Or, when Chromium has read all of the small file by then, the start of the last frame. Not the length, 1 s.
+      assert.ok(said === "Infinity" || Number(said) < 0.98, `Chromium says ${said} for live-${fps}.webm`);
+    }
+    for (const fps of [10, 30]) for (const mode of ["precapture", "auto"]) {
+      const r = await run(mode, fps, `/live-${fps}.webm`), what = `${mode} live-${fps}: ${JSON.stringify(r)}`;
+      assert.equal(r.greys.length, fps, what);
+      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+    }
+    for (const fps of [10, 30]) {
+      const r = await page.evaluate(([c, f]: any) => (window as any).seen(c, f), [`/live-${fps}.webm`, fps]), what = `seen live-${fps}: ${JSON.stringify(r)}`;
+      assert.ok(r.before === "Infinity" && r.known < 1, what);
+      assert.equal(r.greys.length, fps, what);
+      r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
+      const whole = await page.evaluate(([c, f]: any) => (window as any).seen(c, f), [`/${fps}.webm`, fps]);
+      assert.equal(whole.greys.length, fps, `a length that the file gives: ${JSON.stringify(whole)}`);
+    }
+    const slower = await run("precapture", 10, "/live-30.webm");
+    assert.equal(slower.greys.length, 10, "every third frame, and none after the end");
+    const live = await direct("/live-10.webm");
+    assert.deepEqual([live.greys?.length, live.copies, live.greys?.map((g: number) => Math.round((g * 219) / 255 / 20))], [10, 0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]], JSON.stringify(live));
+    assert.match((await direct("/live-10.webm", "element")).error, /its server does not answer range requests/);
+    const endless = (what: string) => page.evaluate((w: string) => (window as any).endless(w), what);
+    assert.equal(await endless("camera"), 1, "one picture");
+    assert.match(String(await endless("stream")), /does not say how long it is, and its end did not come within 30 s/);
     assert.match((await direct("/10.webm", "element")).error, /its server does not answer range requests/);
     assert.deepEqual(await direct("/one.webm", "element"), { copies: 0, greys: [0] }, "one frame needs no seeking");
     assert.deepEqual(await direct("/one.webm"), { copies: 0, greys: [0] });
@@ -166,6 +235,8 @@ test("loadVideo: every frame is in its place, and live has the element", async (
   } finally {
     await b.close();
     await server?.close();
+    stream?.close();
+    stream?.closeAllConnections();
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -93,6 +93,8 @@ export class LiveVideoProvider implements VideoFrameProvider {
 const INTO_FRAME = 1e-3;
 /** How long to wait for the browser to show a frame (ms), and how often in a row it may not come: a hidden page shows none. */
 const SHOWN_MS = 1000, MAX_NOT_SHOWN = 3;
+/** How long to wait for the end of a video that does not say how long it is (ms). A stream may have none. */
+const END_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // PreCapturedProvider
@@ -160,8 +162,9 @@ export class PreCapturedProvider implements VideoFrameProvider {
   }
 
   // Capture every frame of the clip. Browser-only (needs a DOM + a real
-  // <video>). Idempotent-ish: re-running re-captures from scratch.
-  async init(): Promise<this> {
+  // <video>). Idempotent-ish: re-running re-captures from scratch. `length` in
+  // seconds, for a caller that knows it; else it is that of the video.
+  async init(length?: number): Promise<this> {
     if (!hasDOM) {
       throw new Error(
         "PreCapturedProvider.init() is browser-only: no document available (run under a browser / the GPU-locked orchestrator)",
@@ -172,7 +175,7 @@ export class PreCapturedProvider implements VideoFrameProvider {
       throw new Error("PreCapturedProvider.init() requires a <video> element");
     }
 
-    const duration = Number.isFinite(v.duration) ? v.duration : 0;
+    const duration = length ?? await lengthOf(v, this.fps);
     this._duration = duration;
     this._width = v.videoWidth ?? 0;
     this._height = v.videoHeight ?? 0;
@@ -232,6 +235,63 @@ export class PreCapturedProvider implements VideoFrameProvider {
     }
     this.video = null;
   }
+}
+
+/**
+ * The length of a video in seconds. For a file that does not say how long it is,
+ * such as a WebM file from a live recording, Chromium gives `Infinity` until it
+ * has seen the end (#462), so this goes there. 0 for a camera and the like
+ * (`srcObject`): that has no end, and is one picture.
+ */
+async function lengthOf(video: any, fps: number): Promise<number> {
+  if (video.duration !== Infinity || video.srcObject) {
+    if (!Number.isFinite(video.duration)) return 0;
+    return await endsWithStartOfLastFrame(video) ? toEndOfLastFrame(video.duration, fps) : video.duration;
+  }
+  const shown = nextShown(video);
+  await new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      for (const name of ["durationchange", "seeked"]) video.removeEventListener(name, look);
+      for (const name of ["error", "emptied", "abort"]) video.removeEventListener(name, onGone);
+    };
+    const fail = (why: string) => { stop(); reject(new Error(`loadVideo(): the video does not say how long it is, and ${why}`)); };
+    // Not before "seeked", which would else be taken for that of the next seek.
+    const look = () => { if (Number.isFinite(video.duration) && !video.seeking) { stop(); resolve(); } };
+    const onGone = () => fail("it could not be read to its end");
+    const timer = setTimeout(() => fail(`its end did not come within ${END_MS / 1000} s. If it has one, pass a blob: URL of the file`), END_MS);
+    for (const name of ["durationchange", "seeked"]) video.addEventListener(name, look);
+    for (const name of ["error", "emptied", "abort"]) video.addEventListener(name, onGone);
+    video.currentTime = 1e9;
+  });
+  await shown?.(); // or it would be taken for the first frame
+  return toEndOfLastFrame(video.duration, fps);
+}
+
+/**
+ * For a length that Chromium found by itself: it counts to the start of the last
+ * frame, in whole milliseconds. So the frame that is shown then is the last one.
+ */
+function toEndOfLastFrame(duration: number, fps: number): number {
+  return (Math.floor(duration * fps + 0.05) + 1) / fps;
+}
+
+/**
+ * Whether a finite length is one that the browser found by itself. It does so
+ * when it has read the file to its end, which can be before we look: a small
+ * file is read at once, and an element may have been played before. A length
+ * that the file gives is later than the start of the last frame.
+ */
+async function endsWithStartOfLastFrame(video: any): Promise<boolean> {
+  const end = video.duration;
+  if (!(end > INTO_FRAME) || !canSeek(video, end) || typeof video.requestVideoFrameCallback !== "function") return false;
+  if (Math.abs(video.currentTime - end) < 1e-4) await seekTo(video, 0); // a frame is only told when it is new
+  let start = -1;
+  const id = video.requestVideoFrameCallback((_now: number, frame: any) => { start = frame?.mediaTime ?? -1; });
+  const shown = nextShown(video);
+  if (await seekTo(video, end)) await shown?.();
+  video.cancelVideoFrameCallback?.(id);
+  return Math.abs(end - start) < 2e-3;
 }
 
 // Seek a <video> to `t` and resolve once the `seeked` event fires. Resolves
@@ -614,12 +674,17 @@ export async function loadVideo(
     return new VideoMobject(new LiveVideoProvider(video, fps), options);
   }
   let copy: string | undefined;
-  if (typeof src === "string" && !canSeek(video, video.duration)) copy = await readIntoMemory(video, src);
   const pre = new PreCapturedProvider({ video, fps });
   try {
-    await pre.init();
+    let length = await lengthOf(video, fps); // first, because without it Chromium says that it can seek
+    if (typeof src === "string" && !canSeek(video, video.duration)) {
+      copy = await readIntoMemory(video, src);
+      length = await lengthOf(video, fps);
+    }
+    await pre.init(length);
   } catch (e) {
     pre.dispose();
+    if (typeof src === "string") { video.removeAttribute("src"); video.load(); } // else it goes on reading a stream
     throw e;
   } finally {
     if (copy) URL.revokeObjectURL(copy);

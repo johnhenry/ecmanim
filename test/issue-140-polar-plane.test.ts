@@ -89,7 +89,6 @@ test("graphs, areas, vectors and labels follow a plane that was moved, scaled or
     ["all, in a group", (p) => new VGroup(new VGroup(p)).rotate(Math.PI / 2, { aboutPoint: [0, 0, 0] }).scale(0.5, { aboutPoint: [0, 0, 0] }).shift([4.8, 1, 0]), (x, y) => [-y / 2 + 4.8, x / 2 + 1, 0]],
   ];
   for (const azimuthStep of [1, 2, 3, 4, 20]) for (const azimuthOffset of [0, 0.3]) for (const [name, change, where] of cases) {
-    if (name === "mirrored" && azimuthStep < 3) continue; // no line shows it
     const p = new PolarPlane({ ...base, azimuthStep, azimuthOffset });
     change(p);
     const at = (r: number, a: number) => where(r * Math.cos(a), r * Math.sin(a));
@@ -109,8 +108,42 @@ test("graphs, areas, vectors and labels follow a plane that was moved, scaled or
     near(gap(r.submobjects[0], at(1, 0)), gap(r.submobjects[1], at(2, 0)), 0.03);
     assert.ok(Math.hypot(...gap(r.submobjects[0], at(1, 0))) < 0.4, name);
     assert.ok(Math.hypot(...gap(a.submobjects[0], at(2, azimuthOffset))) < 0.4, name);
-    near(p.polarToPoint(1, 0), [1, 0, 0]);
+    // #413
+    for (const [r, a] of [[1, 0], [2, 1], [0.5, -2]]) {
+      for (const method of ["polarToPoint", "pr2pt", "coordsToPoint", "c2p"] as const) near(p[method](r, a), at(r, a));
+      near(p.pointToPolar(at(r, a)), [r, a]);
+      near(p.pt2pr(at(r, a)), [r, a]);
+    }
   }
+});
+
+test("a plane that was not moved gives the points it always gave (#413)", () => {
+  for (const azimuthStep of [1, 2, 3, 20]) for (const azimuthOffset of [0, 0.3]) for (const radiusStep of [1, 5]) {
+    const p = new PolarPlane({ size: 5, radiusMax: 3, radiusStep, azimuthStep, azimuthOffset }), unit = 2.5 / 3;
+    for (const [r, a] of [[1, 0], [2, 1], [0.7, -2], [3, Math.PI]]) {
+      assert.deepEqual(p.polarToPoint(r, a), [r * unit * Math.cos(a), r * unit * Math.sin(a), 0]);
+    }
+    assert.deepEqual(p.pointToPolar([1, 2, 0]), [Math.hypot(1, 2) / unit, Math.atan2(2, 1)]);
+  }
+});
+
+test("a plane turned in space, a skewed one, a copy, an animated one, and one that is a line (#413)", () => {
+  for (const azimuthStep of [1, 2, 4, 20]) {
+    const p = new PolarPlane({ ...base, azimuthStep }).rotate(Math.PI / 2, { axis: [1, 0, 0], aboutPoint: [0, 0, 0] }).shift([0, 0, 1]);
+    near(p.polarToPoint(1, Math.PI / 2), [0, 0, 2]);
+    near(p.pointToPolar([0, 7, 2]), [1, Math.PI / 2]); // 7 away from the plane
+    const skewed = new PolarPlane({ ...base, azimuthStep }).rotate(0.5, { aboutPoint: [0, 0, 0] }).stretch(3, 0, { aboutPoint: [0, 0, 0] });
+    near(skewed.polarToPoint(1, 0), [3 * Math.cos(0.5), Math.sin(0.5), 0]);
+    near(skewed.pointToPolar(skewed.polarToPoint(1.5, 2)), [1.5, 2]);
+  }
+  const plane = new PolarPlane({ ...base }), copy = plane.copy().shift([1, 0, 0]);
+  near(copy.polarToPoint(1, 0), [2, 0, 0]);
+  near(plane.polarToPoint(1, 0), [1, 0, 0]);
+  const move = (plane as any).animate.shift([2, 0, 0]).build();
+  move.begin();
+  move.finish();
+  near(plane.polarToPoint(1, 0), [3, 0, 0]);
+  assert.deepEqual(new PolarPlane({ ...base }).scale(0).pointToPolar([1, 1, 0]), [0, 0]);
 });
 
 test("addCoordinates after getCoordinateLabels leaves one set of labels", () => {

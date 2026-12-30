@@ -290,6 +290,8 @@ number of `Dot`s.
   particles are: a surface in front does not hide it.
 - The Three.js renderer does not draw it yet and warns once.
 - A `Transform` between clouds with different numbers of dots does not match the dots up.
+- `inspectFrame()`, `measureBounds()` and `pickAt()` count the dots with their radii. A glowing
+  dot counts up to its rim, where the glow has faded out.
 - CE's `PMobject` family is not built.
 
 ## Updaters
@@ -910,9 +912,8 @@ const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
   options for the radii.
 - `azimuthOffset` (radians) and `azimuthDirection: "CW"` turn the lines and the labels. As in
   Manim CE they do not change `polarToPoint()` and the graphs.
-- The graph, area, vector and label methods work on the plane as it is when you call them, also
-  after it was moved, scaled or turned. `polarToPoint()` does not: it gives points around the
-  origin of the scene, at the plane's first size.
+- All these methods, `polarToPoint()` and `pointToPolar()` among them, work on the plane as it is
+  when you call them, also after it was moved, scaled or turned.
 
 ## ComplexPlane
 
@@ -1308,7 +1309,7 @@ What else can go with the matrices:
   vectors, their labels and the moving mobjects at every transformation, under the vectors.
   `getGhostVectors()` has one group for each.
 
-## `fixInFrame()` on a mobject
+## `fixInFrame()` and `fixOrientation()` on a mobject
 
 ManimGL's `mob.fix_in_frame()` keeps a mobject in screen space while the 3D
 camera moves. `fixInFrame()` sets the flag that
@@ -1327,6 +1328,13 @@ under a 3D camera by the Canvas renderer's z-buffer path and by the Three/WebGL
 renderer, the same as `addFixedInFrameMobjects`. A 2D camera, and a 3D camera
 with `disableZBuffer` on the Canvas renderer, draw the mobject through the
 camera as usual.
+
+`fixOrientation()` is the same for a label at a point in space: its centre
+moves with the camera, and it stays turned to the viewer. It sets the flag of
+`ThreeDScene.addFixedOrientationMobjects()`; `unfixOrientation()` and
+`isFixedOrientation()` go with it. A group, such as a formula, is placed as one,
+by the centre of the outermost mobject with the flag, and keeps its shape. A mobject with both flags is drawn as fixed
+in the frame.
 
 ## Scene z-order and mobject accessors
 
@@ -1621,8 +1629,13 @@ What it does and does not do:
   drawn, but is not part of that render's key.
 - `unregisterFont` removes the vector registration; a family already given to
   the canvas stays there for the life of the process.
-- Not done yet (tracked in #137): `Text.fontList()`, a missing-font warning,
-  `t2f`, and the extra `MarkupText` tags.
+- `Text.fontList()` gives the registered names in alphabetical order. Manim's
+  `font_list()` has the fonts of the system as well; vector text cannot use
+  those before they are registered, so they are not listed.
+- `new Text("Hi", { font: "Intr", warnMissingFont: true })` warns, once for each
+  name, that the name is not registered. In Manim this is on by default; here
+  it is off, because a name such as `"sans-serif"` is not registered either.
+- Not done yet (tracked in #137): `t2f`, and the extra `MarkupText` tags.
 
 ## `scene.saveState()` and `scene.restoreState()`
 

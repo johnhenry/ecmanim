@@ -29,6 +29,47 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.27.0 — 2026-12-30
+
+Mostly fixes, but some of them change what existing scenes look like: read "Changed (breaking)" before you upgrade.
+New are `fixOrientation()` on any mobject, a list of the registered fonts, and a command for the partial cache.
+
+**Pictures that change:**
+
+- Curves of `Axes.plot()`, `getGraph()`, `plotParametricCurve()` and `plotPolarGraph()` whose range is not a whole number of steps: they have a last piece, up to the end of the range. With the default range of the last two, a full turn, the curve now closes. What `bindGraphToFunc()` and `reprojectCurve()` make from such a curve of `plot()` has the last piece too (#402).
+- What is placed with `polarToPoint()`, `pr2pt()`, `coordsToPoint()`, `c2p()`, `pointToPolar()`, `pt2pr()` or `reprojectCurve()` on a `PolarPlane` that was moved, scaled or turned before: it is on the plane now, not around the origin of the scene. A shift that the scene adds by hand comes on top of that (#413).
+- Scenes that give options, such as `runTime` or `rateFunc`, to `FadeToColor`, `Shift`, `MoveTo` or `ScaleAnim`: the options count now, so such a scene can get longer or shorter (#420).
+- `MoveTo` with options: the middle of the mobject goes to the point. It was the lower left corner (#420).
+- `AnimatedBoundary` around a shape with a hole or with several contours, such as a ring or the letter B, and what is drawn with `getSubcurve()` or `pointwiseBecomePartial()` from such a shape: the lines from one contour to the next are gone (#443).
+- A WebM file that does not say how long it is, shown with `loadVideo()` in the browser: it plays. It was one still picture (#462).
+- Groups that have a `DotCloud`, `GlowDot` or `TrueDot` in them, placed with `arrange()`, `nextTo()`, `toEdge()` and the like: the dots no longer overlap what is next to them (#473). Sizes and turns too: `setWidth()` and the like count the radii, but scaling a group leaves them, so `setWidth(1)` on two dots of radius 0.4 gives 1.51 (their centres were exactly 1 apart; #484). With dots of different sizes the centre of the group is at another place, so `Rotate` turns it along another path.
+- Formulas and groups given to `addFixedOrientationMobjects()`: they keep their shape. Each glyph was placed by itself, along a slanted line (#482).
+
+### Added
+
+- `Mobject.fixOrientation()`, `unfixOrientation()` and `isFixedOrientation()`: what `ThreeDScene.addFixedOrientationMobjects()` does, on the mobject itself (#160).
+- `Text.fontList()`, the names given to `registerFont()`, and the option `warnMissingFont` of `Text`, which warns once when `font` is a name that is not registered (#137).
+- `ecmanim cache list [dir]` and `ecmanim cache clear [dir]` show and empty the partial cache, and `--clear-cache` is another name for `--flush_cache` (#146).
+- `ApplyMethod` takes `pathArc` and `pathFunc`, as `Transform` does, in options marked with `_animConfig: true` (#420).
+
+### Changed (breaking)
+
+- `Axes.plot()` and `plotParametricCurve()`, and `getGraph()`, `plotPolarGraph()`, `plotDerivativeGraph()` and `plotAntiderivativeGraph()`, which use them, draw to the end of the range, as in Manim CE and as `ThreeDAxes` does (#402). With `tRange: [0, 1, 0.3]` the curve ended at 0.9. When the range is a whole number of steps, and for `plot()` without a step of its own, nothing changes. The function is now also called at the end of the range: where it has a pole there, as `Math.tan` at `Math.PI / 2`, the last point is very far away. To keep the old curve, end the range at its last whole step: `[0, 0.9, 0.3]`; for the default full turn, `[0, 6.28, 0.02]`.
+- The methods of `PolarPlane` follow a plane that was moved, scaled or turned, as in Manim CE and as `Axes` does (#413): `polarToPoint()` (also `pr2pt`, `coordsToPoint`, `c2p`) and `pointToPolar()` (also `pt2pr`) counted around the origin of the scene, at the first size of the plane. For a plane that was not moved nothing changes. Take away a shift, scale or turn that was added by hand to make up for it. To keep the old points, ask a plane that stays where it was built: `const still = plane.copy()` before the first move, then `still.polarToPoint(r, a)`.
+- `FadeToColor`, `Shift`, `MoveTo` and `ScaleAnim` use their options: `runTime`, `rateFunc`, `remover`, `timeSpan`, `pathArc` and the rest (#420). They were given to the method that is animated, and did nothing; `MoveTo` took them for the edge to align. `lagRatio` is stored, but has no effect on the picture yet. Without options nothing changes. To keep the old picture, leave the options out, and for `MoveTo` play `mob.animate.moveTo(point, [-1, -1, -1])`. A number option that is not a number is a `TypeError`, as with the other animations.
+- A range that runs backwards with a negative step, such as `xRange: [1, 0, -0.1]` for `plot()`, or with `NaN` as an end, is a `RangeError` (#472). It gave an empty curve. `plotDerivativeGraph()` refuses such ranges too. Give the smaller end first and a step above 0.
+
+### Fixed
+
+- A step of 0 or below, or an end at infinity, in the range of `plot()`, `plotParametricCurve()`, `plotPolarGraph()`, `getRiemannRectangles()`, `ArrowVectorField`, `StreamLines`, `LinearWave` or `StandingWave` is a `RangeError`. It ran until the memory was full (#472). `plot()` over a range from a number to itself, such as `[2, 2]`, gives one point, and a wave with `xRange: [a, b]`, without a step, takes the default step, 0.1.
+- `pointwiseBecomePartial()` and `getSubcurve()` keep the contours of an outline apart, as in Manim CE (#443). They made one contour of all, with curves across the gaps. The part from 0 to 1 is a copy of the outline as it is. Shapes with one contour stay as they are.
+- A video with sounds (`addSound()`, narration) keeps its whole sound track (#461). Now and then, on a busy machine, ffmpeg wrote only the last hundredth of a second of it, or let a single sound begin too early, and reported no error.
+- `loadVideo(url, { mode: "precapture" })`, which `"auto"` also uses for WebM, gives every frame of a file that does not say how long it is, such as a WebM file from a live recording (#462). Chromium says `Infinity` for its length, and only the first frame was read. When the end does not come within 30 s, as with a stream that has none, there is an error that says so. A camera is still one picture.
+- The bounding box of a group counts the size of the dots of a `DotCloud` in it, not only their centres (#473).
+- `inspectFrame()`, `ecmanim inspect` and `measureBounds()` measure a `DotCloud`, radii included. They took it for something that is not painted (#162). A cloud that is cut by the edge of the frame is now reported.
+- A formula or a group with a fixed orientation is placed as one, by its own centre, as in Manim CE (#482). `removeFixedOrientationMobjects(group)` clears the flag of the whole group.
+- `--max_files_cached` and `prunePartialCache()` delete only files with the names that a render gives its partials, not another movie in a folder named `partial` (#146).
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**

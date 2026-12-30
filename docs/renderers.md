@@ -380,14 +380,14 @@ codec, for example `video/mp4; codecs="avc1.640028"`.
 ## Fixed-in-frame and fixed-orientation mobjects
 
 `ThreeDScene.addFixedInFrameMobjects()` / `mob.fixInFrame()` (a HUD or title that
-ignores the 3D camera) and `addFixedOrientationMobjects()` (a label that follows
-a 3D point but always faces the screen) work under a 3D camera on both
+ignores the 3D camera) and `addFixedOrientationMobjects()` / `mob.fixOrientation()`
+(a label that follows a 3D point but always faces the screen) work under a 3D camera on both
 renderers:
 
 | | CanvasRenderer 3D (z-buffer) | ThreeRenderer |
 |---|---|---|
 | Fixed-in-frame | drawn last, flat, at its frame coordinates | the same |
-| Fixed-orientation | drawn last, flat, around the point its centre projects to | the same |
+| Fixed-orientation | drawn last, flat, around the point its centre projects to; a group as one, by its own centre | the same |
 | Drawn on top of the scene | yes | yes (no depth test) |
 | Text | canvas text | a sprite, in the browser only; no text without a `document` |
 | `Mesh3D` | not drawn by this renderer | the flags are ignored; drawn as scene geometry |
