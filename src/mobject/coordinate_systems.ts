@@ -1626,38 +1626,76 @@ export class PolarPlane extends VGroup {
   _unit: number;
 
   /**
-   * (radius, azimuth) -> the point where the plane was built: around the origin,
-   * at its first size. It does not follow a plane that was moved, scaled or
-   * turned; {@link plotPolarGraph}, {@link getArea}, {@link inputToGraphPoint},
-   * {@link getVector} and {@link getCoordinateLabels} do.
+   * (radius, azimuth) -> the point on the plane as it is now, also after it was
+   * moved, scaled or turned, as in CE. Also `pr2pt`, `coordsToPoint` and `c2p`.
    */
   polarToPoint(radius: number, azimuth: number): Vec3 {
-    const r = radius * this._unit;
-    return [r * Math.cos(azimuth), r * Math.sin(azimuth), 0];
+    const now = this._axesNow();
+    if (!now) return this._builtPoint(radius, azimuth);
+    const [o, x, y] = now, c = radius * Math.cos(azimuth), s = radius * Math.sin(azimuth);
+    return [0, 1, 2].map((i) => o[i] + c * x[i] + s * y[i]) as Vec3;
   }
   pr2pt(radius: number, azimuth: number): Vec3 { return this.polarToPoint(radius, azimuth); }
   coordsToPoint(radius: number, azimuth: number): Vec3 { return this.polarToPoint(radius, azimuth); }
   c2p(radius: number, azimuth: number): Vec3 { return this.polarToPoint(radius, azimuth); }
 
+  /**
+   * A point -> its [radius, azimuth] on the plane as it is now, the azimuth from
+   * -π to π. For a point that is not on the plane, those of the point nearest to
+   * it. Also `pt2pr`.
+   */
   pointToPolar(point: number[]): [number, number] {
-    const r = Math.hypot(point[0], point[1]) / this._unit;
-    return [r, Math.atan2(point[1], point[0])];
+    const now = this._axesNow();
+    if (!now) return [Math.hypot(point[0], point[1]) / this._unit, Math.atan2(point[1], point[0])];
+    const [o, x, y] = now;
+    const d = V.sub([point[0], point[1], point[2] ?? 0], o);
+    const xx = V.dot(x, x), xy = V.dot(x, y), yy = V.dot(y, y), dx = V.dot(d, x), dy = V.dot(d, y);
+    const det = xx * yy - xy * xy;
+    if (det === 0) return [0, 0]; // scaled to nothing, or to a line
+    const u = (dx * yy - dy * xy) / det, v = (dy * xx - dx * xy) / det;
+    return [Math.hypot(u, v), Math.atan2(v, u)];
   }
   pt2pr(point: number[]): [number, number] { return this.pointToPolar(point); }
 
-  /** (radius, azimuth) -> the point on the plane as it is now, read from its azimuth lines. */
-  private _pointNow(radius: number, azimuth: number): Vec3 {
-    const lines = (this.radialLines?.submobjects ?? []) as Line[];
-    if (lines.length === 0 || this.radiusMax === 0) return this.polarToPoint(radius, azimuth);
-    const turn = (2 * Math.PI) / lines.length, k = Math.max(1, Math.round(lines.length / 4));
-    const o = lines[0].getStart();
-    const along = (line: Line): Vec3 => V.scale(V.sub(line.getEnd(), o), 1 / this.radiusMax) as Vec3;
-    const a = along(lines[0]);
-    // One or two lines give no second direction: take the one a quarter turn on.
-    const [b, angle] = lines.length > 2 ? [along(lines[k]), k * turn] : [[-a[1], a[0], a[2]] as Vec3, Math.PI / 2];
-    const t = azimuth - this.azimuthOffset;
-    const onB = Math.sin(t) / Math.sin(angle), onA = Math.cos(t) - onB * Math.cos(angle);
-    return [0, 1, 2].map((i) => o[i] + radius * (onA * a[i] + onB * b[i])) as Vec3;
+  /** (radius, azimuth) -> the point on the plane as it was built: around the origin, at its first size. */
+  private _builtPoint(radius: number, azimuth: number): Vec3 {
+    const r = radius * this._unit;
+    return [r * Math.cos(azimuth), r * Math.sin(azimuth), 0];
+  }
+
+  /**
+   * The plane as it is now, read from its azimuth lines and circles: its origin,
+   * and the way from there to radius 1 at azimuth 0 and at a quarter turn. Null
+   * for a plane that is where it was built.
+   */
+  private _axesNow(): [Vec3, Vec3, Vec3] | null {
+    const lines = (this.radialLines?.submobjects ?? []) as Line[], n = lines.length;
+    if (n === 0 || this.radiusMax === 0) return null;
+    const o = lines[0].getStart() as Vec3;
+    const way = (end: number[], radius: number): Vec3 => V.scale(V.sub(end, o), 1 / radius) as Vec3;
+    let a = way(lines[0].getEnd(), this.radiusMax), b: Vec3, from = this.azimuthOffset, angle = Math.PI / 2;
+    const circles = this.circles.submobjects as Circle[];
+    if (n > 2) {
+      const k = Math.round(n / 4) || 1;
+      b = way(lines[k].getEnd(), this.radiusMax);
+      angle = (2 * Math.PI * k) / n;
+    } else if (circles.length) {
+      // One or two lines show one direction only; a circle starts at azimuth 0.
+      const radius = circles.length * this.radiusStep, circle = circles[circles.length - 1];
+      a = way(circle.pointFromProportion(0), radius);
+      b = way(circle.pointFromProportion(0.25), radius);
+      from = 0;
+    } else {
+      b = [-a[1], a[0], a[2]];
+    }
+    // From a and b, at the azimuths `from` and `from + angle`, to 0 and a quarter turn.
+    const at = (azimuth: number): Vec3 => {
+      const onB = Math.sin(azimuth - from) / Math.sin(angle), onA = Math.cos(azimuth - from) - onB * Math.cos(angle);
+      return V.add(V.scale(a, onA), V.scale(b, onB)) as Vec3;
+    };
+    const x = at(0), y = at(Math.PI / 2), u = this._unit;
+    const near = (p: number[], q: number[]) => p.every((c, i) => Math.abs(c - q[i]) <= 1e-12 * u);
+    return near(o, V.ORIGIN) && near(x, [u, 0, 0]) && near(y, [0, u, 0]) ? null : [o, x, y];
   }
 
   /**
@@ -1666,7 +1704,7 @@ export class PolarPlane extends VGroup {
    * `PolarPlane` too.
    */
   getVector(coords: number[], config: ArrowConfig = {}): Arrow {
-    return new Arrow(this._pointNow(0, 0), this._pointNow(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
+    return new Arrow(this.polarToPoint(0, 0), this.polarToPoint(coords[0], coords[1] ?? 0), { ...config, buff: 0 });
   }
 
   _build(includeLabels: boolean): void {
@@ -1685,7 +1723,7 @@ export class PolarPlane extends VGroup {
     for (let i = 0; i < n; i++) {
       const theta = (2 * Math.PI * i) / n;
       this.radialLines.add(
-        new Line(V.ORIGIN, this.polarToPoint(this.radiusMax, theta + this.azimuthOffset), {
+        new Line(V.ORIGIN, this._builtPoint(this.radiusMax, theta + this.azimuthOffset), {
           color: this.faintColor,
           strokeColor: this.faintColor,
         })
@@ -1698,7 +1736,7 @@ export class PolarPlane extends VGroup {
     if (includeLabels) {
       for (let i = 0; i < n; i++) {
         const theta = (2 * Math.PI * i) / n;
-        const p = this.polarToPoint(this.radiusMax + 0.5, this._labelAngle(theta));
+        const p = this._builtPoint(this.radiusMax + 0.5, this._labelAngle(theta));
         const label = new Text(this._azimuthLabel(theta, n, i), {
           fontSize: this.fontSize,
           color: this.lineColor,
@@ -1717,8 +1755,8 @@ export class PolarPlane extends VGroup {
   }
 
   private _besideCircle<T extends Mobject>(label: T, theta: number, buff: number): T {
-    const at = this._pointNow(this.radiusMax, this._labelAngle(theta));
-    const outward = V.normalize(V.sub(at, this._pointNow(0, 0)));
+    const at = this.polarToPoint(this.radiusMax, this._labelAngle(theta));
+    const outward = V.normalize(V.sub(at, this.polarToPoint(0, 0)));
     // cos(π/2) is not quite 0, and the sign alone would choose a corner of the label.
     return label.nextTo(at, outward.map((c) => (Math.abs(c) < 1e-9 ? 0 : c)), buff);
   }
@@ -1738,7 +1776,7 @@ export class PolarPlane extends VGroup {
     });
     const n = this.azimuthStep;
     const radii = (rValues ?? line.getTickRange().filter((r) => r >= 0)).map((r) =>
-      line.getNumberMobject(r).shift(V.sub(this._pointNow(r, 0), line.numberToPoint(r))));
+      line.getNumberMobject(r).shift(V.sub(this.polarToPoint(r, 0), line.numberToPoint(r))));
     const azimuths = (aValues ?? Array.from({ length: Math.ceil(n - 1e-9) }, (_, i) => i / n)).map((a) => {
       const label = this.azimuthUnits === "PI radians" || this.azimuthUnits === "TAU radians"
         ? this.getRadianLabel(a)
@@ -1786,7 +1824,7 @@ export class PolarPlane extends VGroup {
     const angles = Array.from({ length: Math.floor((stop - start) / step + 1e-6) + 1 }, (_, i) => start + i * step);
     if (stop - angles[angles.length - 1] > 1e-9) angles.push(stop); // so that a full turn closes
     const graph = new VMobject({ strokeColor: color, color, fillOpacity: 0 });
-    graph.setPointsAsCorners(angles.map((a) => this._pointNow(rFn(a), a)).filter((p) => Number.isFinite(p[0] + p[1])));
+    graph.setPointsAsCorners(angles.map((a) => this.polarToPoint(rFn(a), a)).filter((p) => Number.isFinite(p[0] + p[1])));
     (graph as any).underlyingFunction = rFn;
     return graph;
   }
@@ -1796,14 +1834,14 @@ export class PolarPlane extends VGroup {
     const [start, stop] = thetaRange;
     const n = Math.max(60, Math.ceil(Math.abs(stop - start) / 0.02));
     const edge = Array.from({ length: n + 1 }, (_, i) => this.inputToGraphPoint(start + ((stop - start) * i) / n, graph));
-    return new Polygon([this._pointNow(0, 0), ...edge], { color, fillColor: color, strokeWidth: 0, fillOpacity: opacity });
+    return new Polygon([this.polarToPoint(0, 0), ...edge], { color, fillColor: color, strokeWidth: 0, fillOpacity: opacity });
   }
 
   /** The point at azimuth `theta` of a graph of {@link plotPolarGraph}, or of a function r(azimuth). */
   inputToGraphPoint(theta: number, graph: any): Vec3 {
     const r = typeof graph === "function" ? graph : graph?.underlyingFunction;
     if (typeof r !== "function") throw new Error("graph has no underlyingFunction");
-    return this._pointNow(r(theta), theta);
+    return this.polarToPoint(r(theta), theta);
   }
   i2gp(theta: number, graph: any): Vec3 { return this.inputToGraphPoint(theta, graph); }
 

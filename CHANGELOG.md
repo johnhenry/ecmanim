@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- What is placed with `polarToPoint()`, `pr2pt()`, `coordsToPoint()`, `c2p()`, `pointToPolar()`, `pt2pr()` or `reprojectCurve()` on a `PolarPlane` that was moved, scaled or turned before: it is on the plane now, not around the origin of the scene. A shift that the scene adds by hand comes on top of that (#413).
+
+### Changed (breaking)
+
+- The methods of `PolarPlane` follow a plane that was moved, scaled or turned, as in Manim CE and as `Axes` does (#413): `polarToPoint()` (also `pr2pt`, `coordsToPoint`, `c2p`) and `pointToPolar()` (also `pt2pr`) counted around the origin of the scene, at the first size of the plane. For a plane that was not moved nothing changes. Take away a shift, scale or turn that was added by hand to make up for it. To keep the old points, ask a plane that stays where it was built: `const still = plane.copy()` before the first move, then `still.polarToPoint(r, a)`.
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
