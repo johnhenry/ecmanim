@@ -74,30 +74,38 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
   if (verbose) console.log(`✓ Wrote ${index.length} section(s) -> ${sectionsDir}`);
 }
 
+/**
+ * @internal The ffmpeg filters that delay, scale and mix the sounds. Input 0 is
+ * the video, and the sounds follow it.
+ *
+ * `adelay` may send its silence before it has read any sound. That silence then
+ * has no time, or one far below zero, and all of the sound track but its last
+ * bit was lost, now and then, with exit code 0 (#461). `asetpts` gives such
+ * silence its time: the number of samples before it.
+ */
+export function soundFilters(sounds: any[]): { filter: string; label: string } {
+  const filters = sounds.map((s, i) => {
+    const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
+    return `[${i + 1}:a]adelay=${d}|${d},asetpts='if(gt(PTS,-1e12),PTS,N/SR/TB)',volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`;
+  });
+  if (sounds.length === 1) return { filter: filters[0], label: "[a0]" };
+  return { filter: `${filters.join(";")};${sounds.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sounds.length}:normalize=0[aout]`, label: "[aout]" };
+}
+
 // Overlay scheduled audio clips onto a rendered video with ffmpeg (delay each to
 // its start time, apply gain, mix, and remux keeping the video stream as-is).
 async function muxAudio(videoPath: string, sounds: any[], format: string, verbose: boolean) {
   const inputs = ["-i", videoPath];
-  const filters: string[] = [];
-  const labels: string[] = [];
-  sounds.forEach((s: any, i: number) => {
-    inputs.push("-i", resolve(s.file));
-    const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
-    filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`);
-    labels.push(`[a${i}]`);
-  });
-  const filterComplex = sounds.length === 1
-    ? filters[0]
-    : `${filters.join(";")};${labels.join("")}amix=inputs=${sounds.length}:normalize=0[aout]`;
-  const audioLabel = sounds.length === 1 ? "[a0]" : "[aout]";
+  for (const s of sounds) inputs.push("-i", resolve(s.file));
+  const { filter, label } = soundFilters(sounds);
   const audioCodec = format === "webm" ? "libopus" : "aac";
   const tmp = videoPath.replace(/(\.[^.]+)$/, ".withaudio$1");
   isTemporary(tmp);
 
   const args = [
     "-y", ...inputs,
-    "-filter_complex", filterComplex,
-    "-map", "0:v", "-map", audioLabel,
+    "-filter_complex", filter,
+    "-map", "0:v", "-map", label,
     "-c:v", "copy", "-c:a", audioCodec, tmp,
   ];
   await new Promise<void>((res, rej) => {
