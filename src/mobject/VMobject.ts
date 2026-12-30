@@ -516,18 +516,24 @@ export class VMobject extends Mobject {
   }
 
   // --- partial outlines ---------------------------------------------------
-  // Make this VMobject the [a, b] slice of `vmobject`'s outline (curve-wise).
+  /**
+   * Make this VMobject the part from `a` to `b` (0 to 1, counted in curves) of
+   * the outline of `vmobject`. The contours of an outline that has several stay
+   * apart, and the part from 0 to 1 is the outline as it is, both as in CE.
+   */
   pointwiseBecomePartial(vmobject: VMobject, a: number, b: number): this {
     a = Math.max(0, Math.min(1, a));
     b = Math.max(0, Math.min(1, b));
-    // The whole of one outline is open or closed as that is; a part of it says nothing about it.
-    const closed = a === 0 && b === 1 && vmobject.subpathStarts.length <= 1 ? vmobject._closed : undefined;
+    // The whole outline is open or closed as that is; a part of it says nothing about it.
+    const whole = a === 0 && b === 1;
+    const closed = whole ? vmobject._closed : undefined;
     if (closed || this._closed) this._closed = closed;
     const curves = vmobject._allCurves();
     const nc = curves.length;
-    if (nc === 0) {
+    if (nc === 0 || (whole && vmobject.subpathStarts.length > 1)) {
       this.points = vmobject.points.map((p) => V.clone(p));
       this.subpathStarts = [...vmobject.subpathStarts];
+      this._straightPath = false;
       return this;
     }
     if (b <= a) {
@@ -542,35 +548,31 @@ export class VMobject extends Mobject {
     const lowerResidue = a * nc - lowerIndex;
     const upperResidue = b * nc - upperIndex;
 
+    // The curves that begin a contour.
+    const first = new Set<number>();
+    let count = 0;
+    for (const sp of vmobject.getSubpaths()) {
+      first.add(count);
+      count += Math.max(0, Math.floor((sp.length - 1) / 3));
+    }
+
     const newPoints: number[][] = [];
+    const newStarts: number[] = [];
     const li = Math.min(lowerIndex, nc - 1);
     const ui = upperIndex;
-
-    if (li === ui) {
-      const [p0, p1, p2, p3] = curves[li];
-      const seg = partialBezier(p0, p1, p2, p3, lowerResidue, upperResidue);
-      newPoints.push(seg[0], seg[1], seg[2], seg[3]);
-    } else {
-      // First (partial) curve: [lowerResidue, 1].
-      {
-        const [p0, p1, p2, p3] = curves[li];
-        const seg = partialBezier(p0, p1, p2, p3, lowerResidue, 1);
-        newPoints.push(seg[0], seg[1], seg[2], seg[3]);
+    for (let i = li; i <= ui; i++) {
+      const from = i === li ? lowerResidue : 0, to = i === ui ? upperResidue : 1;
+      if (i > li && to === 0) break; // the part ends where this curve begins
+      const [p0, p1, p2, p3] = curves[i];
+      const seg = i > li && i < ui ? [p0, p1, p2, p3].map((p) => V.clone(p)) : partialBezier(p0, p1, p2, p3, from, to);
+      if (i === li || first.has(i)) {
+        newStarts.push(newPoints.length);
+        newPoints.push(seg[0]);
       }
-      // Whole middle curves.
-      for (let i = li + 1; i < ui; i++) {
-        const [, p1, p2, p3] = curves[i];
-        newPoints.push(V.clone(p1), V.clone(p2), V.clone(p3));
-      }
-      // Last (partial) curve: [0, upperResidue].
-      if (upperResidue > 0) {
-        const [p0, p1, p2, p3] = curves[ui];
-        const seg = partialBezier(p0, p1, p2, p3, 0, upperResidue);
-        newPoints.push(V.clone(seg[1]), V.clone(seg[2]), V.clone(seg[3]));
-      }
+      newPoints.push(seg[1], seg[2], seg[3]);
     }
     this.points = newPoints;
-    this.subpathStarts = [0];
+    this.subpathStarts = newStarts;
     this._straightPath = false;
     return this;
   }
@@ -592,7 +594,10 @@ export class VMobject extends Mobject {
     vm.pointwiseBecomePartial(this, a, b);
     if (a > b && this.points.length > 1 && isClosed(this.points)) {
       vm.pointwiseBecomePartial(this, a, 1);
-      vm.points = vm.points.concat(new VMobject().pointwiseBecomePartial(this, 0, b).points.slice(1));
+      // The last contour and the first one meet in that point, and are drawn as one line.
+      const { points, subpathStarts } = new VMobject().pointwiseBecomePartial(this, 0, b), shift = vm.points.length - 1;
+      vm.points = vm.points.concat(points.slice(1));
+      vm.subpathStarts = [...vm.subpathStarts, ...subpathStarts.slice(1).map((i) => i + shift)];
     }
     return vm;
   }

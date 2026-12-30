@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- `AnimatedBoundary` around a shape with a hole or with several contours, such as a ring or the letter B, and what is drawn with `getSubcurve()` or `pointwiseBecomePartial()` from such a shape: the lines from one contour to the next are gone (#443).
+
+### Changed (breaking)
+
+- `pointwiseBecomePartial()` and `getSubcurve()` keep the contours of an outline apart, as in Manim CE (#443). They made one contour of all, with curves across the gaps. The part from 0 to 1 is a copy of the outline as it is. Shapes with one contour stay as they are. The old lines were in no outline, so there is no option to keep them.
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
