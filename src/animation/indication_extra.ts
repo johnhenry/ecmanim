@@ -420,26 +420,41 @@ export class ShowCreationThenDestruction extends ShowPassingFlash {
   }
 }
 
-/** In a Succession the rectangle goes about the mobject as it is then; in ManimGL an updater moves it there. */
-function aroundAtItsTurn(anim: Animation & { path: any }, mobject: Mobject, buff: number = 0.1): void {
+/**
+ * The rectangle goes about the mobject as it is when the animation begins, also
+ * in a Succession, and moves with it from then on, as with ManimGL's updater
+ * (#163). As there it keeps its size and does not turn. It moves last in each
+ * frame, after everything that can move the mobject.
+ */
+function staysAround(anim: Animation & { path: any }, mobject: Mobject, buff: number = 0.1): void {
+  const { path } = anim;
+  // Its points where the mobject was at `at`. A fade puts back the points that it found, so each frame counts from these.
+  let at = mobject.getCenter(), from: number[][] | null = null;
+  path.addUpdater(() => {
+    from ??= path.points.map((p: number[]) => [...p]) as number[][];
+    const by = mobject.getCenter().map((v, i) => v - at[i]);
+    if (by.every(Number.isFinite)) path.points = from.map((p) => p.map((v, i) => v + by[i]));
+  }, { stage: "after-placement", hashExtra: (print: any) => `about:${print.mobject(mobject)}` });
   setRetargetAfterHold(anim, () => {
-    anim.path.points = new SurroundingRectangle(mobject, { buff }).points.map((p) => [...p]);
-  }, { key: [mobject] });
+    path.points = new SurroundingRectangle(mobject, { buff }).points.map((p) => [...p]);
+    at = mobject.getCenter();
+    from = null;
+  }, { key: [mobject, "moves with it"] });
 }
 
-/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). */
+/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). The rectangle moves with the mobject. */
 export class ShowPassingFlashAround extends FlashAround {
   constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
-    super(mobject, { timeWidth: 0.1, strokeWidth: 2, ...config });
-    aroundAtItsTurn(this, mobject, config.buff);
+    super(mobject, { timeWidth: 0.1, strokeWidth: 2, suspendMobjectUpdating: false, ...config });
+    staysAround(this, mobject, config.buff);
   }
 }
 
-/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2). */
+/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2), which moves with it. */
 export class ShowCreationThenDestructionAround extends FlashAround {
   constructor(mobject: Mobject, config: FlashAroundConfig = {}) {
-    super(mobject, { timeWidth: 2, strokeWidth: 2, ...config });
-    aroundAtItsTurn(this, mobject, config.buff);
+    super(mobject, { timeWidth: 2, strokeWidth: 2, suspendMobjectUpdating: false, ...config });
+    staysAround(this, mobject, config.buff);
   }
 }
 
@@ -453,7 +468,7 @@ export interface AroundConfig extends AnimationConfig {
   strokeWidth?: number;
 }
 
-/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which itself is not changed. */
+/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which moves with it. The mobject itself is not changed. */
 export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
   /** The temporary rectangle. */
   path: any;
@@ -464,7 +479,8 @@ export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
     const path = matchFixedFlags(new SurroundingRectangle(mobject, { buff, color, strokeWidth }), mobject);
     super(path, rest);
     this.path = path;
-    aroundAtItsTurn(this, mobject, buff);
+    for (const part of this.animations) part.suspendMobjectUpdating = rest.suspendMobjectUpdating ?? false;
+    staysAround(this, mobject, buff);
   }
 }
 

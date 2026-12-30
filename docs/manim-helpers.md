@@ -467,9 +467,10 @@ begins (or a rate function like `thereAndBack`).
   start. `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and
   `ShowCreationThenFadeAround` do the same with a rectangle about the mobject, and
   `CircleIndicate(mobject, { scaleFactor: 1.2 })` grows a circle about it and shrinks it
-  again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. The path is placed once, when
-  the animation is made: unlike ManimGL's rectangle it does not follow a mobject that moves
-  meanwhile ([#163](https://github.com/johnhenry/ecmanim/issues/163)).
+  again. `WiggleOutThenIn` is ManimGL's name for `Wiggle`. As in ManimGL the rectangle of
+  the three `...Around` classes moves with a mobject that moves meanwhile, and keeps its
+  size; `suspendMobjectUpdating: true` keeps it where it began. The path of `FlashAround`,
+  `FlashUnder` and `CircleIndicate` stays where the mobject was when the animation was made.
 - `FlashyFadeIn(mobject)` (ManimGL) fades the mobject in while a flash runs along its
   outlines. Options: `strokeWidth` (2), `timeWidth` (1), `fadeLag` (0, the fraction of the
   time before the fade starts), and `rateFunc`, which is that of the fade.
