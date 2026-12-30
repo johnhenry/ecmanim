@@ -387,7 +387,7 @@ renderers:
 | | CanvasRenderer 3D (z-buffer) | ThreeRenderer |
 |---|---|---|
 | Fixed-in-frame | drawn last, flat, at its frame coordinates | the same |
-| Fixed-orientation | drawn last, flat, around the point its centre projects to | the same |
+| Fixed-orientation | drawn last, flat, around the point its centre projects to; a group as one, by its own centre | the same |
 | Drawn on top of the scene | yes | yes (no depth test) |
 | Text | canvas text | a sprite, in the browser only; no text without a `document` |
 | `Mesh3D` | not drawn by this renderer | the flags are ignored; drawn as scene geometry |

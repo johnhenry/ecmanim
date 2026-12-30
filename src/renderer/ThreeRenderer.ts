@@ -309,19 +309,20 @@ export class ThreeRenderer {
   // or an ancestor in the tree carries the flag, and fixed-in-frame wins when
   // both are set. Returns null when nothing is fixed, so the usual path runs
   // exactly as before.
-  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean }[]; skip: Set<any> } | null {
-    const entries: { mob: any; fixedInFrame: boolean }[] = [];
+  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean; label: any }[]; skip: Set<any> } | null {
+    const entries: { mob: any; fixedInFrame: boolean; label: any }[] = [];
     const skip = new Set<any>();
-    const walk = (m: any, fixedInFrame: boolean, fixedOrient: boolean): void => {
+    // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const walk = (m: any, fixedInFrame: boolean, label: any): void => {
       const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = fixedOrient || !!m._fixedOrientation;
+      const fo = label ?? (m._fixedOrientation ? m : null);
       if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
-        entries.push({ mob: m, fixedInFrame: fif });
+        entries.push({ mob: m, fixedInFrame: fif, label: fo });
         skip.add(m);
       }
       for (const s of m.submobjects) walk(s, fif, fo);
     };
-    for (const m of mobjects) walk(m, false, false);
+    for (const m of mobjects) walk(m, false, null);
     return entries.length ? { entries, skip } : null;
   }
 
@@ -329,10 +330,10 @@ export class ThreeRenderer {
   // the camera. A point at camera-space (x, y) on that plane lands x * zoom
   // frame units right of the screen centre, so a fixed-in-frame mobject is
   // placed by its own frame coordinates, and a fixed-orientation mobject is
-  // drawn flat around the spot its centre projects to. They are drawn after
+  // drawn flat around the spot its centre projects to, with its family (#482). They are drawn after
   // everything else, without depth testing, in tree order, as the Canvas
   // renderer draws them last.
-  _addFixed(entries: { mob: any; fixedInFrame: boolean }[]): void {
+  _addFixed(entries: { mob: any; fixedInFrame: boolean; label: any }[]): void {
     const view = this._view3D;
     if (!view) return;
     const { camera } = this;
@@ -361,11 +362,13 @@ export class ThreeRenderer {
       }
     };
 
-    for (const { mob, fixedInFrame } of entries) {
+    const centers = new Map<any, number[]>();
+    for (const { mob, fixedInFrame, label } of entries) {
       // Where the mobject's own (x, y) origin sits on the plane.
       let ax = 0, ay = 0, ox = frameCenter[0], oy = frameCenter[1];
       if (!fixedInFrame) {
-        const c = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+        if (!centers.has(label)) centers.set(label, label.getCenter());
+        const c = centers.get(label)!;
         const [cx, cy, cz] = toCamera(c);
         const denom = camera.focalDistance - cz;
         const k = camera.focalDistance / (Math.abs(denom) < 1e-3 ? 1e-3 * Math.sign(denom || 1) : denom);

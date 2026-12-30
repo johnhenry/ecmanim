@@ -500,9 +500,10 @@ export class CanvasRenderer {
     // space, so HUD/titles stay put while the camera orbits.
     const overlay: any[] = [];
     const fixed: any[] = [];
-    const draw = (m: any, fixedInFrame: boolean, fixedOrient: boolean) => {
+    // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const draw = (m: any, fixedInFrame: boolean, label: any) => {
       const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = fixedOrient || !!m._fixedOrientation;
+      const fo = label ?? (m._fixedOrientation ? m : null);
       // Mesh3D (src/mobject/mesh3d.ts) is the GPU-only tier -- its own
       // `points` is just a cheap bounding-box proxy, not real face geometry,
       // so rasterizing it here would draw a wrong box shape. There is
@@ -515,13 +516,13 @@ export class CanvasRenderer {
         // ShaderMobject is GPU-only too: nothing is drawn, and it says so once.
         this._warnShader(m);
       } else if (m.points && m.points.length) {
-        if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, fixedOrient: fo });
+        if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, label: fo });
         else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
         else this._rasterMobject(m);
       }
       for (const s of m.submobjects) draw(s, fif, fo);
     };
-    for (const m of mobjects) draw(m, false, false);
+    for (const m of mobjects) draw(m, false, null);
 
     // Per-mobject effects apply only to the 2D-composited layers here
     // (overlay text/images, fixed-in-frame draws) -- the z-buffered solid
@@ -536,7 +537,11 @@ export class CanvasRenderer {
         else if (m._isDotCloud) this.drawDotCloud(m);
         else this.drawText(m);
       }
-      for (const { mob, fixedInFrame } of fixed) this._drawFixed(mob, fixedInFrame);
+      const centers = new Map<any, number[]>();
+      for (const { mob, fixedInFrame, label } of fixed) {
+        if (!fixedInFrame && !centers.has(label)) centers.set(label, label.getCenter());
+        this._drawFixed(mob, fixedInFrame, centers.get(label));
+      }
     };
 
     const frameFx = camera.frameEffects;
@@ -572,9 +577,10 @@ export class CanvasRenderer {
   // Draw a mobject that ignores (fixed-in-frame) or partially ignores
   // (fixed-orientation / billboard) the 3D camera projection. Fixed-in-frame:
   // interpret coords in frame space via the base 2D Camera mapping. Fixed-
-  // orientation: project the CENTER through the 3D camera, then draw the mobject
-  // un-rotated around that screen anchor.
-  _drawFixed(mob: any, fixedInFrame: boolean): void {
+  // orientation: project `center` through the 3D camera, then draw the mobject
+  // un-rotated around that screen anchor. It is the centre of the whole label
+  // that the mobject is a part of, so that the label keeps its shape (#482).
+  _drawFixed(mob: any, fixedInFrame: boolean, center?: number[]): void {
     const { ctx, camera } = this;
     // Base 2D frame->pixel mapping (no 3D rotation / perspective).
     const flat = (p: number[]): [number, number] => {
@@ -592,7 +598,7 @@ export class CanvasRenderer {
     if (!fixedInFrame) {
       // Fixed-orientation: anchor at the 3D-projected center, but draw the shape
       // flat (un-rotated) around it.
-      const center = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+      center ??= mob.getCenter() as number[];
       const [sx, sy] = camera.toPixel(center);
       const [fx, fy] = flat(center);
       offX = sx - fx;
