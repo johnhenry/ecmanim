@@ -106,7 +106,7 @@ export interface RenderOptions {
   fonts?: Array<{ path: string; name: string }>;
   // manim-parity additions:
   saveLastFrame?: boolean;            // write only the final frame as PNG, no video
-  transparent?: boolean;              // preserve alpha (mp4 -> .mov prores4444 fallback)
+  transparent?: boolean;              // clear background unless `background` is given; keep alpha (mp4 -> .mov prores4444 fallback)
   fromAnimationNumber?: number | null; // render only play() indices >= this
   uptoAnimationNumber?: number | null; // render only play() indices <= this
   disableCaching?: boolean;           // bypass the partial-movie-file cache
@@ -815,7 +815,7 @@ async function renderPrepared(
   //     (same camera projection as canvas). See docs/renderers.md. ---
   if (format === "svg") {
     const { SVGRenderer } = await import("./renderer/SVGRenderer.ts");
-    const svg = new SVGRenderer(camera, { background: transparent ? null : (background as string) });
+    const svg = new SVGRenderer(camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
     if (saveLastFrame) {
       const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
       let last = "";

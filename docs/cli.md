@@ -104,7 +104,7 @@ default export (with a warning, when the name is not its own) → the first expo
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
 | `-f` | `--format` | fmt | `mp4` | `mp4` \| `webm` \| `gif` \| `mov` \| `png` \| `apng` \| `zip` |
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
-| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
+| `-t` | `--transparent` | — | off | Transparent background, and keep the alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). A background that you give with `--bg` is kept: `-t --bg black` has an opaque one, as `-t` alone had up to 0.27 |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
@@ -350,6 +350,10 @@ they do not apply to a given `--format` (`format` in code):
 - `transparent`, for `--format mp4` only, which has no alpha channel: the mp4 is
   opaque. For a transparent `.mov`, give `-t` or `--format mov`.
 
+With `transparent` the `background` of the config file, or that of a `style`,
+keeps its colour and becomes clear. Only a background given to the command or to
+`render()` stays as it is, and one that is partly clear already.
+
 The format does not follow the name in `-o`: with `"format": "gif"` in the file,
 `-o A.mp4` still gets the gif format. A note says so; give `--format` as well.
 
@@ -414,7 +418,7 @@ resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored und
 JS-encoded. These bypass the partial-movie cache and `--workers` (sequential
 fallback); audio is not applied. See [encoders.md](encoders.md).
 
-With a background that is not opaque (`--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
+With a background that is not opaque (`-t`, or `--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
 `apng` and `zip` keep the alpha of every pixel. In a `gif` a pixel is either
 transparent or opaque: from an alpha of 50 % up it is opaque, in its own colour.
 An `mp4` has no alpha (without `-t`), so its frames are blended over the colour of
