@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Fixed
+
+- A video with sounds (`addSound()`, narration) keeps its whole sound track (#461). Now and then, on a busy machine, ffmpeg wrote only the last hundredth of a second of it and reported no error.
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
