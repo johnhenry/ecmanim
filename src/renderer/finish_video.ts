@@ -78,6 +78,9 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
  * @internal The ffmpeg filters that delay, scale and mix the sounds. Input 0 is
  * the video, and the sounds follow it.
  *
+ * `all=1` delays every channel. A list of delays leaves the channels after it
+ * where they are, so a 5.1 sound was heard from the start as well (#480).
+ *
  * `adelay` may send its silence before it has read any sound. That silence then
  * has no time, or one far below zero, and all of the sound track but its last
  * bit was lost, now and then, with exit code 0 (#461). `asetpts` gives such
@@ -86,7 +89,7 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
 export function soundFilters(sounds: any[]): { filter: string; label: string } {
   const filters = sounds.map((s, i) => {
     const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
-    return `[${i + 1}:a]adelay=${d}|${d},asetpts='if(gt(PTS,-1e12),PTS,N/SR/TB)',volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`;
+    return `[${i + 1}:a]adelay=${d}:all=1,asetpts='if(gt(PTS,-1e12),PTS,N/SR/TB)',volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`;
   });
   if (sounds.length === 1) return { filter: filters[0], label: "[a0]" };
   return { filter: `${filters.join(";")};${sounds.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sounds.length}:normalize=0[aout]`, label: "[aout]" };
