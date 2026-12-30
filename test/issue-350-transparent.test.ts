@@ -64,6 +64,18 @@ test("a transparent render", { timeout: 300_000 }, async (t) => {
     assert.ok(corner(red.outPath)[3] > 250 && corner(red.outPath)[0] > 240);
   });
 
+  await t.test("a gif without ffmpeg is clear at the same places as with it", async () => {
+    const gif = async (options: any) => frame((await render(Sized, { ...base, format: "gif", ...options, output: into("v.gif") }) as any).output);
+    for (const options of [{ transparent: true }, { background: "rgba(0,0,0,0)" }]) {
+      const js = await gif({ ...options, encoder: "js" }), other = await gif(options);
+      assert.equal(js[3], 0);
+      assert.ok(js.some((v, i) => i % 4 === 3 && v === 255));
+      let differ = 0;
+      for (let i = 3; i < js.length; i += 4) if (js[i] !== other[i]) differ++;
+      assert.equal(differ, 0);
+    }
+  });
+
   await t.test("svg: no background, or the given one", async () => {
     const svg = async (options: any) => {
       const { output } = await render(Sized, { ...base, transparent: true, format: "svg", ...options, output: into("v.svg") }) as any;
