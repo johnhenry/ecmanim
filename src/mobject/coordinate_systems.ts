@@ -720,7 +720,7 @@ export class Axes extends VGroup {
   }
   p2c(p: number[]): number[] { return this.pointToCoords(p); }
 
-  // Sample y=fn(x) across the x range and build a poly-line curve.
+  // Sample y=fn(x) across the x range, both ends included, and build a poly-line curve.
   plot(fn: (x: number) => number, config: PlotConfig = {}): VMobject {
     const range = config.xRange ?? this.xRange;
     const color = config.color ?? "#FFFF00";
@@ -733,8 +733,7 @@ export class Axes extends VGroup {
     const step = config.xRange?.[2] ?? (stop - start) / 200;
     const corners: number[][] = [];
     const domainSamples: Array<[number, number]> = [];
-    const eps = 1e-6 * Math.abs(step || 1);
-    for (let x = start; x <= stop + eps; x += step) {
+    for (const x of samplesOf(start, stop, step)) {
       const y = fn(x);
       if (Number.isFinite(y)) {
         corners.push(this.coordsToPoint(x, y));
@@ -1306,8 +1305,7 @@ export class Axes extends VGroup {
     const tr = opts.tRange ?? [0, 2 * Math.PI, 0.02];
     const step = tr[2] ?? (tr[1] - tr[0]) / 200;
     const corners: number[][] = [];
-    const eps = 1e-6 * Math.abs(step || 1);
-    for (let t = tr[0]; t <= tr[1] + eps; t += step) {
+    for (const t of samplesOf(tr[0], tr[1], step)) {
       const [x, y] = fn(t);
       if (Number.isFinite(x) && Number.isFinite(y)) corners.push(this.coordsToPoint(x, y));
     }
@@ -1524,6 +1522,16 @@ export class NumberPlane extends Axes {
     line.strokeOpacity = this.bgStrokeOpacity;
     return line;
   }
+}
+
+/** `start`, every `step` after it, and `stop`, also when the last step is shorter (#402). */
+function samplesOf(start: number, stop: number, step: number): number[] {
+  const samples: number[] = [];
+  const eps = 1e-6 * Math.abs(step || 1);
+  // Added up, not `start + i * step`: a curve with a pole, such as 1/x, keeps the samples it had.
+  for (let x = start; x <= stop + eps; x += step) samples.push(x);
+  if (stop - samples[samples.length - 1] > eps) samples.push(stop);
+  return samples;
 }
 
 /** A number as C's `%g` writes it, near enough: six digits, no zeros at the end. */

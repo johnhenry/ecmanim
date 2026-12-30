@@ -29,6 +29,14 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- Curves of `Axes.plot()`, `getGraph()`, `plotParametricCurve()` and `plotPolarGraph()` whose range is not a whole number of steps: they have a last piece, up to the end of the range. With the default range of the last two, a full turn, the curve now closes (#402).
+
+### Changed (breaking)
+
+- `Axes.plot()` and `plotParametricCurve()`, and `getGraph()`, `plotPolarGraph()`, `plotDerivativeGraph()` and `plotAntiderivativeGraph()`, which use them, draw to the end of the range, as in Manim CE and as `ThreeDAxes` does (#402). With `tRange: [0, 1, 0.3]` the curve ended at 0.9. When the range is a whole number of steps, and for `plot()` without a step of its own, nothing changes. To keep the old curve, end the range at its last whole step: `[0, 0.9, 0.3]`; for the default full turn, `[0, 6.28, 0.02]`.
+
 ## 0.26.0 — 2026-12-27
 
 Only fixes, but some of them change what existing scenes look like. **Ordinary H.264 files show other frames in the browser:**
