@@ -13,6 +13,7 @@ import * as V from "../core/math/vector.ts";
 import { Arrow } from "./geometry.ts";
 import { Vector } from "./vectors.ts";
 import { Color, BLUE_E, GREEN, YELLOW, RED } from "../core/color.ts";
+import { rangeArg } from "../core/number_arg.ts";
 import { FRAME_WIDTH, FRAME_HEIGHT } from "../core/constants.ts";
 import type { ColorLike, Vec3 } from "../core/types.ts";
 import { Animation, Create } from "../animation/Animation.ts";
@@ -171,6 +172,8 @@ export class ArrowVectorField extends VectorField {
     // Ensure a step component in each range.
     if (this.xRange[2] == null) this.xRange = [this.xRange[0], this.xRange[1], this.step];
     if (this.yRange[2] == null) this.yRange = [this.yRange[0], this.yRange[1], this.step];
+    rangeArg("ArrowVectorField: xRange", this.xRange);
+    rangeArg("ArrowVectorField: yRange", this.yRange);
     this.lengthFunc = config.lengthFunc ?? defaultLengthFunc;
 
     this._buildArrows(config);
@@ -435,6 +438,8 @@ export class StreamLines extends VectorField {
     this.yRange = config.yRange ?? [-3, 3, this.step];
     if (this.xRange[2] == null) this.xRange = [this.xRange[0], this.xRange[1], this.step];
     if (this.yRange[2] == null) this.yRange = [this.yRange[0], this.yRange[1], this.step];
+    rangeArg("StreamLines: xRange", this.xRange);
+    rangeArg("StreamLines: yRange", this.yRange);
     this.strokeWidth = config.strokeWidth ?? 1;
     this.maxAnchorsPerLine = config.maxAnchorsPerLine ?? 100;
     this.dt = config.dt ?? 0.05;

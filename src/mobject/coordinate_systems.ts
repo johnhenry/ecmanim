@@ -13,6 +13,7 @@ import type { Mobject } from "./Mobject.ts";
 import { LinearBase } from "./graphing_scale.ts";
 import type { _ScaleBase } from "./graphing_scale.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
+import { rangeArg } from "../core/number_arg.ts";
 import { Color, colorGradient, invertColor } from "../core/color.ts";
 import { FRAME_X_RADIUS, FRAME_Y_RADIUS } from "../core/constants.ts";
 
@@ -723,6 +724,7 @@ export class Axes extends VGroup {
   // Sample y=fn(x) across the x range and build a poly-line curve.
   plot(fn: (x: number) => number, config: PlotConfig = {}): VMobject {
     const range = config.xRange ?? this.xRange;
+    if (config.xRange) rangeArg("plot(): xRange", range, range[2] ?? 1); // without a step, one is computed below
     const color = config.color ?? "#FFFF00";
     const start = range[0];
     const stop = range[1];
@@ -730,7 +732,7 @@ export class Axes extends VGroup {
     // sample densely (manim samples per-pixel-ish and smooths). The axis's
     // own xRange step is a TICK step, not a sampling step -- using it made
     // plot(sin) a jagged 1-unit polyline (found porting SinAndCosFunctionPlot).
-    const step = config.xRange?.[2] ?? (stop - start) / 200;
+    const step = config.xRange?.[2] ?? ((stop - start) / 200 || 1);
     const corners: number[][] = [];
     const domainSamples: Array<[number, number]> = [];
     const eps = 1e-6 * Math.abs(step || 1);
@@ -1117,6 +1119,8 @@ export class Axes extends VGroup {
     const f = this._funcOf(graph);
     const xr = opts.xRange ?? [this.xRange[0], this.xRange[1]];
     const dx = opts.dx ?? this.xRange[2] ?? 0.1;
+    if (!(dx > 0)) throw new RangeError(`getRiemannRectangles(): dx must be above 0, got ${dx}${opts.dx == null ? ", the step of the x-axis" : ""}.`);
+    rangeArg("getRiemannRectangles(): xRange", xr, dx);
     const sample = opts.inputSampleType ?? "left";
     const strokeWidth = opts.strokeWidth ?? opts.stroke ?? 1;
     const fillOpacity = opts.fillOpacity ?? 1;
@@ -1304,7 +1308,8 @@ export class Axes extends VGroup {
     opts: { tRange?: number[]; color?: ColorLike } = {}
   ): VMobject {
     const tr = opts.tRange ?? [0, 2 * Math.PI, 0.02];
-    const step = tr[2] ?? (tr[1] - tr[0]) / 200;
+    rangeArg("plotParametricCurve(): tRange", tr, tr[2] ?? 1);
+    const step = tr[2] ?? ((tr[1] - tr[0]) / 200 || 1);
     const corners: number[][] = [];
     const eps = 1e-6 * Math.abs(step || 1);
     for (let t = tr[0]; t <= tr[1] + eps; t += step) {
@@ -1324,6 +1329,7 @@ export class Axes extends VGroup {
     opts: { thetaRange?: number[]; color?: ColorLike } = {}
   ): VMobject {
     const tr = opts.thetaRange ?? [0, 2 * Math.PI, 0.02];
+    rangeArg("plotPolarGraph(): thetaRange", tr, tr[2] ?? 1);
     return this.plotParametricCurve(
       (theta) => {
         const r = rFn(theta);
