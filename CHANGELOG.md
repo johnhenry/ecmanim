@@ -31,7 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
-- A video with sounds (`addSound()`, narration) keeps its whole sound track (#461). Now and then, on a busy machine, ffmpeg wrote only the last hundredth of a second of it and reported no error.
+- A video with sounds (`addSound()`, narration) keeps its whole sound track (#461). Now and then, on a busy machine, ffmpeg wrote only the last hundredth of a second of it, or let a single sound begin too early, and reported no error.
 
 ## 0.26.0 — 2026-12-27
 
