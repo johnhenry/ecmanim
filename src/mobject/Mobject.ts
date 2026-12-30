@@ -949,6 +949,30 @@ export class Mobject {
     return !!(this as any)._fixedInFrame;
   }
 
+  /**
+   * Keep this mobject (and its family) turned to the viewer: its centre moves
+   * with the 3D camera, but it is not turned or drawn in perspective, like a
+   * label at a point. Sets the same flag as
+   * `ThreeDScene.addFixedOrientationMobjects()`, on every family member, and
+   * is read in the same places as that of {@link Mobject.fixInFrame}. It does
+   * not add the mobject to a scene.
+   */
+  fixOrientation(): this {
+    for (const m of this.getFamily()) (m as any)._fixedOrientation = true;
+    return this;
+  }
+
+  /** Undo `fixOrientation()` for this mobject and its family. */
+  unfixOrientation(): this {
+    for (const m of this.getFamily()) (m as any)._fixedOrientation = false;
+    return this;
+  }
+
+  /** Whether `fixOrientation()` (or `addFixedOrientationMobjects`) flagged this mobject itself. */
+  isFixedOrientation(): boolean {
+    return !!(this as any)._fixedOrientation;
+  }
+
   // Store a deep copy of the current state; restore() reverts to it.
   saveState(): this {
     this.savedState = this.copy();
