@@ -1628,8 +1628,13 @@ What it does and does not do:
   drawn, but is not part of that render's key.
 - `unregisterFont` removes the vector registration; a family already given to
   the canvas stays there for the life of the process.
-- Not done yet (tracked in #137): `Text.fontList()`, a missing-font warning,
-  `t2f`, and the extra `MarkupText` tags.
+- `Text.fontList()` gives the registered names in alphabetical order. Manim's
+  `font_list()` has the fonts of the system as well; vector text cannot use
+  those before they are registered, so they are not listed.
+- `new Text("Hi", { font: "Intr", warnMissingFont: true })` warns, once for each
+  name, that the name is not registered. In Manim this is on by default; here
+  it is off, because a name such as `"sans-serif"` is not registered either.
+- Not done yet (tracked in #137): `t2f`, and the extra `MarkupText` tags.
 
 ## `scene.saveState()` and `scene.restoreState()`
 
