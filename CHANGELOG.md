@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+**Pictures that change:**
+
+- A WebM file that does not say how long it is, shown with `loadVideo()` in the browser: it plays. It was one still picture (#462).
+
 ### Fixed
 
 - `loadVideo(url, { mode: "precapture" })`, which `"auto"` also uses for WebM, gives every frame of a file that does not say how long it is, such as a WebM file from a live recording (#462). Chromium says `Infinity` for its length, and only the first frame was read. When the end does not come within 30 s, as with a stream that has none, there is an error that says so. A camera is still one picture.

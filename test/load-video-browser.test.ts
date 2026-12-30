@@ -131,8 +131,8 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, "10.webm"), "-t", length, "-c", "copy", join(dir, `${name}.webm`)]);
       files[`/${name}.webm`] = { body: readFileSync(join(dir, `${name}.webm`)), type: "video/webm" };
     }
-    // Written to a pipe, so that ffmpeg cannot go back and put the length in: as from a live recording (#462).
-    for (const fps of [10, 30]) files[`/live-${fps}.webm`] = { body: execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, `${fps}.webm`), "-c", "copy", "-f", "webm", "pipe:1"]), type: "video/webm" };
+    // Without a length, as from a live recording (#462).
+    for (const fps of [10, 30]) files[`/live-${fps}.webm`] = { body: execFileSync("ffmpeg", ["-v", "error", "-i", join(dir, `${fps}.webm`), "-c", "copy", "-map_metadata", "-1", "-map_metadata:s:v", "-1", "-live", "1", "-f", "webm", "pipe:1"]), type: "video/webm" };
     const damaged = Buffer.from(files["/30.webm"].body);
     for (let i = damaged.length >> 1; i < damaged.length; i++) damaged[i] = (i * 73) & 255;
     files["/damaged.webm"] = { body: damaged, type: "video/webm" };
@@ -178,6 +178,14 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       assert.equal(r.copies, 0, "the copy is given back");
     }
     // From memory, as run() does, and straight from the server.
+    for (const fps of [10, 30]) {
+      const said = await page.evaluate((clip: string) => new Promise((ok) => {
+        const v = document.createElement("video");
+        v.onloadedmetadata = () => ok(String(v.duration));
+        v.src = clip;
+      }), `/live-${fps}.webm`);
+      assert.equal(said, "Infinity", `the length that Chromium gives for live-${fps}.webm`);
+    }
     for (const fps of [10, 30]) for (const mode of ["precapture", "auto"]) {
       const r = await run(mode, fps, `/live-${fps}.webm`), what = `${mode} live-${fps}: ${JSON.stringify(r)}`;
       assert.equal(r.greys.length, fps, what);
