@@ -133,6 +133,25 @@ test("fixed-orientation: drawn flat around the spot its centre projects to", () 
   });
 });
 
+test("fixed-orientation: a group is placed as one, by its own centre (#482)", () => {
+  const camera = mkCamera();
+  const part = (x: number, y: number) => new Square({ sideLength: 0.5, fillColor: "#00ff00", fillOpacity: 1, strokeWidth: 0 }).shift([x, y, 1.5]);
+  for (const flag of [(g: any) => { new ThreeDScene().addFixedOrientationMobjects(g); }, (g: any) => { g.fixOrientation(); }]) {
+    const label = new VGroup(part(1, 1), new VGroup(part(2.5, 1.8)));
+    flag(label);
+    const r = mkRenderer(camera);
+    r.render([label]);
+    const c = label.getCenter(), [cx, cy] = camera.toPixel(c), [fx, fy] = flat(camera, c);
+    const expected = triples(collectBuffers([label]).opaque.positions);
+    const got = triples(fixedOf(r).flatMap(positions));
+    assert.equal(got.length, expected.length);
+    got.forEach((world, i) => {
+      const [px, py] = camera.toPixel(world), [ex, ey] = flat(camera, expected[i]);
+      assert.ok(Math.abs(px - (ex - fx + cx)) < 1e-6 && Math.abs(py - (ey - fy + cy)) < 1e-6, `vertex ${i}`);
+    });
+  }
+});
+
 test("the flag is inherited by submobjects, and a line stays a line", () => {
   const r = mkRenderer(mkCamera());
   const a = new Square({ fillOpacity: 1, strokeWidth: 0 });
