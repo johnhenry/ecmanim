@@ -19,7 +19,7 @@ import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { activeSwap } from "../animation/hand_over.ts";
+import { enterScene, leaveScene } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
@@ -1232,7 +1232,7 @@ export class Scene {
       // the animation don't fight over the same mobject (manim's default).
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();
       a.begin();
-      for (const m of a.getMobjectsToIntroduce()) this.add(m);
+      enterScene(this, a);
     }
 
     // Notify a backend that a play() segment is starting (for caching / ranges).
@@ -1287,10 +1287,7 @@ export class Scene {
       a.finish();
       // Resume updaters that were suspended for the duration of the animation.
       if (a.suspendMobjectUpdating !== false) a.mobject?.resumeUpdating?.();
-      for (const m of a.getMobjectsToIntroduce()) this.add(m);
-      for (const m of a.getMobjectsToRemove()) this.remove(m);
-      // ReplacementTransform introduces its target explicitly.
-      if (a.introduced && !activeSwap(a)?.own) this.add(a.introduced);
+      leaveScene(this, a);
     }
     this._settle();
     return this;
@@ -1581,13 +1578,13 @@ export class Scene {
               const anim = step._isAnimateBuilder ? step.build() : step;
               anim._enterScene?.(this);
               anim.begin();
-              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              enterScene(this, anim);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else if (step && step._isAnimateBuilder) {
               const anim = step.build();
               anim._enterScene?.(this);
               anim.begin();
-              for (const m of anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
+              enterScene(this, anim);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else {
               // Unknown step (null/undefined/other): skip it.
@@ -1605,8 +1602,7 @@ export class Scene {
           if (cur.elapsed >= cur.runTime - 1e-12) {
             if (cur.anim) {
               cur.anim.finish();
-              for (const m of cur.anim.getMobjectsToIntroduce?.() ?? []) this.add(m);
-              for (const m of cur.anim.getMobjectsToRemove?.() ?? []) this.remove(m);
+              leaveScene(this, cur.anim);
             }
             task.current = null;
           }
