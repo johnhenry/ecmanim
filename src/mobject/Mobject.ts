@@ -461,11 +461,16 @@ export class Mobject {
     let min = [Infinity, Infinity, Infinity];
     let max = [-Infinity, -Infinity, -Infinity];
     let any = false;
-    for (const p of this.allPoints()) {
-      any = true;
-      for (let i = 0; i < 3; i++) {
-        if (p[i] < min[i]) min[i] = p[i];
-        if (p[i] > max[i]) max[i] = p[i];
+    for (const m of this.getFamily()) {
+      const dots = (m as any)._isDotCloud ? (m as any) : null;
+      for (let j = 0; j < m.points.length; j++) {
+        const p = m.points[j];
+        const r = dots ? dots.radiusAt(j) : 0; // the points of a DotCloud are the centres of its dots
+        any = true;
+        for (let i = 0; i < 3; i++) {
+          if (p[i] - r < min[i]) min[i] = p[i] - r;
+          if (p[i] + r > max[i]) max[i] = p[i] + r;
+        }
       }
     }
     if (!any) return { min: [0, 0, 0], max: [0, 0, 0] };
