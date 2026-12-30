@@ -126,6 +126,37 @@ export function exchange(scene: any, old: Mobject, next: Mobject): void {
   if (top || !found) scene.add(next);
 }
 
+/** Whether `m` is in the scene only as part of a group. */
+const isPart = (scene: any, m: Mobject): boolean =>
+  !scene.mobjects.includes(m) && scene.mobjects.some((top: Mobject) => top.getFamily().includes(m));
+
+/** What comes into the scene when `anim` begins. Not what it replaces when that is there as part of a group: it would be drawn twice (#369). */
+function comingIn(scene: any, anim: any): Mobject[] {
+  const coming: Mobject[] = anim.getMobjectsToIntroduce?.() ?? [];
+  const sources = coming.length ? sourcesOf(anim) : [];
+  return coming.filter((m) => !(sources.includes(m) && isPart(scene, m)));
+}
+
+/** What a scene does after `begin()` of an animation that it plays. */
+export function enterScene(scene: any, anim: any): void {
+  for (const m of comingIn(scene, anim)) scene.add(m);
+}
+
+/** What a scene does after `finish()` of an animation that it plays. The target takes the place of the source, also in a group. */
+export function leaveScene(scene: any, anim: any): void {
+  const swap = activeSwap(anim);
+  const coming: Mobject[] = anim.getMobjectsToIntroduce?.() ?? [], going: Mobject[] = anim.getMobjectsToRemove?.() ?? [];
+  if (swap && !swap.own && swap.source !== swap.target && isPart(scene, swap.source)) {
+    takeOut(scene, [...coming, ...going].filter((m) => m !== swap.source && m !== swap.target));
+    exchange(scene, swap.source, swap.target);
+    return;
+  }
+  for (const m of coming) scene.add(m);
+  for (const m of going) scene.remove(m);
+  // ReplacementTransform introduces its target explicitly.
+  if (anim.introduced && !swap?.own) scene.add(anim.introduced);
+}
+
 /** An animation in a group that ends when its time is over, and what it did to the scene. */
 export class Turn {
   readonly anim: any;
@@ -148,7 +179,7 @@ export class Turn {
 
   /** Put in what comes in at the start. */
   enter(): void {
-    const coming = this.anim.getMobjectsToIntroduce();
+    const coming = comingIn(this.scene, this.anim);
     this.added = coming.filter((m: Mobject) => !this.scene.mobjects.includes(m));
     putIn(this.scene, coming);
   }
