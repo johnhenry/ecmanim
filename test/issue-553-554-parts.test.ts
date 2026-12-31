@@ -112,6 +112,22 @@ test("a part that is out of one shape and drawn in another stays when the other 
   }
 });
 
+test("a shape that comes in, and one that is taken up again later in a Succession (#554)", async () => {
+  // The group in the crate lost a member. The crate comes in whole, and turns into one without that member.
+  const one: any = new Scene({ fps: 4 }), a = box(-1), b = box(1), crate = box(0, 5).add(new VGroup(a, b)), gone = box(1), target = box(0, 5).add(new VGroup(box(-1), gone)), around = box(9).add(target);
+  one.add(around, crate.submobjects[0]);
+  one.remove(gone, b);
+  one.add(b);
+  await one.play(new Transform(crate, target));
+  assert.deepEqual([drawn(one).includes(a), drawn(one).includes(b), ...look(b)], [true, false, ...FULL]);
+
+  // The card fades out with the box, comes in again, and its note is transparent then, as the last target has none.
+  const two: any = new Scene({ fps: 4 }), note = box(0, 0.3), card = box().add(note), shape = box(0, 2).add(card), plain = () => new Transform(card, box());
+  two.add(shape); two.remove(card); shape.saveState(); two.add(card);
+  await two.play(new Succession([new Restore(shape), plain()]));
+  assert.deepEqual([drawn(two).includes(card), drawn(two).includes(note), note.fillOpacity], [true, true, 0]);
+});
+
 test("the parts that become() gives are the shape's own (#553)", async () => {
   for (const make of [(m: any) => m.copy(), (m: any) => { const c = m.copy(); return c.copy(); }, (m: any) => m.generateTarget()]) {
     const scene: any = new Scene({ fps: 4 }), label = box(), shape = box(0, 2).add(label);

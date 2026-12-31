@@ -504,6 +504,7 @@ function fadedParts(anim: any): Faded[] {
     visit(part, to);
   });
   if (looks?.size) visit(anim.mobject, anim.targetCopy);
+  gone.delete(anim); // once: in a Succession another animation can have moved them when the whole is over
   return found;
 }
 /** The targets that an ApplyMethod has made for hand_over.ts just before it begins. */
@@ -535,7 +536,7 @@ export class Transform extends Animation {
   /** @internal What the mobject turns into, before `begin()`. */
   _becomes(): Becomes { return { target: this.target, aligned: true, change: (away) => { this._aligned = true; fading.set(this, away); } }; }
   /** @internal */
-  _faded(): Faded[] { return fadedParts(this); }
+  _takeFaded(): Faded[] { return fadedParts(this); }
 
   setup(): void {
     // Align point counts so interpolation is well defined.
@@ -1054,7 +1055,7 @@ export class ApplyMethod extends Animation {
     return { target, change: (away) => { this._changes = true; fading.set(this, away); } };
   }
   /** @internal */
-  _faded(): Faded[] { return fadedParts(this); }
+  _takeFaded(): Faded[] { return fadedParts(this); }
 
   setup(): void {
     this.targetCopy = made.get(this) ?? this._make();

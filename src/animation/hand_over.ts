@@ -528,15 +528,16 @@ function comeWithTarget(scene: any, anims: any[]): void {
     if (target !== a.mobject) collect(target, false);
     if (!away.size && !hasOut(rest, a.mobject)) return;
     let some = false;
-    /** `whole`: `x` itself comes in, so its parts do. */
-    const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean): void => {
+    /** `whole`: `x` itself comes in, so its parts do. `fresh`: it is a shape that is not there, or a group in one, which comes in whole. */
+    const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean, fresh = false): void => {
       if (x === y) return;
-      const out = whole || there.has(x) ? rest.out(x) : undefined, came = new Set<Mobject>();
+      if (x.points.length) fresh = !whole && !there.has(x);
+      const out = whole || (there.has(x) && !fresh) ? rest.out(x) : undefined, came = new Set<Mobject>();
       for (const [part, to] of counterparts(x, y, grow)) {
         // Made from the shape itself, which has lost a member since: their places do not fit any more.
         const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
-        if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes); continue; }
+        if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes, fresh); continue; }
         if (came.has(part)) continue; // the same mobject twice in one shape
         if (!comes) {
           // Out of both: it is not seen, and takes the look of its counterpart.
@@ -613,7 +614,7 @@ export function enterScene(scene: any, anim: any): void {
 function takeFaded(scene: any, anim: any): void {
   const a = inner(anim);
   if (a?.animations) { a.animations.forEach((part: any) => takeFaded(scene, part)); return; }
-  const faded: Faded[] = activeSwap(a) ? [] : a?._faded?.() ?? [];
+  const faded: Faded[] = activeSwap(a) ? [] : a?._takeFaded?.() ?? [];
   if (!faded.length) return;
   const parts = new Set(faded.map((one) => one.part));
   // What is in it and has not faded is drawn somewhere else, and stays there.
