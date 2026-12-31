@@ -2,11 +2,13 @@
 // These animations move every point of the target mobject as a function of the
 // animation's alpha, working from the ORIGINAL points captured at begin().
 
-import { Animation } from "./Animation.ts";
+import { numberOptions } from "../core/number_arg.ts";
+import { Animation, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import { linear } from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { forEachCopied } from "./copied_points.ts";
 
 // A homotopy function H(x, y, z, t) -> [x, y, z]. `t` here is the animation's
 // (eased) alpha in [0, 1].
@@ -41,9 +43,7 @@ export class Homotopy extends Animation {
   protected applyToMember(_m: any, _index: number): void {}
 
   interpolateMobject(alpha: number): void {
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      const start = this.startPoints[i];
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       for (let j = 0; j < m.points.length; j++) {
         const p = start[j];
         const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, alpha);
@@ -54,7 +54,7 @@ export class Homotopy extends Animation {
   }
 
   finish(): this {
-    this.interpolateMobject(1);
+    this.interpolateMobject(endAlpha(this));
     this.finished = true;
     return this;
   }
@@ -116,6 +116,7 @@ export class PhaseFlow extends Animation {
       rateFunc: config.rateFunc ?? linear,
       ...config,
     });
+    numberOptions(this.constructor.name, config, "virtualTime");
     this.velocityFn = velocityFn;
     this.virtualTime = config.virtualTime ?? 1;
     this.lastAlpha = null;

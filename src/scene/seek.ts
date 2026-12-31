@@ -202,7 +202,9 @@ export async function recordScene(sceneOrConstruct: any, options: RecordSceneOpt
   // A scene that never emitted a frame (construct() only add()s) still
   // renders one frame of its final state: render() does this with
   // emitFrame(), so do the same and keep frame indices aligned.
-  if (!stoppedEarly && frameTimes.length === 0) await scene.emitFrame();
+  if (!stoppedEarly && frameTimes.length === 0) {
+    try { await scene.emitFrame(); } catch (e) { if (!(e instanceof RecordingDone)) throw e; }
+  }
 
   const recording: SceneRecording = {
     fps: scene.fps,

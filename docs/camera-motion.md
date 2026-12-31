@@ -79,13 +79,12 @@ there). A camera with no effects takes the exact pre-existing code path
 
 ### Cache correctness
 
-Effect state is part of the cache keys: `computeRenderConfigHash` and
-`Scene.hashAnimations` (play and wait segments) include
-`camera.effectsFingerprint()` when effects exist, and the canvas static-subtree
-cache fingerprint includes the current effect offset/roll/zoom. With no
-effects every key is unchanged. Custom function effects are fingerprinted by
-their source text -- give object effects a `fingerprint()` when they close
-over parameters.
+The camera is part of the cache key of every segment: its fields, the time the
+effects have reached and `camera.effectsFingerprint()`. The canvas
+static-subtree cache fingerprint includes the current effect offset, roll and
+zoom. Custom function effects are fingerprinted by their source text, so give
+an effect that uses other variables a `fingerprint()`; write it as an object
+for that.
 
 ## CameraFollow
 

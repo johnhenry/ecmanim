@@ -9,6 +9,7 @@ import { ShowPassingFlash, ApplyWave } from "../src/animation/indication_extra.t
 import { Broadcast } from "../src/animation/specialized.ts";
 import { TracedPath } from "../src/animation/changing.ts";
 import { ComplexValueTracker } from "../src/mobject/complex_value_tracker.ts";
+import { linear, smooth } from "../src/animation/rate_functions.ts";
 import * as V from "../src/core/math/vector.ts";
 
 test("Homotopy applies fn at t=1 (translate homotopy moves points)", () => {
@@ -70,6 +71,19 @@ test("Broadcast creates nMobjects copies and is a remover", () => {
   assert.equal(anim.remover, true, "Broadcast should be a remover");
   assert.equal(anim.getMobjectsToIntroduce().length, 4, "should introduce 4 concentric copies");
   assert.equal(anim.getMobjectsToRemove().length, 4, "should remove 4 concentric copies");
+});
+
+test("Broadcast eases each ring with smooth, as Manim CE (#424)", () => {
+  const opacities = (config: any) => {
+    const anim: any = new Broadcast(new Circle({ radius: 0.5 }), { nMobjects: 3, lagRatio: 0.2, ...config });
+    anim.begin();
+    // Rings begin at 0, 0.2 and 0.4 of the time of one, so 1.4 in all.
+    anim.interpolate(0.8 / 1.4);
+    return anim.broadcastCopies.map((m: any) => m.strokeOpacity);
+  };
+  const near = (got: number[], t: number[], f: (t: number) => number) => got.forEach((v, i) => assert.ok(Math.abs(v - (1 - f(t[i]))) < 1e-9, String(got)));
+  near(opacities({}), [0.8, 0.6, 0.4], smooth);
+  near(opacities({ rateFunc: linear }), [0.8, 0.6, 0.4], linear);
 });
 
 test("ComplexValueTracker stores and reads a complex value", () => {

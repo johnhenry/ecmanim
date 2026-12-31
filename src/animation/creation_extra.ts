@@ -10,13 +10,15 @@
 //     remover=true for ones that remove it.
 //   - `any` is used freely for heterogeneous mobjects (glyphs, VGroups, ...).
 
-import { Animation, Create } from "./Animation.ts";
+import { numberOptions } from "../core/number_arg.ts";
+import { Animation, Create, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { smooth, doubleSmooth, linear } from "./rate_functions.ts";
 import * as V from "../core/math/vector.ts";
 import { Rectangle } from "../mobject/geometry.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
+import { atLeast, forEachCopied } from "./copied_points.ts";
 
 // ---------------------------------------------------------------------------
 // Shared config interfaces (each extends the base AnimationConfig, which
@@ -67,6 +69,7 @@ export class DrawBorderThenFill extends Animation {
       ...config,
       introducer: true,
     });
+    numberOptions(this.constructor.name, config, "strokeWidth");
     this.strokeWidth = config.strokeWidth;
     this.strokeColor = config.strokeColor;
   }
@@ -109,6 +112,7 @@ export class DrawBorderThenFill extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {
       if (m._isText) { m.revealFraction = 1; return; }
@@ -139,6 +143,7 @@ export class Unwrite extends Create {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.mobject.getFamily().forEach((m: any) => {
       if (m._isText) { m.revealFraction = 0; return; }
       m.strokeEnd = 0;
@@ -192,6 +197,7 @@ export class ShowIncreasingSubsets extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.updateSubmobjectList(this.allSubmobs.length);
     this.finished = true;
     return this;
@@ -248,6 +254,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
   isRaster: boolean;
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const nChars = glyphs ? glyphs.length : (text as any)._plainText?.length ?? 1;
     const timePerChar = config.timePerChar ?? 0.1;
@@ -276,6 +283,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) {
       this.text.revealFraction = 1;
       this.finished = true;
@@ -297,6 +305,7 @@ export class RemoveTextLetterByLetter extends AddTextLetterByLetter {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) {
       this.text.revealFraction = 0;
       this.finished = true;
@@ -320,6 +329,7 @@ export class AddTextWordByWord extends Animation {
   startOpacities!: number[][];
 
   constructor(text: Mobject, config: AddTextConfig = {}) {
+    numberOptions(new.target.name, config, "timePerChar");
     const glyphs = textGlyphs(text);
     const plain: string = (text as any)._plainText ?? (text as any).text ?? "";
     const timePerChar = config.timePerChar ?? 0.1;
@@ -370,6 +380,7 @@ export class AddTextWordByWord extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     if (this.isRaster) { this.text.revealFraction = 1; this.finished = true; return this; }
     this.show(this.words.length);
     this.finished = true;
@@ -422,7 +433,7 @@ export class TypeWithCursor extends AddTextLetterByLetter {
 
   finish(): this {
     super.finish();
-    this.placeCursor(this.allSubmobs.length);
+    if (endAlpha(this) === 1) this.placeCursor(this.allSubmobs.length);
     if (this.cursor.setOpacity) this.cursor.setOpacity(1);
     return this;
   }
@@ -451,7 +462,8 @@ export class UntypeWithCursor extends TypeWithCursor {
 
   finish(): this {
     // Erase everything; reverse-rate leaves index at 0.
-    if (this.isRaster) { this.text.revealFraction = 0; }
+    if (endAlpha(this) !== 0) Animation.prototype.finish.call(this);
+    else if (this.isRaster) { this.text.revealFraction = 0; }
     else this.updateSubmobjectList(0);
     if (this.cursor.setOpacity) this.cursor.setOpacity(1);
     this.finished = true;
@@ -481,6 +493,7 @@ export class SpiralIn extends Animation {
       ...config,
       introducer: true,
     });
+    numberOptions(this.constructor.name, config, "scaleFactor", "fadeInFraction");
     this.spiralScale = config.scaleFactor ?? 0.1;
     this.fadeInFraction = config.fadeInFraction ?? 0.3;
   }
@@ -503,7 +516,8 @@ export class SpiralIn extends Animation {
     const local = Math.max(0, Math.min(1, alpha * spread - i * ((spread - 1) / spread)));
     const s = this.spiralScale + (1 - this.spiralScale) * local; // scaleFactor -> 1
     const angle = (1 - local) * V.TAU; // one full turn, unwinding to 0
-    const final = this.finalPoints[i];
+    const final = atLeast(this.finalPoints[i], m.points.length);
+    if (!final) return;
     for (let j = 0; j < m.points.length; j++) {
       const rel = V.sub(final[j], this.center);
       const scaled = V.scale(rel, s);
@@ -523,10 +537,10 @@ export class SpiralIn extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     // Force final positions and full opacity regardless of stagger windows.
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
-      m.points = this.finalPoints[i].map((p: number[]) => [...p]);
+    forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
+      if (m.points.length) m.points = final.map((p) => [...p]); // a Transform into a group empties it
       const t = this.targetOpacities[i];
       m.fillOpacity = t.fill;
       m.strokeOpacity = t.stroke;

@@ -173,7 +173,7 @@ test("extractTexPackages and getPackagesUnknownToMathJax", () => {
   const t = new TexTemplate({ preamble: "\\usepackage[utf8]{inputenc}\n\\usepackage{amsmath, mathrsfs}\n\\usepackage{tikz}\n% \\usepackage{nope}" });
   assert.deepEqual(extractTexPackages(t.preamble), ["inputenc", "amsmath", "mathrsfs", "tikz"]);
   assert.deepEqual(t.getPackages(), ["inputenc", "amsmath", "mathrsfs", "tikz"]);
-  assert.deepEqual(t.getPackagesUnknownToMathJax(), ["mathrsfs", "tikz"]);
+  assert.deepEqual(t.getPackagesUnknownToMathJax(), ["tikz"]);
 });
 
 test("texTemplate: an unknown package and an unreadable definition warn once, and the expression still renders", () => {

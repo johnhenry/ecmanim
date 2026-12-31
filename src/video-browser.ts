@@ -86,6 +86,16 @@ export class LiveVideoProvider implements VideoFrameProvider {
   }
 }
 
+/**
+ * A frame is looked up this long after its start (seconds): the times in a file
+ * are rounded, WebM's to whole milliseconds, and the one before is there until then.
+ */
+const INTO_FRAME = 1e-3;
+/** How long to wait for the browser to show a frame (ms), and how often in a row it may not come: a hidden page shows none. */
+const SHOWN_MS = 1000, MAX_NOT_SHOWN = 3;
+/** How long to wait for the end of a video that does not say how long it is (ms). A stream may have none. */
+const END_MS = 30_000;
+
 // ---------------------------------------------------------------------------
 // PreCapturedProvider
 // ---------------------------------------------------------------------------
@@ -152,8 +162,9 @@ export class PreCapturedProvider implements VideoFrameProvider {
   }
 
   // Capture every frame of the clip. Browser-only (needs a DOM + a real
-  // <video>). Idempotent-ish: re-running re-captures from scratch.
-  async init(): Promise<this> {
+  // <video>). Idempotent-ish: re-running re-captures from scratch. `length` in
+  // seconds, for a caller that knows it; else it is that of the video.
+  async init(length?: number): Promise<this> {
     if (!hasDOM) {
       throw new Error(
         "PreCapturedProvider.init() is browser-only: no document available (run under a browser / the GPU-locked orchestrator)",
@@ -164,7 +175,7 @@ export class PreCapturedProvider implements VideoFrameProvider {
       throw new Error("PreCapturedProvider.init() requires a <video> element");
     }
 
-    const duration = Number.isFinite(v.duration) ? v.duration : 0;
+    const duration = length ?? await lengthOf(v, this.fps);
     this._duration = duration;
     this._width = v.videoWidth ?? 0;
     this._height = v.videoHeight ?? 0;
@@ -187,13 +198,16 @@ export class PreCapturedProvider implements VideoFrameProvider {
 
     const total = Math.max(1, Math.round(duration * this.fps));
     const frames: any[] = [];
+    let notShown = 0;
+    this.frames = frames;
     for (let i = 0; i < total; i++) {
-      const t = Math.min(i / this.fps, Math.max(0, duration - 1e-4));
-      await seekTo(v, t);
+      const t = Math.min(i / this.fps + INTO_FRAME, Math.max(0, duration - 1e-4));
+      // "seeked" can come before the new picture can be drawn: then the one before is drawn, or none.
+      const shown = notShown < MAX_NOT_SHOWN ? nextShown(v) : null;
+      if (await seekTo(v, t) && shown) notShown = (await shown()) ? 0 : notShown + 1;
       ctx.drawImage(v, 0, 0, w, h);
       frames.push(await snapshot(canvas, ctx, w, h));
     }
-    this.frames = frames;
     return this;
   }
 
@@ -223,26 +237,124 @@ export class PreCapturedProvider implements VideoFrameProvider {
   }
 }
 
+/**
+ * The length of a video in seconds. For a file that does not say how long it is,
+ * such as a WebM file from a live recording, Chromium gives `Infinity` until it
+ * has seen the end (#462), so this goes there. 0 for a camera and the like
+ * (`srcObject`): that has no end, and is one picture.
+ */
+async function lengthOf(video: any, fps: number): Promise<number> {
+  if (video.duration !== Infinity || video.srcObject) {
+    if (!Number.isFinite(video.duration)) return 0;
+    return await endsWithStartOfLastFrame(video) ? toEndOfLastFrame(video.duration, fps) : video.duration;
+  }
+  const shown = nextShown(video);
+  await new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      for (const name of ["durationchange", "seeked"]) video.removeEventListener(name, look);
+      for (const name of ["error", "emptied", "abort"]) video.removeEventListener(name, onGone);
+    };
+    const fail = (why: string) => { stop(); reject(new Error(`loadVideo(): the video does not say how long it is, and ${why}`)); };
+    // Not before "seeked", which would else be taken for that of the next seek.
+    const look = () => { if (Number.isFinite(video.duration) && !video.seeking) { stop(); resolve(); } };
+    const onGone = () => fail("it could not be read to its end");
+    const timer = setTimeout(() => fail(`its end did not come within ${END_MS / 1000} s. If it has one, pass a blob: URL of the file`), END_MS);
+    for (const name of ["durationchange", "seeked"]) video.addEventListener(name, look);
+    for (const name of ["error", "emptied", "abort"]) video.addEventListener(name, onGone);
+    video.currentTime = 1e9;
+  });
+  await shown?.(); // or it would be taken for the first frame
+  return toEndOfLastFrame(video.duration, fps);
+}
+
+/**
+ * For a length that Chromium found by itself: it counts to the start of the last
+ * frame, in whole milliseconds. So the frame that is shown then is the last one.
+ */
+function toEndOfLastFrame(duration: number, fps: number): number {
+  return (Math.floor(duration * fps + 0.05) + 1) / fps;
+}
+
+/**
+ * Whether a finite length is one that the browser found by itself. It does so
+ * when it has read the file to its end, which can be before we look: a small
+ * file is read at once, and an element may have been played before. A length
+ * that the file gives is later than the start of the last frame.
+ */
+async function endsWithStartOfLastFrame(video: any): Promise<boolean> {
+  const end = video.duration;
+  if (!(end > INTO_FRAME) || !canSeek(video, end) || typeof video.requestVideoFrameCallback !== "function") return false;
+  if (Math.abs(video.currentTime - end) < 1e-4) await seekTo(video, 0); // a frame is only told when it is new
+  let start = -1;
+  const id = video.requestVideoFrameCallback((_now: number, frame: any) => { start = frame?.mediaTime ?? -1; });
+  const shown = nextShown(video);
+  if (await seekTo(video, end)) await shown?.();
+  video.cancelVideoFrameCallback?.(id);
+  return Math.abs(end - start) < 2e-3;
+}
+
 // Seek a <video> to `t` and resolve once the `seeked` event fires. Resolves
-// immediately if the element is already at (near) that time.
-function seekTo(video: any, t: number): Promise<void> {
-  return new Promise<void>((resolve) => {
+// immediately if the element is already at (near) that time, and rejects when
+// the video cannot be read there, or is taken away.
+function seekTo(video: any, t: number): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    const fail = (why: string) => {
+      stop();
+      const said = video.error?.message;
+      reject(new Error(`loadVideo(): cannot read the video at ${t.toFixed(2)} s: ${why}${said ? ` (${said})` : ""}`));
+    };
+    const onError = () => fail("the file is damaged or cannot be loaded");
+    const onGone = () => fail("its source was removed or replaced");
+    const stop = () => {
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("error", onError);
+      for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
+    };
+    const onSeeked = () => {
+      // Chromium stays at the start of a video from a server that does not answer range requests (#459).
+      // The start is right for the first frame, and a clip may have no other.
+      if (t > INTO_FRAME && !canSeek(video, t)) return fail("the browser cannot seek it, because its server does not answer range requests. Pass the URL, or a blob: URL of the file");
+      stop();
+      resolve(true);
+    };
+    if (video.error) return onError();
+    if (video.readyState === 0) return onGone();
     if (Math.abs((video.currentTime ?? 0) - t) < 1e-4 && video.readyState >= 2) {
-      resolve();
+      resolve(false);
       return;
     }
-    const onSeeked = () => {
-      video.removeEventListener("seeked", onSeeked);
-      resolve();
-    };
     video.addEventListener("seeked", onSeeked);
+    video.addEventListener("error", onError);
+    for (const gone of ["emptied", "abort"]) video.addEventListener(gone, onGone);
     try {
       video.currentTime = t;
     } catch {
-      video.removeEventListener("seeked", onSeeked);
-      resolve();
+      stop();
+      resolve(false);
     }
   });
+}
+
+/** Whether the browser can go to `t`, or near it: `seekable` may end before the last frame does. Without `seekable`, as in a test double, it can. */
+function canSeek(video: any, t: number): boolean {
+  const n = video.seekable?.length;
+  return n === undefined || t <= 0 || (n > 0 && video.seekable.end(n - 1) >= t - Math.min(0.5, t / 2));
+}
+
+/** Listen for the next frame the browser shows, from now on. The result waits for it, and says whether it came. */
+function nextShown(video: any): (() => Promise<boolean>) | null {
+  if (typeof video.requestVideoFrameCallback !== "function") return null;
+  let id = 0;
+  const frame = new Promise<boolean>((resolve) => { id = video.requestVideoFrameCallback(() => resolve(true)); });
+  return async () => {
+    let timer: any;
+    const late = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), SHOWN_MS); });
+    const came = await Promise.race([frame, late]);
+    clearTimeout(timer);
+    if (!came) video.cancelVideoFrameCallback?.(id);
+    return came;
+  };
 }
 
 // Snapshot the drawn canvas into a stable drawable. Prefer createImageBitmap
@@ -350,6 +462,35 @@ function codecDescription(file: any, trackId: number, DataStream: any): Uint8Arr
   return undefined;
 }
 
+/**
+ * Where the video track of a file lies in the clip, as a video element plays it.
+ * The times of the samples are not the times of the clip: an edit list says at
+ * which one the track begins (after the frames kept back for B-frames, or after a
+ * cut), how much of it is played, and how much later than the clip it begins (an
+ * edit without media). The clip begins with the first of its tracks. Of several
+ * edits with media the first one counts, up to the end of the track.
+ *
+ * `first` and `end` are times of samples, in units of the track.
+ */
+export function placeInClip(
+  tracks: { timescale: number; first: number; end: number; edits?: { segment_duration: number; media_time: number }[] }[],
+  index: number,
+  movieTimescale: number,
+): { shift: number; duration: number } {
+  const placed = tracks.map(({ timescale, first, end, edits = [] }) => {
+    const at = edits.findIndex((e) => e.media_time >= 0), edit = edits[at];
+    const from = edit ? edit.media_time / timescale : 0;
+    const delay = edit ? edits.slice(0, at).reduce((sum, e) => sum + e.segment_duration, 0) / movieTimescale : 0;
+    let length = end / timescale - from;
+    // Within a unit of the movie, which is coarser, it is the whole track.
+    const played = edit && edits.length === at + 1 ? edit.segment_duration / movieTimescale : 0;
+    if (played > 0 && played < length - 1 / movieTimescale) length = played;
+    return { from, delay, length, start: delay + Math.max(0, first / timescale - from) };
+  });
+  const { from, delay, length } = placed[index], start = Math.min(...placed.map((p) => p.start));
+  return { shift: from - delay + start, duration: delay + length - start };
+}
+
 // Fetch + demux (mp4box) + decode (WebCodecs) `url`, returning frames resampled
 // onto the target fps grid as ImageBitmaps. Throws on any unsupported step.
 async function demuxAndDecode(
@@ -370,7 +511,8 @@ async function demuxAndDecode(
 
   const file = createFile();
   const chunks: any[] = [];
-  let track: any = null;
+  let track: any = null, movie: any = null;
+  let first = Infinity, end = 0;
 
   // mp4box parses and delivers samples SYNCHRONOUSLY during appendBuffer/flush,
   // so extraction must be armed inside onReady (before the data is processed) —
@@ -379,6 +521,7 @@ async function demuxAndDecode(
   await new Promise<void>((resolve, reject) => {
     file.onError = (e: any) => reject(new Error("mp4box: " + e));
     file.onReady = (info: any) => {
+      movie = info;
       track = info.videoTracks && info.videoTracks[0];
       if (!track) { reject(new Error("no video track (WebCodecs path needs an mp4/mov)")); return; }
       file.setExtractionOptions(track.id, null, { nbSamples: track.nb_samples });
@@ -386,6 +529,8 @@ async function demuxAndDecode(
     };
     file.onSamples = (_id: number, _user: any, samples: any[]) => {
       for (const s of samples) {
+        first = Math.min(first, s.cts);
+        end = Math.max(end, s.cts + s.duration);
         chunks.push(new g.EncodedVideoChunk({
           type: s.is_sync ? "key" : "delta",
           timestamp: Math.round((s.cts * 1e6) / s.timescale),
@@ -426,9 +571,10 @@ async function demuxAndDecode(
 
   // Presentation order (B-frames decode out of order).
   decoded.sort((a, b) => a.timestamp - b.timestamp);
-  const duration = track.duration && track.timescale
-    ? track.duration / track.timescale
-    : decoded.length / targetFps;
+  const tracks = [track, ...(movie.tracks ?? []).filter((t: any) => t.id !== track.id && t.timescale > 0 && (t.type === "audio" || t.type === "video"))];
+  const { shift, duration } = placeInClip(tracks.map((t: any) => t === track
+    ? { timescale: t.timescale, first, end, edits: t.edits }
+    : { timescale: t.timescale, first: file.getTrackById(t.id)?.samples?.[0]?.cts ?? 0, end: 0, edits: t.edits }), 0, movie.timescale);
 
   // Resample onto the target fps grid -> stable ImageBitmaps, then release the
   // (memory-heavy) VideoFrames.
@@ -436,7 +582,7 @@ async function demuxAndDecode(
   const frames: any[] = [];
   let cursor = 0;
   for (let i = 0; i < total; i++) {
-    const tUs = (i / targetFps) * 1e6;
+    const tUs = (i / targetFps + INTO_FRAME + shift) * 1e6;
     while (cursor + 1 < decoded.length && decoded[cursor + 1].timestamp <= tUs) cursor++;
     frames.push(await createImageBitmap(decoded[Math.min(cursor, decoded.length - 1)]));
   }
@@ -527,9 +673,38 @@ export async function loadVideo(
   if (mode === "live") {
     return new VideoMobject(new LiveVideoProvider(video, fps), options);
   }
+  let copy: string | undefined;
   const pre = new PreCapturedProvider({ video, fps });
-  await pre.init();
+  try {
+    let length = await lengthOf(video, fps); // first, because without it Chromium says that it can seek
+    if (typeof src === "string" && !canSeek(video, video.duration)) {
+      copy = await readIntoMemory(video, src);
+      length = await lengthOf(video, fps);
+    }
+    await pre.init(length);
+  } catch (e) {
+    pre.dispose();
+    if (typeof src === "string") { video.removeAttribute("src"); video.load(); } // else it goes on reading a stream
+    throw e;
+  } finally {
+    if (copy) URL.revokeObjectURL(copy);
+  }
   return new VideoMobject(pre, options);
+}
+
+/** Give a <video> that cannot be sought its file from memory. Returns the blob: URL. */
+async function readIntoMemory(video: any, src: string): Promise<string> {
+  const resp = await fetch(src, { credentials: video.crossOrigin === "use-credentials" ? "include" : "same-origin" });
+  if (!resp.ok) throw new Error(`loadVideo(): cannot read ${src}: ${resp.status}`);
+  const copy = URL.createObjectURL(await resp.blob());
+  try {
+    video.src = copy;
+    await waitForMetadata(video);
+  } catch (e) {
+    URL.revokeObjectURL(copy);
+    throw e;
+  }
+  return copy;
 }
 
 // Turn `src` into a ready <video> (metadata loaded). Accepts an existing
@@ -561,6 +736,8 @@ async function normalizeVideo(src: string | any, crossOrigin: string): Promise<a
 }
 
 // Resolve once the element's metadata (duration + dimensions) is available.
+// Rejects when it cannot come: the file does not load, there is no source, or
+// the source is taken away.
 function waitForMetadata(video: any): Promise<void> {
   const ready = () =>
     video.readyState >= 1 && Number.isFinite(video.duration) && video.videoWidth > 0;
@@ -573,21 +750,46 @@ function waitForMetadata(video: any): Promise<void> {
       cleanup();
       resolve();
     };
-    const onError = () => {
+    const fail = (why: string) => {
       cleanup();
-      reject(new Error("loadVideo(): failed to load video metadata"));
+      reject(new Error(`loadVideo(): ${why}`));
     };
+    const onError = (e: any) => {
+      // Not of the video but of a <source> in it: the browser tries the next one, if there is one.
+      if (e && e.target !== video && e.target?.localName === "source") later(() => { if (video.networkState === NO_SOURCE) onError(null); });
+      else fail("failed to load video metadata");
+    };
+    // load() below fires these too, before "loadstart".
+    let started = false;
+    const onStart = () => { started = true; };
+    const onGone = () => { if (started) fail("its source was removed or replaced"); };
+    // Without a source there is no event, but the state says so once the browser has looked for one.
+    const look = () => {
+      if (video.networkState === EMPTY) fail("the video has no source");
+      else if (!started && video.networkState === NO_SOURCE) later(look, 20); // not yet
+    };
+    let timer: any;
+    const later = (f: () => void, ms = 0) => { clearTimeout(timer); timer = setTimeout(f, ms); };
     const cleanup = () => {
+      clearTimeout(timer);
       video.removeEventListener("loadedmetadata", onLoaded);
-      video.removeEventListener("error", onError);
+      video.removeEventListener("error", onError, true);
+      video.removeEventListener("loadstart", onStart);
+      for (const gone of ["emptied", "abort"]) video.removeEventListener(gone, onGone);
     };
     video.addEventListener("loadedmetadata", onLoaded);
-    video.addEventListener("error", onError);
+    video.addEventListener("error", onError, true); // that of a <source> does not bubble
+    video.addEventListener("loadstart", onStart);
+    for (const gone of ["emptied", "abort"]) video.addEventListener(gone, onGone);
     // Nudge the load if the element hasn't started.
     try {
       video.load?.();
     } catch {
       /* ignore */
     }
+    later(look);
   });
 }
+
+/** Values of `networkState`: nothing to load, and nothing that can be loaded. */
+const EMPTY = 0, NO_SOURCE = 3;

@@ -8,6 +8,7 @@
 // and can be unit-tested with a mock.
 
 import * as V from "../core/math/vector.ts";
+import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { collectBuffers } from "./geometry_util.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
@@ -20,6 +21,10 @@ export interface ThreeRendererOptions {
   background?: string;
   canvas?: any;
   antialias?: boolean;
+  // false: draw a background that is not opaque in its colour without the alpha,
+  // for a canvas that is recorded into a file without an alpha channel. By
+  // default the canvas is as transparent as the background.
+  alpha?: boolean;
   // Stroke rendering path. 'line' (default) = thin 1px THREE.LineSegments,
   // matching the original behavior. 'sdf' = thick, anti-aliased screen-space
   // signed-distance strokes via the bezier shader material.
@@ -55,6 +60,8 @@ export class ThreeRenderer {
   strokeMode: "line" | "sdf";
   strokeWidth: number;
   lit: boolean;
+  // Whether the canvas has an alpha channel, because the background is not opaque.
+  private _clear: boolean;
   private _post: BuiltComposer | null = null;
   private _postConfig?: PostProcessingConfig;
   // Mobjects already warned about (see _warnUnsupported() below) -- a WeakSet
@@ -81,12 +88,22 @@ export class ThreeRenderer {
     // WebGL output matches the CPU renderer.
     if (THREE.ColorManagement) THREE.ColorManagement.enabled = false;
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true });
+    const see = backgroundAlpha(this.background);
+    this._clear = see < 1 && opts.alpha !== false;
+    this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true, ...(this._clear ? { alpha: true } : {}) });
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.background);
+    if (see < 1) {
+      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
+      const [r, g, b] = backgroundRgb(this.background);
+      const color = new THREE.Color(r / 255, g / 255, b / 255);
+      this.scene.background = this._clear ? null : color;
+      if (this._clear) this.renderer.setClearColor(color, see);
+    } else {
+      this.scene.background = new THREE.Color(this.background);
+    }
     this.group = new THREE.Group();
     this.scene.add(this.group);
     if (this.lit) this._addLights();
@@ -292,19 +309,20 @@ export class ThreeRenderer {
   // or an ancestor in the tree carries the flag, and fixed-in-frame wins when
   // both are set. Returns null when nothing is fixed, so the usual path runs
   // exactly as before.
-  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean }[]; skip: Set<any> } | null {
-    const entries: { mob: any; fixedInFrame: boolean }[] = [];
+  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean; label: any }[]; skip: Set<any> } | null {
+    const entries: { mob: any; fixedInFrame: boolean; label: any }[] = [];
     const skip = new Set<any>();
-    const walk = (m: any, fixedInFrame: boolean, fixedOrient: boolean): void => {
+    // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const walk = (m: any, fixedInFrame: boolean, label: any): void => {
       const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = fixedOrient || !!m._fixedOrientation;
+      const fo = label ?? (m._fixedOrientation ? m : null);
       if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
-        entries.push({ mob: m, fixedInFrame: fif });
+        entries.push({ mob: m, fixedInFrame: fif, label: fo });
         skip.add(m);
       }
       for (const s of m.submobjects) walk(s, fif, fo);
     };
-    for (const m of mobjects) walk(m, false, false);
+    for (const m of mobjects) walk(m, false, null);
     return entries.length ? { entries, skip } : null;
   }
 
@@ -312,10 +330,10 @@ export class ThreeRenderer {
   // the camera. A point at camera-space (x, y) on that plane lands x * zoom
   // frame units right of the screen centre, so a fixed-in-frame mobject is
   // placed by its own frame coordinates, and a fixed-orientation mobject is
-  // drawn flat around the spot its centre projects to. They are drawn after
+  // drawn flat around the spot its centre projects to, with its family (#482). They are drawn after
   // everything else, without depth testing, in tree order, as the Canvas
   // renderer draws them last.
-  _addFixed(entries: { mob: any; fixedInFrame: boolean }[]): void {
+  _addFixed(entries: { mob: any; fixedInFrame: boolean; label: any }[]): void {
     const view = this._view3D;
     if (!view) return;
     const { camera } = this;
@@ -344,11 +362,13 @@ export class ThreeRenderer {
       }
     };
 
-    for (const { mob, fixedInFrame } of entries) {
+    const centers = new Map<any, number[]>();
+    for (const { mob, fixedInFrame, label } of entries) {
       // Where the mobject's own (x, y) origin sits on the plane.
       let ax = 0, ay = 0, ox = frameCenter[0], oy = frameCenter[1];
       if (!fixedInFrame) {
-        const c = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+        if (!centers.has(label)) centers.set(label, label.getCenter());
+        const c = centers.get(label)!;
         const [cx, cy, cz] = toCamera(c);
         const denom = camera.focalDistance - cz;
         const k = camera.focalDistance / (Math.abs(denom) < 1e-3 ? 1e-3 * Math.sign(denom || 1) : denom);
@@ -411,10 +431,10 @@ export class ThreeRenderer {
   async enablePostProcessing(config?: PostProcessingConfig, injectedModules?: PostModules): Promise<void> {
     const cfg = config ?? this._postConfig ?? {};
     this.disablePostProcessing();
-    const modules = injectedModules ?? await loadPostModules(cfg);
+    const modules = injectedModules ?? await loadPostModules(cfg, this._clear);
     this._post = buildComposer(
       this.THREE, modules, this.renderer, this.scene, this.threeCamera, cfg,
-      { width: this.camera.pixelWidth, height: this.camera.pixelHeight },
+      { width: this.camera.pixelWidth, height: this.camera.pixelHeight }, this._clear,
     );
   }
 

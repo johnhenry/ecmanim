@@ -28,6 +28,7 @@
 // (it re-solves after every pose write -- recommended) or
 // `suspendMobjectUpdating: false`.
 
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { wrapAngle } from "./skeleton_model.ts";
 import type { SkeletonModel } from "./skeleton_model.ts";
 import type { Skeleton } from "./skeleton.ts";
@@ -271,6 +272,15 @@ export type IKTargetFn = () => Vec2;
  * caller-supplied time (e.g. `() => scene.time`).
  */
 export function ikTarget(src: IKTargetSource): IKTargetFn {
+  const target = readTarget(src);
+  sources.set(target, src);
+  return target;
+}
+
+// What each getter of ikTarget() reads, for the cache key.
+const sources = new WeakMap<IKTargetFn, unknown>();
+
+function readTarget(src: IKTargetSource): IKTargetFn {
   const s = src as any;
   if (typeof s === "function") return () => pt2(s());
   if (s && typeof s.getCenter === "function") return () => pt2(s.getCenter());
@@ -286,7 +296,9 @@ export function ikTarget(src: IKTargetSource): IKTargetFn {
 
 /** Target from two scalar `ValueTracker`s (anything with `getValue()`). */
 export function ikTargetXY(x: { getValue(): number }, y: { getValue(): number }): IKTargetFn {
-  return () => [x.getValue(), y.getValue()];
+  const target: IKTargetFn = () => [x.getValue(), y.getValue()];
+  sources.set(target, [x, y]);
+  return target;
 }
 
 function pt2(p: ArrayLike<number>): Vec2 {
@@ -498,7 +510,12 @@ export class IKChain implements IKSolver {
     if (!this._skeleton) throw new Error("IKChain.attach(): needs a Skeleton (a bare SkeletonModel has no updaters)");
     if (this._updater) return this;
     this._updater = () => { this.solve(); };
-    this._skeleton.addUpdater(this._updater as any, { hashExtra: () => this.ikFingerprint() });
+    this._skeleton.addUpdater(this._updater as any, {
+      // Where the targets are now, and what moves them: a mobject is read, a function only if it has a `hashExtra`.
+      hashExtra: (print: Pick<Fingerprinter, "mobject" | "value"> = new Fingerprinter()) => [this.ikFingerprint(), this._skeleton?.constraints?.fingerprint(print) ?? "",
+        this._pin ? "" : print.value(sources.get(this.target) ?? this.target, "target"),
+        this.pole ? print.value(sources.get(this.pole) ?? this.pole, "pole") : "", print.value(this.effectorAngle, "effectorAngle")].join(":"),
+    });
     return this;
   }
   detach(): this {

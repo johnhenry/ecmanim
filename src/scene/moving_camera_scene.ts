@@ -4,6 +4,7 @@
 // exposes `frame` + preRender(), animating this frame (scale/moveTo) pans and
 // zooms the view: `scene.play(scene.camera.frame.animate.scale(0.5).moveTo(p))`.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Scene } from "./Scene.ts";
 import type { SceneConfig } from "./Scene.ts";
 import { Rectangle } from "../mobject/geometry.ts";
@@ -118,6 +119,7 @@ export class CameraFrameTween extends Animation {
     target: Partial<FrameParams>,
     config: AnimationConfig & { path?: "linear" | "zoom" } = {},
   ) {
+    numberOptions("CameraFrameTween", target, "width", "height", "roll");
     const { path, ...animConfig } = config;
     super(frame, animConfig);
     this.target = target;
@@ -129,10 +131,11 @@ export class CameraFrameTween extends Animation {
     if (this.path === "zoom") {
       const f = this.from;
       const t = { ...f, ...this.target };
-      this._zoom = vanWijkZoom(
+      // hashExtra: `from` and `target` are in the cache key already.
+      this._zoom = Object.assign(vanWijkZoom(
         [f.center[0], f.center[1], f.width],
         [t.center[0], t.center[1], t.width],
-      );
+      ), { hashExtra: () => "zoom" });
     }
     return super.begin();
   }
@@ -256,7 +259,7 @@ export class MovingCameraScene extends Scene {
       this.moveTo(point);
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -271,7 +274,7 @@ export class MovingCameraScene extends Scene {
     const roll = readFrameParams(frame).roll + angle;
     const anim = new CameraFrameTween(frame, { roll });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -289,7 +292,7 @@ export class MovingCameraScene extends Scene {
       center: [...init.center], width: init.width, height: init.height, roll: 0,
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }
@@ -358,7 +361,7 @@ export class MovingCameraScene extends Scene {
       rect.moveTo([v[0], v[1], cur.center[2] ?? 0]);
       m.points = rect.points;
     };
-    (updater as any).hashExtra = () => `follow:${t0}:${duration}:${track.valueAt(duration).join(",")}`;
+    (updater as any).hashExtra = () => `follow:${this.time - t0}:${duration}:${JSON.stringify(track.keyframes)}`;
     frame.addUpdater(updater);
     this._followUpdaters.push(updater);
     return this;
@@ -393,8 +396,8 @@ export class MovingCameraScene extends Scene {
     const frame = this.getFrame();
     // Config fields are set directly on the built Animation rather than
     // passed into ApplyMethod's constructor -- its trailing-args config
-    // detection only fires for objects marked `_animConfig` (never actually
-    // set anywhere in this codebase), so a plain config object passed as a
+    // detection only fires for objects marked `_animConfig`, as Shift and
+    // FadeToColor do, so a plain config object passed as a
     // constructor arg would silently be treated as an extra method argument
     // instead of runTime/rateFunc, same pattern transitions.ts's
     // buildTransition() already uses for exactly this reason.
@@ -409,7 +412,7 @@ export class MovingCameraScene extends Scene {
       if (stop.zoom != null) this.scale(1 / stop.zoom);
     });
     if (config.runTime != null) anim.runTime = config.runTime;
-    if (config.rateFunc != null) anim.rateFunc = config.rateFunc;
+    if (config.rateFunc != null) anim.setRateFunc(config.rateFunc);
     await this.play(anim);
     return this;
   }

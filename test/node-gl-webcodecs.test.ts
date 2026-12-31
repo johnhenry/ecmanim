@@ -225,7 +225,12 @@ function ffprobe(file: string): { codec: string; frames: number; rate: string; d
 }
 
 test("renderGL capture: 'webcodecs' writes one frame per scene frame at exactly fps", { timeout: 300_000 }, async (t) => {
-  if (!(await probeCDP(CDP_URL))) { t.skip(`no CDP endpoint reachable at ${CDP_URL}`); return; }
+  if (!(await probeCDP(CDP_URL))) {
+    const reason = `no CDP endpoint reachable at ${CDP_URL}`;
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(reason);
+    t.skip(reason);
+    return;
+  }
   try { execSync("ffprobe -version", { stdio: "ignore" }); } catch { t.skip("ffprobe is not on PATH"); return; }
   if (!existsSync(join(PROJECT_ROOT, "dist", "browser-three.js"))) {
     try { execSync("npm run build", { cwd: PROJECT_ROOT, stdio: "ignore", timeout: 180_000 }); } catch { /* checked below */ }

@@ -18,9 +18,10 @@
 //
 // Names deliberately avoid the existing `Swap` class in transform_extra.ts.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { AnimationGroup } from "./composition.ts";
 import { FadeIn, FadeOut, ApplyMethod } from "./Animation.ts";
-import { squishRateFunc, smooth } from "./rate_functions.ts";
+import { running, squishRateFunc, smooth } from "./rate_functions.ts";
 import { springRate, measureSpring } from "./spring.ts";
 import type { SpringConfig } from "./spring.ts";
 import type { RateFunc } from "../core/types.ts";
@@ -98,14 +99,14 @@ function buildTransition(
 ): AnimationGroup {
   const preset = config.timing?.({ fps: config.fps ?? 60 });
   const runTime = config.runTime ?? preset?.runTime ?? 1;
-  const base: RateFunc = config.rateFunc ?? preset?.rateFunc ?? smooth;
+  const base: RateFunc = running(config.rateFunc ?? preset?.rateFunc ?? smooth);
   const overlap = config.overlap ?? 1;
   const { out, in: inW } = overlapWindows(overlap);
 
   outgoing.runTime = runTime;
   incoming.runTime = runTime;
-  outgoing.rateFunc = windowRate(base, out);
-  incoming.rateFunc = windowRate(base, inW);
+  outgoing.setRateFunc(windowRate(base, out));
+  incoming.setRateFunc(windowRate(base, inW));
 
   // lagRatio 0: both children share the full [0,1]; each child's own squished
   // rate function is what stages them. This keeps the group dumb about timing.
@@ -115,6 +116,7 @@ function buildTransition(
 // --- crossFade -------------------------------------------------------------
 // PRESENTATION: `a` fades out, `b` fades in. No movement.
 export function crossFade(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("crossFade", config, "runTime", "overlap", "fps");
   const outgoing = new FadeOut(a);
   const incoming = new FadeIn(b);
   return buildTransition(outgoing, incoming, config);
@@ -125,6 +127,7 @@ export function crossFade(a: any, b: any, config: TransitionConfig = {}): any {
 // `b` starts offset by `-direction` and moves to its home; `a` moves off by
 // `+direction`. Timing/overlap handled identically to crossFade.
 export function slide(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("slide", config, "runTime", "overlap", "fps");
   const dir = config.direction ?? [4, 0, 0];
   const neg: [number, number, number] = [-dir[0], -dir[1], -dir[2]];
 
@@ -144,6 +147,7 @@ export function slide(a: any, b: any, config: TransitionConfig = {}): any {
 // while `a` both fades AND shifts out — a softer directional hand-off. Timing is
 // identical; only the composition of primitive animations differs.
 export function wipe(a: any, b: any, config: TransitionConfig = {}): any {
+  numberOptions("wipe", config, "runTime", "overlap", "fps");
   const dir = config.direction ?? [4, 0, 0];
   const neg: [number, number, number] = [-dir[0], -dir[1], -dir[2]];
 

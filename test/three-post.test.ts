@@ -182,3 +182,25 @@ test("real-module smoke: loadPostModules resolves three's bundled addons", async
   assert.equal(typeof mods.FilmPass, "function");
   assert.equal(typeof mods.ShaderPass, "function");
 });
+
+test("bloom as the last pass keeps the alpha, with and without the material that is private to three", () => {
+  const THREE = { ...mockTHREE(), NoBlending: 0 };
+  const build = (basic?: any) => {
+    const mods: any = makeFakeModules();
+    const Bloom = mods.UnrealBloomPass;
+    mods.UnrealBloomPass = class extends Bloom { _basic = basic; };
+    return { mods, passes: buildComposer(THREE, mods, {}, {}, {}, { bloom: {} }, { width: 32, height: 32 }, true).composer.passes };
+  };
+  const material: any = { isMaterial: true };
+  assert.equal(build(material).passes.length, 2);
+  assert.deepEqual([material.transparent, material.blending, material.premultipliedAlpha], [true, 0, true]);
+  const shader = { fragmentShader: "#include <map_fragment>\n" };
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb \/= diffuseColor\.a/);
+  // Another version of three may not have it: then a pass is added.
+  for (const other of [undefined, {}]) {
+    const { mods, passes } = build(other);
+    assert.equal(passes.length, 3);
+    assert.ok(passes[2] instanceof mods.ShaderPass);
+  }
+});

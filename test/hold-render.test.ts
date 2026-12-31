@@ -45,9 +45,10 @@ test("static holds rasterize once and preserve single, cached and parallel movie
     const partials = readdirSync(join(dir, "cached", "partial"));
     assert.equal(partials.length, 4);
     for (const name of partials) {
-      const expected = readFileSync(join(dir, "baseline", "partial", name));
-      assert.deepEqual(readFileSync(join(dir, "cached", "partial", name)), expected);
-      assert.deepEqual(readFileSync(join(dir, "parallel", "partial", name)), expected);
+      assert.deepEqual(readFileSync(join(dir, "parallel", "partial", name)), readFileSync(join(dir, "cached", "partial", name)));
     }
+    // The counted scene patches the renderer, which is part of its file names: compare the files themselves.
+    const contents = (run: string) => readdirSync(join(dir, run, "partial")).map((name) => readFileSync(join(dir, run, "partial", name), "hex")).sort();
+    assert.deepEqual(contents("cached"), contents("baseline"));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

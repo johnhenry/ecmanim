@@ -156,3 +156,18 @@ for (const [name, run] of Object.entries(strokeScenes)) {
     }
   });
 }
+
+test("where the outline of an animated mobject ends is in the key; plain and hidden ones add nothing", async () => {
+  const hash = async (end: number | undefined, grouped: boolean) => {
+    const s = new Scene({ fps: 10 });
+    const m = new Rectangle({ width: 2, height: 1 });
+    if (end !== undefined) m.strokeEnd = end;
+    await s.play(new Indicate(grouped ? new VGroup(new Circle(), m) : m));
+    return s.playRecords[0].hash;
+  };
+  for (const grouped of [false, true]) {
+    const keys = await Promise.all([undefined, 0.3, 0.6].map((end) => hash(end, grouped)));
+    assert.equal(new Set(keys).size, 3);
+    assert.equal(await hash(1, grouped), keys[0]);
+  }
+});
