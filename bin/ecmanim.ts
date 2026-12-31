@@ -273,9 +273,10 @@ function resolutionFlag(command: string, args: any): [number, number] | undefine
 
 function fromUptoFlag(command: string, args: any): { from: number | null; upto: number | null } | undefined {
   if (!("from_upto" in args)) return undefined;
-  const m = typeof args.from_upto === "string" && args.from_upto.trim() !== "" && /^\s*(\d*)\s*(?:,\s*(\d*)\s*)?$/.exec(args.from_upto);
+  const m = typeof args.from_upto === "string" && args.from_upto.trim() !== "" && /^\s*(\d*)\s*(?:,\s*(\d*|-1)\s*)?$/.exec(args.from_upto);
   if (!m) return wrongValue(command, args, "from_upto", "the numbers of the first and the last play(), such as 2,5 or 2, for all from 2");
-  return { from: m[1] ? Number(m[1]) : null, upto: m[2] ? Number(m[2]) : null };
+  // An end of -1 is the last one, as in the config file and in Manim CE.
+  return { from: m[1] ? Number(m[1]) : null, upto: m[2] && m[2] !== "-1" ? Number(m[2]) : null };
 }
 
 // ---------------------------------------------------------------------------

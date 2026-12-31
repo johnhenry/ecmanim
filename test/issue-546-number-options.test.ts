@@ -23,7 +23,7 @@ const wrong: Array<[string[], string]> = [
   [["--fps=-5"], `${FPS}, got "-5"`], [["--fps", "-5"], `${FPS}, got "-5"`], [["--fps", "0"], `${FPS}, got "0"`], [["--fps", "NaN"], `${FPS}, got "NaN"`],
   [["--fps", "Infinity"], `${FPS}, got "Infinity"`], [["--fps", "fast"], `${FPS}, got "fast"`], [["--fps", ""], `${FPS}, got ""`], [["--fps"], FPS],
   [["-r", "0x90"], `${SIZE}, got "0x90"`], [["-r", "1920"], `${SIZE}, got "1920"`], [["--resolution=-160x90"], `${SIZE}, got "-160x90"`], [["-r"], SIZE],
-  [["-n", "a,b"], `${RANGE}, got "a,b"`], [["-n", "-1,2"], `${RANGE}, got "-1,2"`], [["-n", "1.5"], `${RANGE}, got "1.5"`], [["-n"], RANGE],
+  [["-n", "a,b"], `${RANGE}, got "a,b"`], [["-n", "-1,2"], `${RANGE}, got "-1,2"`], [["-n", "2,-2"], `${RANGE}, got "2,-2"`], [["-n", "1.5"], `${RANGE}, got "1.5"`], [["-n"], RANGE],
   [["--workers", "-2"], `${WORKERS}, got "-2"`], [["--workers", "1.5"], `${WORKERS}, got "1.5"`], [["--workers", "many"], `${WORKERS}, got "many"`], [["--workers"], WORKERS],
 ];
 
@@ -49,10 +49,19 @@ test("plan, submit and serve too", () => {
 });
 
 test("numbers that can be used still are", () => {
-  for (const args of [["-n", "2"], ["-n", "1,"], ["-n", ",1"], ["-n", "1, 2"], ["--workers", "0"], ["--workers", "1"], ["--fps", "12.5"], ["-r", "64,36"]]) {
+  for (const args of [["-n", "2"], ["-n", "1,"], ["-n", ",1"], ["-n", "1, 2"], ["-n", "2,-1"], ["-n", ",-1"], ["--workers", "0"], ["--workers", "1"], ["--fps", "12.5"], ["-r", "64,36"]]) {
     const r = run("render", "scene.mjs", "--dry_run", ...(args[0] === "-r" ? [] : ["-r", "64x36"]), ...(args[0] === "--fps" ? [] : ["--fps", "5"]), ...args);
     assert.equal(r.status, 0, `${args.join(" ")}: ${r.stderr}`);
   }
+});
+
+test("-n 2,-1 renders to the end, as in the config file", async () => {
+  const lengths = ["2,-1", "2,", "2"].map((range) => {
+    const r = run("render", "scene.mjs", "-o", "range.mp4", "-r", "64x36", "--fps", "10", "-n", range);
+    assert.equal(r.status, 0, r.stderr);
+    return spawnSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", join(dir, "range.mp4")], { encoding: "utf8" }).stdout.trim();
+  });
+  assert.deepEqual(lengths, ["4", "4", "4"]);
 });
 
 test("the functions name the option as well, and write nothing", async () => {
