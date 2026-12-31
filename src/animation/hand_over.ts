@@ -523,16 +523,20 @@ function comeWithTarget(scene: any, anims: any[]): void {
     /** `whole`: `x` itself comes in, so its parts do. */
     const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean): void => {
       if (x === y) return;
-      const out = whole || there.has(x) ? rest.out(x) : undefined;
+      const out = whole || there.has(x) ? rest.out(x) : undefined, came = new Set<Mobject>();
       for (const [part, to] of counterparts(x, y, grow)) {
-        const comes = !!to && draws(y, to, gone);
+        // Made from the shape itself, which has lost a member since: their places do not fit any more.
+        const from = to && !swap && !there.has(to) && madeFrom(y) === x ? madeFrom(to) : undefined;
+        const comes = !!to && draws(y, to, gone) && (!from || from === part);
         if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes); continue; }
+        if (came.has(part)) continue; // the same mobject twice in one shape
         if (!comes) {
           // Out of both: it is not seen, and takes the look of its counterpart.
           rest.hide(x, part);
           if (to) for (const m of familyOf(to)) away.delete(m);
           continue;
         }
+        came.add(part);
         if (there.has(part)) {
           // It is drawn on its own. In the scene itself it goes back into the shape, in a group or in front it stays.
           if (scene.mobjects.includes(part) && !scene._foreground?.includes(part)) { offTop(scene, [part]); rest.show(x, part); } else rest.hide(x, part);
