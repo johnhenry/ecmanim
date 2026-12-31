@@ -3,7 +3,7 @@
 // APNG and ZIP encoders. gifenc is loaded lazily because it ships as CJS and
 // the unbundled browser demos must not need a bare specifier at import time.
 
-import { checkDims, checkFrame, type RgbaBytes } from "./png.ts";
+import { checkDims, checkFrame, type RgbaBytes } from "./frame.ts";
 
 export interface GifOptions {
   width: number;
@@ -18,7 +18,9 @@ export interface GifOptions {
 }
 
 async function loadGifenc(): Promise<any> {
-  const pkg: any = await import("gifenc");
+  const pkg: any = await import("gifenc").catch((cause) => {
+    throw new Error('The GIF encoder needs the "gifenc" package. A page without a bundler finds it through its import map: {"imports": {"gifenc": "<URL of gifenc.esm.js>"}}.', { cause });
+  });
   return pkg.GIFEncoder ? pkg : (pkg.default ?? pkg);
 }
 

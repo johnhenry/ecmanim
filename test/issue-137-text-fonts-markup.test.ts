@@ -88,7 +88,7 @@ test("sub, sup, big, small and font_size: the size of the glyphs and where they 
   near(height('a<span size="24576">b</span>'), fontSizePt(24) * 1.4);
   near(height('a<span font_size="x-large">b</span>'), 1.44 * EM);
   near(height('a<span font_size="x-large">b</span>', 1, { fontSize: 0.5 }), 0.72 * EM);
-  for (const bad of ["0", "-3", "much", "", "NaN", "constructor"]) near(height(`a<span font_size="${bad}">b</span>`), EM, bad);
+  for (const bad of ["0", "-3", "much", "", "NaN", "constructor", "9".repeat(400), "9".repeat(400) + "%", "1" + "0".repeat(300) + "pt", "2097152pt"]) near(height(`a<span font_size="${bad}">b</span>`), EM, bad);
   // One after the other, without a gap or an overlap.
   const g = glyphs(M("a<sup>b</sup>c"));
   near(g[1].getLeft()[0] - g[0].getLeft()[0], 0.6 * EM);
@@ -159,4 +159,25 @@ test("Paragraph: the alignment of all lines and of one", () => {
   assert.throws(() => p.setLineAlignment("top" as any, 0), RangeError);
   for (const line of [3, -4, 0.5, NaN]) assert.throws(() => p.setLineAlignment("left", line), RangeError, String(line));
   assert.equal(p.chars.get(1).get(3), p.lines.get(1).chars.get(3), "the glyphs of a line");
+});
+
+test("sizes inside sizes stay finite", () => {
+  const deep = M('<span font_size="100000%">'.repeat(200) + "a" + "</span>".repeat(200));
+  assert.ok(Number.isFinite(deep.getHeight()) && deep.getHeight() > 0);
+});
+
+test("a long markup with tags that do not end, or do not begin, is read in one pass", () => {
+  const n = 60_000, started = performance.now();
+  const parse = (markup: string) => (MarkupText as any)._parse(markup);
+  assert.deepEqual(parse("<a ".repeat(n)), { plain: "<a ".repeat(n), runs: [] });
+  assert.equal(parse("<b>x</b>" + "<a ".repeat(n)).runs.length, 1);
+  assert.equal(parse("<b>".repeat(n) + "</i>".repeat(n)).plain, "");
+  assert.equal(parse(`<span ${"a".repeat(4 * n)}>x</span>`).plain, "x");
+  // Each took more than ten seconds here before, and takes a few hundredths now.
+  assert.ok(performance.now() - started < 5000);
+});
+
+test("each closing tag closes the last open one of its name", () => {
+  const { runs } = (MarkupText as any)._parse('<b>1<i>2<b>3</b>4</b>5</i>6<span a-color="x" color = "RED">7</span>');
+  assert.deepEqual(runs.map((r: any) => [r.start, r.end, r.bold ? "b" : r.italic ? "i" : r.color]), [[0, 4, "b"], [1, 5, "i"], [2, 3, "b"], [6, 7, "RED"]]);
 });

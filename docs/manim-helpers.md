@@ -1366,7 +1366,8 @@ moves with the camera, and it stays turned to the viewer. It sets the flag of
 `ThreeDScene.addFixedOrientationMobjects()`; `unfixOrientation()` and
 `isFixedOrientation()` go with it. A group, such as a formula, is placed as one,
 by the centre of the outermost mobject with the flag, and keeps its shape. A mobject with both flags is drawn as fixed
-in the frame.
+in the frame. A highlight about one glyph of such a label, or about a part of a mobject that is fixed in the frame
+(`Circumscribe`, `Flash`, `FocusOn` and the like), is placed as the label is.
 
 ## Scene z-order and mobject accessors
 
@@ -1692,8 +1693,12 @@ percentage, `larger`, `smaller`, or a name from `xx-small` to `xx-large`, which
 counts from the size of the whole text. Write `&lt;` for `<` and `&amp;` for `&`;
 `&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numbers such as `&#955;` work as well.
 
+`underline` of a `<span>` draws one line for every value but `none`, so `double`
+looks like `single`, and `underline_color` has no effect.
+
 The lines of `<u>` and `<s>` come after the glyphs in `submobjects` and are not
-in `chars`. With `width` lines are broken by the sizes of plain text. Without a
+in `chars`; so `setColorByT2c()` colours the glyphs and leaves the lines, while
+`setColor()` and the option `t2c` colour both. With `width` lines are broken by the sizes of plain text. Without a
 vector font the tags are only left out.
 
 `Paragraph` has `setAllLinesAlignments("right")` and `setLineAlignment("center", 0)`

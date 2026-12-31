@@ -22,14 +22,21 @@ export async function check<Ts>(property: fc.Property<Ts>, params: fc.Parameters
 /** True when two numbers are equal, treating -0 and 0 as the same (assert.equal does not). */
 export const same = (a: number, b: number): boolean => a === b;
 
+/**
+ * Numbers spread evenly over [min, max], ends included. `fc.double` picks
+ * evenly among all floating point numbers, and most of those are next to 0 (#499).
+ */
+export const even = (min: number, max: number): fc.Arbitrary<number> =>
+  fc.integer({ min: 0, max: 2 ** 30 }).map((k) => min + ((max - min) * k) / 2 ** 30);
+
 /** A parameter in [0, 1], ends included. */
-export const unit = (): fc.Arbitrary<number> => fc.double({ min: 0, max: 1, noNaN: true });
+export const unit = (): fc.Arbitrary<number> => even(0, 1);
 
 /** A parameter strictly inside (0, 1), away from the ends by `margin`. */
-export const interior = (margin = 1e-3): fc.Arbitrary<number> => fc.double({ min: margin, max: 1 - margin, noNaN: true });
+export const interior = (margin = 1e-3): fc.Arbitrary<number> => even(margin, 1 - margin);
 
 /** A finite scene coordinate. */
-export const coord = (limit = 100): fc.Arbitrary<number> => fc.double({ min: -limit, max: limit, noNaN: true });
+export const coord = (limit = 100): fc.Arbitrary<number> => even(-limit, limit);
 
 /** A point [x, y, z]. */
 export const point = (limit = 100): fc.Arbitrary<number[]> => fc.tuple(coord(limit), coord(limit), coord(limit)).map((p) => [...p]);
