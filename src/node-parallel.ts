@@ -33,6 +33,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.ts";
 import { inSceneRun } from "./core/noise.ts";
+import { startRandom } from "./core/random.ts";
 import { config as manimConfig, renderConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
 import { sceneExport } from "./scene/orchestrate.ts";
@@ -222,7 +223,7 @@ function buildScene(target: any, opts: { fps: number; camera: Camera; params?: R
     return {
       scene,
       run: async () => {
-        await inSceneRun(() => runAndDispose(scene, async () => { await target(scene, params); }));
+        await inSceneRun(() => (startRandom(scene.randomSeed), runAndDispose(scene, async () => { await target(scene, params); })));
         scene.finalizeSections();
       },
     };

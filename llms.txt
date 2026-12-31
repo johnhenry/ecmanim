@@ -132,7 +132,7 @@ From the command line: `npx -p @johnhenry/ecmanim ecmanim inspect scene.ts Poste
 ### 7. Rules that avoid the usual mistakes
 
 1. `await` every `this.play()` and `this.wait()`. A missing `await` runs beats on top of each other.
-2. A render must be repeatable: no `Math.random()` or `Date.now()` in a scene. Use seeded helpers (for example `RandomColorGenerator` with a `seed`).
+2. A render must be repeatable: no `Math.random()` or `Date.now()` in a scene. Give the scene a `seed` and use `random()` and `randomColor()`.
 3. Names are manim's in camelCase: `next_to` is `nextTo`, `set_color` is `setColor`, `run_time` is `runTime`. Options are one object, not keyword arguments.
 4. `Text` draws with a font; `MathTex` typesets TeX through MathJax with no TeX install.
 5. In the browser import from `@johnhenry/ecmanim/browser` and call `play(Scene, { canvas })`; the scene class is the same.

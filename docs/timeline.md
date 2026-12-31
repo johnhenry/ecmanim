@@ -193,9 +193,9 @@ pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
   without an id the same way on every load. `Math.random()`, `Date.now()`, or
   anything else outside ecmanim that changes between runs can't be replayed:
   a scene that draws with them gives different frames when seeked. Seed the
-  randomness (`useRandom(seed)`) instead. That includes ecmanim's own
-  `randomColor()`, `randomBrightColor()` and `Mobject.shuffle()`, which use
-  `Math.random()`.
+  randomness instead: `useRandom(seed)`, or a `seed` for the scene, which
+  `random()`, `randomColor()`, `randomBrightColor()` and `Mobject.shuffle()`
+  follow. Without a seed these are different each time.
 - Several seeks of the same scene at once (`Promise.all` over
   `renderFrameAt()` calls) each keep their own place in a shared seeded
   generator under Node, Deno and Bun. In a browser, runs of construct() that

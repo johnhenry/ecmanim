@@ -58,6 +58,8 @@ export interface ManimConfig {
   output_file?: string | null;
   /** Alpha of the background, 0 to 1. Below 1 is like `transparent`, with this much of the background. Absent: 1. */
   background_opacity?: number;
+  /** Seed of the random numbers of a scene that has none of its own, see `random()`. Absent or null: other ones each time. */
+  seed?: number | null;
   [key: string]: any;
 }
 
@@ -201,7 +203,7 @@ const CFG_KEYS: Record<string, string> = {
   background_color: "background", background_opacity: "background_opacity", transparent: "transparent",
   media_dir: "output_dir", output_file: "output_file", save_last_frame: "save_last_frame", save_sections: "save_sections",
   from_animation_number: "from_animation_number", upto_animation_number: "upto_animation_number",
-  disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run",
+  disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run", seed: "seed",
 };
 const CFG_TEXT = new Set(["quality", "format", "background_color", "media_dir", "output_file"]);
 const CFG_FLAGS: Record<string, boolean> = { true: true, yes: true, on: true, 1: true, false: false, no: false, off: false, 0: false };

@@ -13,6 +13,7 @@ import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track
 import { MarkerTable } from "../timeline/markers.ts";
 import { retargetAfterHold } from "../animation/retarget.ts";
 import { inSceneRun } from "../core/noise.ts";
+import { checkSeed, startRandom, startRandomOfFields } from "../core/random.ts";
 import { mediaClock } from "../timeline/media_clock.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
@@ -109,6 +110,8 @@ export interface SceneConfig {
   fps?: number;
   /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
   frameRounding?: FrameRounding;
+  /** Seed of the random numbers of this scene, see `random()`. Default: the config key `seed`, else none. */
+  seed?: number | null;
   camera?: Camera | null;
   frameHandler?: FrameHandler;
   /** Schema-validated scene params (Remotion-style) — see scene_params.ts. */
@@ -311,6 +314,8 @@ export class Scene {
   frameCount: number;
   /** How play()/wait() lengths become frame counts; see {@link FrameRounding}. Set it before the first play(). */
   frameRounding: FrameRounding;
+  /** Seed of the random numbers in `construct()` (manim's `random_seed`), or null. */
+  randomSeed: number | null;
   sounds: SceneSound[];
   /** waitUntil() duration overrides by event name (see SceneConfig.timeEvents). */
   timeEvents: Record<string, number>;
@@ -375,6 +380,8 @@ export class Scene {
     if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
       throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
     }
+    this.randomSeed = checkSeed(config.seed, "Scene: seed") ?? checkSeed(manimConfig.seed, "config: seed");
+    startRandomOfFields(this.randomSeed);
     this.sounds = [];
     this.timeEvents = config.timeEvents ?? {};
     this.timeEventRecords = [];
@@ -1631,7 +1638,7 @@ export class Scene {
   async render(): Promise<this> {
     // A scene run (see "Scene runs" in core/noise.ts): nested in
     // runConstruct()'s, or on its own when called directly.
-    await runAndDispose(this, () => inSceneRun(() => this.construct()));
+    await runAndDispose(this, () => inSceneRun(() => { startRandom(this.randomSeed); return this.construct(); }));
     this.finalizeSections();
     return this;
   }

@@ -146,6 +146,7 @@ Render options:
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
+      --seed <n>             Seed of the random numbers, so that each render draws the same
   -c, --config <file>        Load a manim.config.{js,json}, or a manim.cfg of Manim CE
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
@@ -677,6 +678,18 @@ async function cmdRender(args: any) {
 
   // Load a config file if requested, so its defaults participate.
   if (args.config) await nodeMod.loadConfigFile(args.config);
+  // Before the scene file is loaded: it may draw random colours at once.
+  if (args.seed !== undefined) {
+    const seed = args.seed === true || args.seed === "" ? NaN : Number(args.seed);
+    if (!Number.isSafeInteger(seed)) { console.error("render: --seed needs a whole number"); process.exit(1); }
+    nodeMod.config.seed = seed;
+  }
+  try {
+    (await import(nodePath("../src/core/random.ts"))).checkSeed(nodeMod.config.seed, "config: seed");
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
 
   const mod = await import(pathToFileURL(resolve(file)).href);
 
