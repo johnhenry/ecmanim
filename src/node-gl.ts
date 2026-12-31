@@ -36,6 +36,7 @@ import { backgroundAlpha } from "./core/background.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.ts";
 import { connectCDP, probeCDP } from "./renderer/cdp.ts";
+import { logMessage } from "./core/log.ts";
 
 export interface RenderGLOptions {
   sceneModule: string;      // path (relative to `root`) to a BROWSER-importable ES module exporting the scene
@@ -289,7 +290,7 @@ const HARNESS_PATH = "/__manim_gl_harness.html";
 // the captured video to disk. See file header for the design.
 export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult> {
   const verbose = options.verbose ?? false;
-  const log = (...a: any[]) => { if (verbose) console.log("[renderGL]", ...a); };
+  const log = (...a: any[]) => { logMessage("INFO", ["[renderGL]", ...a].join(" "), verbose); };
 
   const { pixelWidth, pixelHeight, fps, cdpUrl, format, output, background } = resolveGLDims(options);
   const root = resolve(options.root ?? process.cwd());

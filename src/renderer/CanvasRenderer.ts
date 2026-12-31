@@ -17,6 +17,7 @@ import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from ".
 import type { Vec3, Ctx2D, ColorLike } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { work } from "../core/work.ts";
+import { logMessage } from "../core/log.ts";
 
 const to255 = (c: { r: number; g: number; b: number }): [number, number, number] => [
   Math.round(Math.max(0, Math.min(1, c.r)) * 255),
@@ -708,7 +709,7 @@ export class CanvasRenderer {
   _warnLight(light: any): void {
     if (this._warnedLights.has(light)) return;
     this._warnedLights.add(light);
-    console.warn(
+    logMessage("WARNING",
       `[ecmanim] CanvasRenderer: ${light.constructor?.name ?? "light"} has no effect on this renderer ` +
       "(light mobjects are used by the Three.js backend with `lit: true`; see docs/renderers.md). " +
       "3D shading here follows the camera's lightSource.",
@@ -778,7 +779,7 @@ export class CanvasRenderer {
     const type = mob?.constructor?.name ?? "ShaderMobject";
     if (this._warnedShaderTypes.has(type)) return;
     this._warnedShaderTypes.add(type);
-    console.warn(
+    logMessage("WARNING",
       `[ecmanim] CanvasRenderer: ${type} is not supported and will not render ` +
       "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
     );

@@ -17,6 +17,7 @@ import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } f
 import type { StrokeDash } from "../core/stroke_dash.ts";
 import { FRAME_HEIGHT } from "../core/constants.ts";
 import type { ColorLike } from "../core/types.ts";
+import { logMessage } from "../core/log.ts";
 
 /** A parsed XML element node. */
 export interface XmlNode {
@@ -448,7 +449,7 @@ function makeStyleReader(rules: CssRule[], root: XmlNode): StyleReader {
   }
   let steps = 0, tries = 0, warned = false;
   const tooLong = (what: "rules" | "nested selectors"): void => {
-    if (!warned) console.warn(`[ecmanim] SVGMobject: the ${what} of the file's <style> take too long; the rest of them are ignored.`);
+    if (!warned) logMessage("WARNING", `[ecmanim] SVGMobject: the ${what} of the file's <style> take too long; the rest of them are ignored.`);
     warned = true;
   };
   // Every rule under one thing that its element must have: the id, else a
@@ -997,7 +998,7 @@ class Clips {
   }
 
   private leftOut(mob: VMobject): VMobject {
-    if (!this.warned) console.warn("[ecmanim] SVGMobject: a clip-path of the file cannot be computed or is too much work; it is left out.");
+    if (!this.warned) logMessage("WARNING", "[ecmanim] SVGMobject: a clip-path of the file cannot be computed or is too much work; it is left out.");
     this.warned = true;
     return mob;
   }
@@ -1234,7 +1235,7 @@ export class SVGMobject extends VGroup {
     let dashes = 0, dashEntries = 0, tooManyDashes = false;
     const tooMany = (): null => {
       if (!tooManyDashes) {
-        console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
+        logMessage("WARNING", `[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
       }
       tooManyDashes = true;
       return null;
@@ -1276,7 +1277,7 @@ export class SVGMobject extends VGroup {
         gradientStops += stops;
         return true;
       }
-      if (!tooManyStops) console.warn(`[ecmanim] SVGMobject: the shapes use more than ${MAX_FILE_GRADIENT_STOPS} gradient stops; the rest have the first color of their gradient.`);
+      if (!tooManyStops) logMessage("WARNING", `[ecmanim] SVGMobject: the shapes use more than ${MAX_FILE_GRADIENT_STOPS} gradient stops; the rest have the first color of their gradient.`);
       tooManyStops = true;
       return false;
     };
@@ -1298,7 +1299,7 @@ export class SVGMobject extends VGroup {
       copiedPoints += points;
       if (copiedElements <= MAX_USE_ELEMENTS && copiedPoints <= MAX_USE_POINTS) return true;
       full = true;
-      console.warn(`[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
+      logMessage("WARNING", `[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
       return false;
     };
     // Draw a <use>'s target in its place: moved by the <use>'s x and y, and

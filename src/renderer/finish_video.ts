@@ -14,6 +14,7 @@ import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
 import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 import { isTemporary } from "./leftovers.ts";
+import { logMessage } from "../core/log.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
 const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any)?.background) < 1;
@@ -25,10 +26,10 @@ const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any
 export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; flattened: boolean; verbose: boolean }): Promise<void> {
   const { format, saveSections, watermark, flattened, verbose } = options;
   if (format === "gif" && flattened && hasAlpha(scene)) {
-    console.warn("warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
+    logMessage("WARNING", "warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
   }
   if (scene.sounds?.length) {
-    if (format === "gif") console.warn("note: a gif has no sound; the sounds of the scene are left out.");
+    if (format === "gif") logMessage("WARNING", "note: a gif has no sound; the sounds of the scene are left out.");
     else await muxAudio(outPath, scene.sounds, format, verbose);
   }
   if (saveSections) await writeSections(scene, outPath, format, verbose);
@@ -71,7 +72,7 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
     });
   }
   writeFileSync(join(sectionsDir, `${sceneName}.json`), JSON.stringify(index, null, 2));
-  if (verbose) console.log(`✓ Wrote ${index.length} section(s) -> ${sectionsDir}`);
+  logMessage("INFO", `✓ Wrote ${index.length} section(s) -> ${sectionsDir}`, verbose);
 }
 
 /**

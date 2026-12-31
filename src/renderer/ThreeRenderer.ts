@@ -17,6 +17,7 @@ import { buildTextAtlas } from "./text_atlas.ts";
 import { loadPostModules, buildComposer } from "./three_post.ts";
 import type { PostProcessingConfig, PostModules, BuiltComposer } from "./three_post.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { logMessage } from "../core/log.ts";
 
 export interface ThreeRendererOptions {
   camera?: any;
@@ -149,7 +150,7 @@ export class ThreeRenderer {
         for (const l of lights) {
           if (this._warnedUnsupported.has(l)) continue;
           this._warnedUnsupported.add(l);
-          console.warn(
+          logMessage("WARNING",
             `[ecmanim] ThreeRenderer (WebGL): ${l.constructor?.name ?? "light"} has no effect because the renderer was ` +
             "created without `lit: true` (see docs/renderers.md).",
           );
@@ -644,28 +645,28 @@ export class ThreeRenderer {
           const type = m.constructor?.name ?? "ShaderMobject";
           if (!this._warnedShaderTypes.has(type)) {
             this._warnedShaderTypes.add(type);
-            console.warn(
+            logMessage("WARNING",
               `[ecmanim] ThreeRenderer (WebGL): ${type} is not drawn yet and will not render ` +
               "(the shader quad is not implemented; see docs/renderers.md).",
             );
           }
         } else if (m._isParticles) {
           this._warnedUnsupported.add(owner);
-          console.warn(
+          logMessage("WARNING",
             `[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +
             "is not supported and will not render (see docs/particles.md and docs/renderers.md). " +
             "Use the Canvas-2D backend for particle effects.",
           );
         } else if (m._isDotCloud) {
           this._warnedUnsupported.add(m);
-          console.warn(
+          logMessage("WARNING",
             "[ecmanim] ThreeRenderer (WebGL): DotCloud is not supported yet and will not render " +
             "(see docs/manim-helpers.md). Use the Canvas-2D or SVG backend.",
           );
         } else if (m.effects && m.effects.length) {
           this._warnedUnsupported.add(m);
           const types = m.effects.map((e: any) => e.type).join(", ");
-          console.warn(
+          logMessage("WARNING",
             `[ecmanim] ThreeRenderer (WebGL): unsupported effect(s) [${types}] on a ${m.constructor?.name ?? "mobject"} ` +
             "will not render (see docs/renderers.md). Use the Canvas-2D or SVG backend, or this renderer's own " +
             "post-processing pipeline (enablePostProcessing()), instead.",

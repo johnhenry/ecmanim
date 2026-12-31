@@ -27,6 +27,8 @@ const NODE_ONLY_ALLOWLIST = new Set([
   "renderer/stay_awake.ts",
   // Removes unfinished files after a signal; imported only by Node-only files.
   "renderer/leftovers.ts",
+  // The log file of a render.
+  "renderer/log_file.ts",
   // Reads bitmaps and font files for the cache key; imported only by node.ts and node-parallel.ts.
   "scene/known_classes.ts",
   "video-node.ts",

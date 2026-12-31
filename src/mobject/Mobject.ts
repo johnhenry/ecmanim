@@ -12,6 +12,7 @@ import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import { work } from "../core/work.ts";
+import { random } from "../core/random.ts";
 import { byName, isNamed, isNumeric, notANumber } from "../core/number_arg.ts";
 import type { Fingerprinter } from "../scene/fingerprint.ts";
 
@@ -1221,9 +1222,10 @@ export class Mobject {
     return this;
   }
 
+  /** Put the submobjects in a random order. It follows the seed of the scene, see `random()`. */
   shuffle(): this {
     for (let i = this.submobjects.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(random() * (i + 1));
       [this.submobjects[i], this.submobjects[j]] = [this.submobjects[j], this.submobjects[i]];
     }
     return this;

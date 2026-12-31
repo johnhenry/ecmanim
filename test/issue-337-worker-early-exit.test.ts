@@ -14,8 +14,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const scenes = join(root, "test/fixtures/workers-exit-scene.ts");
 const cli = (...args: string[]) => spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), ...args], { encoding: "utf8", timeout: 60_000 });
 
-/** How many ffmpeg processes of this one are running. */
-const encoders = () => spawnSync("ps", ["-A", "-o", "ppid=,stat=,args="], { encoding: "utf8" }).stdout.split("\n")
+/** How many ffmpeg processes of this one are running. Windows has no `ps`; there an unfinished file that is gone shows it. */
+const encoders = () => process.platform === "win32" ? 0 : spawnSync("ps", ["-A", "-o", "ppid=,stat=,args="], { encoding: "utf8" }).stdout.split("\n")
   .filter((line) => { const [ppid, stat, command] = line.trim().split(/\s+/); return Number(ppid) === process.pid && !stat.startsWith("Z") && /ffmpeg$/.test(command); }).length;
 
 for (const name of ["Exits", "Waits"]) {

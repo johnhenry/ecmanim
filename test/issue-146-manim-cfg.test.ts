@@ -58,7 +58,7 @@ format = gif
     assert.equal(renderConfig().upto_animation_number, undefined);
   } finally { console.warn = warn; resetConfig(); }
   assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /manim\.cfg: not used: verbosity, tex_template_file$/);
+  assert.match(warnings[0], /manim\.cfg: not used: tex_template_file$/);
 });
 
 test("a value of a manim.cfg that cannot be used is an error that names the key", async () => {

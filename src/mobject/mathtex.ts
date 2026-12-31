@@ -19,6 +19,7 @@ import { parsePathToSubpaths } from "./svg_path.ts";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.ts";
 import type { ColorLike } from "../core/types.ts";
 import type { TexTemplate } from "./tex_template.ts";
+import { logMessage } from "../core/log.ts";
 
 /** Configuration accepted by MathTex / Tex / texToVGroup. */
 export interface MathTexConfig {
@@ -553,7 +554,7 @@ const _warned = new Set<string>();
 function warnOnce(message: string): void {
   if (_warned.has(message)) return;
   _warned.add(message);
-  console.warn(message);
+  logMessage("WARNING", message);
 }
 
 // Typeset a template's definitions so the expression that follows can use them.

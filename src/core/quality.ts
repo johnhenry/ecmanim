@@ -1,6 +1,7 @@
 // Looking up a render preset by name, the same way in every backend.
 import { QUALITIES } from "./constants.ts";
 import type { Quality } from "./constants.ts";
+import { logMessage } from "./log.ts";
 
 const warned = new Set<string>();
 
@@ -10,7 +11,7 @@ export function findQuality(name: string | undefined): Quality | undefined {
   if (Object.hasOwn(QUALITIES, name)) return QUALITIES[name];
   if (!warned.has(name)) {
     warned.add(name);
-    console.warn(`[ecmanim] There is no quality "${name}", so it is ignored. The names are ${Object.keys(QUALITIES).join(", ")}.`);
+    logMessage("WARNING", `[ecmanim] There is no quality "${name}", so it is ignored. The names are ${Object.keys(QUALITIES).join(", ")}.`);
   }
   return undefined;
 }
