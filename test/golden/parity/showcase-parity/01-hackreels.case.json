@@ -1,7 +1,7 @@
 {
   "source": {
     "file": "examples/showcase-parity/01-hackreels.ts",
-    "sha256": "e9037c3472c2e84bf1831c9a6babad8a0cd9657c71da0a6d562b7d3317687b8c"
+    "sha256": "67af2a8f0a342524a895bc852b178a17c703df6de31e0ca136f01ccc9beace26"
   },
   "golden": {
     "sha256": "af689192c65d7476fba944c246528c46a5cf2fdfe42593bdfa0f956b57b3e946",
