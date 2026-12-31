@@ -68,7 +68,7 @@ test("the functions name the option as well, and write nothing", async () => {
   ] as Array<[any, RegExp]>) {
     const options = { ...small, ...option, output };
     await assert.rejects(render(scene, options), message);
-    await assert.rejects(renderStill(scene, 0, options), message);
+    await assert.rejects(renderStill(scene, { ...options, frame: 0 }), message);
     await assert.rejects(renderTimeline(scene, options), message);
     await assert.rejects(renderParallel(join(dir, "scene.mjs"), "default", { ...options, workers: 2 }), message);
   }
