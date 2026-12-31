@@ -76,6 +76,22 @@ test("the label of a Variable is TeX, as in CE; a Text stays a Text (#136)", () 
   assert.ok(plain.label instanceof Text && plain._equals instanceof Text);
 });
 
+test("the label and the = of a Variable are as large as its digits (#136)", () => {
+  const width = (m: any): number => m.getWidth(), height = (m: any): number => m.getHeight();
+  for (const config of [{}, { fontSize: 0.35 }]) {
+    const x: any = new Variable(0, "x", { ...config, numDecimalPlaces: 0 });
+    const digit = height(x.value);
+    // In TeX's font a 0 is 0.688 em high with its overshoot, an x 0.453, and an = 0.133 high and 0.666 wide.
+    assert.ok(Math.abs(height(x.label) / digit - 0.453 / 0.688) < 0.02, `x: ${height(x.label) / digit}`);
+    assert.ok(Math.abs(width(x._equals) / digit - 0.666 / 0.688) < 0.05, `=: ${width(x._equals) / digit}`);
+    const speed: any = new Variable(0, "speed", { ...config, numDecimalPlaces: 0 });
+    assert.ok(Math.abs(width(speed._equals) - width(x._equals)) < 1e-9);
+    // The "x" is no larger than the "s", the first letter of the other label.
+    assert.ok(Math.abs(height(speed.label.glyphs()[0]) / height(x.label) - 1) < 0.05);
+    assert.ok(Math.abs(height((new Variable(0, "0", { ...config, numDecimalPlaces: 0 }) as any).label) / digit - 1) < 1e-6);
+  }
+});
+
 test("Variable tracker.setValue updates the displayed number", () => {
   const v = new Variable(0, "x", { numDecimalPlaces: 0 });
   v.tracker.setValue(5);
