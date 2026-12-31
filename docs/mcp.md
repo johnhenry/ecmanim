@@ -58,9 +58,9 @@ When it is on, each run is a child process that:
 
 - gets a fixed argument list built from validated fields (never agent-supplied argv, a config path or an output path)
   and an environment limited to `PATH`, `HOME`, locale, temp and font variables, so no token or API key is inherited;
-- is killed, with its whole process group, at `timeoutSeconds` (default 120, at most 300), and also when the server exits
+- is killed, with everything it started, at `timeoutSeconds` (default 120, at most 300), and also when the server exits
   (a client that disconnects mid-run does not leave a scene running). A scene that starts a process in a new session
-  escapes the group kill: scene code is not sandboxed;
+  escapes this: scene code is not sandboxed. So does a scene on Linux and macOS when the server itself gets `SIGKILL`;
 - runs one at a time per server.
 
 The limits are fixed (`LIMITS` in the library entry): width at most 1280 and height at most 720 (default 640x360),
@@ -81,8 +81,8 @@ and `structuredContent` are unchanged, so existing clients keep working and clie
   The embedding option `maxInlineImageBytes` can only lower the cap.
 - **GIF, MP4 and WebM are never inlined.** The result adds a text note saying so; the file is only at `path`.
   To look at an animation, render a PNG of the frame you care about.
-- Before the bytes are read, the file is re-opened without following symlinks and must be a regular file with a
-  single link, directly in `ecmanim-mcp-out/` and under the cap; its bytes must match what was hashed and be
+- The file is read once, without following a symlink or a Windows junction, and must be a regular file with a
+  single link, directly in `ecmanim-mcp-out/` and under the cap; its bytes must be
   structurally a PNG (signature, `IHDR` with dimensions within the render limits, closing `IEND`). Otherwise nothing
   is inlined and a text note says why.
 - **This is not a provenance guarantee.** Scene code runs unsandboxed when rendering is enabled, so a scene can

@@ -10,7 +10,7 @@
 //  * Renders write only to <root>/ecmanim-mcp-out/, never overwrite, and are capped in size, resolution, fps and time.
 //  * A coordinator URL/token come from the server's environment only and are never returned.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, lstatSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ import { SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 import { nodeSkillFiles } from "@modelcontextprotocol/server/ext/skills/node";
 import { z } from "zod";
 import { validateTimeline } from "../timeline/validate.ts";
-import { ConfinementError, ensureOutputDir, looksLikePng, openRoot, readRegularFileCapped, resolveInRoot, toRel } from "./confine.ts";
+import { ConfinementError, ensureOutputDir, hideFolders, isStillDir, looksLikePng, openRoot, readInRoot, readRegularFileCapped, removeQuietly, resolveInRoot, toRel } from "./confine.ts";
 import { CoordinatorError, JOB_ID_RE, JOB_STATE_VALUES, coordinatorFromEnv, type CoordinatorClient } from "./jobs.ts";
 import { renderChildEntry, runCli, type RunResult } from "./runner.ts";
 
@@ -86,15 +86,9 @@ function failFrom(e: unknown): ToolResult {
   return fail("internal error while running the tool; the server's stderr has details");
 }
 
-const PKG_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
+const PKG_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** Keep absolute paths out of anything returned to the agent: the project root, this install and the home directory. */
-const redact = (text: string, root: string): string => {
-  let out = text.split(root).join("<project>");
-  if (PKG_ROOT.length > 1) out = out.split(PKG_ROOT).join("<ecmanim>");
-  const home = homedir();
-  if (home.length > 1) out = out.split(home).join("~");
-  return out;
-};
+const redact = (text: string, root: string): string => hideFolders(text, [[root, "<project>"], [PKG_ROOT, "<ecmanim>"], [homedir(), "~"]]);
 const tail = (text: string, n: number): string => (text.length > n ? "..." + text.slice(text.length - n) : text);
 
 // ---- input schemas ----------------------------------------------------------------------------------------
@@ -227,11 +221,10 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
     ({ path }) => {
       try {
         if (extname(path).toLowerCase() !== ".json") return fail("a timeline is a .json file");
-        const file = resolveInRoot(root, path, { kind: "file" });
-        if (statSync(file).size > LIMITS.maxTimelineBytes) return fail(`timeline is larger than ${LIMITS.maxTimelineBytes} bytes`);
+        const text = readInRoot(root, path, LIMITS.maxTimelineBytes).toString("utf8");
         let doc: any;
         try {
-          doc = JSON.parse(readFileSync(file, "utf8"));
+          doc = JSON.parse(text);
         } catch (e) {
           // V8's parse errors quote the start of the text; never echo file content back to the agent.
           return fail(`${path} is not valid JSON`);
@@ -433,25 +426,34 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
         if (taken) return fail(`${OUTPUT_DIR}/${stem}.${format} already exists; pick another name (renders never overwrite)`);
         const before = new Set(readdirSync(outDir));
         // A failed or killed render can leave partial files (encoder temp files); remove what this run created.
-        const cleanup = (keep?: string): void => {
-          for (const n of readdirSync(outDir)) if (!before.has(n) && join(outDir, n) !== keep) rmSync(join(outDir, n), { force: true, recursive: true });
+        const cleanup = async (keep?: string): Promise<void> => {
+          if (!isStillDir(outDir)) return; // a scene put a link there: delete nothing in its target
+          let names: string[] = [];
+          try { names = readdirSync(outDir); } catch { /* it is gone */ }
+          await removeQuietly(names.filter((n) => !before.has(n)).map((n) => join(outDir, n)).filter((p) => p !== keep));
         };
         const childOptions = JSON.stringify({ output: outFile, quality, format, width: w, height: h, fps });
         const t0 = Date.now();
         const r = await runCli([file, sceneName ?? "", childOptions], { script: renderChildEntry(), cwd: outDir, timeoutMs: timeoutSeconds * 1000, env });
         if (r.timedOut || r.code !== 0) {
-          cleanup();
+          await cleanup();
           return describeFailure("render", r, timeoutSeconds);
         }
         let st;
-        try { st = lstatSync(outFile); } catch { cleanup(); return fail("the render finished but produced no output; check that the file exports a Scene with that sceneName"); }
-        if (!st.isFile()) { cleanup(); return fail("the render did not produce a regular file"); }
+        try { st = lstatSync(outFile); } catch { await cleanup(); return fail("the render finished but produced no output; check that the file exports a Scene with that sceneName"); }
+        if (!st.isFile()) { await cleanup(); return fail("the render did not produce a regular file"); }
         if (st.size > LIMITS.maxOutputBytes) {
-          cleanup();
+          await cleanup();
           return fail(`the output was larger than ${LIMITS.maxOutputBytes} bytes and was deleted; use a shorter scene, lower fps or a smaller size`);
         }
-        const bytes = readFileSync(outFile);
-        cleanup(outFile); // leftovers next to the finished file, if any
+        let bytes: Buffer;
+        try {
+          bytes = readRegularFileCapped(outDir, outFile, LIMITS.maxOutputBytes);
+        } catch (e) {
+          await cleanup();
+          throw e;
+        }
+        await cleanup(outFile); // leftovers next to the finished file, if any
         const result = ok({
           path: toRel(root, outFile),
           format,
@@ -470,11 +472,8 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
           result.content.push({ type: "text", text: `The PNG is ${bytes.length} bytes, over the ${inlineCap} byte inline limit, so it is not inlined. The file is at ${rel}; render a smaller size to see it.` });
         } else {
           try {
-            // Re-open the file defensively (not the earlier path-based read): regular file, directly in the output dir, size-capped.
-            const img = readRegularFileCapped(outDir, outFile, inlineCap);
-            if (!img.equals(bytes)) throw new ConfinementError("the output changed after it was written");
-            if (!looksLikePng(img, LIMITS.maxWidth, LIMITS.maxHeight)) throw new ConfinementError("the file is not a valid PNG");
-            result.content.push({ type: "image", data: img.toString("base64"), mimeType: "image/png" });
+            if (!looksLikePng(bytes, LIMITS.maxWidth, LIMITS.maxHeight)) throw new ConfinementError("the file is not a valid PNG");
+            result.content.push({ type: "image", data: bytes.toString("base64"), mimeType: "image/png" });
           } catch (e) {
             const why = e instanceof ConfinementError ? e.message : "it could not be read";
             result.content.push({ type: "text", text: `The PNG was not inlined (${why}). The file is at ${rel}.` });
