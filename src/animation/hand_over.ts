@@ -4,8 +4,8 @@
 // In a group such an animation ends when its own time is over, and one that
 // comes after it begins only then (see AnimationGroup).
 
-import { belongsTo, familyDrawn, hide, partsDrawn } from "../core/drawn_parts.ts";
-import type { Hidden } from "../core/drawn_parts.ts";
+import { belongsTo, familyDrawn, partsDrawn, Rest } from "../core/drawn_parts.ts";
+import type { Change } from "../core/drawn_parts.ts";
 import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -92,20 +92,12 @@ export function putBack(looks: Iterable<[Mobject, Look]>): void {
 
 const familyOf = (m: any): Mobject[] => m.getFamily?.() ?? [m];
 
-/** What a scene remembers of the mobjects that were taken out of it, or taken apart in it. */
-interface Rest {
-  /** By shape: the parts that were taken out. The shape keeps them, but they are not drawn in it. */
-  hidden: Hidden;
-  /** The groups that were split because a part of them left, while the others stay on their own. */
-  split: ReadonlySet<Mobject>;
-  /** The parts that came back into their shape: adding one of them again changes nothing. */
-  back?: WeakSet<Mobject>;
-}
 const rests = new WeakMap<object, Rest>();
 
-function restOf(scene: any): Rest {
+/** @internal What a scene remembers of the mobjects that were taken out of it, or taken apart in it. The rule is in core/drawn_parts.ts. */
+export function restOf(scene: any): Rest {
   let rest = rests.get(scene);
-  if (!rest) rests.set(scene, rest = { hidden: new Map(), split: new Set() });
+  if (!rest) rests.set(scene, rest = new Rest());
   return rest;
 }
 
@@ -118,38 +110,20 @@ export function setList(scene: any, list: Mobject[]): void {
 /** @internal Before a frame of the scene is drawn or measured: its list can have been replaced from outside. */
 export function noteList(scene: any): void { belongsTo(scene.mobjects, restOf(scene)); }
 
-/** @internal For a snapshot of the scene. */
-export const copyRest = (scene: any): Rest => { const { hidden, split } = restOf(scene); return { hidden: new Map(hidden), split }; };
-export function setRest(scene: any, rest: Rest): void { Object.assign(restOf(scene), { hidden: new Map(rest.hidden), split: rest.split }); }
-
 /** What of `m` the scene draws, when it draws `m`. */
-export const shownFamily = (scene: any, m: Mobject): Mobject[] => familyDrawn(m, restOf(scene).hidden);
+export const shownFamily = (scene: any, m: Mobject): Mobject[] => familyDrawn(m, restOf(scene));
 
 /** Everything the scene draws. */
 export const shown = (scene: any): Set<Mobject> => new Set(scene.mobjects.flatMap((m: Mobject) => shownFamily(scene, m)));
 
 /** The scene as text for the cache key: which parts are not drawn. Empty in most scenes. */
 export function hiddenText(scene: any): string {
-  const { hidden } = restOf(scene);
-  if (!hidden.size) return "";
+  const rest = restOf(scene);
+  if (!rest.any) return "";
   const at: string[] = [];
   scene.mobjects.forEach((top: Mobject, i: number) => familyOf(top).forEach((m, j) =>
-    m.submobjects?.forEach((part, k) => { if (hidden.get(m)?.has(part)) at.push(`${i}.${j}.${k}`); })));
+    m.submobjects?.forEach((part, k) => { if (rest.out(m)?.has(part)) at.push(`${i}.${j}.${k}`); })));
   return at.join(",");
-}
-
-/** Draw the parts of these shapes again for which `which` is true. Returns whether there were any. */
-function unhide(scene: any, shapes: Iterable<Mobject>, which: (part: Mobject) => boolean): boolean {
-  const { hidden } = restOf(scene);
-  let any = false;
-  if (hidden.size) for (const shape of shapes) {
-    const parts = [...hidden.get(shape) ?? []] as Mobject[], left = parts.filter((part) => !which(part));
-    if (left.length === parts.length) continue;
-    any = true;
-    if (left.length) hidden.set(shape, new Set(left));
-    else hidden.delete(shape);
-  }
-  return any;
 }
 
 /** Take mobjects out where they are in the scene themselves. Where they are part of a group they stay, unlike with `scene.remove()`. */
@@ -157,55 +131,132 @@ export function offTop(scene: any, mobjects: Mobject[]): void {
   if (mobjects.length) setList(scene, scene.mobjects.filter((m: Mobject) => !mobjects.includes(m)));
 }
 
-/**
- * Put back what the scene took apart: a part into the shape it was taken out of, a group that was split where
- * the first of its members is. What comes in is whole. Returns whether `m` is in the scene now.
- */
-export function rejoin(scene: any, m: Mobject): boolean {
-  const rest = restOf(scene), top = (x: Mobject): boolean => scene.mobjects.includes(x);
-  if (rest.hidden.size) {
-    // What was brought to the front stays there, and is not drawn in its shape too.
-    unhide(scene, familyOf(m), (part) => !top(part));
-    if (!top(m) && unhide(scene, [...shown(scene)], (part) => part === m)) {
-      offTop(scene, shownFamily(scene, m).filter((part) => part !== m));
-      (rest.back ??= new WeakSet()).add(m);
-      return true;
+/** Whether the mobject shows something besides its members, or changes how they are drawn. Such a one is not split. */
+const isMoreThanItsMembers = (m: any): boolean =>
+  !!(m.points?.length || m.effects?.length || m._isCompositeGroup || m._fixedInFrame || m._fixedOrientation || m._isZoomedDisplay);
+
+/** `m` comes in, so it is whole: 4 and 5 of the rule. Shapes that are `there`, drawn before anything was moved for it, stay as they are. */
+function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): void {
+  const rest = restOf(scene);
+  if (!rest.any) return;
+  const drawn = there ?? shown(scene), front: Mobject[] = scene._foreground ?? [];
+  const visit = (x: Mobject): void => {
+    if (drawn.has(x) && isMoreThanItsMembers(x)) return;
+    const out = rest.out(x);
+    for (const part of x.submobjects ?? []) {
+      // A part that is in the scene on its own goes with its shape, except from the foreground.
+      const own = !!out?.has(part) && scene.mobjects.includes(part);
+      if (own && front.includes(part)) continue;
+      if (own) offTop(scene, [part]);
+      rest.show(x, part);
+      visit(part);
     }
-  }
-  if (top(m) || (rest.back?.has(m) && isPart(scene, m))) return true;
-  if (!rest.split.has(m)) return false;
-  rest.split = new Set([...rest.split].filter((x) => x !== m));
-  const parts = new Set(familyOf(m));
+  };
+  visit(m);
+}
+
+/** Put `m` back into the shapes in the scene that it is out of: 3 of the rule. Returns whether there are any. */
+function backInShape(scene: any, m: Mobject): boolean {
+  const rest = restOf(scene);
+  if (!rest.any) return false;
+  const there = shown(scene), shapes = [...there].filter((shape) => rest.out(shape)?.has(m) && shape.submobjects.includes(m));
+  // It is drawn already, in another group: that is where it is now.
+  if (!shapes.length || there.has(m)) return shapes.length > 0;
+  for (const shape of shapes) rest.show(shape, m);
+  offTop(scene, shownFamily(scene, m).filter((part) => part !== m));
+  rest.set("back", m, true);
+  return true;
+}
+
+/** A group that was split is one again, where the first of its members is. */
+function rejoin(scene: any, m: Mobject): void {
+  const rest = restOf(scene);
+  if (!rest.get("split", m)) return;
+  rest.set("split", m, undefined);
+  const parts = new Set(shownFamily(scene, m));
   const join = (list: Mobject[]): Mobject[] => {
     const at = list.findIndex((x) => parts.has(x));
     return at < 0 ? list : list.flatMap((x, i) => (i === at ? [m] : parts.has(x) ? [] : [x]));
   };
   setList(scene, join(scene.mobjects));
   if (scene._foreground) scene._foreground = join(scene._foreground);
-  return top(m);
 }
 
-/** Whether the mobject shows something besides its members, or changes how they are drawn. Such a one is not split. */
-const isMoreThanItsMembers = (m: any): boolean =>
-  !!(m.points?.length || m.effects?.length || m._isCompositeGroup || m._fixedInFrame || m._fixedOrientation || m._isZoomedDisplay);
+/** Bring `m` in where the scene knows a place for it. Returns whether it is in the scene now. */
+function comeBack(scene: any, m: Mobject, there?: Set<Mobject>): boolean {
+  const top = (): boolean => scene.mobjects.includes(m);
+  makeWhole(scene, m, there);
+  if (top() || backInShape(scene, m) || (restOf(scene).get("back", m) && isPart(scene, m))) return true;
+  rejoin(scene, m);
+  return top();
+}
+
+/** Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top. */
+export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void {
+  if (!comeBack(scene, m, there)) scene.mobjects.push(m);
+}
+
+/** Bring mobjects in at the front or at the back, or without anything else. What is there already moves. */
+export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects: Mobject[]): void {
+  const list = [...new Set(mobjects.filter(Boolean))], rest = restOf(scene);
+  const there = rest.any ? shown(scene) : undefined;
+  for (const m of list) { makeWhole(scene, m, there); rest.set("split", m, undefined); }
+  const tops: Mobject[] = scene.mobjects, front: Mobject[] = scene._foreground ?? [];
+  // A part that is in the scene on its own goes with its shape.
+  const visit = (x: Mobject): void => {
+    for (const part of x.submobjects ?? []) {
+      if (rest.out(x)?.has(part)) {
+        if (!tops.includes(part) || list.includes(part) || front.includes(part)) continue;
+        rest.show(x, part);
+      }
+      visit(part);
+    }
+  };
+  if (rest.any) list.forEach(visit);
+  if (place === "alone") {
+    setList(scene, []);
+    for (const m of list) if (!backInShape(scene, m)) setList(scene, [...scene.mobjects, m]);
+    return;
+  }
+  const taken = new Set(list.flatMap((m) => shownFamily(scene, m)));
+  withdraw(scene, list, new Set(tops.flatMap((m) => shownFamily(scene, m)).filter((m) => !taken.has(m))));
+  setList(scene, place === "front" ? [...scene.mobjects, ...list] : [...list, ...scene.mobjects]);
+}
+
+/** Put `next` where the scene draws `old` first. Returns whether it draws it. */
+export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
+  if (!shown(scene).has(old)) return false;
+  makeWhole(scene, next);
+  const rest = restOf(scene);
+  const swap = (list: Mobject[], shape?: Mobject): boolean => {
+    const i = shape && rest.out(shape)?.has(old) ? -1 : list.indexOf(old);
+    if (i >= 0) {
+      list[i] = next;
+      if (shape) rest.show(shape, next);
+      return true;
+    }
+    return list.some((m) => !(shape && rest.out(shape)?.has(m)) && swap(m.submobjects, m));
+  };
+  return swap(scene.mobjects);
+}
 
 /**
  * Take mobjects out of the scene, wherever they are in it (#527). With a group its
  * members go too, also when they are in the scene on their own. When only a part
  * of a group goes, the others take the place of the group in the scene, and the
  * group itself keeps all its members: CE's `restructure_mobjects()`. A shape with
- * members of its own stays and keeps the part, which is not drawn any more (#534);
- * CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name.
+ * members of its own stays and keeps the part, which is not drawn any more: 1 and 2 of
+ * the rule in core/drawn_parts.ts. CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name.
  */
 export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): void {
   const going = new Set<Mobject>(mobjects.filter(Boolean));
   for (const m of [...going]) for (const part of familyOf(m)) if (!keep?.has(part)) going.add(part);
   if (!going.size) return;
-  const rest = restOf(scene), split = new Set(rest.split);
+  const rest = restOf(scene);
   const loses = (m: Mobject): boolean => familyOf(m).some((part) => going.has(part));
   const hideIn = (shape: Mobject): void => {
     for (const part of shape.submobjects) {
-      if (going.has(part)) hide(rest, shape, part);
+      if (going.has(part)) rest.hide(shape, part);
       else if (loses(part)) hideIn(part);
     }
   };
@@ -215,7 +266,7 @@ export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): 
     if (isMoreThanItsMembers(m)) { hideIn(m); return [m]; }
     const left = m.submobjects.flatMap(without);
     if (left.length === m.submobjects.length && left.every((x, i) => x === m.submobjects[i])) return [m]; // only a shape in it lost a part
-    split.add(m);
+    rest.set("split", m, true);
     return left;
   };
   const list: Mobject[] = scene.mobjects, next: Mobject[] = [];
@@ -229,27 +280,15 @@ export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): 
     const front: Mobject[] = scene._foreground ?? [], place = front.indexOf(m);
     if (moved.length && place >= 0) scene._foreground = [...front.slice(0, place), ...moved, ...front.slice(place + 1)];
   }
-  if (split.size !== rest.split.size) rest.split = split;
   if (changed) setList(scene, next);
   else noteList(scene);
-}
-
-/** Before mobjects of the scene are taken out and put in again. Returns what is called after it: a part that was out before is out again. */
-export function keepOut(scene: any): () => void {
-  const before = copyRest(scene).hidden, there = before.size ? shown(scene) : null;
-  return () => {
-    // One that was on the scene itself went back into its shape, if it is not there any more.
-    for (const [shape, parts] of before) for (const part of parts) {
-      if (!there!.has(part) || scene.mobjects.includes(part)) hide(restOf(scene), shape, part);
-    }
-  };
 }
 
 // --- time that goes back ---------------------------------------------------
 
 /** The scene at one moment, as far as animations change what is in it. */
-interface Picture { list: Mobject[]; front?: Mobject[]; hidden: Hidden; split: ReadonlySet<Mobject> }
-const pictureOf = (scene: any): Picture => ({ list: [...scene.mobjects], ...(scene._foreground ? { front: [...scene._foreground] } : {}), ...copyRest(scene) });
+interface Picture { list: Mobject[]; front?: Mobject[] }
+const pictureOf = (scene: any): Picture => ({ list: [...scene.mobjects], ...(scene._foreground ? { front: [...scene._foreground] } : {}) });
 
 /** The members of the groups that changed, while a change is noted. */
 type Members = Map<Mobject, { before: Mobject[]; after: Mobject[] }>;
@@ -279,24 +318,24 @@ function without(now: Mobject[], before: Mobject[], after: Mobject[]): Mobject[]
 
 /** Do something to what is in the scene. Returns what takes exactly that back, also when the scene has changed since; a second time it does nothing. */
 export function noted(scene: any, fn: () => void): () => void {
-  const before = pictureOf(scene), members: Members = new Map();
+  const before = pictureOf(scene), members: Members = new Map(), rest = restOf(scene), note = rest.note();
+  let changes: Change[] = [];
   noting.push(members);
-  try { fn(); } finally { noting.splice(noting.indexOf(members), 1); }
+  try { fn(); } finally {
+    noting.splice(noting.indexOf(members), 1);
+    changes = rest.close(note);
+  }
   for (const [group, change] of members) change.after = group.submobjects;
   const after = pictureOf(scene);
   return () => {
     for (const [group, change] of members) setMembers(group, without(group.submobjects, change.before, change.after));
     setList(scene, without(scene.mobjects, before.list, after.list));
     if (before.front) scene._foreground = without(scene._foreground, before.front, after.front!);
-    const rest = restOf(scene);
-    for (const shape of new Set([...before.hidden.keys(), ...after.hidden.keys()]) as Set<Mobject>) {
-      const was = before.hidden.get(shape), is = after.hidden.get(shape);
-      if (was === is) continue;
-      unhide(scene, [shape], (part) => !!is?.has(part) && !was?.has(part));
-      for (const part of (was ?? []) as Set<Mobject>) if (!is?.has(part)) hide(rest, shape, part);
-    }
-    if (before.split !== after.split) {
-      rest.split = new Set([...[...rest.split].filter((m) => before.split.has(m) || !after.split.has(m)), ...[...before.split].filter((m) => !after.split.has(m))]);
+    for (const { kind, key, before: was, after: is } of changes) {
+      if (kind !== "hidden") { if (was !== is) rest.set(kind, key, was as true | undefined); continue; }
+      const [old, now] = [new Set(was as ReadonlySet<any>), new Set(is as ReadonlySet<any>)];
+      for (const part of now) if (!old.has(part)) rest.show(key, part);
+      for (const part of old) if (!now.has(part)) rest.hide(key, part);
     }
   };
 }
@@ -334,10 +373,12 @@ function removeAfter(scene: any, anim: any, going: Mobject[], coming: Mobject[])
 export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
   return noted(scene, () => {
     let found = false;
+    const there = shown(scene);
+    if (next !== old) makeWhole(scene, next, there);
     const took = new Set<Mobject>(); // the groups where `next` has the place of `old` now
     const places: Mobject[] = [], wasTop = scene.mobjects.includes(next);
     const own = new Set([...old.getFamily(), ...next.getFamily()]), holdsOld = next.getFamily().includes(old);
-    for (const group of shown(scene)) {
+    for (const group of there) {
       if (own.has(group)) continue;
       const parts = shownParts(scene, group), here = parts.includes(old);
       // Not when `next` holds `old` (then its place is the only one), and not for the same mobject.
@@ -356,14 +397,14 @@ export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
     // A group that is not in the scene itself, while members of it are: they go with it.
     if (top) offTop(scene, [old]);
     else if (!found) withdraw(scene, [old], new Set(next.getFamily()));
-    if (top || !found) scene.add(next);
+    if (top || !found) { comeIn(scene, next, there); scene._restackForeground(); }
     else if (wasTop && old !== next && !holdsOld) offTop(scene, [next]); // it is in the group now
     if (found) for (const group of places) if (!took.has(group)) setMembers(group, group.submobjects.filter((m) => m !== next));
-    unhide(scene, took, (part) => part === next);
+    for (const group of took) restOf(scene).show(group, next);
   });
 }
 
-const shownParts = (scene: any, m: Mobject): Mobject[] => partsDrawn(m, restOf(scene).hidden);
+const shownParts = (scene: any, m: Mobject): Mobject[] => partsDrawn(m, restOf(scene));
 
 /** Whether `m` is in the scene only as part of a group. */
 const isPart = (scene: any, m: Mobject): boolean =>
@@ -404,6 +445,43 @@ function broughtBy(anim: any): Mobject[] {
   return [...own, a.introduced, swapOf(a)?.target].filter(Boolean);
 }
 
+/** By member of a copy that an animation shows: what it is a copy of. */
+const originals = new WeakMap<Mobject, Mobject>();
+
+/** A copy of `m` that an animation brings in on its own. It has the parts of `m` that are drawn when the animation begins. */
+export function copyToShow<T extends Mobject>(m: T): T {
+  const copy = m.copy() as T, from = familyOf(m), to = familyOf(copy);
+  if (from.length === to.length) to.forEach((x, i) => originals.set(x, from[i]));
+  return copy;
+}
+
+/** Say that `m`, made from a copy of {@link copyToShow}, stands for the same original. */
+export function likeCopy<T extends Mobject>(m: T, copy: Mobject): T {
+  const from = familyOf(copy), to = familyOf(m);
+  if (from.length === to.length) to.forEach((x, i) => { const o = originals.get(from[i]); if (o) originals.set(x, o); });
+  return m;
+}
+
+function likeOriginals(scene: any, anims: any[]): void {
+  const rest = restOf(scene);
+  if (!rest.any) return;
+  let there: Set<Mobject> | undefined;
+  const clean = (m: Mobject): void => {
+    const shape = originals.get(m), out = shape && rest.out(shape);
+    if (out && (there ??= shown(scene)).has(shape)) {
+      const left = m.submobjects.filter((part) => !out.has(originals.get(part)));
+      if (left.length < m.submobjects.length) setMembers(m, left);
+    }
+    m.submobjects?.forEach(clean);
+  };
+  const visit = (anim: any): void => {
+    const a = inner(anim);
+    if (a?.animations) firstParts(a).forEach(visit);
+    else for (const m of [a?.mobject, a?.target]) if (m?.submobjects) clean(m);
+  };
+  anims.forEach(visit);
+}
+
 /**
  * What a scene does before the animations that it plays begin: as CE's
  * `add_mobjects_from_animations()`, it adds the mobjects that they move and that
@@ -413,18 +491,28 @@ function broughtBy(anim: any): Mobject[] {
  * what separate plays draw; CE adds everything when the `Succession` begins.
  */
 export function addAnimated(scene: any, anims: any[]): void {
+  likeOriginals(scene, anims);
   const moved = [...new Set(anims.flatMap(movedBy))].filter((m) => !scene.mobjects.includes(m));
   if (!moved.length) return;
-  const there = new Set<Mobject>([...shown(scene), ...anims.flatMap(broughtBy).flatMap(familyOf)]);
+  const brought = new Set(anims.flatMap(broughtBy).flatMap(familyOf)), there = new Set<Mobject>([...shown(scene), ...brought]);
   const frame = scene.camera?.frame;
+  // What is drawn now, also when it leaves its place for something that holds it.
+  const { any } = restOf(scene), before = new Set<Mobject>();
   const add = (m: Mobject): void => {
-    if (there.has(m) || m === frame || (m as any)._holdsOnlyAValue) return;
-    if (rejoin(scene, m)) { for (const part of familyOf(m)) there.add(part); return; }
+    // A group that is there can have a part that is out.
+    if ((there.has(m) && isMoreThanItsMembers(m)) || m === frame || (m as any)._holdsOnlyAValue) return;
+    if (there.has(m)) { makeWhole(scene, m); return; }
+    if (any) for (const part of shown(scene)) before.add(part);
+    if (comeBack(scene, m, before)) { for (const part of shownFamily(scene, m)) there.add(part); return; }
+    // One of its members can have left its place to go with it.
+    const now = any ? shown(scene) : there;
+    for (const part of familyOf(m)) if (!now.has(part) && !brought.has(part)) there.delete(part);
     if (familyOf(m).some((part) => there.has(part)) && !m.points.length) { m.submobjects.forEach(add); return; }
     // A shape with members of its own cannot come in without them: they leave their places in the scene, as in CE.
-    offTop(scene, familyOf(m).filter((part) => part !== m));
-    scene.add(m);
-    for (const part of familyOf(m)) there.add(part);
+    offTop(scene, shownFamily(scene, m).filter((part) => part !== m));
+    comeIn(scene, m, before);
+    scene._restackForeground();
+    for (const part of shownFamily(scene, m)) there.add(part);
   };
   moved.forEach(add);
 }
@@ -517,10 +605,10 @@ export class Turn {
     putBack(this.looks);
   }
 
-  /** What it took out, as far as nothing has put it in again. */
+  /** What it took out, as far as nothing has put it, or a part of it, in again. */
   removed(): Mobject[] {
     if (activeSwap(this.anim)?.own) return this.anim.getMobjectsToRemove();
     const there = shown(this.scene);
-    return this.out.filter((m) => !there.has(m));
+    return this.out.filter((m) => !familyOf(m).some((part) => there.has(part)));
   }
 }

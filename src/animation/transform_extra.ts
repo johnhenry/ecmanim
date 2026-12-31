@@ -8,6 +8,7 @@
 
 import { isNamed, numberArg, numberOptions } from "../core/number_arg.ts";
 import { alignFamilies, blendRest } from "./align_families.ts";
+import { copyToShow } from "./hand_over.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
@@ -27,12 +28,12 @@ export { FadeToColor };
 export class TransformFromCopy extends Transform {
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig = {}) {
     // Animate the copy so the original is untouched; the copy is introduced.
-    super((mobject as any).copy(), target, config);
+    super(copyToShow(mobject), target, config);
     this.introducer = true;
     // The animated copy is taken now; an anchored play() retakes it after
     // its hold so the copy starts where the original is when the play starts.
     setRetargetAfterHold(this, () => {
-      this.mobject = (mobject as any).copy();
+      this.mobject = copyToShow(mobject);
     }, { key: [mobject] });
   }
 }

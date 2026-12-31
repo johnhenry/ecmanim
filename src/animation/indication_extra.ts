@@ -5,6 +5,7 @@ import { numberOptions } from "../core/number_arg.ts";
 import { Animation, alphaOf, Create, FadeIn, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup, Succession } from "./composition.ts";
+import { copyToShow } from "./hand_over.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { Wiggle } from "./extra.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
@@ -566,7 +567,7 @@ export class FlashyFadeIn extends AnimationGroup {
     numberOptions("FlashyFadeIn", config, "strokeWidth", "fadeLag", "timeWidth");
     const { strokeWidth = 2, fadeLag = 0, timeWidth = 1, rateFunc: rate = rf.smooth, ...rest } = config;
     if (!(fadeLag >= 0 && fadeLag < 1)) throw new RangeError(`FlashyFadeIn: fadeLag must be at least 0 and less than 1 (got ${fadeLag})`);
-    const outline: any = vmobject.copy();
+    const outline: any = copyToShow(vmobject);
     for (const m of outline.getFamily()) {
       m.fillOpacity = 0;
       if (m.setStroke) { m.strokeWidth = strokeWidth; m.strokeOpacity = 1; }

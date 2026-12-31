@@ -14,6 +14,7 @@
 
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
+import { drawing } from "./core/drawn_parts.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 
@@ -292,7 +293,9 @@ export class Player {
   rerenderCurrentFrame(extra: any[] = []): void {
     if (!this._liveRenderer || !this._lastMobjects) return;
     // `extra` (a Studio diagnostic overlay) is drawn on top, through the same camera, and is not kept.
-    this._liveRenderer.renderScene(extra.length ? [...this._lastMobjects, ...extra] : this._lastMobjects);
+    // Inside drawing(), so that the longer list leaves out what the scene does.
+    const live = this._lastMobjects, renderer = this._liveRenderer;
+    drawing(live, () => renderer.renderScene(extra.length ? [...live, ...extra] : live));
   }
 
   /** The live mobjects of the last recorded frame (what `rerenderCurrentFrame()` draws), or null before a recording. */

@@ -22,7 +22,7 @@ import { warnOnce } from "../core/warn_once.ts";
 import { logMessage } from "../core/log.ts";
 import type { LogLevel } from "../core/log.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { addAnimated, enterScene, hiddenText, keepOut, leaveScene, noteList, rejoin, setList, setRest, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
+import { addAnimated, bringTo, comeIn, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { dropHidden } from "../core/drawn_parts.ts";
 import { config as manimConfig } from "../_config.ts";
@@ -753,7 +753,7 @@ export class Scene {
     await buildNext();
     noteList(this);
     // A shape without one of its parts comes in as a copy that does not have it.
-    const live = [...this.mobjects], again = keepOut(this);
+    const live = [...this.mobjects];
     const after = new Group(...dropHidden(this.mobjects, live.map((m) => (shownFamily(this, m).length < m.getFamily().length ? m.copy() : m))));
     // Swap the live "after" mobjects out for the "before" copies: matched/
     // unmatched-source Transforms/FadeOuts built below animate the "before"
@@ -762,7 +762,7 @@ export class Scene {
     // otherwise snapshot the ALREADY-mutated live state as its own start
     // value and produce no visible motion. Unmatched-target FadeIns
     // introduce the true live (new) mobjects directly.
-    this.remove(...live);
+    const back = noted(this, () => { this.remove(...live); });
     this.add(...before.submobjects);
     this.nextSection(name, config.type, config.skipAnimations ?? false);
     await this.play(new TransformMatchingAuto(before, after, config));
@@ -771,8 +771,7 @@ export class Scene {
     // copies, so any later code holding a reference to the originals still
     // affects what's rendered.
     this.remove(after, ...before.submobjects);
-    this.add(...live);
-    again();
+    back();
     return this;
   }
 
@@ -857,7 +856,7 @@ export class Scene {
 
   add(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !rejoin(this, m)) this.mobjects.push(m);
+      if (m) comeIn(this, m);
     }
     this._restackForeground();
     return this;
@@ -890,8 +889,11 @@ export class Scene {
    *  everything later add()s introduce. */
   addForegroundMobject(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !this._foreground.includes(m)) this._foreground.push(m);
-      if (m && !rejoin(this, m)) this.mobjects.push(m);
+      if (!m) continue;
+      if (!this._foreground.includes(m)) this._foreground.push(m);
+      // One that was taken out of its shape comes in front, not in the shape.
+      if (shown(this).has(m)) comeIn(this, m);
+      else bringTo(this, "front", [m]);
     }
     this._restackForeground();
     return this;
@@ -908,7 +910,8 @@ export class Scene {
   }
 
   private _foreground: Mobject[] = [];
-  private _restackForeground(): void {
+  /** @internal */
+  _restackForeground(): void {
     if (!this._foreground.length) return;
     const fg = this._foreground.filter((m) => this.mobjects.includes(m));
     if (!fg.length) return;
@@ -931,30 +934,20 @@ export class Scene {
 
   /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
   bringToFront(...mobs: (Mobject | Mobject[])[]): this {
-    const list = mobs.flat().filter(Boolean);
-    const again = keepOut(this);
-    this.remove(...list);
-    setList(this, [...this.mobjects, ...new Set(list)]);
-    again();
+    bringTo(this, "front", mobs.flat());
     return this;
   }
 
   /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
   bringToBack(...mobs: (Mobject | Mobject[])[]): this {
-    const list = [...new Set(mobs.flat().filter(Boolean))];
-    const again = keepOut(this);
-    this.remove(...list);
-    setList(this, [...list, ...this.mobjects]);
-    again();
+    bringTo(this, "back", mobs.flat());
     return this;
   }
 
   /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
   removeAllExcept(...mobs: (Mobject | Mobject[])[]): this {
-    const again = keepOut(this);
-    this.mobjects = [];
-    this.add(...mobs);
-    again();
+    bringTo(this, "alone", mobs.flat());
+    this._restackForeground();
     return this;
   }
 
@@ -965,12 +958,7 @@ export class Scene {
    * `oldMobject` is not in the scene. Neither mobject is moved or restyled.
    */
   replace(oldMobject: Mobject, newMobject: Mobject): this {
-    const swap = (list: Mobject[]): boolean => {
-      const i = list.indexOf(oldMobject);
-      if (i >= 0) { list[i] = newMobject; return true; }
-      return list.some((m) => swap(m.submobjects));
-    };
-    if (!swap(this.mobjects)) throw new Error("replace(): the mobject to replace is not in the scene");
+    if (!putInPlace(this, oldMobject, newMobject)) throw new Error("replace(): the mobject to replace is not in the scene");
     const fg = this._foreground.indexOf(oldMobject);
     if (fg >= 0) this._foreground[fg] = newMobject;
     return this;
@@ -990,7 +978,6 @@ export class Scene {
 
   clear(): this {
     setList(this, []);
-    setRest(this, { hidden: new Map(), split: new Set() });
     return this;
   }
 
@@ -1058,7 +1045,7 @@ export class Scene {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
     st._restoreMobjects();
-    setRest(this, st._rest);
+    restOf(this).recall(st._rest);
     setList(this, [...st._order]);
     this._foreground = [...st._foreground];
     st._restoreCamera(this.camera);
