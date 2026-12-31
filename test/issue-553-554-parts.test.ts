@@ -120,6 +120,13 @@ test("a shape that comes in, and one that is taken up again later in a Successio
   one.add(b);
   await one.play(new Transform(crate, target));
   assert.deepEqual([drawn(one).includes(a), drawn(one).includes(b), ...look(b)], [true, false, ...FULL]);
+  // Moved, it comes in whole too.
+  one.remove(crate);
+  one.add(crate.submobjects[0]);
+  one.remove(b);
+  one.add(b);
+  await one.play(crate.animate.shift([1, 0, 0]));
+  assert.deepEqual([drawn(one).includes(a), drawn(one).includes(b), ...look(b)], [true, true, ...FULL]);
 
   // The card fades out with the box, comes in again, and its note is transparent then, as the last target has none.
   const two: any = new Scene({ fps: 4 }), note = box(0, 0.3), card = box().add(note), shape = box(0, 2).add(card), plain = () => new Transform(card, box());

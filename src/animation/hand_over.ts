@@ -507,6 +507,14 @@ function comeWithTarget(scene: any, anims: any[]): void {
     const there = shown(scene), swap = !!activeSwap(a), grow = !!aligned && isVectorFamily(a.mobject) && isVectorFamily(target);
     let outNow: Set<object> | undefined; // what is out when it begins
     const isOutNow = (m: object): boolean => (outNow ??= new Set([...there].flatMap((shape) => [...rest.out(shape) ?? []]))).has(m);
+    /** Shapes that are not there, and the groups in them: they come in whole, so nothing is out of them. */
+    const fresh = new Set<Mobject>();
+    const findFresh = (x: Mobject, inFresh: boolean): void => {
+      const is = x.points.length ? !there.has(x) : inFresh;
+      if (is) fresh.add(x);
+      for (const part of x.submobjects) findFresh(part, is);
+    };
+    findFresh(a.mobject, false);
     /** Whether the target draws `to`, a part of `y`. `gone`: it does not draw `y`. */
     const draws = (y: Mobject, to: Mobject, gone: boolean): boolean => {
       if (gone || (there.has(y) && rest.out(y)?.has(to))) return false;
@@ -516,7 +524,7 @@ function comeWithTarget(scene: any, anims: any[]): void {
       if (!from) return true;
       // Out of the shape that `y` was made from. The part can be in another shape as well. After `become()` in `.animate` it is a part of something else.
       const shape = madeFrom(y) as Mobject | undefined;
-      return !(shape?.submobjects.includes(from as Mobject) ? there.has(shape) && rest.out(shape)?.has(from) : isOutNow(from));
+      return !(shape?.submobjects.includes(from as Mobject) ? there.has(shape) && !fresh.has(shape) && rest.out(shape)?.has(from) : isOutNow(from));
     };
     /** The parts that the target has and does not draw. */
     const away = new Set<Mobject>();
@@ -528,16 +536,15 @@ function comeWithTarget(scene: any, anims: any[]): void {
     if (target !== a.mobject) collect(target, false);
     if (!away.size && !hasOut(rest, a.mobject)) return;
     let some = false;
-    /** `whole`: `x` itself comes in, so its parts do. `fresh`: it is a shape that is not there, or a group in one, which comes in whole. */
-    const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean, fresh = false): void => {
+    /** `whole`: `x` itself comes in, so its parts do. */
+    const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean): void => {
       if (x === y) return;
-      if (x.points.length) fresh = !whole && !there.has(x);
-      const out = whole || (there.has(x) && !fresh) ? rest.out(x) : undefined, came = new Set<Mobject>();
+      const out = whole || (there.has(x) && !fresh.has(x)) ? rest.out(x) : undefined, came = new Set<Mobject>();
       for (const [part, to] of counterparts(x, y, grow)) {
         // Made from the shape itself, which has lost a member since: their places do not fit any more.
         const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
-        if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes, fresh); continue; }
+        if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes); continue; }
         if (came.has(part)) continue; // the same mobject twice in one shape
         if (!comes) {
           // Out of both: it is not seen, and takes the look of its counterpart.
