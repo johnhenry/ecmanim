@@ -181,7 +181,8 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - `n.fontSize = 1.2` resizes it about the edge `setValue()` keeps in place
   (`edgeToFix`, default left). The value is the size last given; `scale()` does
   not change it. A negative or non-finite size throws a `RangeError`.
-- `n.getTex()` returns the number as displayed (`"+1,234.50 kg"`), as in ManimGL.
+- `n.getTex()` returns the number as displayed (`"+1,234.50 kg"`), as in ManimGL. A negative
+  number is drawn with a real minus sign (U+2212), where the font has one; the string has a "-".
   `DecimalNumber` and `Integer` have it too.
 - `play(n.animate.setValue(100))` morphs the digits and ends on 100. Digits are
   paired from the left; where one number has more, the extra ones fade in or
