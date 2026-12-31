@@ -240,6 +240,38 @@ test("GifEncoder: valid GIF89a, frame count + delays parsed back", async () => {
   assert.deepEqual(delays, [50, 200, 50]);
 });
 
+test("GifEncoder: a pixel is opaque in its own colour from 50 % alpha up, or clear, and no frame shows through the next", async () => {
+  const w = 4, h = 2;
+  /** Left half of one colour and alpha, right half clear. */
+  const half = (r: number, g: number, b: number, a: number) => {
+    const f = frame(w, h, 0, 0, 0);
+    for (let i = 0; i < w * h; i++) f.set(i % w < 2 ? [r, g, b, a] : [0, 0, 0, 0], i * 4);
+    return f;
+  };
+  const make = async (...frames: any[]) => {
+    const enc = await GifEncoder.create({ width: w, height: h, fps: 10 });
+    for (const f of frames) enc.addFrame(f);
+    assert.equal(enc.frameCount, frames.length);
+    return enc.finish();
+  };
+  /** Of each frame: what happens to it when it is over, whether it has a clear entry, and which. */
+  const controls = (bytes: Uint8Array) => {
+    const out: number[][] = [];
+    for (let i = 0; i < bytes.length - 8; i++) if (bytes[i] === 0x21 && bytes[i + 1] === 0xf9 && bytes[i + 2] === 4) out.push([bytes[i + 3] >> 2 & 7, bytes[i + 3] & 1, bytes[i + 6]]);
+    return out;
+  };
+  const opaque = frame(w, h, 0, 0, 255);
+  const bytes = await make(half(255, 137, 0, 128), opaque, half(255, 137, 0, 127), opaque, opaque);
+  assert.deepEqual(controls(bytes), [[2, 1, 1], [2, 0, 0], [2, 1, 0], [0, 0, 0], [0, 0, 0]]);
+  // gifenc counts colours in steps, so the entry is near the colour, not half of it.
+  const [r, g, b] = bytes.subarray(13, 16);
+  assert.ok(r > 245 && Math.abs(g - 137) < 8 && b < 10, `${[r, g, b]}`);
+  // Two colours at most: one, and the clear one.
+  const small = await GifEncoder.create({ width: w, height: h, fps: 10, maxColors: 2 });
+  small.addFrame(half(255, 0, 0, 255));
+  assert.ok(small.finish().length > 20);
+});
+
 test("createFrameEncoder dispatches by kind", async () => {
   for (const kind of ["apng", "zip", "gif"] as const) {
     const enc = await createFrameEncoder(kind, { width: 2, height: 2, fps: 10 });
