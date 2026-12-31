@@ -806,7 +806,6 @@ async function renderPrepared(
     if (verbose) console.log(`✓ Drew ${frames} frames @ ${fps}fps, wrote nothing (dry run)`);
     return { output: outPath, frames, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, dryRun: true };
   }
-  const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
 
   // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
   const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
@@ -844,6 +843,8 @@ async function renderPrepared(
       if (verbose) console.log(`✓ Saved SVG -> ${svgPath}`);
       return { output: svgPath, frames: 1, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, lastFrame: true };
     }
+    // Read here, for a sequence of files only: an mp4 does not need the value of the config.
+    const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
     const frameDir = outPath.replace(/\.[^.]+$/, "") + "_svg";
     mkdirSync(frameDir, { recursive: true });
     let frameIndex = 0, emitted = 0;
@@ -874,6 +875,7 @@ async function renderPrepared(
 
   // --- png-sequence: write numbered PNGs to a directory. ---
   if (format === "png-sequence") {
+    const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
     const frameDir = outPath.replace(/\.[^.]+$/, "") + "_frames";
     mkdirSync(frameDir, { recursive: true });
     let frameIndex = 0;
