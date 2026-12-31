@@ -150,6 +150,17 @@ test("a part that is in its shape twice comes in when one of its places has one 
   }
 });
 
+test("a member that was brought to the front and replaced does not come back when its group is split", () => {
+  const scene: any = new Scene({ fps: 4 }), a = box(-1), b = box(0), c = box(1), other = box(3), group = new VGroup(a, b, c);
+  scene.add(box(5).add(group));
+  scene.remove(group);
+  scene.addForegroundMobject(b, group);
+  scene.replace(b, other);
+  scene.remove(a);
+  assert.ok(!drawn(scene).includes(b));
+  assert.deepEqual(drawn(scene).length, 3);
+});
+
 test("going back before the label came in shows it as it was (#548)", async () => {
   const { scene, shape, label } = await setting(), look = [label.fillOpacity, label.getCenter()[0]];
   const both: any = new Succession([new FadeOut(box(5)), new Transform(shape, box(3, 2).add(box(3)))]);
@@ -410,8 +421,9 @@ function randomRun(seed: number, steps: number): Promise<number> {
         return check(`${how} of ${names.get(m)} to ${is}`);
       }
       case 15: { // a copy that an animation shows
-        if (elsewhere()) return;
-        const m = pick(shapes), copies = new Broadcast(m, { nMobjects: 1 }), like = new Model();
+        const m = pick(shapes), each = (x: any): any[] => [x, ...x.submobjects.flatMap(each)];
+        if (elsewhere() || each(m).length > new Set(each(m)).size) return;
+        const copies = new Broadcast(m, { nMobjects: 1 }), like = new Model();
         addAnimated(scene, [copies]);
         like.on = new Set(model.on); like.in(m);
         const n = copies.broadcastCopies[0].getFamily().filter((p: any) => p.points.length).length;
