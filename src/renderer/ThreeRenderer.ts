@@ -91,6 +91,8 @@ export class ThreeRenderer {
     const see = backgroundAlpha(this.background);
     this._clear = see < 1 && opts.alpha !== false;
     this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true, ...(this._clear ? { alpha: true } : {}) });
+    // The other half of "straight through": by default the materials convert to sRGB on the way to the canvas.
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace ?? "srgb-linear";
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
 
@@ -111,14 +113,16 @@ export class ThreeRenderer {
   }
 
   // Add a directional + ambient light matching the CPU shading light direction,
-  // used when `lit` is enabled and fills render with MeshStandardMaterial.
+  // used when `lit` is enabled and fills render with MeshStandardMaterial. A
+  // surface that faces the light has its own colour: three divides by PI, and
+  // the two add up to PI.
   _addLights(): void {
     const { THREE } = this;
-    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+    const dir = new THREE.DirectionalLight(0xffffff, 0.74 * Math.PI);
     // Light points toward the origin from the LIGHT_DIR side.
     dir.position.set(LIGHT_DIR[0], LIGHT_DIR[1], LIGHT_DIR[2]);
     this.scene.add(dir);
-    const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.26 * Math.PI);
     this.scene.add(ambient);
     this._defaultLights = [dir, ambient];
   }

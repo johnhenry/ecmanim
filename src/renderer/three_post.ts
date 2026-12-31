@@ -16,10 +16,11 @@
 // bezier_shader conventions so this module stays out of non-WebGL builds.
 //
 // Color-space note: ThreeRenderer sets THREE.ColorManagement.enabled = false
-// so GPU output matches the CPU renderer byte-for-byte-ish. three's
-// OutputPass applies sRGB conversion + tone mapping and would break that
-// parity -- it is therefore OPT-IN (config.output), default off, and render
-// targets are left in the default color space.
+// and draws to the canvas without the conversion to sRGB, so GPU output matches
+// the CPU renderer byte-for-byte-ish. three's OutputPass applies sRGB
+// conversion + tone mapping and would break that parity -- it is therefore
+// OPT-IN (config.output), default off, and render targets are left in the
+// default color space.
 
 export interface PostProcessingConfig {
   /** UnrealBloomPass. Threshold applies to the raw 0..1 channel values you
@@ -161,6 +162,19 @@ export async function loadPostModules(config: PostProcessingConfig, clear = fals
   }
 }
 
+/** An OutputPass converts to the color space of the renderer, which is linear here: make it sRGB while the pass runs. */
+function toSRGB(THREE: any, pass: any): any {
+  const render = pass.render;
+  if (typeof render === "function") {
+    pass.render = (renderer: any, ...rest: any[]) => {
+      const space = renderer.outputColorSpace;
+      renderer.outputColorSpace = THREE.SRGBColorSpace ?? "srgb";
+      try { render.call(pass, renderer, ...rest); } finally { renderer.outputColorSpace = space; }
+    };
+  }
+  return pass;
+}
+
 /** Wire an EffectComposer from already-loaded (or fake) modules. Pure and
  *  synchronous -- everything async (module/LUT loading) happened in
  *  loadPostModules. Pass order: RenderPass, bloom, custom shader passes,
@@ -243,7 +257,7 @@ export function buildComposer(
   }
 
   if (config.smaa && modules.SMAAPass) add(new modules.SMAAPass());
-  if (config.output && modules.OutputPass) addMapping(new modules.OutputPass());
+  if (config.output && modules.OutputPass) addMapping(toSRGB(THREE, new modules.OutputPass()));
 
   // Without the material of the bloom pass, a pass after it hands on the alpha. It leaves out the sRGB step.
   if (clear && bloom && !bloomKeepsAlpha(THREE, bloom) && passes.at(-1) === bloom && modules.ShaderPass) add(new modules.ShaderPass(alphaShader(COPY)));

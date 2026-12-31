@@ -526,6 +526,10 @@ await play(async (scene) => {
 | CanvasRenderer (2D and 3D) | nothing, warns once per light; 3D shading follows the camera's `lightSource` |
 | SVGRenderer | nothing, no warning |
 
+Without light mobjects a surface that faces the default light has its own colour, and one
+that faces away about a quarter of it. The intensity of a light mobject is that of three: a
+`SunLight` needs about 3 (π) for the full colour.
+
 `lit` shades on top of the colours the geometry already has, and surfaces bake
 their CPU shading into those colours, so a lit surface is darker on its far side
 than its material alone would make it. Shadows, HDR environments, SSAO and AgX
@@ -557,8 +561,12 @@ postProcessing: {
 GLSL source references them. Extra uniforms use three's `{ value }`
 convention. See `examples/post-processing.ts` for a working scanline pass.
 
-**Color-space note**: ecmanim disables `THREE.ColorManagement` so GPU output
-matches the CPU renderer. three's `OutputPass` applies sRGB conversion + tone
+**Color-space note**: ecmanim disables `THREE.ColorManagement` and draws to the
+canvas without a conversion to sRGB, so a color looks the same as in the CPU
+renderer, with post-processing and without. (Before 1.0 it was lighter without:
+`#58C4DD` came out as `#9FE3EF`. For that picture set
+`threeRenderer.renderer.outputColorSpace = THREE.SRGBColorSpace`, or pass
+`postProcessing: { output: true }`.) three's `OutputPass` applies sRGB conversion + tone
 mapping, which would break that parity -- it is therefore opt-in
 (`output: true`) rather than appended automatically. Bloom's `threshold`
 consequently applies to the raw 0..1 channel values you set on mobjects.
