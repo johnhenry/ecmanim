@@ -70,11 +70,11 @@ export class ArcBetweenPoints extends Arc {
     this.radius = radius ?? V.distance(this.getArcCenter(), this.getStart());
   }
 
-  getStart(): number[] {
+  _shaftStart(): number[] {
     return this.points[0] ?? [0, 0, 0];
   }
 
-  getEnd(): number[] {
+  _shaftEnd(): number[] {
     return this.points[this.points.length - 1] ?? [0, 0, 0];
   }
 

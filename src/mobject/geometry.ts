@@ -11,6 +11,11 @@ import { arcBezierPoints } from "../core/math/bezier.ts";
 import { RED, WHITE } from "../core/color.ts";
 import { ArrowTriangleFilledTip } from "./tips.ts";
 import type { ArrowTip } from "./tips.ts";
+import { TipableVMobject, placeTip } from "./tipable.ts";
+import type { AddTipOptions } from "./tipable.ts";
+
+export { TipableVMobject, placeTip };
+export type { AddTipOptions };
 
 export interface ArcConfig extends VMobjectConfig {
   radius?: number;
@@ -25,7 +30,7 @@ export interface ArcConfig extends VMobjectConfig {
   point?: number[];
 }
 
-export class Arc extends VMobject {
+export class Arc extends TipableVMobject {
   radius: number;
   startAngle: number;
   angle: number;
@@ -219,7 +224,7 @@ export interface LineConfig extends VMobjectConfig {
   pathArc?: number;
 }
 
-export class Line extends VMobject {
+export class Line extends TipableVMobject {
   start: number[];
   end: number[];
   pathArc: number;
@@ -261,14 +266,14 @@ export class Line extends VMobject {
   }
 
   /** manim `Line._account_for_buff`. */
-  private _accountForBuff(buff: number): void {
+  protected _accountForBuff(buff: number): void {
     if (!(buff > 0)) return;
     const length = this.pathArc ? this.getArcLength() : V.distance(this.points[0], this.points[this.points.length - 1]);
     if (length >= 2 * buff) this.pointwiseBecomePartial(this, buff / length, 1 - buff / length);
   }
 
-  getStart() { return this.points[0]; }
-  getEnd() { return this.points[this.points.length - 1]; }
+  _shaftStart(): number[] { return this.points[0]; }
+  _shaftEnd(): number[] { return this.points[this.points.length - 1]; }
   getLength() { return V.distance(this.getStart(), this.getEnd()); }
   getAngle() { return V.angleOf(V.sub(this.getEnd(), this.getStart())); }
   /** manim parity (get_unit_vector): normalized direction start -> end. */
@@ -337,39 +342,47 @@ export class Line extends VMobject {
       const cut = V.scale(direction, buff);
       ends = [V.add(this.start, cut), V.sub(this.end, cut)];
     }
-    const { points, subpathStarts, _straightPath } = this;
-    this.putStartAndEndOn(ends[0], ends[1]); // moves the tips of an arrow too
-    if (pathArc) Object.assign(this, { points, subpathStarts, _straightPath });
-    return this;
-  }
-
-  putStartAndEndOn(start: number[], end: number[]): this {
-    this.setPointsAsCorners([start, end]);
-    return this;
+    return this.putStartAndEndOn(ends[0], ends[1]); // moves the tips of an arrow too
   }
 
   /**
-   * Move the ends of the drawn shaft, leaving everything else (tips) alone. A
-   * straight shaft is laid again between the two points; a curved one keeps its
-   * shape and is turned and scaled to fit (CE `put_start_and_end_on`).
+   * CE `put_start_and_end_on(start, end)`: lay the line again between two
+   * points. One built with `pathArc` keeps its curve, turned and scaled to fit.
+   * Tips move along at their own size, their points on the two ends. Other
+   * parts, such as labels, stay where they are.
    */
-  protected _setShaftEnds(start: number[], end: number[]): void {
+  putStartAndEndOn(start: number[], end: number[]): this {
+    if (!this.pathArc && !this._straightPath) this.setPointsAsCorners([start, end]);
+    this._layWithTips(start, end);
+    return this;
+  }
+
+  _setShaftEnds(start: number[], end: number[]): void {
     const from = this.points[0], to = this.points[this.points.length - 1];
     const chord = V.sub(to, from), target = V.sub(end, start);
-    if (this._straightPath || V.length(chord) < 1e-9 || V.length(target) < 1e-9) {
-      this.setPointsAsCorners([start, end]);
-      return;
+    const flat = V.length(chord) < 1e-9;
+    if (V.length(target) >= 1e-9 && this.pathArc && flat) this._bend(start, end, this.pathArc); // it had no length, so no curve
+    else if (V.length(target) < 1e-9 || flat || this._straightPath) this.setPointsAsCorners([start, end]);
+    else if (Math.abs(chord[2] ?? 0) > 1e-9 || Math.abs(target[2] ?? 0) > 1e-9) super._setShaftEnds(start, end);
+    else {
+      const k = V.length(target) / V.length(chord);
+      const turn = V.angleOf(target) - V.angleOf(chord);
+      this.points = this.points.map((p) => V.add(start, V.rotateVector(V.scale(V.sub(p, from), k), turn, V.OUT)));
     }
-    const k = V.length(target) / V.length(chord);
-    const turn = V.angleOf(target) - V.angleOf(chord);
-    this.points = this.points.map((p) => V.add(start, V.rotateVector(V.scale(V.sub(p, from), k), turn, V.OUT)));
   }
 }
 
 const MAX_LINE_DASHES = 100_000;
 
 export interface DashedLineConfig extends LineConfig {
-  /** How many dashes, at most 100,000. Default 15. */
+  /**
+   * How long a dash is at most (CE `dash_length`), default 0.05. There are
+   * `length / dashLength * dashedRatio` of them, rounded up, and at least 2,
+   * spread so that the first starts and the last ends with the line. Not used
+   * with `numDashes`.
+   */
+  dashLength?: number;
+  /** This many dashes instead, at most 100,000, each with a gap behind it. */
   numDashes?: number;
   dashedRatio?: number;
   dashRatio?: number;
@@ -378,35 +391,56 @@ export interface DashedLineConfig extends LineConfig {
 export class DashedLine extends Line {
   numDashes: number;
   dashedRatio: number;
+  /** CE `dash_length`: the dashes were counted from this. Undefined when `numDashes` was given. */
+  dashLength?: number;
   _dashed: boolean;
 
   constructor(start: number[] | LineConfig, end: number[], config: DashedLineConfig = {}) {
     super(start, end, config);
-    this.numDashes = config.numDashes ?? 15;
     this.dashedRatio = config.dashedRatio ?? config.dashRatio ?? 0.5;
+    if (config.numDashes == null) {
+      const dashLength = config.dashLength ?? 0.05; // CE DEFAULT_DASH_LENGTH
+      if (!(dashLength > 0)) throw new RangeError(`DashedLine: dashLength must be a number above 0, not ${dashLength}.`);
+      this.dashLength = dashLength;
+      const count = Math.ceil((V.distance(this.start, this.end) / dashLength) * this.dashedRatio);
+      this.numDashes = Math.max(2, Math.min(MAX_LINE_DASHES, count || 0));
+    } else this.numDashes = config.numDashes;
     this._dashed = true;
     this._dashify(this.numDashes, this.dashedRatio);
   }
 
   // Rebuild the path as `n` short straight dash subpaths so it actually renders
   // dashed. Each dash covers `ratio/n` of the line; the gaps make up the rest.
+  // Counted from `dashLength`, the last dash ends where the line does, as in
+  // CE. With a given number there is a gap behind the last one.
   _dashify(n: number, ratio: number): this {
     if (n > MAX_LINE_DASHES) throw new RangeError(`DashedLine: numDashes can be at most ${MAX_LINE_DASHES}, not ${n}.`);
     const start = this.start, end = this.end;
     this.points = [];
     this.subpathStarts = [];
     if (n <= 0) return this.setPointsAsCorners([start, end]);
-    const period = 1 / n;
-    const dash = ratio * period;
+    const dash = ratio * (1 / n);
+    const period = this._period(n, ratio);
+    this._straightPath = true;
     for (let i = 0; i < n; i++) {
       const a0 = i * period;
-      const a1 = Math.min(1, a0 + dash);
+      const a1 = this._lastEnd(n, i) ?? Math.min(1, a0 + dash);
       const p0 = V.lerp(start, end, a0);
       const p1 = V.lerp(start, end, a1);
       this.subpathStarts.push(this.points.length);
       this.points.push([...p0], V.lerp(p0, p1, 1 / 3), V.lerp(p0, p1, 2 / 3), [...p1]);
     }
     return this;
+  }
+
+  /** From the start of a dash to that of the next, as a part of the line. */
+  private _period(n: number, ratio: number): number {
+    return this.dashLength != null && n > 1 ? ratio / n + (1 - ratio) / (n - 1) : 1 / n;
+  }
+
+  /** Exactly 1 for the last of the dashes that reach the line's end. */
+  private _lastEnd(n: number, i: number): number | undefined {
+    return this.dashLength != null && n > 1 && i === n - 1 ? 1 : undefined;
   }
 
   // The last point of a dashed path is the end of the last dash, not the
@@ -418,21 +452,21 @@ export class DashedLine extends Line {
   // last dash, which is exact for any affine transform (shift, rotate,
   // scale, stretch) and for interpolating between two dashed lines with the
   // same layout.
-  getStart(): number[] {
+  _shaftStart(): number[] {
     return this._dashEnds()?.[0] ?? this.start;
   }
 
-  getEnd(): number[] {
+  _shaftEnd(): number[] {
     return this._dashEnds()?.[1] ?? this.end;
   }
 
   // CE's DashedLine keeps its dashes under put_start_and_end_on; relaying
   // them between the new ends does the same here. (Line's version would
   // replace the dashes with one solid segment.)
-  putStartAndEndOn(start: number[], end: number[]): this {
+  _setShaftEnds(start: number[], end: number[]): void {
     this.start = [...start];
     this.end = [...end];
-    return this._dashify(this.numDashes, this.dashedRatio);
+    this._dashify(this.numDashes, this.dashedRatio);
   }
 
   /** As on `Line`, with the dashes laid again. `pathArc` does not bend them, as in the constructor. */
@@ -451,7 +485,7 @@ export class DashedLine extends Line {
     // path is its own ends, as for Line.
     if (!(n > 0) || pts.length !== 4 * n) return [first, last];
     // Where `_dashify` put the first and last points for the stored ends.
-    const aLast = Math.min(1, (n - 1) / n + this.dashedRatio / n);
+    const aLast = this._lastEnd(n, n - 1) ?? Math.min(1, (n - 1) / n + this.dashedRatio / n);
     const first0 = this.start, last0 = V.lerp(this.start, this.end, aLast);
     if (samePoint(first, first0) && samePoint(last, last0)) return undefined;
     // The last dash ends a fraction `aLast` of the way along the line.
@@ -464,34 +498,6 @@ export class DashedLine extends Line {
 
 function samePoint(a: number[], b: number[]): boolean {
   return a[0] === b[0] && a[1] === b[1] && (a[2] ?? 0) === (b[2] ?? 0);
-}
-
-/**
- * Turn `tip` (whose sharp point is `tipPoint` and whose back is centred on
- * `base`) to point along `direction` and put its point on `at`, keeping its
- * size. With a zero `direction` it is only moved. Returns false, and does
- * nothing, for a tip without a length: it has no direction to turn and would
- * stay invisible, so the caller builds a new one.
- */
-export function placeTip(tip: VMobject, tipPoint: number[], base: number[], at: number[], direction: number[]): boolean {
-  const from = V.sub(tipPoint, base);
-  if (V.length(from) < 1e-9) return false;
-  if (V.length(direction) > 1e-9) {
-    const a = V.normalize(from), b = V.normalize(direction);
-    const cross = V.cross(a, b);
-    const sin = V.length(cross), cos = V.dot(a, b);
-    if (sin > 1e-12) {
-      tip.rotate(Math.atan2(sin, cos), { axis: V.scale(cross, 1 / sin), aboutPoint: tipPoint });
-    } else if (cos < 0) {
-      // Reversed: turn in the plane of the screen, or about any perpendicular
-      // axis for an arrow along z.
-      const axis = Math.abs(a[2]) < 1 - 1e-9 ? V.OUT : V.UP;
-      const across = V.sub(axis, V.scale(a, V.dot(axis, a)));
-      tip.rotate(Math.PI, { axis: V.normalize(across), aboutPoint: tipPoint });
-    }
-  }
-  tip.shift(V.sub(at, tipPoint));
-  return true;
 }
 
 export interface ArrowConfig extends LineConfig {
@@ -536,43 +542,30 @@ export class Arrow extends Line {
     this.buildTip();
   }
 
-  /** The attached tip, or undefined when it has been removed. */
-  private _attachedTip(): ArrowTip | undefined {
-    return this.tip && this.submobjects.includes(this.tip) ? (this.tip as unknown as ArrowTip) : undefined;
-  }
-
-  /** The end of the arrow: the point of its tip (CE `get_end`). The shaft itself stops at the tip's base. */
-  getEnd(): number[] {
-    const tip = this._attachedTip();
-    return tip && tip.points.length ? tip.getTipPoint() : super.getEnd();
-  }
-
-  /** As `Mobject.become`; `tip` is then the copied tip, so the ends stay right. */
-  become(mobject: Mobject, options: Parameters<VMobject["become"]>[1] = {}): this {
-    const at = mobject.submobjects.indexOf((mobject as Arrow).tip);
-    super.become(mobject, options);
-    if (at >= 0) this.tip = this.submobjects[at] as VMobject;
-    return this;
-  }
-
   /**
    * CE `put_start_and_end_on` on an arrow: it runs exactly from `start` to
    * `end`, the point of its tip, and the shaft stops at the tip's base. The tip
    * keeps its size and `buff` is not applied again (it only shapes a new arrow).
    */
   putStartAndEndOn(start: number[], end: number[]): this {
-    const tip = this._attachedTip();
     super.putStartAndEndOn(start, end);
-    // A tip the caller removed stays removed.
-    if (!tip) return this;
-    if (!placeTip(this.tip, tip.getTipPoint(), tip.getBase(), end, V.sub(end, start))) return this.buildTip();
-    if (V.distance(start, end) > 1e-9) this._setShaftEnds(start, tip.getBase());
-    return this;
+    // An arrow built without a length has a tip without one. A tip the caller removed stays removed.
+    const ends = this._tipEnds(this._tipAt(false));
+    return ends && V.distance(ends.point, ends.base) < 1e-9 ? this.buildTip() : this;
+  }
+
+  addTip(options: AddTipOptions = {}): this {
+    return super.addTip({ ...options, tipShape: options.tipShape ?? this.tipShape ?? undefined });
+  }
+
+  _defaultTipLength(): number {
+    return Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this.getEnd()));
   }
 
   // Trim the shaft by `buff` at each end so the tip does not overshoot.
   private _applyBuff(): void {
     if (this.buff <= 0) return;
+    if (this.pathArc) return this._accountForBuff(this.buff);
     const s = this._origStart;
     const e = this._origEnd;
     const total = V.distance(s, e);
@@ -600,8 +593,8 @@ export class Arrow extends Line {
     // The shaft still stops at the base of the tip it had, also when that was
     // taken off: go back to the full length first.
     const old = this.tip as unknown as ArrowTip | undefined;
-    if (old && old.points.length && V.equals(old.getBase(), super.getEnd(), 1e-6)) {
-      this._setShaftEnds(super.getStart(), old.getTipPoint());
+    if (old && old.points.length && V.equals(old.getBase(), this._shaftEnd(), 1e-6)) {
+      this._setShaftEnds(this._shaftStart(), old.getTipPoint());
     }
     if (this.tip) this.remove(this.tip);
     this.tip = this._layTip() as unknown as VMobject;
@@ -613,13 +606,13 @@ export class Arrow extends Line {
   private _layTip(): ArrowTip {
     const TipClass = this.tipShape ?? ArrowTriangleFilledTip;
     // manim get_default_tip_length: min(tip_length, max_ratio * length).
-    const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(super.getStart(), super.getEnd()));
+    const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this._shaftEnd()));
     const tip: ArrowTip = new TipClass({ tipLength }) as ArrowTip;
     tip.setColor(this.strokeColor);
     tip.fillOpacity = 1;
-    const s = super.getStart();
-    const e = super.getEnd();
-    const dir = V.normalize(V.sub(e, s));
+    const s = this._shaftStart();
+    const e = this._shaftEnd();
+    const dir = V.normalize(this._outward(false)); // along the shaft, also of a curved one
     const angle = V.angleOf(dir);
     tip.rotate(angle - tip.getTipAngle(), { aboutPoint: tip.getTipPoint() });
     tip.shift(V.sub(e, tip.getTipPoint()));

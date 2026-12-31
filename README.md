@@ -474,10 +474,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Scene | `class S(Scene): def construct` | `class S extends Scene { async construct() }` | `await this.play(...)`, `await this.wait(t)` |
 | Play | `self.play(a, b, run_time=2, rate_func=linear, lag_ratio=0.2)` | `await this.play(a, b, { runTime: 2, rateFunc: linear, lagRatio: 0.2 })` | parallel by default; the options are set on every animation given, in place of its own, and a group gets them as a whole, as in CE (its timing keeps its own `lagRatio`). `lagRatio` staggers the submobjects of one animation, each eased by itself, as in CE: for `.animate`, `Transform`, `Create`, `Write`, the fades, `Rotate`, `Indicate`, `Homotopy`, `ShowPassingFlash` and others; `play()` warns where it has no effect (`Rotating`, `Wiggle`, `SpiralIn`, `FadeTransform`). CE's other keywords are not taken |
 | `.animate` | `mob.animate.shift(RIGHT)`, `mob.animate(run_time=2).shift(RIGHT)` | `mob.animate.shift([1,0,0])`, `mob.animate({ runTime: 2 }).shift([1,0,0])` | chainable proxy; options go first and only once (else it throws, as in CE); also `mob.animate(m => m.scale(2))` (0.14.0, #116) |
-| Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`, arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
+| Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`; tips on any line or arc with `addTip`; `DashedLine` counts its dashes from `dashLength` (0.05); arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
 | Tips / arcs | ArrowTip, ArcBetweenPoints, CurvedArrow, Sector, Angle | ✅ same | tips.ts, arcs.ts — Sector/AnnularSector/Angle/RightAngle |
 | Polygrams | Polygram, RegularPolygram, Star, RoundedRectangle | ✅ same | polygram.ts |
-| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines with `{ curves: true }` |
+| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines; `{ curves: false }` for polygons |
 | Layout / style | `arrange`, `next_to(aligned_edge=…)`, `set_fill(family=True)` | ✅ same (0.14.0) | `arrange` recenters; `nextTo` takes `alignedEdge`/`coorMask`; style setters recurse into the family; `add(self)` throws (#115); `setFill(c)`/`setStroke(c)` keep the current opacity, so `new Circle().setFill(RED)` stays unfilled — pass `setFill(RED, 1)` (#123) |
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
@@ -548,8 +548,6 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **3D surfaces have fewer faces by default.** `Sphere` is 36 x 18 (CE: 24 x 12 with Cairo, 101 x 51
   with OpenGL) and `Cylinder` 8 x 36 (CE: 24 x 24). u and v mean the same as in CE; pass `resolution`
   for CE's faces.
-- **Boolean operations return polygons by default.** `{ curves: true }` keeps curves as curves, as
-  CE does. See [docs/manim-helpers.md](docs/manim-helpers.md#boolean-operations-curves).
 - **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no
   planar embedding is computed, so edges can cross) and `"shell"` without
   `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring

@@ -127,11 +127,11 @@ Works on every mobject with points of its own: it is scaled, turned and moved, s
 included, so that its first point is on `start` and its last on `end`. A closed shape is only
 moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have their own:
 
-- `Line` is laid straight between the two points, also when it was built with `pathArc`
-  (CE keeps the curve; use `setPointsByEnds` with `pathArc` for that).
+- `Line` is laid between the two points. One built with `pathArc` keeps its curve, as in CE;
+  for a straight one use `setPointsByEnds(start, end)`. Tips move along at their own size.
 - `Arrow`, `Vector` and `DoubleArrow` put the start and the tip point exactly on the two
   points: the tip moves along at its own size, and `buff` is not applied again.
-- `DashedLine` lays its dashes again.
+- `DashedLine` lays its dashes again, as many as before.
 
 ## Line, Arc and Circle
 
@@ -155,7 +155,22 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 | `surround(mobject, { bufferFactor = 1.2 })` | Goes around the mobject's bounding box: `bufferFactor` times the box's diagonal wide. `buff` adds a length instead, and `stretch: true` makes an ellipse with the box's proportions. |
 | `Circle.fromThreePoints(p1, p2, p3, config)` | The circle through three points. Throws a `RangeError` when they are on one line. |
 
+| Tips, on any `Line` or `Arc` | Does |
+|---|---|
+| `addTip({ tip, tipShape, tipLength, tipWidth, atStart })` | A tip at the end, or at the start with `atStart`, in the stroke's colour and 0.35 long. The whole stays as long as it was: the line stops at the back of the tip. A tip that is already there is replaced (CE adds a second one). |
+| `addBothTips({ tipShape, tipLength, tipWidth })` | One at each end. |
+| `hasTip()`, `hasStartTip()`, `getTip()`, `getTips()` | What there is. `getTip()` throws when there is none. |
+| `popTips()` | Takes the tips off and returns them in a group; the line then runs to where their points were. |
+| `resetEndpointsBasedOnTip(tip, atStart)` | Cuts the line back to the base of a tip you placed yourself. |
+
+With a tip, `getEnd()` and `getStart()` are the point of that tip.
+
+The dashes of a `DashedLine` are `dashLength` long (default 0.05, as in CE), or a little less, so
+a long line has more of them than a short one. `numDashes: 15` gives the look up to 0.28: that many dashes, however
+long the line is.
+
 ```ts
+const curve = new Line(LEFT, RIGHT, { pathArc: PI / 2 }).addTip();
 const link = new Line().setPointsByEnds(boxA, boxB, { buff: 0.1 });
 const ring = new Circle({ color: YELLOW }).surround(formula);
 const mark = new Dot({ point: ring.pointAtAngle(PI / 4) });
@@ -1120,15 +1135,15 @@ await scene.play(label.creationAnim());             // GrowFromCenter + FadeIn
 
 ## Boolean operations: `curves`
 
-`Union`, `Intersection`, `Difference` and `Exclusion` return a polygon with 6
-straight sides per input curve. With `{ curves: true }` as the last argument, the
-outline is made of pieces of the inputs' own curves, as in Manim CE, so it is
-smooth at any size:
+The outline that `Union`, `Intersection`, `Difference` and `Exclusion` return is made
+of pieces of the inputs' own curves, as in Manim CE, so it is smooth at any size. With
+`{ curves: false }` as the last argument it is a polygon with 6 straight sides per input
+curve, as up to 0.28:
 
 ```js
 import { Union, Circle, Square } from "@johnhenry/ecmanim";
 
-const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curves: true, fillOpacity: 1 });
+const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { fillOpacity: 1 });
 ```
 
 - Straight sides stay straight, corners stay sharp, and a curve that is only cut
@@ -1136,7 +1151,7 @@ const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curve
   precision; where curves only touch, or run almost on top of each other, to about
   1/20000 of the shapes' size.
 - An input with several subpaths fills even-odd, as it is drawn: letters keep
-  their holes, and separate parts all count. Without `curves`, separate parts in one
+  their holes, and separate parts all count. With `curves: false`, separate parts in one
   input can be dropped.
 - The number and order of points differ from the polygon's, so a `Transform` between
   the two kinds of result still works but moves differently.
