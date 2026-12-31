@@ -19,7 +19,7 @@ import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { enterScene, leaveScene } from "../animation/hand_over.ts";
+import { addAnimated, enterScene, leaveScene } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
@@ -1151,7 +1151,9 @@ export class Scene {
   }
 
   /**
-   * Play one or more animations in parallel for max(runTime). A plain object as
+   * Play one or more animations in parallel for max(runTime). As in CE, a mobject
+   * that they animate and that is not in the scene is added first, and stays,
+   * unless the animation removes it (`FadeOut`). A plain object as
    * the last argument sets options for this play: `runTime`, `rateFunc` (a
    * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
    * and `until`.
@@ -1218,6 +1220,7 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
+    addAnimated(this, anims);
     for (const a of anims) a._enterScene?.(this);
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
@@ -1578,12 +1581,14 @@ export class Scene {
               task.current = { runTime: Math.max(0, step), elapsed: 0 };
             } else if (step && typeof step.begin === "function") {
               const anim = step._isAnimateBuilder ? step.build() : step;
+              addAnimated(this, [anim]);
               anim._enterScene?.(this);
               anim.begin();
               enterScene(this, anim);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else if (step && step._isAnimateBuilder) {
               const anim = step.build();
+              addAnimated(this, [anim]);
               anim._enterScene?.(this);
               anim.begin();
               enterScene(this, anim);

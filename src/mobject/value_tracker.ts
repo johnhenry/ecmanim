@@ -28,6 +28,11 @@ export class ValueTracker extends Mobject {
     this.points = [[value, 0, 0]];
   }
 
+  /** @internal There is nothing to draw: `play()` does not add it to the scene. */
+  get _holdsOnlyAValue(): boolean {
+    return true;
+  }
+
   getValue(): number {
     return this.points[0][0];
   }

@@ -159,6 +159,43 @@ function comingIn(scene: any, anim: any): Mobject[] {
   return coming.filter((m) => !(sources.includes(m) && isPart(scene, m)));
 }
 
+/** The mobjects the animation moves that nothing in it brings in: those of its parts, without what a swap looks after by itself. */
+function movedBy(anim: any): Mobject[] {
+  const a = inner(anim);
+  if (!a || activeSwap(a)?.own) return [];
+  if (a.animations) return a.animations.flatMap(movedBy);
+  return a.introducer || typeof a.mobject?.getFamily !== "function" ? [] : [a.mobject];
+}
+
+/** What the animation puts in the scene, at its start, in its turn or at its end. */
+function broughtBy(anim: any): Mobject[] {
+  const a = inner(anim);
+  return a ? [...(a.getMobjectsToIntroduce?.() ?? []), a.introduced, ...targetsOf(a), ...partsOf(a).flatMap(broughtBy)].filter(Boolean) : [];
+}
+
+/**
+ * What a scene does before the animations that it plays begin: as CE's
+ * `add_mobjects_from_animations()`, it adds the mobjects that they move and that
+ * are not there yet (#508). Of a group of which some members are there, only the
+ * others come in, so nothing is drawn twice and nothing changes its place.
+ */
+export function addAnimated(scene: any, anims: any[]): void {
+  const moved = [...new Set(anims.flatMap(movedBy))].filter((m) => !scene.mobjects.includes(m));
+  if (!moved.length) return;
+  const family = (m: any): Mobject[] => m.getFamily?.() ?? [m];
+  const there = new Set<Mobject>([...scene.mobjects, ...anims.flatMap(broughtBy)].flatMap(family));
+  const frame = scene.camera?.frame;
+  const add = (m: Mobject): void => {
+    if (there.has(m) || m === frame || (m as any)._holdsOnlyAValue) return;
+    if (family(m).some((part) => there.has(part)) && !m.points.length) { m.submobjects.forEach(add); return; }
+    // A shape with members of its own cannot come in without them: they leave their places in the scene, as in CE.
+    scene.remove(...family(m).filter((part) => part !== m && scene.mobjects.includes(part)));
+    scene.add(m);
+    for (const part of family(m)) there.add(part);
+  };
+  moved.forEach(add);
+}
+
 /** What a scene does after `begin()` of an animation that it plays. */
 export function enterScene(scene: any, anim: any): void {
   for (const m of comingIn(scene, anim)) scene.add(m);
