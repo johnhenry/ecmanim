@@ -8,8 +8,6 @@
 // Converts a Python-manim scene script into TypeScript for ecmanim.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 // Mirrors src/tools/py2ts.ts's Py2TsOptions. Kept as a local shape rather than
 // imported (even type-only) so this file's compile stays fully self-contained
@@ -29,7 +27,7 @@ function nodePath(rel: string): string {
   const resolved = import.meta.url.endsWith(".js")
     ? rel.replace(/^\.\.\/src\//, "../").replace(/\.ts$/, ".js")
     : rel;
-  return pathToFileURL(resolve(new URL(resolved, import.meta.url).pathname)).href;
+  return new URL(resolved, import.meta.url).href;
 }
 
 const { convert } = await import(nodePath("../src/tools/py2ts.ts"));

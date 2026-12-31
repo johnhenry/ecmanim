@@ -222,7 +222,7 @@ function nodePath(rel: string): string {
   const resolved = import.meta.url.endsWith(".js")
     ? rel.replace(/^\.\.\/src\//, "../").replace(/\.ts$/, ".js")
     : rel;
-  return pathToFileURL(resolve(new URL(resolved, import.meta.url).pathname)).href;
+  return new URL(resolved, import.meta.url).href;
 }
 
 function parseResolution(s: string): [number, number] | undefined {
