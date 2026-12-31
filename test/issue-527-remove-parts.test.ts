@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
 import { CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import {
-  AnimationGroup, Camera, Circle, FadeIn, FadeOut, LaggedStart, MathTex, ReplacementTransform, Scene, Square, Succession, Transform, VGroup,
+  AnimationGroup, Camera, Circle, DiagramReveal, FadeIn, FadeOut, LaggedStart, MathTex, ReplacementTransform, Scene, Square, Succession, Transform, VGroup, initMathTex,
 } from "../src/index.ts";
 
 const COLORS = { red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255] } as const;
@@ -95,6 +95,7 @@ test("time that goes back puts the group back", () => {
 });
 
 test("a part of a formula", async () => {
+  await initMathTex();
   const eq: any = new MathTex("a", "+", "b"), s = new Scene({ fps: 10 });
   s.add(eq);
   const [part] = eq.submobjects;
@@ -102,4 +103,11 @@ test("a part of a formula", async () => {
   const family = new Set(s.mobjects.flatMap((m: any) => m.getFamily()));
   assert.ok(part.getFamily().every((m: any) => !family.has(m)));
   assert.ok(eq.submobjects.slice(1).every((m: any) => family.has(m)));
+});
+
+test("a DiagramReveal in a Succession leaves the whole diagram in the scene", async () => {
+  const [a, b] = [new Square(), new Circle()], diagram = new VGroup(a, b), s = new Scene({ fps: 10 });
+  await s.play(new Succession([new DiagramReveal(diagram as any, [new FadeIn(a), new FadeIn(b)]), new FadeIn(new Square())]));
+  assert.ok(s.mobjects.includes(diagram));
+  assert.ok(!s.mobjects.includes(a) && !s.mobjects.includes(b));
 });

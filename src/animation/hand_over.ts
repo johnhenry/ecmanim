@@ -187,15 +187,20 @@ export function rejoin(scene: any, m: Mobject): boolean {
   return scene.mobjects.includes(m);
 }
 
-/** What an animation with a swap takes out besides its source: tokens and glyphs that are parts of the source, which stays whole. */
-function looseIn(anim: any): Set<Mobject> {
-  return new Set(swapsIn(anim).flatMap(({ anim: a, swap }) => (a.getMobjectsToRemove?.() ?? []).filter((m: Mobject) => m !== swap.source)));
+/**
+ * What an animation with a swap takes out besides its source: tokens and glyphs that are parts of the source,
+ * which stays whole. And the parts that a DiagramReveal brings in one by one, of a diagram that is there at its end.
+ */
+function looseIn(anim: any): Mobject[] {
+  const a = inner(anim), swap = swapOf(a);
+  if (!swap && !a?.introduced) return partsOf(a).flatMap(looseIn);
+  return (a.getMobjectsToRemove?.() ?? []).filter((m: Mobject) => m !== swap?.source);
 }
 
 /** Take out what an animation removes at its end, but not what it brings in. Returns what puts it back. */
 function removeAfter(scene: any, anim: any, going: Mobject[], coming: Mobject[]): () => void {
   if (!going.length) return () => {};
-  const loose = looseIn(anim), alone = going.filter((m) => loose.has(m) && scene.mobjects.includes(m));
+  const loose = new Set(looseIn(anim)), alone = going.filter((m) => loose.has(m) && scene.mobjects.includes(m));
   offTop(scene, alone);
   const back = withdraw(scene, going.filter((m) => !loose.has(m)), new Set(coming.flatMap(familyOf)));
   for (const m of going) goneFrom(scene).add(m);
@@ -231,7 +236,7 @@ export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
     took.add(group);
   }
   goneFrom(scene).add(old);
-  goneFrom(scene).delete(next);
+  for (const part of familyOf(next)) goneFrom(scene).delete(part);
   const top = scene.mobjects.includes(old);
   // A group that is not in the scene itself, while members of it are: they go with it.
   const back = found || top ? null : withdraw(scene, [old], new Set(next.getFamily()));
@@ -381,6 +386,10 @@ export class Turn {
     putIn(scene, coming);
     this.out = going;
     this.take(going, []);
+    if (anim.introduced && !scene.mobjects.includes(anim.introduced)) {
+      this.added.push(anim.introduced);
+      putIn(scene, [anim.introduced]);
+    }
   }
 
   private take(going: Mobject[], coming: Mobject[]): void {
