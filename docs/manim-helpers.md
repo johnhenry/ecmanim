@@ -1335,7 +1335,8 @@ moves with the camera, and it stays turned to the viewer. It sets the flag of
 `ThreeDScene.addFixedOrientationMobjects()`; `unfixOrientation()` and
 `isFixedOrientation()` go with it. A group, such as a formula, is placed as one,
 by the centre of the outermost mobject with the flag, and keeps its shape. A mobject with both flags is drawn as fixed
-in the frame.
+in the frame. A highlight about one glyph of such a label, or about a part of a mobject that is fixed in the frame
+(`Circumscribe`, `Flash`, `FocusOn` and the like), is placed as the label is.
 
 ## Scene z-order and mobject accessors
 
