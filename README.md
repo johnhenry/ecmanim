@@ -535,6 +535,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`Write` is `Create`-based, not `DrawBorderThenFill`-based.** It reproduces CE's border-then-fill
   look and length-based defaults, but `Write` still extends `Create` (so `instanceof Create` holds),
   and raster `Text` reveals as a typewriter rather than tracing glyph outlines.
+- **`play()` adds what it animates, in a `Succession` at its turn.** A mobject that is not in the scene
+  comes in when `play()` begins, as in CE. In a `Succession` it comes in when its own animation begins,
+  as with separate `play()` calls; CE adds all of them at the start.
 - **Arrow tips are flat in the XY plane.** `Arrow` and `DoubleArrow` match CE's `buff`, tip sizes and
   shafts that stop at the tip's base, but an `Arrow` that leaves the XY plane keeps its shaft running to
   the tip's point (use `Arrow3D` there). `CurvedArrow` shafts also still run to the point.
