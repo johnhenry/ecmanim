@@ -479,7 +479,33 @@ const fading = new WeakMap<object, Set<any>>();
 function fadeAway(anim: object, target: any, copy: any): void {
   const away = fading.get(anim), members = away && copy.getFamily();
   fading.delete(anim);
-  if (members) target.getFamily().forEach((m: any, i: number) => { if (members[i] && away!.has(m)) invisible(members[i]); });
+  gone.delete(anim);
+  if (!members) return;
+  const looks = new Map<any, any>();
+  target.getFamily().forEach((m: any, i: number) => {
+    if (!members[i] || !away!.has(m)) return;
+    looks.set(members[i], Object.fromEntries(OPACITIES.filter((key) => key in m).map((key) => [key, m[key]])));
+    invisible(members[i]);
+  });
+  gone.set(anim, looks);
+}
+const OPACITIES = ["opacity", "fillOpacity", "strokeOpacity", "backgroundStrokeOpacity"];
+/** By animation: the members of `targetCopy` that were made invisible, and how opaque they were. */
+const gone = new WeakMap<object, Map<any, any>>();
+/** @internal A part that has faded out as the target does not draw it, and the opacities of the target there. */
+export type Faded = { part: Mobject; look: Record<string, unknown> };
+function fadedParts(anim: any): Faded[] {
+  const looks = gone.get(anim), found: Faded[] = [];
+  const visit = (m: any, t: any): void => m.submobjects.forEach((part: any, i: number) => {
+    const to = t.submobjects[i];
+    if (!to) return;
+    // A rate function that ends at the start, as thereAndBack, leaves it as it was.
+    if (looks!.has(to) && OPACITIES.every((key) => !(key in to) || to[key] !== 0 || Math.abs(part[key]) < 1e-9)) found.push({ part, look: looks!.get(to) });
+    visit(part, to);
+  });
+  if (looks?.size) visit(anim.mobject, anim.targetCopy);
+  gone.delete(anim); // once: in a Succession another animation can have moved them when the whole is over
+  return found;
 }
 /** The targets that an ApplyMethod has made for hand_over.ts just before it begins. */
 const made = new WeakMap<object, any>();
@@ -509,6 +535,8 @@ export class Transform extends Animation {
 
   /** @internal What the mobject turns into, before `begin()`. */
   _becomes(): Becomes { return { target: this.target, aligned: true, change: (away) => { this._aligned = true; fading.set(this, away); } }; }
+  /** @internal */
+  _takeFaded(): Faded[] { return fadedParts(this); }
 
   setup(): void {
     // Align point counts so interpolation is well defined.
@@ -1026,6 +1054,8 @@ export class ApplyMethod extends Animation {
     made.set(this, target);
     return { target, change: (away) => { this._changes = true; fading.set(this, away); } };
   }
+  /** @internal */
+  _takeFaded(): Faded[] { return fadedParts(this); }
 
   setup(): void {
     this.targetCopy = made.get(this) ?? this._make();

@@ -19,7 +19,8 @@
 //    keeps its parts out, and so does a copy of it that an animation shows.
 //    But when an animation turns the shape into another mobject, it turns into
 //    what that one draws. A part that is out and that the target draws fades
-//    in as that one, and a part that is out of the target fades out. A part
+//    in as that one, and a part that is out of the target fades out and is out
+//    then, with the look that it has in the target (#554). A part
 //    stays out when it is out of the target too, or when the target was made from the
 //    shape itself: by `.animate`, by `generateTarget()`, or by `copy()` while the
 //    part is out. Such a target has no part of its own there, unless it is
@@ -32,7 +33,10 @@
 //      a part of it, also when the shape has lost its own since.
 //    - `generateTarget()` and `.animate` say how the shape is to change, not
 //      what it shows: a part that is out when the animation begins stays out.
-//    - `become()` gives a shape new parts, and they are all drawn.
+//    - `become()` gives a shape new parts, and they are all drawn (#553).
+//    The matching transforms bring in the parts of their target one by one, so
+//    after them the target is whole. When a part fades out while its shape turns
+//    into something else in the same `play()`, it is out at the end.
 //    - `scene.saveState()` and `checkpoint()` keep the scene: 6.
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
@@ -158,6 +162,10 @@ export function targetFrom<T extends { copy(): any; getFamily(): any[] }>(m: T):
   if (from.length === to.length) to.forEach((x, i) => madeOf.set(x, from[i]));
   for (const x of to) savedWithout.delete(x);
   return copy;
+}
+/** `m` has new parts that are its own, whatever they are copies of. Not when `m` is itself something to turn into. */
+export function ownParts(m: any): void {
+  if (!madeOf.has(m)) for (const x of m.getFamily()) madeOf.delete(x);
 }
 export const madeFrom = (part: object): object | undefined => madeOf.get(part);
 

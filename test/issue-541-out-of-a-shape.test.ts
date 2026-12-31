@@ -117,7 +117,7 @@ test("a label that is out of the target fades out, and one that only the target 
     scene.add(shape, target.add(other));
     scene.remove(other);
     const seen: number[] = [], most: number[] = [];
-    scene.frameHandler = async () => { seen.push(label.fillOpacity); most.push(paths(scene)); };
+    scene.frameHandler = async () => { seen.push(drawn(scene).includes(label) ? label.fillOpacity : 0); most.push(paths(scene)); };
     const copy = target.copy();
     await scene.play(make(shape, target), { runTime: 1 });
     await scene.wait(0.25);
@@ -445,19 +445,19 @@ class Model {
   }
   out(m: any): void { for (const p of m.getFamily()) this.on.delete(p); }
   /** `x` turns into `y`; `gone` are the parts of `y` that are out of it. Returns how opaque the parts are then. */
-  become(m: any, target: any, gone: Set<any>, isOut: (shape: any, part: any) => boolean = () => true): Map<any, number> {
-    const looks = new Map<any, number>();
+  become(m: any, target: any, gone: Set<any>, isOut: (shape: any, part: any, comes: boolean) => boolean = () => false): Map<any, number> {
+    const looks = new Map<any, number>(), leaves: any[] = [];
     const visit = (x: any, y: any, shown: boolean, whole: boolean, away: boolean, asIs = false, hid = false): void => {
       const from = [...x.submobjects], to = y.submobjects, n = from.length, k = to.length;
       from.forEach((p: any, i: number) => {
         // Fewer to more: spread out. More to fewer: likewise, and some have none.
         const at = n <= k ? Math.ceil((i * k) / n) : Array.from({ length: k }, (_, j) => Math.ceil((j * n) / k)).indexOf(i);
         const q = to[at];
-        if (!q) return;
+        if (!q) { if (away && !asIs) leaves.push(...p.getFamily()); return; }
         const out = away || gone.has(q);
-        const kept = asIs || (out && (hid || isOut(x, p) || (shown && p.points.length > 0 && !this.on.has(p)))); // out of both
-        if (p.points.length && !kept) looks.set(p, out ? 0 : 1);
-        if (!p.points.length) visit(p, q, shown, whole, out, kept, hid || isOut(x, p));
+        const kept = asIs || (out && (hid || (shown && (isOut(x, p, false) || (p.points.length > 0 && !this.on.has(p)))))); // out of both
+        if (p.points.length && !kept) { looks.set(p, out ? 0 : 1); if (out) leaves.push(p); }
+        if (!p.points.length) visit(p, q, shown, whole, out, kept, hid || (shown && isOut(x, p, !out)));
         else if (this.on.has(p)) visit(p, q, true, false, out, kept);
         else if (!shown) visit(p, q, false, false, out, kept);
         else if (!out) { this.on.add(p); visit(p, q, true, true, false, false, true); }
@@ -465,6 +465,7 @@ class Model {
     };
     visit(m, target, this.on.has(m), false, false);
     this.in(m);
+    for (const p of leaves) this.on.delete(p); // it has faded out, so it is out (#554)
     return looks;
   }
   alone(list: any[]): void {
@@ -536,6 +537,13 @@ function randomRun(seed: number, steps: number): Promise<number> {
     walk(m, m.savedState, model.on.has(m), false);
     kept.set(m, gone);
   };
+  /** Which parts of `m` are out now. A group that is drawn somewhere else is not when it `comes`, as the target has it: its members are what they are there. */
+  const outOf = (m: any): ((x: any, p: any, comes: boolean) => boolean) => {
+    const there = new Set(scene.getMobjectFamilyMembers()), out = new Map(m.getFamily().map((x: any) => [x, new Set(there.has(x) ? restOf(scene).out(x) : [])])) as Map<any, Set<any>>;
+    return (x, p, comes) => !!out.get(x)?.has(p) && !(comes && !p.points.length && there.has(p));
+  };
+  /** Whether a mobject is in `m` twice. What of its places the target draws is not defined then. */
+  const twice = (m: any): boolean => { const each = (x: any): any[] => [x, ...x.submobjects.flatMap(each)], list = each(m); return list.length > new Set(list).size; };
   const back = (m: any): { a: any; how: string } => (rnd(2) ? { a: new Restore(m), how: "Restore" } : { a: m.animate.restore().build(), how: "animate.restore" });
   const turn = (m: any, t: any): { a: any; how: string } => {
     switch (rnd(4)) {
@@ -555,9 +563,13 @@ function randomRun(seed: number, steps: number): Promise<number> {
       case 4: return { a: m.animate.shift([0.1, 0, 0]).build(), then: () => model.in(m), what: `move ${it}` };
       case 5: case 6: {
         const x = pick(shapes);
-        if (kept.has(x) && sameKind(x, x.savedState) && rnd(2)) {
+        if (kept.has(x) && sameKind(x, x.savedState) && !twice(x) && rnd(2)) {
           const t = x.savedState, gone = kept.get(x)!, { a, how } = back(x);
-          return { a, then: () => model.become(x, t, gone), what: `${how} of ${names.get(x)}` };
+          // In a Succession it is known only when its turn comes: what is out then is seen just before the scene changes for it.
+          let isOut: ReturnType<typeof outOf> | undefined;
+          const becomes = a._becomes.bind(a);
+          a._becomes = () => { isOut = outOf(x); return becomes(); };
+          return { a, then: () => model.become(x, t, gone, isOut), what: `${how} of ${names.get(x)}` };
         }
         const t = other(x, 0), { a, how } = turn(x, t);
         return { a, then: () => model.become(x, t, new Set()), what: `${how} of ${names.get(x)} to ${tree(t)}` };
@@ -599,23 +611,25 @@ function randomRun(seed: number, steps: number): Promise<number> {
         return check(`${names.get(m)}.${way}(${names.get(part)})`);
       }
       case 13: case 14: { // a target that is in the scene, with some of its parts out
-        const m = pick(shapes), t = other(m, 1), gone = new Set<any>(t.getFamily().filter((p: any) => p !== t && !rnd(3)));
+        const m = pick(shapes);
+        if (twice(m)) return;
+        const t = other(m, 1), gone = new Set<any>(t.getFamily().filter((p: any) => p !== t && !rnd(3)));
         scene.add(t);
         for (const p of gone) scene.remove(p);
         for (const p of [...gone]) for (const q of p.getFamily()) gone.add(q);
         const is = tree(t), { a: one, how } = turn(m, t);
         const had = new Set(m.getFamily());
-        const looks = model.become(m, t, gone, (x, p) => !!restOf(scene).out(x)?.has(p));
+        const looks = model.become(m, t, gone, outOf(m));
         await scene.play(one, { runTime: 0.25 });
         // What the target has more: a part that was made for it.
+        const now = new Set(drawn(scene));
         const made = (x: any, shown: boolean): void => x.submobjects.forEach((p: any) => {
           if (!p.points.length) { made(p, shown); return; }
-          if (!had.has(p) && shown) model.on.add(p);
+          if (!had.has(p) && shown && now.has(p)) model.on.add(p);
           made(p, model.on.has(p));
         });
         made(m, true);
-        const all = (x: any): any[] => [x, ...x.submobjects.flatMap(all)];
-        if (all(m).length === new Set(all(m)).size) for (const [p, opacity] of looks) assert.equal(p.fillOpacity, opacity, `seed ${seed}:\n${log.join("\n")}\n${how} of ${names.get(m)} to ${is}: ${names.get(p) ?? "?"}`);
+        for (const [p] of looks) assert.equal(p.fillOpacity, 1, `seed ${seed}:\n${log.join("\n")}\n${how} of ${names.get(m)} to ${is}: ${names.get(p) ?? "?"}`);
         scene.remove(t);
         return check(`${how} of ${names.get(m)} to ${is}`);
       }
