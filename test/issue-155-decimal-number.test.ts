@@ -47,7 +47,7 @@ test("the glyph cache gives exactly the points of an uncached layout, on a miss 
   ] as const) {
     for (let round = 0; round < 2; round++) {
       const n = new VectorDecimalNumber(value, config);
-      const want = uncachedGlyphs(n._format(value), (config as any).fontSize);
+      const want = uncachedGlyphs(n._format(value).replace(/^-/, "\u2212"), (config as any).fontSize);
       assert.deepEqual(n.submobjects.map((g: any) => ({ points: g.points, starts: g.subpathStarts })), want);
     }
   }
