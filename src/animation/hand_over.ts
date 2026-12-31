@@ -268,7 +268,7 @@ export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): 
     if (going.has(m)) return [];
     if (!m.submobjects?.length || !loses(m)) return [m];
     if (isMoreThanItsMembers(m)) { hideIn(m); return [m]; }
-    const left = m.submobjects.flatMap(without);
+    const left = m.submobjects.flatMap((part) => (rest.out(m)?.has(part) ? [] : without(part)));
     if (left.length === m.submobjects.length && left.every((x, i) => x === m.submobjects[i])) return [m]; // only a shape in it lost a part
     rest.set("split", m, true);
     return left;
