@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const scenes = join(root, "test/fixtures/waiting-scene.ts");
+const url = (path: string) => JSON.stringify(new URL(`../${path}`, import.meta.url).href);
 const command = (name: string, out: string, flags: string[]) =>
   [join(root, "bin/ecmanim.ts"), "render", scenes, name, "-r", "64x36", "--fps", "10", "-o", out, ...flags];
 const frames = (file: string) => spawnSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file], { encoding: "utf8" }).stdout.trim();
@@ -68,9 +69,9 @@ test("waits that do not keep Node running", { timeout: 400_000 }, async (t) => {
   ]) {
     for (const wait of ["await Promise.race([started, new Promise((r) => setTimeout(r, 300))]);", ""]) {
       await t.test(`a program with ${call} ${wait ? "and a time limit" : "that does not await it"}`, () => {
-        const code = `import { render, renderStill } from ${JSON.stringify(join(root, "src/node.ts"))};
-import { renderParallel } from ${JSON.stringify(join(root, "src/node-parallel.ts"))};
-import { ${scene} as scene } from ${JSON.stringify(scenes)};
+        const code = `import { render, renderStill } from ${url("src/node.ts")};
+import { renderParallel } from ${url("src/node-parallel.ts")};
+import { ${scene} as scene } from ${url("test/fixtures/waiting-scene.ts")};
 const file = ${JSON.stringify(scenes)}, dir = ${JSON.stringify(join(dir, `${++count}`))}, o = { pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false };
 const started = ${call};
 ${wait}

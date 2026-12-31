@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { Scene } from "../src/scene/Scene.ts";
 import { Circle, Square } from "../src/mobject/geometry.ts";
 import { FadeIn, Create } from "../src/animation/Animation.ts";
@@ -207,7 +208,7 @@ test("timeline-validate CLIs: exit 0 on valid, 1 on invalid", () => {
     b.layers[0].timeRange = ["beat:42", 1];
     writeFileSync(bad, JSON.stringify(b));
 
-    const pkgCli = new URL("cli.mjs", PKG_DIR).pathname;
+    const pkgCli = fileURLToPath(new URL("cli.mjs", PKG_DIR));
     let r = spawnSync(process.execPath, [pkgCli, good], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /valid/);
@@ -217,7 +218,7 @@ test("timeline-validate CLIs: exit 0 on valid, 1 on invalid", () => {
     r = spawnSync(process.execPath, [pkgCli], { encoding: "utf8" });
     assert.equal(r.status, 2);
 
-    const binCli = new URL("../bin/ecmanim.ts", import.meta.url).pathname;
+    const binCli = fileURLToPath(new URL("../bin/ecmanim.ts", import.meta.url));
     r = spawnSync(process.execPath, [binCli, "validate-timeline", good], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     r = spawnSync(process.execPath, [binCli, "validate-timeline", bad], { encoding: "utf8" });

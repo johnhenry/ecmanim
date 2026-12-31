@@ -33,7 +33,7 @@ test("cliEncoderOption: rejects unknown encoder and js with video formats", () =
 
 const dir = join(tmpdir(), `mjclienc_${process.pid}`);
 const scene = join(dir, "s.ts");
-const srcUrl = (p: string) => JSON.stringify(fileURLToPath(new URL(p, import.meta.url)));
+const srcUrl = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);
 
 function setup() {
   rmSync(dir, { recursive: true, force: true });
