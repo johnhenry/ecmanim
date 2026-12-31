@@ -197,9 +197,40 @@ function comeBack(scene: any, m: Mobject, there?: Set<Mobject>): boolean {
   return top();
 }
 
-/** Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top. */
+/** Whether the scene draws `m` or something in it. */
+function drawsSome(scene: any, m: Mobject): boolean {
+  const family = new Set(familyOf(m)), rest = restOf(scene);
+  const visit = (x: Mobject): boolean => family.has(x) || partsDrawn(x, rest).some(visit);
+  return scene.mobjects.some(visit);
+}
+
+/**
+ * Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top.
+ * What of it is drawn somewhere else goes with it: 7 of the rule.
+ */
 export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void {
-  if (!comeBack(scene, m, there)) scene.mobjects.push(m);
+  if (comeBack(scene, m, there)) return;
+  if (drawsSome(scene, m)) bringTo(scene, "front", [m]);
+  else scene.mobjects.push(m);
+}
+
+/** An animation brings these in. What is drawn already stays in its place, except for the `together` ones: 7 of the rule. */
+function comeWith(scene: any, coming: Mobject[], together?: Set<Mobject>): void {
+  if (!coming.length) return;
+  const there = shown(scene);
+  for (const m of coming) {
+    if (there.has(m) && !together?.has(m)) continue;
+    comeIn(scene, m);
+    for (const x of shownFamily(scene, m)) there.add(x);
+  }
+  scene._restackForeground();
+}
+
+/** The mobjects that come in together with others, in one `FadeIn` of several. */
+function cameTogether(anim: any): Mobject[] {
+  const a = inner(anim);
+  if (a?.animations) return firstParts(a).flatMap(cameTogether);
+  return a?.introducer && a.fadeMobjects?.length > 1 ? a.fadeMobjects : [];
 }
 
 /** Bring mobjects in at the front or at the back, or without anything else. What is there already moves. */
@@ -614,7 +645,7 @@ export function addAnimated(scene: any, anims: any[]): void {
 
 /** What a scene does after `begin()` of an animation that it plays. */
 export function enterScene(scene: any, anim: any): void {
-  for (const m of comingIn(scene, anim)) scene.add(m);
+  comeWith(scene, comingIn(scene, anim), new Set(cameTogether(anim)));
 }
 
 /** A part that has faded out, as the target of its shape does not draw it, is out then: it looks as in the target, and can come in again (#554). */
@@ -640,7 +671,7 @@ export function leaveScene(scene: any, anim: any): void {
     exchange(scene, swap.source, swap.target);
     return;
   }
-  for (const m of coming) scene.add(m);
+  comeWith(scene, coming);
   removeAfter(scene, anim, going, [...coming.filter((m) => !going.includes(m)), anim.introduced, ...targetsOf(anim)].filter(Boolean));
   // ReplacementTransform introduces its target explicitly.
   if (anim.introduced && !swap?.own) scene.add(anim.introduced);
@@ -694,7 +725,7 @@ export class Turn {
       this.out = [swap.source, ...loose];
       return;
     }
-    for (const m of coming) scene.add(m);
+    comeWith(scene, coming);
     this.out = going;
     this.take(going, []);
     if (anim.introduced) scene.add(anim.introduced);
