@@ -394,7 +394,7 @@ export class TransformAnimations extends Animation {
       }
     }
     this.mobject.interpolate(from, to, share);
-    if (aligned) blendRest(this.mobject, from, to, share);
+    if (aligned) blendRest(this.mobject, from, to, () => share);
   }
 
   finish(): this {
