@@ -145,7 +145,7 @@ export async function zoomInTransition(
     const runTime = config.runTime ?? 1;
     grow.runTime = runTime;
     out.runTime = runTime;
-    if (config.rateFunc) { grow.rateFunc = config.rateFunc; out.rateFunc = config.rateFunc; }
+    if (config.rateFunc) { grow.setRateFunc(config.rateFunc); out.setRateFunc(config.rateFunc); }
     return new AnimationGroup([out, grow], { runTime });
   });
 }

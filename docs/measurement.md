@@ -390,12 +390,63 @@ board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, shee
 dependency, and reject with the install command when it is missing. The other
 five are pure.
 
-Not built yet (#173): before/after pairs.
 A state that has no frame of its own (an `add()` after the last play() or
 wait(), the report's `final` sample) is not drawn. A caption too long for its
 tile loses the start of its path, not the line number. Captions are drawn in
 a system sans-serif font unless `captionFontFamily` names one; on a machine
 with no font at all they are blank.
+
+#### Before and after
+
+`ecmanim inspect scene.ts --storyboard out/ --before scene.old.ts` draws two
+versions of a scene side by side, `out/before-after-01.png` and so on: a row for
+each moment, the earlier version on the left, three rows to a sheet, captions
+`before #3 t=1.50 ...` and `after #3 t=1.70 ...`.
+
+A moment is the end of the play() or wait() call with the same index, or with
+`-t` the same requested time. Adding or removing a call shifts the pairs after
+it. A side that has no such frame is an empty tile captioned "no such frame". A
+pair is left out when both pictures equal those of the pair before it.
+
+A problem has the same number on both sides. A problem of the new version keeps
+its place in the report; those only the earlier version has are numbered after
+them. stderr says what became of each:
+
+| | |
+|---|---|
+| `unresolved` | both versions have it |
+| `resolved` | only the earlier one has it, and the new one was inspected at each moment it was seen at |
+| `new` | only the new one has it, and the earlier one was inspected there |
+| `unknown` | one version has it and the other was not inspected there, or the check was skipped or suppressed. The reason follows |
+
+Like the report itself, `resolved` speaks for the sampled moments and not for the
+frames between them.
+
+Object ids such as `Text#12` are numbered per run, so problems are matched by the
+check and the objects' names. An object without a `name` goes by its class; when
+several problems then look alike they are matched by time and place, and the line
+says so. stderr also lists the moments that come earlier or later than before,
+and those where the camera shows another view, so that a moved object is not
+mistaken for a moved camera.
+
+```js
+import { renderStoryboardComparison } from "@johnhenry/ecmanim/node";
+
+const opts = { sampling: { mode: "segments" }, allOccurrences: true };
+const { sheets, pairs, problems } = await renderStoryboardComparison(
+  { scene: Draft, report: await inspectMotion(Draft, opts) },
+  { scene: Fixed, report: await inspectMotion(Fixed, opts) },
+);
+```
+
+| Export | From | What it does |
+|---|---|---|
+| `renderStoryboardComparison(before, after, options?)` | `./node` | Draws the pairs. Each side is `{ scene, report }`. Resolves to `{ sheets, pairs, problems }`; a pair has `before` and `after` (each with `frame`, `time`, `source`, `caption`, `tile`, `problems` and `camera`, or null), `sheet`, `samePicture`, `sameCamera` and `timeShift`. Options are `renderStoryboard`'s; `sheet.columns` is 2 and must be even, `sheet.rows` is 3 |
+| `compareProblems(before, after)` | `./measure` | What became of each problem of two reports, without pictures: `[{ number, change, check, before, after, reason?, ambiguous? }]` |
+| `storyboardPairs(before, after, window?)` | `./measure` | `{ explicit, pairs }`: which frames of two reports show the same moment |
+| `comparedProblemsAtFrame(problems, side, frame)` | `./measure` | `problemsAtFrame` for one side of `compareProblems`' result, with its numbers |
+
+3D scenes have no storyboard support of their own yet (#173).
 
 Structural fixtures for other libraries (for Constrain) live in
 `test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object

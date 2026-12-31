@@ -41,6 +41,7 @@
 // Structural fields (bones, anchors) are fixed at `add()`; mutate only the
 // value fields (slide, weights, multiplier, offset, min, max, enabled).
 
+import type { Fingerprinter } from "../scene/fingerprint.ts";
 import { ROOT_JOINT, wrapAngle } from "./skeleton_model.ts";
 import type { SkeletonModel } from "./skeleton_model.ts";
 
@@ -199,12 +200,12 @@ export class ConstraintSet {
     return out;
   }
 
-  /** Hidden state for cache keys (updater / wait fingerprints). */
-  fingerprint(): string {
+  /** Hidden state for cache keys (updater / wait fingerprints). A `slide` function can change during a segment: `print` reads it, or notes that it cannot. */
+  fingerprint(print?: Pick<Fingerprinter, "value">): string {
     const iter = this.iterations > 1 ? `iter${this.iterations}:${this.tolerance}|` : "";
     return iter + this._nodes.map((n) => {
       const c = n.c as any;
-      const v = c.type === "connector" ? slideOf(c)
+      const v = c.type === "connector" ? `${slideOf(c)}${print && typeof c.slide === "function" ? `:${print.value(c.slide, "slide")}` : ""}`
         : c.type === "weighted" ? c.anchors.map((a: WeightedAnchor) => a.weight).join(",")
         : c.type === "angleLock" ? `${c.reference ?? "parent"}:${c.multiplier ?? 1}:${c.offset ?? 0}`
         : `${c.restLength ?? ""}:${c.min ?? ""}:${c.max ?? ""}${stretchExtraKey(c)}`;

@@ -168,7 +168,20 @@ scene's `play()` / `wait()` segments, shares them out between worker threads,
 renders each worker's share to partial movie files and joins them. It takes the
 scene as a module path plus an export name, not a class, because each worker
 imports the module itself. It resolves to
-`{ outPath, segments, workers, reused }`.
+`{ outPath, segments, workers, reused, sounds }`.
+
+It takes the options of `render()`, and the video is the same: sounds and
+voiceover, `saveSections`, `transparent`, `watermark`, `style` and
+`aspectRatio` included. Sounds, sections and the watermark are added once, after
+the segments are joined. What cannot be shared out is rendered without workers,
+and `workers` in the result is then 1: `saveLastFrame`, `stillFrame` /
+`stillTime`, `fromAnimationNumber` / `uptoAnimationNumber`, the formats `png`,
+`svg`, `apng`, `zip` and `encoder: "js"`, a `camera` that is a `Camera` instance
+rather than options, and a scene with fewer than two segments per worker.
+A `gif` has no sound: a scene with sound gives a note.
+
+Each worker runs the scene's module, not your script. Register plugins, custom
+voices and the like in that module.
 
 The three steps are exported too, for a scheduler of your own (other machines, a
 job queue):
@@ -264,6 +277,21 @@ if (await probeCDP("http://localhost:9222")) {
 }
 ```
 
+### Transparent background
+
+A `background` with an alpha below 1 (`"transparent"`, `"rgba(0, 0, 0, 0)"`,
+`"#00000000"`) makes the canvas transparent in `play()`, `record()` and
+`ThreeRenderer`. The webm of `record()` and the webm and mov of `renderGL()` keep
+the alpha. `recordMp4()`, `renderGL()` to mp4 and `capture: "webcodecs"` have no
+alpha channel to write and draw the colour of the background without it; `alpha: false`
+does the same anywhere else.
+
+The canvas holds premultiplied colours, and so does the texture that a `custom`
+post-processing pass reads: hand its alpha on in `gl_FragColor.a`. The LUT and
+output passes get the colours without the alpha multiplied in. The glitch pass
+together with the output pass gives a picture that differs strongly from the one
+on an opaque background.
+
 ### Determinism
 
 GPU output varies by driver/rasterizer, so `renderGL` output is **not** fed into
@@ -297,6 +325,11 @@ capturing the next frame.
 A captured frame is read back and encoded in the background, so the recorder is
 stopped only once every frame has been written. If some never come (the page was
 not drawn), it stops a second after the last one.
+
+A browser that cannot encode as fast as the page draws leaves frames out, for
+example at 3840x2160 and 60 fps without a hardware encoder. The file keeps its
+length; the picture stands still for the missing ones. Use a smaller size or
+`fps`, or `recordMp4()`, which waits for the encoder.
 
 ### Frame-exact capture with WebCodecs (`capture: "webcodecs"`)
 
@@ -347,14 +380,14 @@ codec, for example `video/mp4; codecs="avc1.640028"`.
 ## Fixed-in-frame and fixed-orientation mobjects
 
 `ThreeDScene.addFixedInFrameMobjects()` / `mob.fixInFrame()` (a HUD or title that
-ignores the 3D camera) and `addFixedOrientationMobjects()` (a label that follows
-a 3D point but always faces the screen) work under a 3D camera on both
+ignores the 3D camera) and `addFixedOrientationMobjects()` / `mob.fixOrientation()`
+(a label that follows a 3D point but always faces the screen) work under a 3D camera on both
 renderers:
 
 | | CanvasRenderer 3D (z-buffer) | ThreeRenderer |
 |---|---|---|
 | Fixed-in-frame | drawn last, flat, at its frame coordinates | the same |
-| Fixed-orientation | drawn last, flat, around the point its centre projects to | the same |
+| Fixed-orientation | drawn last, flat, around the point its centre projects to; a group as one, by its own centre | the same |
 | Drawn on top of the scene | yes | yes (no depth test) |
 | Text | canvas text | a sprite, in the browser only; no text without a `document` |
 | `Mesh3D` | not drawn by this renderer | the flags are ignored; drawn as scene geometry |

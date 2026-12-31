@@ -27,6 +27,7 @@ ecmanim render <file> [scene] [options]   # render to video/PNG (see below)
 ecmanim inspect <file> [scene] [options]  # layout check, no encoding (see below)
 ecmanim plan <file> [scene] [options]     # dry-run: scene structure as JSON, no rendering
 ecmanim cfg [--config <file>] [--write]   # print/save resolved config
+ecmanim cache <list|clear> [dir]          # show or empty the partial-movie cache
 ecmanim init [file] [--force]             # scaffold a starter scene file
 ecmanim plugins                           # list registered mobjects/animations/scenes/etc.
 ecmanim checkhealth                       # environment check, exit 0/1
@@ -67,7 +68,7 @@ subset:
 
 | Flag | Meaning |
 |---|---|
-| `-q` / `--quality` | `low` (854×480@15) \| `medium` (1280×720@30, default) \| `high` (1920×1080@60) \| `fourk` (3840×2160@60) \| `production` (2560×1440@60) |
+| `-q` / `--quality` | `low` (854×480@15) \| `medium` (1280×720@30, default) \| `high` (1920×1080@60) \| `fourk` (3840×2160@60) \| `production` (2560×1440@60); `-ql`, `-qm`, `-qh`, `-qk`, `-qp` for short |
 | `-s` / `--save_last_frame` | final frame only, as PNG — the cheapest render, use this first per the root skill's loop |
 | `-f` / `--format` | `mp4` (default, H.264) \| `webm` \| `gif` \| `mov` \| `png` (frame-sequence directory) |
 | `-o` / `--output` | output path; only honored when a single scene target is rendered, else `media/<Scene>.<ext>` |
@@ -84,8 +85,8 @@ default export → the first exported `Scene` subclass found (or `-a` for all).
 
 ### Config file
 
-`ecmanim cfg --write` seeds `manim.config.json` in the cwd; `render`/`cfg`
-auto-discover it (or take `--config <file>`). Field names may be snake_case
+`ecmanim cfg --write` seeds `manim.config.json` in the cwd; `render` and `cfg`
+read a config file only when it is given with `-c`/`--config <file>`. Field names may be snake_case
 or camelCase; a `quality` preset expands to `pixelWidth`/`pixelHeight`/`fps`
 unless those are set explicitly. Precedence is hard-coded defaults < config
 file < CLI/per-call overrides. Full field list:
@@ -104,23 +105,23 @@ Partial writes are atomic (temp-file-then-rename), so a concurrent render
 (parallel `worker_threads` segments, several demos rendering at once) can't
 read a truncated or cross-contaminated partial mid-write.
 
-**`addUpdater`'s `hashExtra` escape hatch.** The content hash sees a
-mobject's geometry/paint at `wait()`-time (including sibling mobjects your
-current `play()` didn't touch, as of a 0.11.1 fix), but has no visibility
-into state an updater CLOSURE captures that only affects the simulation
-DURING the hold — e.g. a flocking sim's `perceptionRadius`, a spring's
-`damping`, or any mutable value fed into a `step(dt, ...)` call (see
-`ecmanim-physics`'s boids/soft-body section for a worked example). Tuning
-such a value between otherwise-identical renders can silently replay a stale
-cached segment. Opt in with:
+**What is not cached, and `hashExtra`.** The key covers what is on screen, its
+draw order, the camera, the fields of the animations and the values of the rate
+functions. It cannot read a function's variables, `#private` fields or your own
+classes, so a segment with an updater, a function-driven animation
+(`UpdateFromFunc`, `Homotopy`, `tween()`, ...), a custom `Animation` class or a
+running `spawn()` task is drawn on every render. To have it cached, name
+everything the code depends on:
 ```ts
-mob.addUpdater(fn, { hashExtra: () => "some string capturing the closure's cache-relevant state" });
+mob.addUpdater(fn, { hashExtra: () => `${perceptionRadius}:${damping}` });
 ```
-mirroring `Animation`'s own `_hashExtra()` convention. It's opt-in, not
-automatic — nothing forces you to supply it, so this reduces the footgun
-rather than eliminating the class of mistake; reach for it whenever an
-updater's behavior depends on anything the mobject's own geometry doesn't
-already reflect.
+A function given to an animation takes a `hashExtra` property
+(`Object.assign(fn, { hashExtra })`), an `Animation` class a `_hashExtra()`
+method. A value left out of that text shows stale frames when it changes, as
+does an edit of another function that the code calls (`--flush_cache`). `scene.onLog` reports
+the reason for every uncached segment at level `"cache"`. Rate functions must
+be pure: they are sampled for the key. The full list is in
+[../../docs/cli.md](../../docs/cli.md), "Segments that are drawn every time".
 
 ## Sections
 

@@ -1,7 +1,9 @@
 // Labeled lines/arrows: a Line or Arrow carrying a label at a proportion along
-// it, inside a small background frame. Mirrors ManimCommunity's
-// manim/mobject/geometry/labeled.py (LabeledLine, LabeledArrow).
+// it, inside a small background frame; the framed Label on its own, and a
+// Polygram with one where it has the most room. Mirrors ManimCommunity's
+// manim/mobject/geometry/labeled.py.
 
+import { VGroup } from "./VMobject.ts";
 import type { VMobject, VMobjectConfig } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
 import { Line, Arrow } from "./geometry.ts";
@@ -9,6 +11,8 @@ import type { LineConfig, ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { BackgroundRectangle, SurroundingRectangle } from "./shape_matchers.ts";
 import type { BackgroundRectangleConfig, SurroundingRectangleConfig } from "./shape_matchers.ts";
+import { Polygram } from "./polygram.ts";
+import { polylabel } from "../core/math/polylabel.ts";
 import * as V from "../core/math/vector.ts";
 
 export interface LabeledLineConfig extends LineConfig {
@@ -112,6 +116,65 @@ export class LabeledArrow extends Arrow {
     this.label = parts.label;
     this.frame = parts.frame;
     if (parts.labelFrame) this.labelFrame = parts.labelFrame;
+  }
+}
+
+export interface LabelConfig {
+  /** Options for the `Text` built from a string (CE `label_config`). */
+  labelConfig?: Record<string, any>;
+  /** Options for the box behind the label (CE `box_config`; default black and opaque, `buff` 0.05, `strokeWidth` 0.5). */
+  boxConfig?: BackgroundRectangleConfig;
+  /** Options for the outline around it (CE `frame_config`; default white, `buff` 0.05, `strokeWidth` 0.5). */
+  frameConfig?: SurroundingRectangleConfig;
+}
+
+/**
+ * A label on a box with an outline (CE `Label`). A string is drawn as `Text`,
+ * as in `LabeledLine`; pass a `MathTex` for a formula. Unlike `LabeledLine`,
+ * the outline is always there.
+ */
+export class Label extends VGroup {
+  /** The text or mobject inside. */
+  renderedLabel: Mobject;
+  backgroundRect: BackgroundRectangle;
+  frame: SurroundingRectangle;
+
+  constructor(label: string | Mobject, config: LabelConfig = {}) {
+    super();
+    this.renderedLabel = typeof label === "string" ? new Text(label, { fontSize: 0.4, ...(config.labelConfig ?? {}) }) : label;
+    this.backgroundRect = new BackgroundRectangle(this.renderedLabel, { buff: 0.05, fillOpacity: 1, strokeWidth: 0.5, ...(config.boxConfig ?? {}) });
+    this.frame = new SurroundingRectangle(this.renderedLabel, { color: "#FFFFFF", buff: 0.05, strokeWidth: 0.5, ...(config.frameConfig ?? {}) });
+    this.add(this.backgroundRect, this.renderedLabel, this.frame);
+  }
+}
+
+export interface LabeledPolygramConfig extends VMobjectConfig, LabelConfig {
+  label: string | Mobject;
+  /** How close to the best place the label must be, in scene units. Default 0.01. */
+  precision?: number;
+}
+
+/**
+ * A `Polygram` with a `Label` at its pole of inaccessibility: the point inside
+ * it that is furthest from the outline (CE `LabeledPolygram`). Vertex groups
+ * inside another are holes.
+ */
+export class LabeledPolygram extends Polygram {
+  label: Label;
+  /** Where the label is. */
+  pole: number[];
+  /** The radius of the largest circle around `pole` inside the polygram. */
+  radius: number;
+
+  constructor(vertexGroups: number[][][], config: LabeledPolygramConfig) {
+    const { label, precision, labelConfig, boxConfig, frameConfig, ...style } = config;
+    super(vertexGroups, style);
+    this.label = new Label(label, { labelConfig, boxConfig, frameConfig });
+    const found = polylabel(vertexGroups, precision);
+    this.pole = found.point;
+    this.radius = found.distance;
+    this.label.moveTo(this.pole);
+    this.add(this.label);
   }
 }
 

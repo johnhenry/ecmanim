@@ -58,11 +58,12 @@ export class ZBuffer {
     this.depth = new Float32Array(this.width * this.height);
   }
 
-  clear(r: number, g: number, b: number): void {
+  /** `a` is the alpha of the background, 0 to 255. Colours are straight, not multiplied by alpha. */
+  clear(r: number, g: number, b: number, a = 255): void {
     const { color, depth } = this;
     for (let i = 0; i < depth.length; i++) {
       const j = i * 4;
-      color[j] = r; color[j + 1] = g; color[j + 2] = b; color[j + 3] = 255;
+      color[j] = r; color[j + 1] = g; color[j + 2] = b; color[j + 3] = a;
       depth[i] = -Infinity; // nothing drawn yet; larger depth wins
     }
   }
@@ -72,6 +73,15 @@ export class ZBuffer {
     const c = this.color;
     if (a >= 0.999) {
       c[j] = r; c[j + 1] = g; c[j + 2] = b; c[j + 3] = 255;
+    } else if (c[j + 3] !== 255) {
+      // Over a pixel that is not opaque ("source over" with straight colours).
+      const under = (c[j + 3] / 255) * (1 - a);
+      const out = a + under;
+      if (out <= 0) return;
+      c[j] = (r * a + c[j] * under) / out;
+      c[j + 1] = (g * a + c[j + 1] * under) / out;
+      c[j + 2] = (b * a + c[j + 2] * under) / out;
+      c[j + 3] = out * 255;
     } else {
       const ia = 1 - a;
       c[j] = r * a + c[j] * ia;
@@ -221,6 +231,17 @@ export class ZBuffer {
           }
         }
         const outIdx = (y * lw + x) * 4;
+        if (a !== n * 255) {
+          // Weigh each colour by its alpha: a transparent pixel must not darken the edge.
+          r = g = b = 0;
+          for (let sy = 0; sy < s; sy++) for (let sx = 0; sx < s; sx++) {
+            const i = ((y * s + sy) * this.width + (x * s + sx)) * 4;
+            r += src[i] * src[i + 3]; g += src[i + 1] * src[i + 3]; b += src[i + 2] * src[i + 3];
+          }
+          if (a > 0) { out[outIdx] = r / a; out[outIdx + 1] = g / a; out[outIdx + 2] = b / a; }
+          out[outIdx + 3] = a / n;
+          continue;
+        }
         out[outIdx] = r / n; out[outIdx + 1] = g / n; out[outIdx + 2] = b / n; out[outIdx + 3] = a / n;
       }
     }

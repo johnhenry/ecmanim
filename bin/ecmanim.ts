@@ -16,7 +16,7 @@
 
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 
 // ---------------------------------------------------------------------------
 // argv parsing
@@ -39,6 +39,14 @@ const SHORT_BOOL: Record<string, string> = {
   v: "verbose",
   h: "help",
 };
+// Manim's letters for the quality, as in -ql.
+const QUALITY_LETTER: Record<string, string> = {
+  l: "low",
+  m: "medium",
+  h: "high",
+  p: "production",
+  k: "fourk",
+};
 
 function parseArgs(argv: string[]) {
   const args: any = { _: [] };
@@ -60,7 +68,12 @@ function parseArgs(argv: string[]) {
       for (let c = 0; c < chars.length; c++) {
         const ch = chars[c];
         if (SHORT_VALUE[ch]) {
-          // consumes the next argv token (only valid as the last char of a bundle)
+          const rest = chars.slice(c + 1).join("");
+          // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
+          if (rest && ((ch === "q" && QUALITY_LETTER[rest.toLowerCase()]) || !/^[stavh]+$/.test(rest))) {
+            args[SHORT_VALUE[ch]] = rest;
+            break;
+          }
           args[SHORT_VALUE[ch]] = argv[++i];
         } else if (SHORT_BOOL[ch]) {
           args[SHORT_BOOL[ch]] = true;
@@ -72,13 +85,15 @@ function parseArgs(argv: string[]) {
       args._.push(a);
     }
   }
+  const letter = String(args.quality).toLowerCase();
+  if (Object.hasOwn(QUALITY_LETTER, letter)) args.quality = QUALITY_LETTER[letter];
   return args;
 }
 
 // Long flags that are always boolean (never consume the next token).
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
-  "disable_caching", "flush_cache", "save_sections", "write",
+  "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
   "wait", "watch", "timeline", "sources", "draft",
 ]);
 
@@ -96,6 +111,7 @@ Usage:
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
   ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
   ecmanim cfg [--write]
+  ecmanim cache <list|clear> [dir]
   ecmanim init [file]
   ecmanim plugins
   ecmanim checkhealth
@@ -104,17 +120,19 @@ Usage:
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
-  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium)
+  -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
+                             -ql -qm -qh -qk -qp for short, as in Manim
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
       --fps <n>              Frames per second (overrides preset)
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
       --encoder <enc>        ffmpeg | js  (default: ffmpeg; js = no-ffmpeg gif/apng/zip)
   -s, --save_last_frame      Write only the final frame as a PNG (no video)
-  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444)
+  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444);
+                             for an empty background add --bg "rgba(0,0,0,0)"
   -a, --write_all            Render every exported Scene in the file
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache
-      --flush_cache          Delete the media/partial cache before rendering
+      --flush_cache          Delete the media/partial cache before rendering (also: --clear-cache)
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
@@ -153,11 +171,19 @@ Inspect (layout checks without rendering):
                              play/wait, six to a sheet, captioned #idx t= file:line, with each problem boxed in red
                              and numbered in report order. With -t: those frames.
                              With --from/--to: only the frames inside that window
+      --no-marks             With --storyboard: the pictures alone, without boxes and numbers
+      --before <file>        With --storyboard: compare with an earlier version of the scene. Writes
+                             before-after-01.png, ... instead: each moment before (left) and after (right), a problem
+                             with the same number on both sides, and lists on stderr which problems are resolved,
+                             unresolved, new or unknown. The report and exit status are those of <file> alone
+      --before-scene <name>  The scene to compare with (default: the same scene name; alone: in the same file)
       --output <file>        Write the report there instead of stdout
                              Exit status: 0 clean, 1 problems, 2 could not run
 
 Subcommands:
   cfg          Print the resolved default config (--write to save manim.config.json)
+  cache list [dir]   List the files of the partial cache in an output directory, the least recently used first
+  cache clear [dir]  Delete them (default directory: media, or output_dir of the config file given with -c)
   init [file]  Scaffold a starter scene file (default: scene.js)
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
@@ -189,7 +215,7 @@ function nodePath(rel: string): string {
 }
 
 function parseResolution(s: string): [number, number] | undefined {
-  const m = /^(\d+)\s*[xX]\s*(\d+)$/.exec(String(s).trim());
+  const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
   return m ? [Number(m[1]), Number(m[2])] : undefined;
 }
 
@@ -218,6 +244,49 @@ async function cmdCfg(args: any) {
     console.log(`Wrote ${out}`);
   } else {
     console.log(cfg.configToJSON(resolved));
+  }
+}
+
+// `cache list` and `cache clear`: only files named as a render names its partials, in a directory named `partial`.
+async function cmdCache(args: any) {
+  const [, action, given, ...more] = args._;
+  if ((action !== "list" && action !== "clear") || more.length) {
+    console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
+    process.exit(1);
+  }
+  // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
+  const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
+  if (unknown.length) {
+    console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
+    process.exit(1);
+  }
+  if ("config" in args) {
+    if (typeof args.config !== "string" || !args.config) { console.error("cache: -c needs a config file"); process.exit(1); }
+    if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) { console.error(`No such config file: ${args.config}`); process.exit(1); }
+  }
+  const cfg = await import(nodePath("../src/_config.ts"));
+  const { partialFiles, prunePartialCache } = await import(nodePath("../src/renderer/partial_cache.ts"));
+  if (args.config) await cfg.loadConfigFile(args.config);
+  const dir = resolve(given ?? cfg.renderConfig().output_dir);
+  if (given !== undefined && (given === "" || !existsSync(dir))) {
+    console.error(`No such directory: ${given && dir}`);
+    process.exit(1);
+  }
+  const cache = basename(dir) === "partial" ? dir : join(dir, "partial");
+  const files: Array<{ path: string; mtime: number; size: number }> = partialFiles(cache);
+  const megabytes = (list: typeof files) => `${(list.reduce((sum, f) => sum + f.size, 0) / 1e6).toFixed(1)} MB`;
+  const count = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+  if (action === "list") {
+    for (const f of files) console.log(`${new Date(f.mtime).toISOString()}  ${String(f.size).padStart(10)}  ${basename(f.path)}`);
+    console.log(`${count(files.length)}, ${megabytes(files)} in ${cache}`);
+    return;
+  }
+  const removed = new Set<string>(prunePartialCache(cache, 0).removed);
+  console.log(`Deleted ${count(removed.size)}, ${megabytes(files.filter((f) => removed.has(f.path)))} from ${cache}`);
+  const left = partialFiles(cache).length;
+  if (left) {
+    console.error(`${count(left)} could not be deleted.`);
+    process.exit(1);
   }
 }
 
@@ -385,6 +454,11 @@ async function cmdPlan(args: any) {
   const target = (sceneName && mod[sceneName]) || mod.default ||
     Object.values(mod).find((v: any) => isSceneLike(v));
   if (!target) { console.error("No scene found in " + file); process.exit(1); }
+  if (sceneName && !mod[sceneName] && mod.default?.name !== sceneName) {
+    const found = Object.keys(mod).filter((k) => isSceneLike(mod[k]));
+    console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+      `; planning ${mod.default ? "the default export" : found[0]} instead`);
+  }
   const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }
@@ -400,7 +474,7 @@ async function cmdInspect(): Promise<number> {
   const flag: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard"];
+    const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
     const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
     if (VALUE.includes(name)) {
       flag[name] = argv[++i] ?? "";
@@ -424,8 +498,14 @@ async function cmdInspect(): Promise<number> {
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
   if (flag["storyboard"] !== undefined && (typeof flag["storyboard"] !== "string" || !flag["storyboard"])) return fail("--storyboard needs a directory to write the sheets to");
   if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait, or the -t times");
+  for (const k of ["no-marks", "before", "before-scene"]) if (flag[k] !== undefined && flag["storyboard"] === undefined) return fail(`--${k} needs --storyboard <dir>`);
+  if (flag["before"] !== undefined && !flag["before"]) return fail("--before needs a scene file");
+  if (flag["before-scene"] !== undefined && !flag["before-scene"]) return fail("--before-scene needs a scene name");
+  const comparing = flag["before"] !== undefined || flag["before-scene"] !== undefined;
+  const beforeFile = (flag["before"] as string | undefined) ?? file;
+  if (comparing && !existsSync(resolve(beforeFile))) return fail(`Scene file not found: ${beforeFile}`);
 
-  const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
+  const { isSceneLike, sceneExport } = await import(nodePath("../src/scene/orchestrate.ts"));
   const measure: any = await import(nodePath("../src/measure/index.ts"));
   await import(nodePath("../src/node.ts")); // registers the system-font auto-loader
   let sampling: any = { mode: "segments" };
@@ -435,23 +515,30 @@ async function cmdInspect(): Promise<number> {
     if (!t.ok) return fail(`-t: ${t.reason}`);
     sampling = t.value;
   }
-  let mod: any;
-  try { mod = await import(pathToFileURL(resolve(file)).href); } catch (e: any) { return fail(`Could not load ${file}: ${e?.message ?? e}`); }
+  const load = async (path: string, name: string | undefined): Promise<{ scene: any } | { error: string }> => {
+    let mod: any;
+    try { mod = await import(pathToFileURL(resolve(path)).href); } catch (e: any) { return { error: `Could not load ${path}: ${e?.message ?? e}` }; }
+    const named = name && sceneExport(mod, name);
+    if (name && !isSceneLike(named)) {
+      const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
+      return { error: `No scene named ${name} in ${path}` + (names.length ? ` (found: ${names.join(", ")})` : "") };
+    }
+    const scene = named || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
+    return scene ? { scene } : { error: "No scene found in " + path };
+  };
   const sceneName = (flag["scene"] as string | undefined) ?? pos[1];
-  if (sceneName && !isSceneLike(mod[sceneName])) {
-    const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
-    return fail(`No scene named ${sceneName} in ${file}` + (names.length ? ` (found: ${names.join(", ")})` : ""));
-  }
-  const target = (sceneName && mod[sceneName]) || mod.default || Object.values(mod).find((v: any) => isSceneLike(v));
-  if (!target) return fail("No scene found in " + file);
+  const loaded = await load(file, sceneName);
+  if ("error" in loaded) return fail(loaded.error);
+  const target = loaded.scene;
+  const inspect = (scene: any): Promise<any> => measure.inspectMotion(scene, {
+    fps: num("fps", 30), sampling,
+    range: { from: num("from"), to: num("to") },
+    ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
+    ...(flag["storyboard"] !== undefined ? { allOccurrences: true } : {}),
+  });
   let report: any;
   try {
-    report = await measure.inspectMotion(target, {
-      fps: num("fps", 30), sampling,
-      range: { from: num("from"), to: num("to") },
-      ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
-      ...(flag["storyboard"] !== undefined ? { allOccurrences: true } : {}),
-    });
+    report = await inspect(target);
   } catch (e: any) { return fail(`Inspection failed: ${e?.message ?? e}`); }
   if (report.unreached?.length) {
     const d = report.sceneDuration;
@@ -464,16 +551,46 @@ async function cmdInspect(): Promise<number> {
   else console.log(text);
   if (typeof flag["storyboard"] === "string") {
     // Pictures of the same frames the report describes, six to a sheet (#173).
-    const { renderStoryboard } = await import(nodePath("../src/node.ts"));
+    const { renderStoryboard, renderStoryboardComparison } = await import(nodePath("../src/node.ts"));
     const { mkdirSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     let board: any;
     // With --from/--to only the frames inside the window are drawn.
     const window = num("from") !== undefined || num("to") !== undefined ? { window: { from: num("from"), to: num("to") } } : {};
-    try { board = await renderStoryboard(target, report, { verbose: false, ...window }); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    const drawing = { verbose: false, ...window, ...(flag["no-marks"] ? { marks: false } : {}) };
     const dir = resolve(flag["storyboard"]);
-    mkdirSync(dir, { recursive: true });
-    board.sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `storyboard-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
+    const save = (stem: string, sheets: any[]): void => {
+      mkdirSync(dir, { recursive: true });
+      sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `${stem}-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
+    };
+    const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+    if (comparing) {
+      // The earlier version runs second, so it cannot change the ids in the report above.
+      const earlier = await load(beforeFile, (flag["before-scene"] as string | undefined) ?? sceneName);
+      if ("error" in earlier) return fail(earlier.error);
+      let made: any;
+      try {
+        made = await renderStoryboardComparison({ scene: earlier.scene, report: await inspect(earlier.scene) }, { scene: target, report }, drawing);
+      } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+      save("before-after", made.sheets);
+      const drawn = made.pairs.filter((p: any) => p.sheet !== null);
+      const same = made.pairs.length - drawn.length;
+      console.error(`Wrote ${plural(made.sheets.length, "before/after sheet")} (${plural(drawn.length, "pair")}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
+      const tag = (p: any): string => `#${(p.after ?? p.before).index}`;
+      for (const p of made.problems) {
+        const on = drawn.filter((d: any) => [d.before, d.after].some((s: any) => s?.problems.some((q: any) => q.number === p.number))).map(tag);
+        const key = p.after?.key ?? p.before.key;
+        console.error(`  ${p.number}  ${p.change} ${p.check} ${key}  ${on.length ? `on ${[...new Set(on)].join(", ")}` : "not on a drawn frame"}` +
+          (p.reason ? ` (${p.reason})` : "") + (p.ambiguous ? " (several alike, matched by time and place: name the objects to tell them apart)" : ""));
+      }
+      for (const p of made.pairs) {
+        if (p.timeShift && Math.abs(p.timeShift) > 1e-6) console.error(`  ${tag(p)}  is ${Math.abs(p.timeShift).toFixed(2)} s ${p.timeShift > 0 ? "later" : "earlier"} than before`);
+        if (p.sameCamera === false) console.error(`  ${tag(p)}  the camera shows another view than before`);
+      }
+      return measure.inspectExitCode(report, failOn);
+    }
+    try { board = await renderStoryboard(target, report, drawing); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
+    save("storyboard", board.sheets);
     const shown = board.frames.filter((f: any) => f.sheet !== null).length;
     const same = board.frames.filter((f: any) => f.dropped === "identical").length;
     console.error(`Wrote ${board.sheets.length} storyboard sheet${board.sheets.length === 1 ? "" : "s"} (${shown} frame${shown === 1 ? "" : "s"}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
@@ -492,6 +609,8 @@ async function cmdRender(args: any) {
     console.error(`Scene file not found: ${file}`);
     process.exit(1);
   }
+  // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
+  if (args._.length > 3) console.error(`warning: not used: ${args._.slice(3).join(" ")}`);
 
   const nodeMod: any = await import(nodePath("../src/node.ts"));
   const { render, flushCache } = nodeMod;
@@ -509,18 +628,26 @@ async function cmdRender(args: any) {
   const isScene = isSceneLike;
 
   // Build the list of targets.
-  let targets: Array<{ name: string; target: any }> = [];
+  let targets: Array<{ name: string; target: any; exportName?: string }> = [];
   if (args.write_all) {
     for (const [k, v] of Object.entries(mod)) if (isScene(v)) targets.push({ name: k, target: v });
     if (!targets.length && isScene(mod.default)) targets.push({ name: "default", target: mod.default });
   } else if (sceneName && mod[sceneName]) {
     targets.push({ name: sceneName, target: mod[sceneName] });
   } else if (mod.default) {
-    targets.push({ name: sceneName ?? "default", target: mod.default });
+    // The name is for the output file; the workers load the export by its own (#330).
+    targets.push({ name: sceneName ?? "default", target: mod.default, exportName: "default" });
   } else {
     for (const [k, v] of Object.entries(mod)) {
       if (isScene(v)) { targets.push({ name: k, target: v }); break; }
     }
+  }
+
+  // A name that nothing has is not an error here, but the video shows another scene than the one asked for.
+  if (sceneName && targets.length && !args.write_all && !mod[sceneName] && mod.default?.name !== sceneName) {
+    const found = Object.keys(mod).filter((k) => isScene(mod[k]));
+    console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+      `; rendering ${mod.default ? "the default export" : targets[0].name} instead`);
   }
 
   if (!targets.length) {
@@ -529,13 +656,39 @@ async function cmdRender(args: any) {
   }
 
   // Resolve common options.
-  const quality = args.quality ?? "medium";
-  let format = args.format ?? "mp4";
-  const saveLastFrame = !!args.save_last_frame;
-  const transparent = !!args.transparent;
+  // What the command line leaves out comes from the config file.
+  const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
+  const { renderConfig } = await import(nodePath("../src/_config.ts"));
+  const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
+  const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
-  const { from: fromAnimationNumber, upto: uptoAnimationNumber } =
-    args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
+  let filled: any, outputDir = "", renderer: string;
+  let size: { quality?: string; pixelWidth?: number; pixelHeight?: number; fps?: number };
+  try {
+    // Only what is not given is read, so a value that is overridden cannot fail.
+    const configured = renderConfig();
+    filled = fillFromConfig({
+      format: args.format,
+      saveLastFrame: args.save_last_frame,
+      transparent: args.transparent,
+      fromAnimationNumber: range?.from,
+      uptoAnimationNumber: range?.upto,
+    });
+    if (ownOutput === undefined) outputDir = configured.output_dir;
+    renderer = args.renderer ?? configured.renderer;
+    // Always one of the two, also without a config file: a scene's own size and
+    // frame rate (calculateMetadata) do not apply on the command line.
+    size = args.quality ? { quality: args.quality } : {
+      ...(resolution ? {} : { pixelWidth: configured.pixelWidth, pixelHeight: configured.pixelHeight }),
+      ...(args.fps ? {} : { fps: configured.fps }),
+    };
+    if (args.fps) size.fps = Number(args.fps);
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
+  const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
+  // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
   const maxFilesCachedOpt = args.max_files_cached !== undefined && args.max_files_cached !== true
@@ -571,20 +724,34 @@ async function cmdRender(args: any) {
     return fmt === "png-sequence" ? "mp4" : fmt;
   };
 
-  if (args.renderer && args.renderer === "webgl") {
+  if (renderer === "webgl") {
     console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
 
   const workers = args.workers ? Number(args.workers) : 0;
 
-  for (const { name, target } of targets) {
+  /** Say when the file has another name than the one given with -o. */
+  const noteName = (written: string) => {
+    if (ownOutput === undefined || resolve(written) === resolve(ownOutput)) return;
+    const other = ownOutput.match(/\.(webm|gif|apng)$/i)?.[1].toLowerCase();
+    console.error(transparent && format === "mp4" && /\.mov$/i.test(written)
+      ? `note: a transparent mp4 is written as ${written}, not ${ownOutput}` + (other ? `; give --format ${other} for ${other === "apng" ? "an" : "a"} ${other}` : "")
+      : `note: written to ${written}, not ${ownOutput}`);
+  };
+
+  for (const { name, target, exportName = name } of targets) {
     const ext = extFor(format);
     const baseName = name && name !== "default" ? name : basename(file).replace(/\.[^.]+$/, "");
-    const defaultOut = join("media", `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
-    const output = (targets.length === 1 && args.output) ? args.output : defaultOut;
+    const output = ownOutput ?? join(outputDir, `${baseName}.${ext === "png-sequence-dir" ? "mp4" : ext}`);
 
-    if (args.flush_cache) {
+    // Without this, a file name that says otherwise looks like the choice of a format.
+    const named = ownOutput?.match(/\.(mp4|webm|gif|mov|apng|zip)$/i)?.[1].toLowerCase();
+    if (args.format === undefined && named && named !== ext.toLowerCase() && format !== "mp4" && !saveLastFrame) {
+      console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
+    }
+
+    if (args.flush_cache || args["clear-cache"]) {
       try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }
     }
 
@@ -596,46 +763,52 @@ async function cmdRender(args: any) {
     if (workers > 1 && ranged) {
       console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
     }
-    if (workers > 1 && !ranged) {
+    if (workers > 1 && !ranged && saveLastFrame) {
+      console.error("note: -s renders sequentially; --workers is ignored for the last frame.");
+    }
+    if (workers > 1 && !ranged && !saveLastFrame) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
-      const res = await renderParallel(resolve(file), name, {
+      const res = await renderParallel(resolve(file), exportName, {
         outPath: output,
-        quality,
+        ...size,
         format,
         ...encoderOpt,
         ...encoderSettingsOpt,
         resolution,
         background: args.bg ?? undefined,
-        fps: args.fps ? Number(args.fps) : undefined,
         workers,
+        transparent,
+        ...(disableCaching ? { disableCaching } : {}),
+        ...(saveSections ? { saveSections } : {}),
         ...maxFilesCachedOpt,
         ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
       });
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
       if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
+      noteName(res.outPath);
       continue;
     }
 
-    await render(target, {
+    const res = await render(target, {
       output,
-      quality,
+      ...size,
       format,
       ...encoderOpt,
       ...encoderSettingsOpt,
       resolution,
       background: args.bg ?? undefined,
-      fps: args.fps ? Number(args.fps) : undefined,
       saveLastFrame,
       transparent,
       fromAnimationNumber,
       uptoAnimationNumber,
-      disableCaching,
+      ...(disableCaching ? { disableCaching } : {}),
       ...maxFilesCachedOpt,
-      saveSections,
+      ...(saveSections ? { saveSections } : {}),
       ...(args.timeline ? { timeline: true } : {}),
       verbose: !!args.verbose,
     });
+    noteName(res.output);
   }
 }
 
@@ -805,7 +978,13 @@ async function main() {
   if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
   switch (cmd) {
-    case "render": return cmdRender(args);
+    case "render": {
+      // A scene may wait for something that does not keep Node running (#346).
+      const awake = setInterval(() => {}, 60_000);
+      const { removeLeftoversAtEnd } = await import(nodePath("../src/renderer/leftovers.ts"));
+      const finished = removeLeftoversAtEnd();
+      try { return await cmdRender(args); } finally { await finished(); clearInterval(awake); }
+    }
     case "serve": return cmdServe(args);
     case "worker": return cmdWorker(args);
     case "submit": return cmdSubmit(args);
@@ -813,6 +992,7 @@ async function main() {
     case "plan": return cmdPlan(args);
     case "inspect": process.exit(await cmdInspect());
     case "cfg": return cmdCfg(args);
+    case "cache": return cmdCache(args);
     case "init": return cmdInit(args);
     case "plugins": return cmdPlugins();
     case "validate-timeline": {

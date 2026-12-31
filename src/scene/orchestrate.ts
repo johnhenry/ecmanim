@@ -25,6 +25,16 @@ export function isSceneLike(v: any): boolean {
 }
 
 /**
+ * The export of a scene module that `name` asks for: the one of that name, or
+ * the default export when that is a scene class of that name (`export default
+ * class Demo`). Undefined when there is none.
+ */
+export function sceneExport(mod: any, name: string): any {
+  if (mod[name] != null) return mod[name];
+  return isSceneLike(mod.default) && mod.default.name === name ? mod.default : undefined;
+}
+
+/**
  * Instantiate the user's Scene subclass with `config`, or a base Scene when
  * given a bare construct function.
  */

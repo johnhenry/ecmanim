@@ -11,6 +11,8 @@
 
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
+import { radialGradientMatrix } from "../mobject/VMobject.ts";
+import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { Camera } from "./CanvasRenderer.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -84,6 +86,18 @@ export class SVGRenderer {
       maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
     }
     if (!isFinite(minx)) return null;
+    if (mob.gradientShape) {
+      const id = `grad${this._gradientCounter++}`;
+      const { focus, offsets } = mob.gradientShape;
+      const short = (v: number): string => String(Number(v.toPrecision(6)));
+      const stops = colors.map((c, i) =>
+        `<stop offset="${short(offsets[i] ?? 1)}" stop-color="${colorToCss(c, 1)}"${(c.a ?? 1) < 1 ? ` stop-opacity="${short(c.a)}"` : ""}/>`).join("");
+      this._gradientDefs.push(
+        `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" fx="${short(focus[0])}" fy="${short(focus[1])}" ` +
+        `gradientTransform="matrix(${radialGradientMatrix(mob.gradientShape, minx, miny, maxx, maxy).map(short).join(" ")})">${stops}</radialGradient>`,
+      );
+      return `url(#${id})`;
+    }
     const dir = mob.sheenDirection ?? [-1, 1, 0];
     const dx = dir[0];
     const dy = -(dir[1] ?? 0); // world y-up -> pixel y-down, mirroring CanvasRenderer
@@ -122,6 +136,7 @@ export class SVGRenderer {
     const W = camera.pixelWidth;
     const H = camera.pixelHeight;
 
+    this._dashBudget = newDashBudget();
     this._gradientDefs = [];
     this._gradientCounter = 0;
     this._filterDefs = [];
@@ -313,7 +328,7 @@ export class SVGRenderer {
   // Build SVG path data for a VMobject, honoring strokeEnd (proportion) and
   // strokeStart (startProportion) using partialBezier — mirrors
   // CanvasRenderer.tracePath exactly.
-  private tracePathData(mob: any, proportion = 1, startProportion = 0): string {
+  private tracePathData(mob: any, proportion = 1, startProportion = 0, close = false): string {
     const { camera } = this;
     const subpaths: number[][][] = mob.getSubpaths ? mob.getSubpaths() : [];
     const totalCurves = subpaths.reduce(
@@ -326,7 +341,7 @@ export class SVGRenderer {
     let penDown = false;
     const out: string[] = [];
 
-    for (const sp of subpaths) {
+    for (const [index, sp] of subpaths.entries()) {
       const nc = Math.floor((sp.length - 1) / 3);
       if (nc < 1) continue;
       if (drawn >= drawCurves) break;
@@ -357,6 +372,7 @@ export class SVGRenderer {
         );
         drawn += 1;
       }
+      if (close && comesBack(mob, sp, index, subpaths.length)) out.push("Z");
     }
     return out.join("");
   }
@@ -368,13 +384,54 @@ export class SVGRenderer {
   drawDotCloud(mob: any): string | null {
     const dots: Array<{ x: number; y: number; r: number; color: Color; alpha: number }> = mob._projectDots(this.camera);
     if (!dots.length) return null;
-    const paint = (d: { color: Color; alpha: number }) =>
+    // One gradient for each color, sized by the circle it fills.
+    const gradients = new Map<string, string>();
+    const paint = (d: { color: Color; alpha: number }) => {
+      const gradient = mob._dotGradient(d.color, d.alpha);
+      if (!gradient) return flat(d);
+      const key = `${d.color.toHex()} ${d.alpha}`;
+      if (!gradients.has(key)) {
+        const id = `dot${this._gradientCounter++}`;
+        gradients.set(key, id);
+        const [x, y] = gradient.at;
+        const stops = gradient.stops.map((s: { offset: number; color: Color; alpha: number }) =>
+          `<stop offset="${s.offset}" stop-color="${s.color.toHex()}"${s.alpha < 1 ? ` stop-opacity="${Number(s.alpha.toPrecision(3))}"` : ""}/>`);
+        this._gradientDefs.push(`<radialGradient id="${id}"${x || y ? ` cx="${this.n(0.5 + x / 2)}" cy="${this.n(0.5 + y / 2)}" r="${this.n(gradient.radius / 2)}"` : ""}>${stops.join("")}</radialGradient>`);
+      }
+      return `fill="url(#${gradients.get(key)})"`;
+    };
+    const flat = (d: { color: Color; alpha: number }) =>
       `fill="${d.color.toHex()}"` + (d.alpha < 1 ? ` fill-opacity="${this.n(d.alpha)}"` : "");
     const shared = paint(dots[0]);
     const uniform = dots.every((d) => paint(d) === shared);
     const circles = dots.map((d) =>
       `<circle cx="${this.n(d.x)}" cy="${this.n(d.y)}" r="${this.n(d.r)}"${uniform ? "" : " " + paint(d)}/>`);
     return `<g${uniform ? " " + shared : ""}>${circles.join("")}</g>`;
+  }
+
+  // What the frame has left for dashed strokes, see stroke_dash.ts.
+  private _dashBudget = newDashBudget();
+
+  // Three digits for a share: two decimals would hide a very faint line.
+  private strokeAlpha(alpha: number, share: number): string {
+    return share < 1 ? String(Number((alpha * share).toPrecision(3))) : this.n(alpha);
+  }
+
+  // Attributes for a stroke's dashes and miter limit, "" when it has neither,
+  // and how much of its opacity it keeps (dashes too fine to be drawn).
+  private strokeExtras(mob: any, width: number, startProportion = 0): { extras: string; share: number } {
+    const { camera } = this;
+    const dash = mob.strokeDash
+      ? dashInPixels(mob, { project: (p) => camera.toPixel(p), width: camera.pixelWidth, height: camera.pixelHeight, budget: this._dashBudget }, width * camera.strokeScale(), startProportion)
+      : null;
+    let out = "";
+    const miterLimit = drawnMiterLimit(mob);
+    if (miterLimit) out += ` stroke-miterlimit="${this.n(miterLimit)}"`;
+    if (dash && "lengths" in dash) {
+      out += ` stroke-dasharray="${dash.lengths.map((v) => this.n(v)).join(" ")}"`;
+      if (dash.offset) out += ` stroke-dashoffset="${this.n(dash.offset)}"`;
+    }
+    return { extras: out, share: dash && "share" in dash ? dash.share : 1 };
   }
 
   drawVMobject(mob: any): string | null {
@@ -418,12 +475,13 @@ export class SVGRenderer {
       } else {
         attrs.push(`fill="none"`);
       }
+      const { extras, share } = this.strokeExtras(mob, strokeWidth);
       attrs.push(`stroke="${colorToCss(mob.strokeColor, 1)}"`);
       attrs.push(`stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}"`);
-      attrs.push(`stroke-opacity="${this.n(strokeOpacity * opacity)}"`);
+      attrs.push(`stroke-opacity="${this.strokeAlpha(strokeOpacity * opacity, share)}"`);
       attrs.push(`stroke-linejoin="${escapeXml(lineJoin)}"`);
-      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"`);
-      const d = this.tracePathData(mob, 1);
+      attrs.push(`stroke-linecap="${escapeXml(lineCap)}"${extras}`);
+      const d = this.tracePathData(mob, 1, 0, closesCorners(mob, 1, 0));
       if (!d) return null;
       return `<path ${attrs.join(" ")} d="${d}"/>`;
     }
@@ -444,13 +502,14 @@ export class SVGRenderer {
     if (hasStroke) {
       const dStroke = this.tracePathData(mob, proportion, startProportion);
       if (dStroke) {
+        const { extras, share } = this.strokeExtras(mob, strokeWidth, startProportion);
         parts.push(
           `<path fill="none" ` +
           `stroke="${colorToCss(mob.strokeColor, 1)}" ` +
           `stroke-width="${this.n(strokeWidth * this.camera.strokeScale())}" ` +
-          `stroke-opacity="${this.n(strokeOpacity * opacity)}" ` +
+          `stroke-opacity="${this.strokeAlpha(strokeOpacity * opacity, share)}" ` +
           `stroke-linejoin="${escapeXml(lineJoin)}" ` +
-          `stroke-linecap="${escapeXml(lineCap)}" d="${dStroke}"/>`,
+          `stroke-linecap="${escapeXml(lineCap)}"${extras} d="${dStroke}"/>`,
         );
       }
     }

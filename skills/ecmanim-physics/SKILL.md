@@ -194,11 +194,10 @@ blob.addUpdater((_m, dt) => blob.step(dt, [Math.sin(scene.time), 0])); // step(d
 - **Cache gotcha**: an updater closure that captures mutable state affecting
   the simulation trajectory (e.g. a moving target you feed into
   `SoftBody.step(dt, target)`, or a config value you vary from outside the
-  mobject) is invisible to the partial-movie cache's content hash — it only
-  sees the mobject's geometry/paint at `wait()`-time, not what an updater
-  will DO during the hold. Tuning such a value between otherwise-identical
-  renders can replay a stale cached segment silently. Fix with `addUpdater`'s
-  opt-in `hashExtra` config (see `ecmanim-render-cli`'s Caching section):
+  mobject) cannot be read by the partial-movie cache, so a segment with such an
+  updater is drawn on every render. To have it cached, name everything the
+  updater depends on in `hashExtra` (see `ecmanim-render-cli`'s Caching
+  section); a value left out shows stale frames when it changes:
   ```ts
   let target: [number, number] = [0, 0]; // mutated elsewhere in the scene
   blob.addUpdater((_m, dt) => blob.step(dt, target), {

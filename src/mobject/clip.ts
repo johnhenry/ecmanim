@@ -17,6 +17,7 @@
 //   single-frame local = startOffset, always (a pinned still frame)
 // Without `duration` there is nothing to wrap/clamp against: local = raw
 // (clamped at 0 for once-*), and once-hide never hides.
+import { Fingerprinter, foreignOwner } from "../scene/fingerprint.ts";
 import { Group, Mobject } from "./Mobject.ts";
 import type { CopyOptions, Updater } from "./Mobject.ts";
 
@@ -81,7 +82,13 @@ export class Clip extends Group {
     this._driver = driver;
     this.addUpdater(
       driver,
-      { hashExtra: () => `clip:${this.mode}:${this.duration ?? ""}:${this.speed}:${this.startOffset}:${this.clock.toFixed(6)}:${this._stash ? "h" : "v"}` },
+      {
+        hashExtra: (print: Pick<Fingerprinter, "mobject" | "value" | "cannotRead"> = new Fingerprinter()) => {
+          const content = [...this.submobjects, ...(this._stash ?? [])];
+          for (const m of content) if (foreignOwner(m, "setTime")) print.cannotRead(`${m.constructor.name}.setTime() in a Clip`);
+          return `clip:${this.mode}:${this.duration ?? ""}:${this.speed}:${this.startOffset}:${this.clock.toFixed(6)}:${this._stash ? `h${this._stash.map((m) => print.mobject(m))}` : "v"}:${print.value(this._builders, "content")}`;
+        },
+      },
     );
   }
 

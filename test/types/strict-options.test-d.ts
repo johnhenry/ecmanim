@@ -79,5 +79,6 @@ export const open3: NumberPlaneConfig = { somePluginOption: true };
 export type _closed = Expect<IsEqual<ClosedOptions<{ a?: number; [key: string]: any }>, { a?: number }>>;
 export type _closedKeys = Expect<IsEqual<keyof StrictNumberLineConfig, (
   "xRange" | "range" | "length" | "color" | "tickSize" | "includeNumbers" | "numbersToInclude" | "numbersWithElongatedTicks" | "includeTip" |
-  "fontSize" | "scaling" | "numbersToExclude" | "excludeOriginTick" | "includeTicks" | "longerTickMultiple" | "unitSize" | "labelDirection" | "lineToNumberBuff"
+  "fontSize" | "scaling" | "numbersToExclude" | "excludeOriginTick" | "includeTicks" | "longerTickMultiple" | "unitSize" | "labelDirection" | "lineToNumberBuff" |
+  "rotation" | "labelConstructor" | "decimalNumberConfig"
 )>>;

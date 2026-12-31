@@ -17,6 +17,7 @@ import {
   WebCodecsProvider,
   webCodecsAvailable,
   loadVideo,
+  placeInClip,
 } from "../src/video-browser.ts";
 
 // ---------------------------------------------------------------------------
@@ -250,38 +251,22 @@ test("WebCodecsProvider.frameAt returns null with no frames", () => {
   assert.equal(new WebCodecsProvider({ fps: 30 }).frameAt(0), null);
 });
 
-// ---------------------------------------------------------------------------
-// Real-browser end-to-end — SKIPPED under Node.
-// The orchestrator runs this separately under the GPU lock. Kept here as
-// executable documentation of the intended browser behavior.
-// ---------------------------------------------------------------------------
-test(
-  "loadVideo precapture produces a frame-accurate VideoMobject (browser only)",
-  { skip: typeof document === "undefined" },
-  async () => {
-    // In a real browser with a served fixture clip:
-    //   const mob = await loadVideo("/fixtures/clip.mp4", { fps: 30, mode: "precapture", height: 2 });
-    //   // Provider pre-captured every frame; frameAt is a sync array lookup.
-    //   assert.ok(mob.provider.duration > 0);
-    //   assert.equal(mob.provider.width > 0, true);
-    //   // Base ImageMobject was seeded with the first frame + intrinsic size.
-    //   assert.ok(mob.image);
-    //   assert.ok(Math.abs(mob.aspect - mob.provider.width / mob.provider.height) < 1e-6);
-    //   // Advancing swaps to a later frame (a different ImageBitmap).
-    //   const first = mob.image;
-    //   mob.seekTo(mob.playDuration / 2);
-    //   assert.notEqual(mob.image, first);
-    //   mob.dispose();
-    //
-    // "webcodecs" mode (mp4/mov): single-pass demux+decode via mp4box + VideoDecoder.
-    //   const wc = await loadVideo("/fixtures/clip.mp4", { fps: 30, mode: "webcodecs" });
-    //   assert.ok(wc.provider instanceof WebCodecsProvider);
-    //   assert.ok(wc.provider.frameCount > 0);
-    //   assert.equal(wc.provider.frameAt(0).constructor.name, "ImageBitmap");
-    //
-    // "live" mode: frameAt(t) returns the <video> element and nudges currentTime.
-    //   const live = await loadVideo("/fixtures/clip.mp4", { mode: "live" });
-    //   assert.equal(live.provider.frameAt(1).tagName, "VIDEO");
-    assert.ok(true);
-  },
-);
+test("where a video track lies in its clip (#437)", () => {
+  // Units of the track: 100 a second. Of the movie: 10 a second.
+  const video = (first: number, end: number, ...edits: [number, number][]) => ({ timescale: 100, first, end, ...(edits.length ? { edits: edits.map(([segment_duration, media_time]) => ({ segment_duration, media_time })) } : {}) });
+  const place = (...tracks: any[]) => { const p = placeInClip(tracks, 0, 10); return [p.shift, p.duration].map((x) => +x.toFixed(6)); };
+  assert.deepEqual(place(video(0, 300)), [0, 3]);
+  assert.deepEqual(place(video(0, 304, [30, 0])), [0, 3.04], "the length in the edit list is rounded");
+  assert.deepEqual(place(video(20, 320, [30, 20])), [0.2, 3], "B-frames: the first picture has the time 0.2");
+  assert.deepEqual(place(video(20, 320)), [0.2, 3], "and without an edit list");
+  assert.deepEqual(place(video(20, 320, [30, 0])), [0.2, 2.8], "with one that begins before the first picture");
+  assert.deepEqual(place(video(0, 300, [10, 150])), [1.5, 1], "a part");
+  assert.deepEqual(place(video(0, 300, [0, 150])), [1.5, 1.5], "no length: up to the end");
+  assert.deepEqual(place(video(0, 300, [5, -1], [30, 0])), [0, 3], "alone, a late track begins the clip");
+  const sound = (...edits: [number, number][]) => ({ ...video(0, 0, ...edits), timescale: 1000 });
+  assert.deepEqual(place(video(0, 300, [5, -1], [30, 0]), sound([30, 21])), [-0.5, 3.5], "later than the sound");
+  assert.deepEqual(place(video(50, 350), sound()), [0, 3.5]);
+  assert.deepEqual(place(video(0, 300), sound([5, -1], [30, 0])), [0, 3], "before the sound");
+});
+
+// loadVideo() in a real browser: test/load-video-browser.test.ts.

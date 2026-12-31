@@ -5,11 +5,14 @@ import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
 import { _registerGroupFactory } from "../animation/Animation.ts";
+import { always, fAlways, _updaterBuilder } from "./updater_utils.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import { work } from "../core/work.ts";
+import { byName, isNamed, isNumeric, notANumber } from "../core/number_arg.ts";
+import type { Fingerprinter } from "../scene/fingerprint.ts";
 
 let _idCounter = 0;
 
@@ -234,6 +237,10 @@ export interface NextToOptions {
   coorMask?: number[];
 }
 
+function ownField(m: object, key: string, value: unknown): void {
+  Object.defineProperty(m, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
 export class Mobject {
   id: number;
   points: number[][];
@@ -367,8 +374,22 @@ export class Mobject {
     return this.shift(V.sub(target, ref));
   }
 
-  scale(factor: number | number[], { aboutPoint }: { aboutPoint?: number[] } = {}): this {
-    const center = aboutPoint ?? this.getCenter();
+  /**
+   * @internal Refuses a value that would turn the points into NaN. NaN for a
+   * mobject without points, as in `scale(width / emptyGroup.getWidth())`, is let through:
+   * there is nothing to lose.
+   */
+  protected _checkNumber(v: unknown, what: string): void {
+    if (isNumeric(v) || (typeof v === "number" && !this.getFamily().some((m) => m.points.length > 0))) return;
+    throw notANumber(what, v);
+  }
+
+  /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
+  scale(factor: number | number[] | { scaleFactor: number | number[]; aboutPoint?: number[] }, opts: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
+    if (Array.isArray(factor)) for (const f of factor) this._checkNumber(f ?? 1, "scale(): each factor");
+    else this._checkNumber(factor, "scale(): the factor");
+    const center = opts.aboutPoint ?? this.getCenter();
     // manim parity: a VECTOR factor scales each axis independently by its
     // literal component (`frame.animate.scale([0.5, 1.5, 0])` — a 0 flattens
     // that axis, exactly as manim does).
@@ -380,10 +401,11 @@ export class Mobject {
         center[2] + (p[2] - center[2]) * (f[2] ?? 1),
       ]);
     }
-    return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor)));
+    return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor as number)));
   }
 
   stretch(factor: number, dim: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {
+    this._checkNumber(factor, "stretch(): the factor");
     const center = aboutPoint ?? this.getCenter();
     return this.applyToPoints((p) => {
       const q = V.clone(p);
@@ -415,14 +437,19 @@ export class Mobject {
   }
 
   /** manim parity: rotate about the world origin (not the mobject center). */
-  rotateAboutOrigin(angle: number, axis: number[] = V.OUT): this {
+  rotateAboutOrigin(angle: number | { angle: number; axis?: number[] }, axis: number[] = V.OUT): this {
+    if (isNamed(angle)) return this.rotate({ axis, ...angle, aboutPoint: V.ORIGIN });
     return this.rotate(angle, { axis, aboutPoint: V.ORIGIN });
   }
 
-  rotate(angle: number, { axis = V.OUT, aboutPoint }: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+  /** Rotate by `angle` radians about the centre, or about `aboutPoint`. The angle can be given by name, as `rotate(angle=PI)` in CE: `rotate({ angle: PI, axis: RIGHT })`. */
+  rotate(angle: number | { angle: number; axis?: number[]; aboutPoint?: number[] }, opts: { axis?: number[]; aboutPoint?: number[] } = {}): this {
+    if (isNamed(angle) && angle.angle !== undefined) return this.rotate(angle.angle, { ...angle, ...opts });
+    this._checkNumber(angle, "rotate(): the angle");
+    const { axis = V.OUT, aboutPoint } = opts;
     const center = aboutPoint ?? this.getCenter();
     return this.applyToPoints((p) =>
-      V.add(center, V.rotateVector(V.sub(p, center), angle, axis)));
+      V.add(center, V.rotateVector(V.sub(p, center), angle as number, axis)));
   }
 
   flip(axis: number[] = V.UP, opts: { aboutPoint?: number[] } = {}): this {
@@ -434,11 +461,16 @@ export class Mobject {
     let min = [Infinity, Infinity, Infinity];
     let max = [-Infinity, -Infinity, -Infinity];
     let any = false;
-    for (const p of this.allPoints()) {
-      any = true;
-      for (let i = 0; i < 3; i++) {
-        if (p[i] < min[i]) min[i] = p[i];
-        if (p[i] > max[i]) max[i] = p[i];
+    for (const m of this.getFamily()) {
+      const dots = (m as any)._isDotCloud ? (m as any) : null;
+      for (let j = 0; j < m.points.length; j++) {
+        const p = m.points[j];
+        const r = dots ? dots.radiusAt(j) : 0; // the points of a DotCloud are the centres of its dots
+        any = true;
+        for (let i = 0; i < 3; i++) {
+          if (p[i] - r < min[i]) min[i] = p[i] - r;
+          if (p[i] + r > max[i]) max[i] = p[i] + r;
+        }
       }
     }
     if (!any) return { min: [0, 0, 0], max: [0, 0, 0] };
@@ -506,16 +538,19 @@ export class Mobject {
     return this.submobjects.filter((m) => m.submobjects.length !== 0 || m.points.length !== 0);
   }
 
-  setWidth(w: number, stretch = false): this {
-    return this.rescaleToFit(w, 0, stretch);
+  setWidth(w: number | { width: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(w) && w.width !== undefined) return this.setWidth(w.width, w.stretch ?? stretch);
+    return this.rescaleToFit(w as number, 0, stretch);
   }
 
-  setHeight(h: number, stretch = false): this {
-    return this.rescaleToFit(h, 1, stretch);
+  setHeight(h: number | { height: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(h) && h.height !== undefined) return this.setHeight(h.height, h.stretch ?? stretch);
+    return this.rescaleToFit(h as number, 1, stretch);
   }
 
   // --- positioning helpers ------------------------------------------------
-  toEdge(edge: number[], buff = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+  toEdge(edge: number[], buff: number | { buff?: number } = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+    buff = this._borderBuff(buff, "toEdge()");
     const target = [
       edge[0] * (frame.width / 2 - buff),
       edge[1] * (frame.height / 2 - buff),
@@ -528,7 +563,14 @@ export class Mobject {
     return this.shift(delta);
   }
 
-  toCorner(corner: number[], buff = 0.5, frame?: { width: number; height: number }): this {
+  /** @internal The gap of toEdge() and its kind: a number, or `{ buff }` as `to_edge(UP, buff=0.3)` in CE. */
+  private _borderBuff(given: number | { buff?: number }, name: string): number {
+    const buff = isNamed(given) && (given.buff !== undefined || Object.keys(given).length === 0) ? given.buff ?? 0.5 : given;
+    this._checkNumber(buff, `${name}: buff`);
+    return buff as number;
+  }
+
+  toCorner(corner: number[], buff: number | { buff?: number } = 0.5, frame?: { width: number; height: number }): this {
     return this.toEdge(corner, buff, frame);
   }
 
@@ -563,6 +605,7 @@ export class Mobject {
     const edge = opts.alignedEdge ?? [0, 0, 0];
     const gap = opts.buff ?? 0.25;
     const mask = opts.coorMask ?? [1, 1, 1];
+    this._checkNumber(gap, "nextTo(): buff");
 
     let targetPoint: number[];
     if (mobjectOrPoint instanceof Mobject) {
@@ -594,6 +637,7 @@ export class Mobject {
     try { this.setColor(color); } finally { this.submobjects = subs; }
     // A flat colour replaces a gradient, which the renderers would otherwise prefer.
     if ((this as any).gradientColors) (this as any).gradientColors = undefined;
+    if ((this as any).gradientShape) (this as any).gradientShape = undefined;
   }
 
   /** CE `VMobject.get_color()`: the fill colour when there is a fill, else the stroke colour. */
@@ -727,19 +771,34 @@ export class Mobject {
     return makeAnimateBuilder(this);
   }
 
+  /**
+   * GL `mob.always.method(...)`: call the method on every frame.
+   * `label.always.nextTo(dot, UP)` is `always(label, "nextTo", dot, UP)`. Each
+   * call gives the builder back, so calls can be chained. Untyped, like
+   * `animate`; the function form checks the name and the arguments.
+   */
+  get always(): any {
+    return _updaterBuilder(this, always);
+  }
+  // A subclass that has a field of this name keeps it.
+  set always(value: any) { ownField(this, "always", value); }
+
+  /**
+   * GL `mob.f_always.method(...)`: as {@link always}, with a function for each
+   * argument that is called on every frame: `dot.fAlways.setX(() => x.getValue())`.
+   */
+  get fAlways(): any {
+    return _updaterBuilder(this, fAlways);
+  }
+  set fAlways(value: any) { ownField(this, "fAlways", value); }
+
   // --- updaters (for continuous animation) --------------------------------
   /**
-   * `config.hashExtra` is an OPT-IN cache-safety escape hatch: the
-   * partial-movie cache's `wait()` fingerprint (Scene.ts's
-   * `_sceneContentFingerprint()` / `_mobjectFingerprint()`) can see this
-   * mobject's geometry/paint at wait-time, but has no way to see state an
-   * updater CLOSURE captures that only affects the simulation trajectory
-   * DURING the hold (e.g. a flocking sim's `perceptionRadius`, a spring's
-   * `springing`/`damping`) — tuning such a parameter without touching
-   * anything the fingerprint DOES see let a stale cached segment replay
-   * silently (found porting the p5.js campaign's boids/soft-body demos).
-   * Supply `hashExtra: () => string` (mirroring Animation's own
-   * `_hashExtra()` convention) to fold that state into the hash:
+   * What an updater does is hidden in its function, so while one runs, the
+   * segments are drawn on every render and not taken from the partial-movie
+   * cache. `config.hashExtra` returns, as text, everything the updater reads
+   * besides the mobjects on screen; with it the segments are cached, and a
+   * change of that text draws them again:
    *
    * ```ts
    * flock.addUpdater((_m, dt) => flock.step(dt), {
@@ -747,19 +806,14 @@ export class Mobject {
    * });
    * ```
    *
-   * Mechanism: attaches `hashExtra` as a property on `fn` itself (matching
-   * how `_hashExtra` already lives directly on Animation instances) rather
-   * than changing `Updater`'s type or how `this.updaters` is stored/walked
-   * elsewhere. Opt-in — nothing forces a caller to supply it, so this
-   * reduces the footgun rather than eliminating the class of mistake; the
-   * only airtight fix would be always folding in the whole scene, which is
-   * deliberately NOT done here for performance (see the play()-hash fix in
-   * hashAnimations() for the same tradeoff reasoning).
+   * It is called once per segment, before the segment's first frame, with an
+   * object whose `mobject(m)` and `value(v)` turn a mobject or an option into
+   * text. Leaving something out of the text can replay old frames.
    */
   addUpdater(
     fn: Updater,
     config?: {
-      hashExtra?: () => string;
+      hashExtra?: (print: Pick<Fingerprinter, "mobject" | "animation" | "value" | "cannotRead">) => string;
       stage?: "update" | "after-placement";
       /** CE `add_updater(index=...)`: insert at this position in the updater list instead of appending (negative counts from the end, as `Array.prototype.splice`). */
       index?: number;
@@ -900,6 +954,30 @@ export class Mobject {
     return !!(this as any)._fixedInFrame;
   }
 
+  /**
+   * Keep this mobject (and its family) turned to the viewer: its centre moves
+   * with the 3D camera, but it is not turned or drawn in perspective, like a
+   * label at a point. Sets the same flag as
+   * `ThreeDScene.addFixedOrientationMobjects()`, on every family member, and
+   * is read in the same places as that of {@link Mobject.fixInFrame}. It does
+   * not add the mobject to a scene.
+   */
+  fixOrientation(): this {
+    for (const m of this.getFamily()) (m as any)._fixedOrientation = true;
+    return this;
+  }
+
+  /** Undo `fixOrientation()` for this mobject and its family. */
+  unfixOrientation(): this {
+    for (const m of this.getFamily()) (m as any)._fixedOrientation = false;
+    return this;
+  }
+
+  /** Whether `fixOrientation()` (or `addFixedOrientationMobjects`) flagged this mobject itself. */
+  isFixedOrientation(): boolean {
+    return !!(this as any)._fixedOrientation;
+  }
+
   // Store a deep copy of the current state; restore() reverts to it.
   saveState(): this {
     this.savedState = this.copy();
@@ -987,6 +1065,7 @@ export class Mobject {
   }
 
   setCoord(value: number, dim: number, direction: number[] = V.ORIGIN): this {
+    this._checkNumber(value, `${["setX", "setY", "setZ"][dim] ?? "setCoord"}(): the coordinate`);
     const cur = this.getCoord(dim, direction);
     const shift = [0, 0, 0];
     shift[dim] = value - cur;
@@ -1005,22 +1084,26 @@ export class Mobject {
     return this.getCoord(2, direction);
   }
 
-  setX(x: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(x, 0, direction);
+  setX(x: number | { x: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(x) && x.x !== undefined) return this.setCoord(x.x, 0, x.direction ?? direction);
+    return this.setCoord(x as number, 0, direction);
   }
 
-  setY(y: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(y, 1, direction);
+  setY(y: number | { y: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(y) && y.y !== undefined) return this.setCoord(y.y, 1, y.direction ?? direction);
+    return this.setCoord(y as number, 1, direction);
   }
 
-  setZ(z: number, direction: number[] = V.ORIGIN): this {
-    return this.setCoord(z, 2, direction);
+  setZ(z: number | { z: number; direction?: number[] }, direction: number[] = V.ORIGIN): this {
+    if (isNamed(z) && z.z !== undefined) return this.setCoord(z.z, 2, z.direction ?? direction);
+    return this.setCoord(z as number, 2, direction);
   }
 
   // --- scale/stretch to fit ----------------------------------------------
   rescaleToFit(length: number, dim: number, stretch: boolean): this {
     const oldLength = this.lengthOverDim(dim);
     if (oldLength === 0) return this;
+    this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (setWidth, scaleToFitHeight, ...)`);
     if (stretch) {
       this.stretch(length / oldLength, dim);
     } else {
@@ -1029,28 +1112,28 @@ export class Mobject {
     return this;
   }
 
-  scaleToFitWidth(w: number): this {
-    return this.rescaleToFit(w, 0, false);
+  scaleToFitWidth(w: number | { width: number }): this {
+    return this.rescaleToFit(byName<number>(w, "width"), 0, false);
   }
 
-  scaleToFitHeight(h: number): this {
-    return this.rescaleToFit(h, 1, false);
+  scaleToFitHeight(h: number | { height: number }): this {
+    return this.rescaleToFit(byName<number>(h, "height"), 1, false);
   }
 
-  scaleToFitDepth(d: number): this {
-    return this.rescaleToFit(d, 2, false);
+  scaleToFitDepth(d: number | { depth: number }): this {
+    return this.rescaleToFit(byName<number>(d, "depth"), 2, false);
   }
 
-  stretchToFitWidth(w: number): this {
-    return this.rescaleToFit(w, 0, true);
+  stretchToFitWidth(w: number | { width: number }): this {
+    return this.rescaleToFit(byName<number>(w, "width"), 0, true);
   }
 
-  stretchToFitHeight(h: number): this {
-    return this.rescaleToFit(h, 1, true);
+  stretchToFitHeight(h: number | { height: number }): this {
+    return this.rescaleToFit(byName<number>(h, "height"), 1, true);
   }
 
-  stretchToFitDepth(d: number): this {
-    return this.rescaleToFit(d, 2, true);
+  stretchToFitDepth(d: number | { depth: number }): this {
+    return this.rescaleToFit(byName<number>(d, "depth"), 2, true);
   }
 
   // --- point functions ----------------------------------------------------
@@ -1383,6 +1466,33 @@ export class Mobject {
     return [p[0], p[1], p[2] ?? 0];
   }
 
+  /**
+   * CE `put_start_and_end_on(start, end)`: scale, turn and move this mobject,
+   * submobjects included, so that its own first point is on `start` and its last
+   * on `end`. A closed shape has no direction to turn, so it is only moved to
+   * `start`, as in CE. Throws when it has no points of its own (a group).
+   */
+  putStartAndEndOn(start: number[], end: number[]): this {
+    if (!this.points.length) throw new Error(`${this.constructor.name}.putStartAndEndOn(): this mobject has no points of its own.`);
+    const from = V.clone(this.getStart());
+    const current = V.sub(this.getEnd(), from), target = V.sub(end, start);
+    const length = V.length(current);
+    if (length > 1e-9) {
+      const cross = V.cross(current, target);
+      const angle = Math.atan2(V.length(cross), V.dot(current, target));
+      let axis: number[] = cross;
+      if (V.length(cross) <= 1e-12 * length * V.length(target)) {
+        // Same or opposite direction: turn in the plane of the screen, or about
+        // any perpendicular axis when the mobject points along z.
+        const across = V.cross(current, V.cross(V.OUT, current));
+        axis = V.length(across) > 1e-9 * length * length ? across : V.UP;
+      }
+      this.scale(V.length(target) / length, { aboutPoint: from });
+      if (angle > 0) this.rotate(angle, { aboutPoint: from, axis: V.normalize(axis) });
+    }
+    return this.shift(V.sub(start, from));
+  }
+
   /** GL `get_bounding_box_point(direction)`: same as {@link getCriticalPoint}. */
   getBoundingBoxPoint(direction: number[]): Vec3 { return this.getBoundaryPoint(direction); }
 
@@ -1434,7 +1544,9 @@ export class Mobject {
    * `factor`, then scale each direct submobject back by `1 / factor`, so the
    * submobjects keep their size and move apart.
    */
-  spaceOutSubmobjects(factor = 1.5, opts: { aboutPoint?: number[] } = {}): this {
+  spaceOutSubmobjects(factor: number | { factor?: number; aboutPoint?: number[] } = 1.5, opts: { aboutPoint?: number[] } = {}): this {
+    if (isNamed(factor)) return this.spaceOutSubmobjects(factor.factor ?? 1.5, { ...factor, ...opts });
+    this._checkNumber(factor, "spaceOutSubmobjects(): the factor");
     this.scale(factor, opts);
     for (const m of this.submobjects) m.scale(1 / factor);
     return this;
@@ -1446,13 +1558,14 @@ export class Mobject {
    * axes `direction` is non-zero on move. `frame` defaults to the standard
    * 14.222 x 8 frame, as for {@link toEdge}.
    */
-  alignOnBorder(direction: number[], buff = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+  alignOnBorder(direction: number[], buff: number | { buff?: number } = 0.5, frame: { width: number; height: number } = { width: 14.222, height: 8 }): this {
+    const gap = this._borderBuff(buff, "alignOnBorder()");
     const half = [frame.width / 2, frame.height / 2, 0];
     const point = this.getBoundaryPoint(direction);
     const delta = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
       const sign = Math.sign(direction[i] ?? 0);
-      if (sign !== 0) delta[i] = sign * half[i] - point[i] - buff * direction[i];
+      if (sign !== 0) delta[i] = sign * half[i] - point[i] - gap * direction[i];
     }
     return this.shift(delta);
   }
@@ -1548,8 +1661,9 @@ export class Mobject {
 
   // --- ManimGL sizing helpers ------------------------------------------------
   /** CE / GL `set_depth(depth, stretch=False)`: as {@link setWidth}, along z. */
-  setDepth(d: number, stretch = false): this {
-    return this.rescaleToFit(d, 2, stretch);
+  setDepth(d: number | { depth: number; stretch?: boolean }, stretch = false): this {
+    if (isNamed(d) && d.depth !== undefined) return this.setDepth(d.depth, d.stretch ?? stretch);
+    return this.rescaleToFit(d as number, 2, stretch);
   }
 
   /** GL `set_max_width(max_width)`: shrink to `maxWidth` if wider; otherwise unchanged. */
@@ -1599,6 +1713,7 @@ export class Mobject {
   arrangeToFitDim(length: number, dim: number, aboutEdge: number[] = V.ORIGIN): this {
     const n = this.submobjects.length;
     if (n <= 1) return this;
+    this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (arrangeToFitWidth, ...)`);
     const ref = this.getBoundaryPoint(aboutEdge);
     let total = 0;
     for (const m of this.submobjects) total += m.lengthOverDim(dim);

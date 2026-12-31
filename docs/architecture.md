@@ -148,6 +148,7 @@ one used for headless Node video.
 unless caching is disabled, writes each segment to a **partial movie file** in a
 sibling `partial/` directory keyed by a **content hash**. On the next render,
 segments whose hash is unchanged are reused (their frames are not re-buffered),
+segments that run code the hash cannot describe are drawn every time,
 and all partials are concatenated with ffmpeg's concat demuxer into the final
 output. `--disable_caching` bypasses this; `--flush_cache` deletes the `partial/`
 directory first. If `--save_sections` is set (or `scene.nextSection(...)` markers

@@ -4,7 +4,7 @@
 // another scene. Imports nothing from the MCP SDK.
 import { pathToFileURL } from "node:url";
 import { render } from "../node.ts";
-import { isSceneLike } from "../scene/orchestrate.ts";
+import { isSceneLike, sceneExport } from "../scene/orchestrate.ts";
 
 interface ChildOptions {
   output: string;
@@ -22,7 +22,7 @@ const mod: any = await import(pathToFileURL(file).href);
 const exported = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
 let target: any;
 if (sceneName) {
-  target = mod[sceneName];
+  target = sceneExport(mod, sceneName);
   if (!target) {
     console.error(`No scene named ${sceneName} in ${file}` + (exported.length ? ` (found: ${exported.join(", ")})` : " (the file exports no scene)"));
     process.exit(2);

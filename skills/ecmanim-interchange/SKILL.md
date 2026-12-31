@@ -81,6 +81,11 @@ affects `attachTo`'s clock), `loop?` (default `true`, only affects
 `attachTo`). `attachTo(scene)` is the sugar path (adds a clock updater that
 advances by `dt·speed` and re-poses via `setTime`); scrubbing manually with
 `setFrame`/`setTime` always works whether or not `attachTo` was used.
+`limits?` says how much of a file is drawn: `layers` (default 10,000),
+`starPoints` (10,000), `points` in a frame (2,000,000), and `repeatedShapes`
+(20,000) and `repeatedPoints` (2,000,000) that repeaters make in a frame. What
+is over a limit is left out, with a note on `warnings`; give the ones to change:
+`loadLottie(json, { limits: { repeatedShapes: 50_000 } })`.
 
 Supported: shape/solid/null/precomp layers (with `ip`/`op`/time-remap),
 groups/transforms, path/rect/ellipse/polystar shapes, fills/strokes/gradient

@@ -44,3 +44,14 @@ test("the notations that worked still do, and an unknown name is still black", (
   assert.equal(shapes(`<rect ${RECT} fill="transparent"/>`)[0].fillOpacity, 0);
   assert.equal(shapes(`<rect ${RECT} fill="red"/>`, { fillColor: "#123456" })[0].fillColor.toHex(), "#123456", "the option wins");
 });
+
+test("!important in a style attribute is read, and wins over a rule's", () => {
+  assert.equal(fill(`<rect ${RECT} style="fill:red !important"/>`), "#ff0000");
+  assert.equal(fill(`<rect ${RECT} style="fill:#f9f!important;stroke:#333"/>`), "#ff99ff");
+  assert.equal(fill(`<style>.a{fill:blue !important}</style><rect ${RECT} class="a" style="fill:red !important"/>`), "#ff0000");
+  assert.equal(fill(`<style>.a{fill:blue !important}</style><rect ${RECT} class="a" style="fill:red"/>`), "#0000ff");
+});
+
+test("a word that is a property of every object is an unknown name, not an error", () => {
+  for (const word of ["constructor", "__proto__"]) assert.equal(fill(`<rect ${RECT} fill="${word}"/>`).length, 7, word);
+});
