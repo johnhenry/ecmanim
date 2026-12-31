@@ -96,10 +96,12 @@ default export (with a warning, when the name is not its own) → the first expo
 
 ### Options
 
+A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
+
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
-|  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file |
+|  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file. `cache` does not know it: name the directory there too, as in `ecmanim cache clear <dir>` |
 |  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
 |  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
 |  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
@@ -158,13 +160,14 @@ ecmanim render scene.ts --flush_cache -q high
 
 ```
 ecmanim cfg [show] [--config <file>] [--quality <q>] [--format <f>] [--bg <color>]
-ecmanim cfg export [dir] [the same options]
+ecmanim cfg export [dir] [--force] [the same options]
 ```
 
 Prints the resolved default config as JSON (defaults < loaded config file <
 overrides). `export` saves it to `manim.config.json` in `dir`, or in the current
 directory, instead of printing; give it to `render` with `-c manim.config.json`.
-`cfg --write` is the same as `cfg export`. A file that is there is replaced.
+A file that is there stays, and `cfg export` fails, unless `--force` is given.
+`cfg --write` saves to the current directory and replaces the file.
 
 ---
 
