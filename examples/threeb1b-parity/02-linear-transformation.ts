@@ -26,7 +26,7 @@ class LinearTransformation extends LinearTransformationScene {
     const detText = new Text("det = ", { fontSize: 0.45, color: "#FFFF00" });
     const detValue = new DecimalNumber(1, { numDecimalPlaces: 2, fontSize: 0.45, color: "#FFFF00" });
     detText.moveTo([-5.6, 2.4, 0]);
-    detValue.nextTo(detText, [1, 0, 0], 0.15);
+    detValue.nextTo(detText, [1, 0, 0], 0.3);
     this.add(label, detText, detValue);
     await this.wait(1);
 
