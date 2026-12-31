@@ -12,7 +12,7 @@ import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts";
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
-import { config as manimConfig, resolveConfig, loadConfigFile } from "./_config.ts";
+import { config as manimConfig, renderConfig, resolveConfig, loadConfigFile } from "./_config.ts";
 import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
 import { stayAwake } from "./renderer/stay_awake.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
@@ -106,7 +106,7 @@ export interface RenderOptions {
   fonts?: Array<{ path: string; name: string }>;
   // manim-parity additions:
   saveLastFrame?: boolean;            // write only the final frame as PNG, no video
-  transparent?: boolean;              // preserve alpha (mp4 -> .mov prores4444 fallback)
+  transparent?: boolean;              // clear background unless `background` is given; keep alpha (mp4 -> .mov prores4444 fallback)
   fromAnimationNumber?: number | null; // render only play() indices >= this
   uptoAnimationNumber?: number | null; // render only play() indices <= this
   disableCaching?: boolean;           // bypass the partial-movie-file cache
@@ -150,6 +150,13 @@ export interface RenderOptions {
    *  `crf: 28`. An explicit `encoderPreset` or `crf` wins. Draft partials are
    *  cached apart from full-quality ones. */
   draft?: boolean;
+  /** Draw every frame, to see that the scene works, but write nothing: no
+   *  video, no partials, no timeline (config key `dry_run`). `frames` of the
+   *  result says how many there would be. Default false. */
+  dryRun?: boolean;
+  /** Digits of the frame number in `frame_000001.png`, for the formats
+   *  "png-sequence" and "svg" (config key `zero_pad`). Default 6. */
+  zeroPad?: number;
   [key: string]: any;
 }
 
@@ -676,7 +683,7 @@ async function prepareRender(sceneOrConstruct: any, given: RenderOptions = {}, p
  */
 export async function render(sceneOrConstruct: any, given: RenderOptions = {}) {
   const options = fillFromConfig(given);
-  if (!options.timeline) return renderInner(sceneOrConstruct, options);
+  if (!options.timeline || (options.dryRun ?? renderConfig().dry_run)) return renderInner(sceneOrConstruct, options);
   const { TimelineRecorder } = await import("./timeline/recorder.ts");
   // With a range, frames of skipped segments are not in the video, so the
   // timeline leaves them out. (The cached path skips reused segments whose
@@ -777,7 +784,8 @@ async function renderPrepared(
   const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene } = prep;
   onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
   const outPath = resolve(output);
-  mkdirSync(dirname(outPath), { recursive: true });
+  const dryRun = options.dryRun ?? renderConfig().dry_run;
+  if (!dryRun) mkdirSync(dirname(outPath), { recursive: true });
 
   // Range filtering (from/upto animation number). When active we mark segments
   // outside the range as skipped so their frames are not emitted, but time still
@@ -789,6 +797,16 @@ async function renderPrepared(
       return (below || above) ? { skip: true } : undefined;
     };
   }
+
+  if (dryRun) {
+    let frames = 0;
+    scene.frameHandler = async (mobjects: any[]) => { renderer.renderScene(mobjects); frames++; };
+    await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
+    if (frames === 0) await scene.emitFrame();
+    if (verbose) console.log(`✓ Drew ${frames} frames @ ${fps}fps, wrote nothing (dry run)`);
+    return { output: outPath, frames, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, dryRun: true };
+  }
+  const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
 
   // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
   const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
@@ -815,7 +833,7 @@ async function renderPrepared(
   //     (same camera projection as canvas). See docs/renderers.md. ---
   if (format === "svg") {
     const { SVGRenderer } = await import("./renderer/SVGRenderer.ts");
-    const svg = new SVGRenderer(camera, { background: transparent ? null : (background as string) });
+    const svg = new SVGRenderer(camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
     if (saveLastFrame) {
       const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
       let last = "";
@@ -831,7 +849,7 @@ async function renderPrepared(
     let frameIndex = 0, emitted = 0;
     scene.frameHandler = async (mobjects: any[]) => {
       emitted++;
-      writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.svg`, svg.renderToString(mobjects));
+      writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(zeroPad, "0")}.svg`, svg.renderToString(mobjects));
     };
     await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (verbose) console.log(`✓ Wrote ${emitted} SVG frames -> ${frameDir}`);
@@ -863,7 +881,7 @@ async function renderPrepared(
     scene.frameHandler = async (mobjects: any[]) => {
       renderer.renderScene(mobjects);
       emitted++;
-      writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.png`, canvas.toBuffer("image/png"));
+      writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(zeroPad, "0")}.png`, canvas.toBuffer("image/png"));
     };
     await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
     if (emitted === 0) await scene.emitFrame();
