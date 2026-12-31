@@ -1090,8 +1090,8 @@ export class VMobject extends Mobject {
 
   // Scale, optionally scaling the stroke width alongside the geometry.
   scale(
-    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean },
-    opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {},
+    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean; scaleRadii?: boolean },
+    opts: { aboutPoint?: number[]; scaleStroke?: boolean; scaleRadii?: boolean } = {},
   ): this {
     if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);

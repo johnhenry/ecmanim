@@ -384,8 +384,13 @@ export class Mobject {
     throw notANumber(what, v);
   }
 
-  /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
-  scale(factor: number | number[] | { scaleFactor: number | number[]; aboutPoint?: number[] }, opts: { aboutPoint?: number[] } = {}): this {
+  /**
+   * Scale about the centre, or about `aboutPoint`. The factor can be given by
+   * name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. The
+   * radii of a `DotCloud` in the group are scaled too, unless `scaleRadii` is
+   * false. One factor per axis leaves them.
+   */
+  scale(factor: number | number[] | { scaleFactor: number | number[]; aboutPoint?: number[]; scaleRadii?: boolean }, opts: { aboutPoint?: number[]; scaleRadii?: boolean } = {}): this {
     if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     if (Array.isArray(factor)) for (const f of factor) this._checkNumber(f ?? 1, "scale(): each factor");
     else this._checkNumber(factor, "scale(): the factor");
@@ -401,7 +406,9 @@ export class Mobject {
         center[2] + (p[2] - center[2]) * (f[2] ?? 1),
       ]);
     }
-    return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor as number)));
+    this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor as number)));
+    if (opts.scaleRadii !== false) for (const m of new Set<any>(this.getFamily())) m._scaleRadii?.(Math.abs(factor));
+    return this;
   }
 
   stretch(factor: number, dim: number, { aboutPoint }: { aboutPoint?: number[] } = {}): this {

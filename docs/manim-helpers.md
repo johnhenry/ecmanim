@@ -307,6 +307,10 @@ upper left of the picture: it does not follow a 3D camera. Every glowing or shad
 gradient of its own, so a cloud of them is slower than a plain one: 20,000 glowing dots take
 about 3.4 s a frame on Canvas.
 
+Scaling a cloud, or a group it is in, scales its radii too, so `setWidth()`,
+`scaleToFitHeight()` and the like give the size that was asked for. `group.scale(0.5,
+{ scaleRadii: false })` moves the centres only. A stretch, in one direction, leaves the radii.
+
 The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
 number of `Dot`s.
