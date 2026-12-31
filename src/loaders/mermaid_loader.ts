@@ -43,6 +43,7 @@ import { VGroup } from "../mobject/VMobject.ts";
 import { Text } from "../mobject/text/Text.ts";
 import { Color } from "../core/color.ts";
 import { mulberry32 } from "../core/noise.ts";
+import { logMessage } from "../core/log.ts";
 
 // ---------------------------------------------------------------------------
 // Optional-dependency loading (graceful degrade, mirroring boolean_ops/three).
@@ -615,7 +616,7 @@ export function _warnIfNewMermaid(svg: string): boolean {
   if (!version || Number(version[1]) < 13) return false;
   if (!warnedNewMermaid) {
     warnedNewMermaid = true;
-    console.warn(
+    logMessage("WARNING",
       `[ecmanim] mermaid ${version[1]} is installed; loadMermaid supports mermaid 11. ` +
       "Node and edge ids will be missing and colours wrong. Install the supported version with: npm i -D mermaid@11",
     );

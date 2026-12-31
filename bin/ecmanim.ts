@@ -14,6 +14,7 @@
 //   (b) export default an async function (scene) => { ... }, or
 //   (c) render itself on import (fallback).
 
+import { Console } from "node:console";
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -113,13 +114,13 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
-  "dry_run", "force", "open", "wait", "watch", "timeline", "sources", "draft",
+  "dry_run", "force", "open", "log_to_file", "wait", "watch", "timeline", "sources", "draft",
 ]);
 
 // The long flags of two words. Both spellings work: --dry_run and --dry-run.
 const TWO_WORDS = new Map([
-  "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "max_files_cached",
-  "media_dir", "save_last_frame", "save_sections", "write_all", "zero_pad",
+  "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "log_dir", "log_to_file", "max_files_cached",
+  "media_dir", "progress_bar", "save_last_frame", "save_sections", "write_all", "zero_pad",
 ].map((key) => [key.replace("-", "_"), key]));
 
 // ---------------------------------------------------------------------------
@@ -175,6 +176,10 @@ Render options:
       --crf <n>              x264 quality for mp4, 0-51, lower is better  (default: 18)
       --threads <n>          ffmpeg encoder threads (default: ffmpeg chooses)
   -v, --verbose              Verbose ffmpeg output
+      --verbosity <level>    DEBUG | INFO | WARNING | ERROR | CRITICAL: the lowest level that is printed (default: INFO)
+      --progress_bar <how>   none | display | leave: a bar for each play() and wait(), in a terminal (default: none)
+      --log_to_file          Also write the messages to <log_dir>/<Scene>.log, one JSON object a line
+      --log_dir <dir>        Directory for them (default: logs, next to the video)
   -h, --help                 Show this help
 
 Render service:
@@ -261,12 +266,22 @@ function parseFromUpto(s: string): { from: number | null; upto: number | null } 
 // subcommands
 // ---------------------------------------------------------------------------
 
+/**
+ * For a command whose stdout is its result: from here on everything that the library, a scene or a config
+ * file prints goes to stderr, also with console.log(). Returns what prints the result.
+ */
+function resultOnStdout(): (text: string) => void {
+  globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
+  return (text) => void process.stdout.write(text + "\n");
+}
+
 async function cmdCfg(args: any) {
   const [, action = "show", dir, ...more] = args._;
   if ((action !== "show" && action !== "export") || more.length || (action === "show" && dir !== undefined)) {
     console.error("Usage: ecmanim cfg [show | export [dir] [--force]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
     process.exit(1);
   }
+  const print = resultOnStdout();
   const cfg = await import(nodePath("../src/_config.ts"));
   if (args.config) await cfg.loadConfigFile(args.config);
   const resolved = cfg.resolveConfig({
@@ -287,9 +302,9 @@ async function cmdCfg(args: any) {
         : `cfg: cannot write ${out}: ${e.message}`);
       process.exit(1);
     }
-    console.log(`Wrote ${out}`);
+    print(`Wrote ${out}`);
   } else {
-    console.log(cfg.configToJSON(resolved));
+    print(cfg.configToJSON(resolved));
   }
 }
 
@@ -495,6 +510,7 @@ async function cmdPlan(args: any) {
   if (!file || !existsSync(resolve(file))) { console.error(`Scene file not found: ${file}`); process.exit(1); }
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const { toPlanIR } = await import(nodePath("../src/authoring.ts"));
+  const print = resultOnStdout();
   const mod: any = await import(pathToFileURL(resolve(file)).href);
   const sceneName = args.scene ?? args._[2];
   const target = (sceneName && mod[sceneName]) || mod.default ||
@@ -508,12 +524,13 @@ async function cmdPlan(args: any) {
   const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }
-  else console.log(json);
+  else print(json);
 }
 
 // `ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--json]` — run a scene with no
 // encoding and report layout problems by object name and file:line (#172).
 async function cmdInspect(): Promise<number> {
+  const print = resultOnStdout();
   // -t means "transparent" to the shared parser; this command reads its own flags.
   const argv = process.argv.slice(3);
   const pos: string[] = [];
@@ -594,7 +611,7 @@ async function cmdInspect(): Promise<number> {
   // The storyboard's extra occurrence lists stay out of the report: it is the same with or without --storyboard.
   const text = flag["json"] ? JSON.stringify({ ...report, problems: report.problems.map(({ all: _all, ...p }: any) => p) }, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
   if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
-  else console.log(text);
+  else print(text);
   if (typeof flag["storyboard"] === "string") {
     // Pictures of the same frames the report describes, six to a sheet (#173).
     const { renderStoryboard, renderStoryboardComparison } = await import(nodePath("../src/node.ts"));
@@ -665,7 +682,7 @@ async function openFile(path: string): Promise<void> {
 /** Which of several scenes to render: asked for in a terminal, as Manim does, and the first one elsewhere. */
 async function pickScenes(names: string[], file: string): Promise<string[]> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.error(`note: ${file} has ${names.length} scenes (${names.join(", ")}); rendering ${names[0]}. Name another one, or give -a for all.`);
+    (await import(nodePath("../src/core/log.ts"))).logMessage("WARNING", `note: ${file} has ${names.length} scenes (${names.join(", ")}); rendering ${names[0]}. Name another one, or give -a for all.`);
     return names.slice(0, 1);
   }
   const { createInterface } = await import("node:readline/promises");
@@ -688,15 +705,27 @@ async function cmdRender(args: any) {
     console.error(`Scene file not found: ${file}`);
     process.exit(1);
   }
-  // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
-  if (args._.length > 3) console.error(`warning: not used: ${args._.slice(3).join(" ")}`);
-
   const nodeMod: any = await import(nodePath("../src/node.ts"));
   const { render, flushCache } = nodeMod;
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
 
   // Load a config file if requested, so its defaults participate.
   if (args.config) await nodeMod.loadConfigFile(args.config);
+  const { logMessage } = await import(nodePath("../src/core/log.ts"));
+  const { renderConfig } = await import(nodePath("../src/_config.ts"));
+  for (const key of ["verbosity", "progress_bar", "log_dir"]) {
+    if (args[key] === true || args[key] === "") { console.error(`render: --${key} needs a value`); process.exit(1); }
+    if (args[key] !== undefined) nodeMod.config[key] = args[key];
+  }
+  if (args.log_to_file) nodeMod.config.log_to_file = true;
+  try {
+    const c = renderConfig();
+    void [c.verbosity, c.progress_bar, c.log_to_file];
+    if (c.log_to_file && c.log_dir !== undefined && existsSync(resolve(c.log_dir)) && !statSync(resolve(c.log_dir)).isDirectory()) throw new Error(`log_dir: ${c.log_dir} is not a folder`);
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
   // Before the scene file is loaded: it may draw random colours at once.
   if (args.seed !== undefined) {
     const seed = args.seed === true || args.seed === "" ? NaN : Number(args.seed);
@@ -709,6 +738,8 @@ async function cmdRender(args: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);
   }
+  // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
+  if (args._.length > 3) logMessage("WARNING", `warning: not used: ${args._.slice(3).join(" ")}`);
 
   const mod = await import(pathToFileURL(resolve(file)).href);
 
@@ -736,19 +767,18 @@ async function cmdRender(args: any) {
   // A name that nothing has is not an error here, but the video shows another scene than the one asked for.
   if (sceneName && targets.length && !args.write_all && !mod[sceneName] && mod.default?.name !== sceneName) {
     const found = Object.keys(mod).filter((k) => isScene(mod[k]));
-    console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+    logMessage("WARNING", `warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
       `; rendering ${mod.default ? "the default export" : targets[0].name} instead`);
   }
 
   if (!targets.length) {
-    console.log("No exported Scene found — assuming the file renders on import.");
+    logMessage("INFO", "No exported Scene found — assuming the file renders on import.");
     return;
   }
 
   // Resolve common options.
   // What the command line leaves out comes from the config file.
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
-  const { renderConfig } = await import(nodePath("../src/_config.ts"));
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   let ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
@@ -785,7 +815,7 @@ async function cmdRender(args: any) {
   }
   const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
   const backgroundOpacity = filled._backgroundOpacity === undefined ? {} : { _backgroundOpacity: filled._backgroundOpacity };
-  if (args.output && targets.length > 1) console.error(`note: -o ${args.output} is for one scene; the ${targets.length} scenes go to ${outputDir}, each under its own name`);
+  if (args.output && targets.length > 1) logMessage("WARNING", `note: -o ${args.output} is for one scene; the ${targets.length} scenes go to ${outputDir}, each under its own name`);
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -828,7 +858,7 @@ async function cmdRender(args: any) {
   };
 
   if (renderer === "webgl") {
-    console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
+    logMessage("INFO", "Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
 
@@ -838,7 +868,7 @@ async function cmdRender(args: any) {
   const noteName = (written: string) => {
     if (ownOutput === undefined || resolve(written) === resolve(ownOutput)) return;
     const other = ownOutput.match(/\.(webm|gif|apng)$/i)?.[1].toLowerCase();
-    console.error(transparent && format === "mp4" && /\.mov$/i.test(written)
+    logMessage("WARNING", transparent && format === "mp4" && /\.mov$/i.test(written)
       ? `note: a transparent mp4 is written as ${written}, not ${ownOutput}` + (other ? `; give --format ${other} for ${other === "apng" ? "an" : "a"} ${other}` : "")
       : `note: written to ${written}, not ${ownOutput}`);
   };
@@ -851,11 +881,11 @@ async function cmdRender(args: any) {
     // Without this, a file name that says otherwise looks like the choice of a format.
     const named = ownOutput?.match(/\.(mp4|webm|gif|mov|apng|zip)$/i)?.[1].toLowerCase();
     if (args.format === undefined && named && named !== ext.toLowerCase() && format !== "mp4" && !saveLastFrame) {
-      console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
+      logMessage("WARNING", `note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
     }
 
     if ((args.flush_cache || args["clear-cache"]) && !dryRun) {
-      try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }
+      try { flushCache(output); logMessage("INFO", `Flushed cache for ${output}`); } catch { /* ignore */ }
     }
 
     // --workers N: segment-parallel render across worker threads. Falls back
@@ -864,13 +894,13 @@ async function cmdRender(args: any) {
     // (it used to drop -n and render the whole scene).
     const ranged = fromAnimationNumber != null || uptoAnimationNumber != null;
     if (workers > 1 && ranged) {
-      console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
+      logMessage("WARNING", "note: -n renders sequentially; --workers is ignored for an animation range.");
     }
     if (workers > 1 && !ranged && saveLastFrame) {
-      console.error("note: -s renders sequentially; --workers is ignored for the last frame.");
+      logMessage("WARNING", "note: -s renders sequentially; --workers is ignored for the last frame.");
     }
     if (workers > 1 && !ranged && !saveLastFrame && dryRun) {
-      console.error("note: --dry_run draws sequentially; --workers is ignored.");
+      logMessage("WARNING", "note: --dry_run draws sequentially; --workers is ignored.");
     }
     if (workers > 1 && !ranged && !saveLastFrame && !dryRun) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
@@ -891,8 +921,8 @@ async function cmdRender(args: any) {
         ...(args.timeline ? { timeline: true } : {}),
         verbose: !!args.verbose,
       });
-      console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
-      if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
+      logMessage("INFO", `✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
+      if (res.timeline) logMessage("INFO", `✓ Timeline -> ${res.timeline}`);
       noteName(res.outPath);
       if (args.open) await openFile(res.outPath);
       continue;
@@ -920,7 +950,7 @@ async function cmdRender(args: any) {
       verbose: !!args.verbose,
     });
     if (dryRun) {
-      console.log(`✓ ${name === "default" ? file : name}: ${res.frames} frames drawn, nothing written`);
+      logMessage("INFO", `✓ ${name === "default" ? file : name}: ${res.frames} frames drawn, nothing written`);
       continue;
     }
     noteName(res.output);

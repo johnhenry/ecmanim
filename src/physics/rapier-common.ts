@@ -5,6 +5,7 @@
 
 import { Mobject } from "../mobject/Mobject.ts";
 import { fixedStepper } from "./rigid.ts";
+import { logMessage } from "../core/log.ts";
 
 /** Options for `addBody(mob, opts)` on either Rapier engine. */
 export interface RapierBodyOptions {
@@ -100,7 +101,7 @@ const warnedNonFinite = new WeakSet<object>();
 export function warnNonFiniteRapierOutput(body: object, engineName: "Rapier2D" | "Rapier3D"): void {
   if (warnedNonFinite.has(body)) return;
   warnedNonFinite.add(body);
-  console.warn(
+  logMessage("WARNING",
     `[ecmanim physics] ${engineName} produced a non-finite (NaN/Infinity) position or rotation for a body -- ` +
     "skipping this step's update for it to avoid corrupting its mobject's point data. This body will no longer move.",
   );

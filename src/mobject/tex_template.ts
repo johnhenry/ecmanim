@@ -3,6 +3,8 @@
 // preamble, so on that path a template contributes what MathJax can take: the
 // macro definitions in its preamble. See docs/manim-helpers.md.
 
+import { logMessage } from "../core/log.ts";
+
 /** Fields of a {@link TexTemplate}; all optional. */
 export interface TexTemplateConfig {
   /**
@@ -221,7 +223,7 @@ export class TexTemplate {
   }
 
   private _warnFixed(method: string): void {
-    if (this._body) console.warn(`TexTemplate.${method}(): this template has a fixed body (from a file or \`body\`), so the text is not used.`);
+    if (this._body) logMessage("WARNING", `TexTemplate.${method}(): this template has a fixed body (from a file or \`body\`), so the text is not used.`);
   }
 
   /**

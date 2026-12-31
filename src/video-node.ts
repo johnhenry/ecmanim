@@ -39,6 +39,7 @@ import type { VideoFrameProvider, VideoMobjectConfig } from "./mobject/video_mob
 import { probeVideo, extractFrames, runFfmpeg } from "./renderer/ffmpeg.ts";
 import { isIIIFManifest, resolveIIIFVideo } from "./metadata.ts";
 import type { Chapter } from "./metadata.ts";
+import { logMessage } from "./core/log.ts";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -228,11 +229,11 @@ export async function loadVideo(path: string | any, options: LoadVideoOptions = 
   // Treat the cache as valid if it holds at least `want` frames (extraction is
   // deterministic, so a full run always produces the same set).
   if (haveFramesDir.length >= want && haveFramesDir.length > 0) {
-    if (verbose) console.log(`[loadVideo] frame cache hit (${haveFramesDir.length} frames) -> ${cacheDir}`);
+    logMessage("INFO", `[loadVideo] frame cache hit (${haveFramesDir.length} frames) -> ${cacheDir}`, verbose);
     files = haveFramesDir.map((f) => join(cacheDir, f));
   } else {
     mkdirSync(cacheDir, { recursive: true });
-    if (verbose) console.log(`[loadVideo] extracting frames @ ${decodeFps}fps -> ${cacheDir}`);
+    logMessage("INFO", `[loadVideo] extracting frames @ ${decodeFps}fps -> ${cacheDir}`, verbose);
     files = await extractFrames(mediaSrc, {
       fps: decodeFps,
       scale: options.scale,

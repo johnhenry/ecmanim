@@ -11,6 +11,7 @@ import { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import { Line, Dot } from "../mobject/geometry.ts";
 import * as V from "../core/math/vector.ts";
+import { logMessage } from "../core/log.ts";
 
 export interface PhysicsBody {
   mob: any;
@@ -101,7 +102,7 @@ export class SimpleEngine implements PhysicsEngineLike {
       if (!nextVelocity.every(Number.isFinite)) {
         if (!warnedNonFinite.has(b)) {
           warnedNonFinite.add(b);
-          console.warn(
+          logMessage("WARNING",
             "[ecmanim physics] SimpleEngine produced a non-finite (NaN/Infinity) velocity for a body -- " +
             "resetting its velocity to zero and skipping this step's update to avoid corrupting its mobject's point data.",
           );

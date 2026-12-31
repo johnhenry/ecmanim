@@ -17,6 +17,8 @@
 import { QUALITIES } from "./core/constants.ts";
 import type { Quality } from "./core/constants.ts";
 import { findQuality } from "./core/quality.ts";
+import { LOG_LEVELS, logMessage } from "./core/log.ts";
+import type { LogLevel } from "./core/log.ts";
 
 /** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags: `QUALITIES` under its name here. */
 export const QUALITY_PRESETS: Record<string, Quality> = QUALITIES;
@@ -58,6 +60,14 @@ export interface ManimConfig {
   output_file?: string | null;
   /** Alpha of the background, 0 to 1. Below 1 is like `transparent`, with this much of the background. Absent: 1. */
   background_opacity?: number;
+  /** The lowest level of the messages that are printed: "DEBUG", "INFO", "WARNING", "ERROR" or "CRITICAL". Absent: "INFO". */
+  verbosity?: string;
+  /** A bar in the terminal for each play() and wait(): "display" (it goes when it is done), "leave" (it stays) or "none". Absent: "none". */
+  progress_bar?: "none" | "display" | "leave";
+  /** Also write the messages of a render to `<log_dir>/<name of the output>.log`, one JSON object a line. Absent: false. */
+  log_to_file?: boolean;
+  /** Absent: `logs`, next to the output. */
+  log_dir?: string | null;
   /** Seed of the random numbers of a scene that has none of its own, see `random()`. Absent or null: other ones each time. */
   seed?: number | null;
   [key: string]: any;
@@ -153,6 +163,9 @@ const ALIASES: Record<string, string> = {
   zeroPad: "zero_pad",
   outputFile: "output_file",
   backgroundOpacity: "background_opacity",
+  progressBar: "progress_bar",
+  logToFile: "log_to_file",
+  logDir: "log_dir",
   bg: "background",
 };
 
@@ -204,8 +217,10 @@ const CFG_KEYS: Record<string, string> = {
   media_dir: "output_dir", output_file: "output_file", save_last_frame: "save_last_frame", save_sections: "save_sections",
   from_animation_number: "from_animation_number", upto_animation_number: "upto_animation_number",
   disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run", seed: "seed",
+  verbosity: "verbosity", progress_bar: "progress_bar", log_to_file: "log_to_file", log_dir: "log_dir",
 };
-const CFG_TEXT = new Set(["quality", "format", "background_color", "media_dir", "output_file"]);
+const CFG_TEXT = new Set(["quality", "format", "background_color", "media_dir", "output_file", "verbosity", "progress_bar", "log_dir"]);
+const CFG_BOOLEANS = new Set(["dry_run", "log_to_file"]);
 const CFG_FLAGS: Record<string, boolean> = { true: true, yes: true, on: true, 1: true, false: false, no: false, off: false, 0: false };
 
 /** Read the `[CLI]` section of a `manim.cfg`, as Python's configparser does. `unused`: the keys that there is nothing for. */
@@ -221,12 +236,13 @@ function parseManimCfg(text: string): { settings: Record<string, any>; unused: s
     if (at < 1) continue;
     const key = line.slice(0, at).trim().toLowerCase(), value = line.slice(at + 1).trim();
     if (value === "") continue; // not set
-    if (!Object.hasOwn(CFG_KEYS, key)) { unused.push(key); continue; }
+    // CE's own default is {media_dir}/logs, and such a name in braces is nothing here.
+    if (!Object.hasOwn(CFG_KEYS, key) || (key === "log_dir" && value.includes("{"))) { unused.push(key); continue; }
     const flag = value.toLowerCase();
     // A value that cannot be read stays as it is: the error of the render names it.
     settings[CFG_KEYS[key]] = key === "quality" ? value.replace(/_quality$/, "")
       : CFG_TEXT.has(key) ? value
-      : typeof (DEFAULTS as any)[CFG_KEYS[key]] === "boolean" || key === "dry_run" ? (Object.hasOwn(CFG_FLAGS, flag) ? CFG_FLAGS[flag] : value)
+      : typeof (DEFAULTS as any)[CFG_KEYS[key]] === "boolean" || CFG_BOOLEANS.has(key) ? (Object.hasOwn(CFG_FLAGS, flag) ? CFG_FLAGS[flag] : value)
       : Number.isFinite(Number(value)) ? Number(value) : value;
   }
   return { settings, unused };
@@ -259,7 +275,7 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   let raw: any;
   if (found.endsWith(".cfg")) {
     const { settings, unused } = parseManimCfg(readFileSync(found, "utf8"));
-    if (unused.length) console.warn(`[ecmanim] ${path}: not used: ${unused.join(", ")}`);
+    if (unused.length) logMessage("WARNING", `[ecmanim] ${path}: not used: ${unused.join(", ")}`);
     raw = settings;
   } else if (found.endsWith(".json")) {
     raw = JSON.parse(readFileSync(found, "utf8"));
@@ -291,6 +307,10 @@ export interface RenderConfig {
   zero_pad: number;
   output_file?: string;
   background_opacity: number;
+  verbosity: LogLevel;
+  progress_bar: "none" | "display" | "leave";
+  log_to_file: boolean;
+  log_dir?: string;
 }
 
 /**
@@ -327,6 +347,10 @@ export function renderConfig(): RenderConfig {
     get zero_pad() { return read("zero_pad", "a whole number from 0 to 20", (v) => Number.isInteger(v) && v >= 0 && v <= 20) ?? 6; },
     get output_file() { return read("output_file", "the path of a file", (v) => typeof v === "string") || undefined; },
     get background_opacity() { return read("background_opacity", "a number from 0 to 1", (v) => typeof v === "number" && v >= 0 && v <= 1) ?? 1; },
+    get verbosity() { return (read("verbosity", `one of ${LOG_LEVELS.join(", ")}`, (v) => LOG_LEVELS.includes(String(v).toUpperCase() as LogLevel)) ?? "INFO").toUpperCase(); },
+    get progress_bar() { return read("progress_bar", '"none", "display" or "leave"', (v) => ["none", "display", "leave"].includes(v)) ?? "none"; },
+    get log_to_file() { return flag("log_to_file"); },
+    get log_dir() { return read("log_dir", "the path of a folder", (v) => typeof v === "string") || undefined; },
   };
 }
 
