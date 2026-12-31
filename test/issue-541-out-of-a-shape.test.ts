@@ -178,9 +178,9 @@ function randomRun(seed: number, steps: number): Promise<number> {
     if (from.getFamily().some((m: any) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))))) return null;
     return paths(scene) === drawn(scene).length ? [from, to] : null;
   };
-  /** An animation, and what the rule says of it. */
-  const anim = (): { a: any; then: () => void; what: string } => {
-    const m = rnd(2) ? pick(pool) : new Group(...some()), it = names.get(m) ?? `Group(${text(m.submobjects)})`, two = twoApart();
+  /** An animation, and what the rule says of it. No replacement after something that may bring in a part of it a second time. */
+  const anim = (before: Array<{ what: string }> = []): { a: any; then: () => void; what: string } => {
+    const m = rnd(2) ? pick(pool) : new Group(...some()), it = names.get(m) ?? `Group(${text(m.submobjects)})`, two = before.every((p) => p.what.startsWith("FadeOut")) ? twoApart() : null;
     switch (rnd(two ? 6 : 5)) {
       case 0: return { a: new FadeIn(m), then: () => model.in(m), what: `FadeIn ${it}` };
       case 1: case 2: return { a: new FadeOut(m), then: () => model.out(m), what: `FadeOut ${it}` };
@@ -221,7 +221,9 @@ function randomRun(seed: number, steps: number): Promise<number> {
         return check(`${names.get(m)}.add(${names.get(part)})`);
       }
       default: { // time that goes forward and back
-        const parts = [anim(), anim(), anim()], together = new Succession(parts.map((p) => p.a)) as any, before = text(drawn(scene));
+        const parts: Array<ReturnType<typeof anim>> = [];
+        for (let i = 0; i < 3; i++) parts.push(anim(parts));
+        const together = new Succession(parts.map((p) => p.a)) as any, before = text(drawn(scene));
         const what = `Succession ${parts.map((p) => p.what).join(", ")}`, at = new Map<number, string>();
         addAnimated(scene, [together]); together._enterScene(scene); together.begin(); enterScene(scene, together);
         const see = (t: number): string => { together.interpolate(t); return text(drawn(scene)); };
