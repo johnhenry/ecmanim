@@ -26,6 +26,8 @@ export interface SegmentRecord {
   hash: string;
   startFrame: number;
   endFrame: number;
+  /** See PlayRecord.uncached. */
+  uncached?: boolean;
 }
 
 /**
@@ -44,6 +46,18 @@ export async function discoverSegments(
   sceneInput: any,
   opts: { fps: number; camera?: any; params?: Record<string, any> },
 ): Promise<SegmentRecord[]> {
+  return (await discoverScene(makeScene, opts)).segments;
+}
+
+/**
+ * discoverSegments(), with the scene that was run: its sounds and sections are
+ * those of a render. `prepare` gets the scene before construct() runs, and
+ * `around` runs it. Internal.
+ */
+export async function discoverScene(
+  makeScene: () => any,
+  opts: { fps: number; camera?: any; params?: Record<string, any>; prepare?: (scene: Scene) => void; around?: (scene: Scene, run: () => Promise<void>) => Promise<unknown> },
+): Promise<{ scene: Scene; segments: SegmentRecord[] }> {
   const { fps, camera, params } = opts;
   const target = makeScene();
 
@@ -76,22 +90,28 @@ export async function discoverSegments(
   // ends up fully populated with correct ranges.
   scene.frameHandler = async () => {};
   scene.onSegment = () => ({ skip: true });
+  opts.prepare?.(scene);
 
-  if (plainConstruct) {
-    // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
-    await inSceneRun(() => (plainConstruct as any)(scene, params));
-    scene.finalizeSections();
-  } else {
-    await scene.render();
-  }
+  const run = async () => {
+    if (plainConstruct) {
+      // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+      await inSceneRun(() => (plainConstruct as any)(scene, params));
+      scene.finalizeSections();
+    } else {
+      await scene.render();
+    }
+  };
+  await (opts.around ? opts.around(scene, run) : run());
 
-  return scene.playRecords.map((r) => ({
+  const segments = scene.playRecords.map((r) => ({
     index: r.index,
     kind: r.kind,
     hash: r.hash,
     startFrame: r.startFrame,
     endFrame: r.endFrame,
+    ...(r.uncached ? { uncached: true } : {}),
   }));
+  return { scene, segments };
 }
 
 /**

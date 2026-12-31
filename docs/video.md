@@ -84,6 +84,8 @@ Three providers back it, selected by `mode` (default `"auto"`):
 - **`precapture` — frame-accurate, dependency-free fallback.** Seeks a `<video>`
   to each target time, waits for `seeked`, and captures the frame into an
   `ImageBitmap`. Works for any format the `<video>` can play; slower.
+  When the browser cannot seek a URL, as in Chromium with a server that does not
+  answer range requests, the file is read into memory first.
 - **`live` — real-time.** Wraps a playing `<video>` and draws whatever it
   currently shows. Low-latency, not frame-accurate; right for live `play()`.
 

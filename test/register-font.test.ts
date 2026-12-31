@@ -141,3 +141,30 @@ test("registered fonts salt the partial cache by content; nothing registered mea
   assert.equal(out[2], out[1]);
   assert.notEqual(out[3], out[1]);
 });
+
+test("Text.fontList() has the registered names as they were given, in alphabetical order", () => {
+  const before = Text.fontList();
+  const font = opentype.parse(boxFontBytes());
+  registerVectorFontSync(font, "Zz List");
+  registerVectorFontSync(font, "aa List");
+  assert.deepEqual(Text.fontList().filter((n) => n.endsWith(" List")), ["aa List", "Zz List"]);
+  registerVectorFontSync(font, "ZZ list");
+  assert.deepEqual(Text.fontList().filter((n) => /list$/i.test(n)), ["aa List", "ZZ list"], "a name is listed once");
+  unregisterFont("zz list"); unregisterFont("aa list");
+  assert.deepEqual(Text.fontList(), before);
+});
+
+test("warnMissingFont warns once for each name that is not registered, and only when asked to", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  registerVectorFontSync(opentype.parse(boxFontBytes()), "Warn Box");
+  const plain = pts(new Text("A", { font: "Warn Nope" }));
+  new Text("A", { font: "warn box", warnMissingFont: true });
+  new Text("A", { warnMissingFont: true });
+  assert.equal(warn.mock.callCount(), 0);
+  assert.deepEqual(pts(new Text("A", { font: "Warn Nope", warnMissingFont: true })), plain, "the drawing stays the same");
+  new Text("B", { font: "warn nope", warnMissingFont: true });
+  assert.equal(warn.mock.callCount(), 1);
+  const message = String(warn.mock.calls[0].arguments[0]);
+  assert.match(message, /the font "Warn Nope" is not registered, so the default font is used\. Registered: .*Warn Box/);
+  unregisterFont("Warn Box");
+});

@@ -1,12 +1,13 @@
 // Specialized animations mirroring ManimCommunity manim/animation/specialized.py
 // (Broadcast) and manim/animation/speedmodifier.py (ChangeSpeed).
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation, _groupOf, _isMobjectLike } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { LaggedStart, AnimationGroup } from "./composition.ts";
 import { Transform } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
-import { linear } from "./rate_functions.ts";
+import { linear, smooth } from "./rate_functions.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc, Vec3 } from "../core/types.ts";
 
@@ -23,13 +24,15 @@ export interface BroadcastConfig extends AnimationConfig {
 /**
  * Broadcast: concentric copies of `mobject` expand outward from `focalPoint`
  * while fading out, like a ripple. Built as a LaggedStart of Transforms, each
- * growing a small copy into a large faded one. Remover: all temporary copies
+ * growing a small copy into a large faded one, eased with `smooth` as in CE unless
+ * `rateFunc` is given. Remover: all temporary copies
  * are removed when the animation finishes.
  */
 export class Broadcast extends LaggedStart {
   broadcastCopies: any[];
 
   constructor(mobject: Mobject, config: BroadcastConfig = {}) {
+    numberOptions("Broadcast", config, "nMobjects", "initialOpacity", "finalOpacity", "initialWidth", "finalWidth");
     const focalPoint = config.focalPoint ?? V.ORIGIN;
     const nMobjects = config.nMobjects ?? 5;
     const initialOpacity = config.initialOpacity ?? 1;
@@ -53,7 +56,7 @@ export class Broadcast extends LaggedStart {
       target.setOpacity?.(finalOpacity);
 
       copies.push(start);
-      anims.push(new Transform(start, target, { runTime: config.runTime ?? 3, rateFunc: config.rateFunc ?? linear }));
+      anims.push(new Transform(start, target, { runTime: config.runTime ?? 3, rateFunc: config.rateFunc ?? smooth }));
     }
 
     super(anims, { lagRatio: config.lagRatio ?? 0.2, ...config });
@@ -138,6 +141,13 @@ export class ChangeSpeed extends Animation {
     const meanSpeed = this._totalDist / (times[times.length - 1] - times[0] || 1);
     this.runTime = (config.runTime ?? this.wrapped.runTime ?? 1) / (meanSpeed || 1);
   }
+
+  /** @internal */
+  _enterScene(scene: any, again = false): void { this.wrapped._enterScene?.(scene, again); }
+  /** @internal */
+  get _inner(): any { return this.wrapped; }
+  /** @internal */
+  _rewind(): void { if (this.wrapped._rewind) this.wrapped._rewind(); else this.wrapped.interpolate(0); }
 
   begin(): this {
     this.started = true;
@@ -260,6 +270,7 @@ export class MaintainPositionRelativeTo extends Animation {
  */
 export class Wait extends Animation {
   constructor(runTime?: number | AnimationConfig, config: AnimationConfig = {}) {
+    if (typeof runTime !== "object") numberOptions("Wait", { runTime }, "runTime");
     const cfg: AnimationConfig = typeof runTime === "number"
       ? { ...config, runTime }
       : { ...config, ...(runTime ?? {}) };

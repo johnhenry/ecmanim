@@ -60,7 +60,7 @@ const CSS_NAMED_COLORS: Record<string, string> = {
 // Returns null for anything that isn't a recognizable color function, so the
 // caller can fall through to hex parsing.
 function parseCssColorFunction(input: string): Color | null {
-  const m = /^(rgba?|hsla?)\(\s*([^)]*?)\s*\)$/i.exec(input.trim());
+  const m = /^(rgba?|hsla?)\(([^)]*)\)$/i.exec(input.trim());
   if (!m) return null;
   const kind = m[1].toLowerCase();
   const parts = m[2].split(/[\s,/]+/).filter(Boolean);
@@ -127,7 +127,8 @@ export class Color {
       if (fn) return fn;
       // Resolve plugin-registered / named colors (e.g. "RED") to their hex,
       // then the standard CSS named-color table (e.g. "lightseagreen").
-      const named = registry.colors.get(input) ?? CSS_NAMED_COLORS[input.toLowerCase()];
+      const name = input.toLowerCase();
+      const named = registry.colors.get(input) ?? (Object.hasOwn(CSS_NAMED_COLORS, name) ? CSS_NAMED_COLORS[name] : undefined);
       return Color.fromHex(named ?? input);
     }
     if (Array.isArray(input)) return new Color(input[0], input[1], input[2], input[3] ?? 1);
@@ -137,7 +138,7 @@ export class Color {
 
   static fromHex(hex: string): Color {
     let h = hex.trim().replace(/^#/, "");
-    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    if (h.length === 3 || /^[0-9a-f]{4}$/i.test(h)) h = h.split("").map((c) => c + c).join("");
     const int = parseInt(h.slice(0, 6), 16);
     const r = ((int >> 16) & 255) / 255;
     const g = ((int >> 8) & 255) / 255;
@@ -247,7 +248,7 @@ export class Color {
 
   /** The colour as a 24-bit integer 0xRRGGBB, alpha dropped (manim's `ManimColor.to_integer`). */
   toInteger(): number {
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
     return (to255(this.r) << 16) | (to255(this.g) << 8) | to255(this.b);
   }
 
@@ -275,14 +276,55 @@ export class Color {
 
   toRGBAString(alphaOverride: number | null = null): string {
     const a = alphaOverride == null ? this.a : alphaOverride;
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
-    return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${a})`;
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
+    return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${Number.isNaN(a) ? 0 : a})`;
   }
 
-  toHex(): string {
-    const to255 = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+  /** `#rrggbb`, or `#rrggbbaa` when `withAlpha` is true (manim's `ManimColor.to_hex`). */
+  toHex(withAlpha = false): string {
+    const to255 = (x: number) => Math.round(clamp01(x) * 255);
     const hx = (x: number) => to255(x).toString(16).padStart(2, "0");
-    return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}`;
+    return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}${withAlpha ? hx(this.a) : ""}`;
+  }
+
+  /** `[r, g, b]`, each channel in [0, 1] (manim's `ManimColor.to_rgb`). */
+  toRgb(): [number, number, number] {
+    return [this.r, this.g, this.b];
+  }
+
+  /** `[r, g, b, a]`, each channel in [0, 1] (manim's `ManimColor.to_rgba`). */
+  toRgba(): [number, number, number, number] {
+    return [this.r, this.g, this.b, this.a];
+  }
+
+  /** `[r, g, b]` as integers from 0 to 255, rounded as in `toHex()` (manim's `ManimColor.to_int_rgb` rounds down). */
+  toIntRgb(): [number, number, number] {
+    return colorToIntRgb(this);
+  }
+
+  /** `[r, g, b, a]` as integers from 0 to 255, alpha too (manim's `ManimColor.to_int_rgba`). */
+  toIntRgba(): [number, number, number, number] {
+    return [...colorToIntRgb(this), Math.round(clamp01(this.a) * 255)];
+  }
+
+  /** A colour from channels in [0, 1] (manim's `ManimColor.from_rgb` with floats). */
+  static fromRgb([r, g, b]: readonly [number, number, number], a = 1): Color {
+    return new Color(r, g, b, a);
+  }
+
+  /** A colour from channels in [0, 1], alpha last (manim's `ManimColor.from_rgba` with floats). */
+  static fromRgba([r, g, b, a]: readonly [number, number, number, number]): Color {
+    return new Color(r, g, b, a);
+  }
+
+  /** A colour from integers from 0 to 255; `a` is in [0, 1] (manim's `ManimColor.from_rgb` with ints). */
+  static fromIntRgb([r, g, b]: readonly [number, number, number], a = 1): Color {
+    return new Color(r / 255, g / 255, b / 255, a);
+  }
+
+  /** A colour from integers from 0 to 255, alpha too (manim's `ManimColor.from_rgba` with ints). */
+  static fromIntRgba([r, g, b, a]: readonly [number, number, number, number]): Color {
+    return new Color(r / 255, g / 255, b / 255, a / 255);
   }
 }
 
@@ -290,7 +332,8 @@ export class Color {
 // Standalone color utility functions (manim's utils/color helpers).
 // ---------------------------------------------------------------------------
 
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+// NaN counts as 0, so that what is written is always a color.
+const clamp01 = (x: number) => (x > 0 ? Math.min(1, x) : 0);
 
 /** Interpolate between two colors in RGB space. Alias for Color.lerp. */
 export function interpolateColor(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color {

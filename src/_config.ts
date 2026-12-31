@@ -14,15 +14,12 @@
 // the camelCase ergonomics used elsewhere in this port. resolveConfig()
 // normalizes so both spellings resolve to the same value.
 
-/** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags. */
-export const QUALITY_PRESETS: Record<string, { pixelWidth: number; pixelHeight: number; fps: number }> = {
-  low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-  medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-  high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-  // manim exposes both "fourk" and "production"; production == 2560x1440@60.
-  fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-  production: { pixelWidth: 2560, pixelHeight: 1440, fps: 60 },
-};
+import { QUALITIES } from "./core/constants.ts";
+import type { Quality } from "./core/constants.ts";
+import { findQuality } from "./core/quality.ts";
+
+/** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags: `QUALITIES` under its name here. */
+export const QUALITY_PRESETS: Record<string, Quality> = QUALITIES;
 
 /** Shape of a resolved config snapshot. */
 export interface ManimConfig {
@@ -156,8 +153,8 @@ function normalizeKeys(obj: Record<string, any>): Record<string, any> {
 
 /** Apply a quality preset's dimensions/fps unless explicitly overridden. */
 function applyQuality(target: ManimConfig, source: Record<string, any>): void {
-  if (source.quality && QUALITY_PRESETS[source.quality]) {
-    const q = QUALITY_PRESETS[source.quality];
+  const q = findQuality(source.quality);
+  if (q) {
     // Only fill fields the source did not itself specify.
     if (source.pixelWidth === undefined) target.pixelWidth = q.pixelWidth;
     if (source.pixelHeight === undefined) target.pixelHeight = q.pixelHeight;
@@ -176,7 +173,7 @@ export function resolveConfig(overrides: Record<string, any> = {}): ManimConfig 
   // If a quality is being set (by config or override) and dimensions were not
   // explicitly provided, derive them from the preset.
   const effectiveQuality = ov.quality ?? merged.quality;
-  if (effectiveQuality && QUALITY_PRESETS[effectiveQuality]) {
+  if (findQuality(effectiveQuality)) {
     merged.quality = effectiveQuality;
     // config-level explicit dims win unless override provides them.
     applyQuality(merged, { quality: effectiveQuality, ...ov });
@@ -221,6 +218,53 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   applyQuality(config, norm);
   Object.assign(config, norm);
   return config;
+}
+
+/** What a render takes from `config`, checked. */
+export interface RenderConfig {
+  pixelWidth: number;
+  pixelHeight: number;
+  fps: number;
+  format: string;
+  transparent: boolean;
+  save_last_frame: boolean;
+  from_animation_number?: number;
+  upto_animation_number?: number;
+  output_dir: string;
+  renderer: string;
+}
+
+/**
+ * The values of `config` that decide what a render writes. `null` means not
+ * set, and an `upto_animation_number` of -1 means to the end, as in Manim CE.
+ * Reading a value that cannot be used throws a TypeError that names the key, so
+ * a render does not stop for one it does not need.
+ */
+export function renderConfig(): RenderConfig {
+  const read = (key: string, allowed: string, ok: (value: any) => boolean): any => {
+    const value = config[key] ?? undefined;
+    if (value === undefined || ok(value)) return value;
+    const got = typeof value === "number" ? String(value) : JSON.stringify(value) ?? typeof value;
+    throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
+  };
+  const flag = (key: string): boolean => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
+  const pixels = (key: "pixelWidth" | "pixelHeight"): number =>
+    read(key, "a whole number of pixels from 1", (v) => Number.isInteger(v) && v > 0) ?? DEFAULTS[key];
+  return {
+    get pixelWidth() { return pixels("pixelWidth"); },
+    get pixelHeight() { return pixels("pixelHeight"); },
+    get fps() { return read("fps", "a number above 0", (v) => Number.isFinite(v) && v > 0) ?? DEFAULTS.fps; },
+    get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
+    get transparent() { return flag("transparent"); },
+    get save_last_frame() { return flag("save_last_frame"); },
+    get from_animation_number() { return read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0); },
+    get upto_animation_number() {
+      const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
+      return upto === -1 ? undefined : upto;
+    },
+    get output_dir() { return read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir; },
+    get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
+  };
 }
 
 /** Serialize the current default config to a JSON string (for `cfg` CLI). */

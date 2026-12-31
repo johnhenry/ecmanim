@@ -1,10 +1,12 @@
 // Composite animations (AnimationGroup, LaggedStart, Succession) and the
 // ergonomic `.animate` builder that mirrors manim's `mob.animate.shift(...)`.
 
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
-import { setRetargetAfterHold } from "./retarget.ts";
+import { retargetInTurn, retargetKeys, setRetargetAfterHold } from "./retarget.ts";
+import { Turn, activeSwap, noteChains, sourcesOf, targetsOf, touches } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 // Interpolate a scalar (used for timing math).
@@ -15,6 +17,16 @@ interface Timing {
   start: number;
   end: number;
 }
+
+type Stage = "waiting" | "running" | "over";
+// Kept beside the animations, as their fields are part of the cache key.
+const scenes = new WeakMap<object, any>();
+interface Stages { stage: Stage[]; waits: Array<boolean | null>; turns: Array<Turn | null> }
+const stages = new WeakMap<object, Stages>();
+const EPS = 1e-9;
+
+/** @internal The scene an animation was told it plays in. */
+export const sceneOf = (anim: object): any => scenes.get(anim);
 
 export class AnimationGroup extends Animation {
   animations: any[];
@@ -53,9 +65,22 @@ export class AnimationGroup extends Animation {
     this.maxEnd = maxEnd || 1;
   }
 
+  /** @internal Called by the scene before `begin()`; `again` for a part that begins later than the rest. */
+  _enterScene(scene: any, again = false): void {
+    if (!again) noteChains(this);
+    scenes.set(this, scene);
+    for (const anim of this.animations) anim._enterScene?.(scene, true);
+  }
+
   begin(): this {
     this.started = true;
-    for (const { anim } of this.timings) anim.begin();
+    this.finished = false;
+    stages.delete(this);
+    const scene = scenes.get(this), waits = this._waits(!!scene);
+    const stage = this.timings.map((_, i): Stage => (waits[i] ? "waiting" : "running"));
+    const turns = this.timings.map(({ anim }, i) => (waits[i] === false ? new Turn(anim, scene) : null));
+    if (waits.length) stages.set(this, { stage, waits, turns });
+    this.timings.forEach(({ anim }, i) => { if (stage[i] === "running") anim.begin(); });
     // Rescale timings into [0,1] against the span of the built timings. This is
     // correct whether or not an explicit group runTime was given: with no
     // groupRunTime, runTime === maxEnd so windows map 1:1 to seconds; with one,
@@ -70,38 +95,135 @@ export class AnimationGroup extends Animation {
     return this;
   }
 
+  /**
+   * An animation that puts one mobject in the scene in the place of another
+   * (hand_over.ts) ends when its time is over, and one that comes after
+   * everything before it begins only then: the next one may go on with its
+   * target. So does an animation of a mobject that came in this way. In a
+   * `Succession` every animation does, as in Manim CE (#381).
+   * For each animation: null when it runs from the start to the end of the
+   * group, as it does in a group without a swap; false when it ends in its
+   * turn; true when it begins in its turn too. Empty when all are null.
+   */
+  private _waits(inScene: boolean): Array<boolean | null> {
+    const oneByOne = this._oneByOne;
+    if (!inScene || !(oneByOne || this.timings.some(({ anim }) => targetsOf(anim).length))) return [];
+    const came = new Set<Mobject>();
+    let end = 0;
+    const waits = this.timings.map((t): boolean | null => {
+      const targets = targetsOf(t.anim), after = t.start > EPS && t.start >= end - EPS;
+      const part = oneByOne || targets.length > 0 || (after && touches(t.anim, came));
+      end = Math.max(end, t.end);
+      for (const target of targets) for (const m of target.getFamily()) came.add(m);
+      return part ? after : null;
+    });
+    // What moved the source of a swap before it is over by then, or it would move it again at the end of the group.
+    this.timings.forEach(({ anim, start }, i) => {
+      if (!waits[i]) return;
+      const source = new Set(sourcesOf(anim).flatMap((m) => m.getFamily()));
+      for (let k = 0; k < i; k++) if (waits[k] === null && this.timings[k].end <= start + EPS && touches(this.timings[k].anim, source)) waits[k] = false;
+    });
+    return waits;
+  }
+
+  /** @internal Whether each animation begins when the one before it is over: a `Succession` of two or more. */
+  get _oneByOne(): boolean { return false; }
+
   interpolate(alpha: number): void {
     // Apply the group's rate function, then dispatch to each child by its window.
     const t = this.rateFunc(Math.max(0, Math.min(1, alpha)));
-    for (const { anim, start, end } of this.scaledTimings) {
+    const all = stages.get(this), stage = all?.stage;
+    if (all) this._takeTurns(all, t);
+    this.scaledTimings.forEach(({ anim, start, end }, i) => {
+      if (stage?.[i] === "waiting" || stage?.[i] === "over") return;
       const span = end - start || 1e-9;
       const local = Math.max(0, Math.min(1, (t - start) / span));
       anim.interpolate(local);
+    });
+  }
+
+  private _takeTurns(all: Stages, t: number): void {
+    const { stage, waits, turns } = all;
+    // The time can also go back, with a rate function such as thereAndBack.
+    for (let i = stage.length - 1; i >= 0; i--) {
+      const { start, end } = this.scaledTimings[i];
+      if (stage[i] === "waiting" || waits[i] === null) continue;
+      const early = waits[i] && t < start - EPS;
+      if (!early && !(stage[i] === "over" && t < end - EPS)) continue;
+      turns[i]!.undo(stage[i] === "over");
+      stage[i] = "waiting";
     }
+    this.scaledTimings.forEach(({ anim, start, end }, i) => {
+      if (waits[i] === null) return;
+      if (stage[i] === "waiting" && !(waits[i] && t < start - EPS)) {
+        // What is over has to be at its end before this one looks at its mobject.
+        this.scaledTimings.forEach((other, k) => { if (waits[k] === null && t >= other.end - EPS) other.anim.interpolate(1); });
+        this._beginNow(all, i);
+      }
+      if (stage[i] === "running" && t >= end - EPS && end < 1 - EPS) {
+        anim.interpolate(1);
+        turns[i]!.end();
+        stage[i] = "over";
+      }
+    });
+  }
+
+  private _beginNow({ stage, turns }: Stages, i: number): void {
+    const { anim } = this.timings[i], scene = scenes.get(this);
+    anim._enterScene?.(scene, true); // what it finds now, not when the group began
+    if (this._oneByOne) retargetInTurn(anim);
+    const turn = turns[i] = new Turn(anim, scene);
+    anim.begin();
+    turn.enter();
+    stage[i] = "running";
+  }
+
+  /** @internal Everything as before `begin()`. */
+  _rewind(): void {
+    const all = stages.get(this);
+    for (let i = this.timings.length - 1; i >= 0; i--) {
+      if (all?.stage[i] === "waiting") continue;
+      const turn = all?.turns[i];
+      if (turn) turn.undo(all!.stage[i] === "over");
+      else this.timings[i].anim.interpolate(0);
+    }
+    this.finished = false;
   }
 
   finish(): this {
-    for (const { anim } of this.timings) anim.finish();
+    const all = stages.get(this);
+    this.timings.forEach(({ anim }, i) => {
+      if (all?.stage[i] === "over") return;
+      if (all?.stage[i] === "waiting") this._beginNow(all, i);
+      const turn = all?.turns[i];
+      if (turn) turn.end();
+      else anim.finish();
+      if (all) all.stage[i] = "over";
+    });
     this.finished = true;
     return this;
   }
 
   getMobjectsToIntroduce(): Mobject[] {
-    return this.animations.flatMap((a) => a.getMobjectsToIntroduce());
+    const all = stages.get(this);
+    return this.animations.flatMap((a, i) => (all && (all.stage[i] === "waiting" || (all.stage[i] === "over" && all.turns[i])) ? [] : a.getMobjectsToIntroduce()));
   }
 
   getMobjectsToRemove(): Mobject[] {
-    return this.animations.flatMap((a) => a.getMobjectsToRemove());
+    const all = stages.get(this);
+    return this.animations.flatMap((a, i) => (all?.stage[i] === "over" && all.turns[i] ? all.turns[i].removed() : a.getMobjectsToRemove()));
   }
 
   /** Partial-movie-cache content fingerprint: recurse into children so two
    *  same-shaped groups with different tween targets/closures hash apart
    *  (found by the D3 ports: grouped transitions silently replayed each
    *  other's cached clips). */
-  _hashExtra(): string {
-    return this.animations
-      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra() : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
-      .join(";");
+  _hashExtra(print = new Fingerprinter()): string {
+    // One that ends in its turn draws other frames than it did up to 0.21.1.
+    const inTurn = this.animations.some((a) => { const swap = activeSwap(a); return swap && !swap.own; });
+    return (this._oneByOne ? "one by one;" : inTurn ? "in turn;" : "") + this.animations
+      .map((a: any, i: number) => `${i}:${a?.constructor?.name}:${typeof a?._hashExtra === "function" ? a._hashExtra(print) : ""}${Array.isArray(a?.timeSpan) ? `:span${a.timeSpan[0]}-${a.timeSpan[1]}` : ""}`)
+      .join(";") + (this._oneByOne ? this.animations.flatMap(retargetKeys).map((k) => `;at its turn:${print.value(k)}`).join("") : "");
   }
 }
 
@@ -115,6 +237,8 @@ export class Succession extends AnimationGroup {
   constructor(animations: any[], config: AnimationConfig = {}) {
     super(animations, { lagRatio: 1, ...config });
   }
+
+  get _oneByOne(): boolean { return this.animations.length > 1; }
 }
 
 // Apply the same animation factory to many mobjects with a stagger. The
@@ -194,7 +318,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
       setRetargetAfterHold(transform, () => {
         state._retarget();
         transform.target = state._target;
-      });
+      }, { written: true });
       return transform;
     },
     // Recompute the target from the mobject's CURRENT state by replaying the

@@ -21,6 +21,7 @@ import type { TextConfig } from "../mobject/text/Text.ts";
 import type { FailureCategory } from "./geometry.ts";
 import { categoryOf, freezeDeep, rectValue, unionRects } from "./geometry.ts";
 import { measureText } from "./text_metrics.ts";
+import { CJK, breakLines, graphemes, pieces } from "./break_lines.ts";
 
 /** Authored content, kept apart from any arrangement of it. */
 export interface ReflowSource {
@@ -58,7 +59,7 @@ export type ReflowStrategy =
   | { kind: "reject" };
 
 export interface ReflowOptions {
-  /** Upper bound on measurements. Default 60. */
+  /** Upper bound on tries, each one a measurement. Default 60. Breaking CJK text measures its parts once more. */
   maxIterations?: number;
 }
 
@@ -139,37 +140,12 @@ const EPS = 1e-9;
 const DEFAULT_FONT_SIZE = 0.7;
 const DEFAULT_LINE_SPACING = 1.2;
 
-function graphemes(s: string): string[] {
-  const Seg = (Intl as any).Segmenter;
-  return Seg ? Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(s), (x: any) => x.segment) : Array.from(s);
-}
-
-const CJK = /[\u2E80-\u9FFF\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]|[\u{20000}-\u{2FFFF}]/u;
-const isCjk = (g: string) => CJK.test(g);
-
-/**
- * Break each paragraph into lines of at most `perLine` characters at break
- * opportunities: whitespace, or either side of a CJK character. No kinsoku
- * rules (closing punctuation can begin a line).
- */
-function breakLines(content: string, perLine: number): string {
-  return content.split("\n").map((par) => {
-    const gs = graphemes(par);
-    const lines: string[] = [];
-    let start = 0;
-    while (gs.length - start > perLine) {
-      let cut = start + perLine;
-      let k = cut;
-      while (k > start + 1 && !(/\s/.test(gs[k - 1]) || /\s/.test(gs[k]) || isCjk(gs[k - 1]) || isCjk(gs[k]))) k--;
-      if (k <= start + 1) k = cut;
-      lines.push(gs.slice(start, k).join("").replace(/\s+$/, ""));
-      start = k;
-      while (start < gs.length && /\s/.test(gs[start])) start++;
-      cut = start;
-    }
-    lines.push(gs.slice(start).join(""));
-    return lines.join("\n");
-  }).join("\n");
+/** The width of every piece of `content`, and of every character of it, from one measurement. */
+function pieceWidths(base: TextConfig, st: State): (piece: string) => number {
+  const all = [...new Set(st.content.split("\n").flatMap((par) => pieces(par).flatMap((p) => [p, ...graphemes(p)])))];
+  const { lines } = measureText(build(base, { ...st, content: all.join("\n"), width: undefined }));
+  const widths = new Map(all.map((p, i) => [p, lines[i]?.advance ?? 0]));
+  return (piece) => widths.get(piece) ?? 0;
 }
 
 /** Build the candidate `Text` for a state (the measurement and the displayed text use the same function). */
@@ -295,18 +271,21 @@ export function reflowText(source: ReflowSource, budget: ReflowBudget, strategie
         // `Text` breaks lines at spaces only. CJK text has break opportunities between characters, so
         // when the wrap above left a line too wide, insert explicit line breaks (the original is untouched).
         if (r && r.m.width > lim + EPS && CJK.test(cur.content)) {
-          // Average advance per character from the authored, unwrapped line (the wrapped width above only measures a run).
-          const longestAuthored = Math.max(...authored.content.split("\n").map((l) => graphemes(l).length), 1);
-          const avg = (authoredMeasure ? authoredMeasure.width : r.m.width) / longestAuthored;
-          let perLine = Math.max(1, Math.floor(lim / Math.max(avg, 1e-6)));
-          while (perLine >= 1 && !limitHit) {
-            const st = { ...cur, content: breakLines(cur.content, perLine) };
-            const rr = attempt(i, "wrap", st, { width: st.width ?? null, chars: perLine, fontSize: st.fontSize });
-            if (!rr) { perLine--; continue; }
+          const widthOf = pieceWidths(baseConfig, { ...cur, content: authored.content });
+          // Each try breaks the authored text again. What is drawn can be a little wider than the
+          // widths of its parts together, so a line that is still too wide gets less room.
+          let room = lim;
+          while (room > 0 && !limitHit) {
+            const content = breakLines(authored.content, room, lim, widthOf);
+            const st = { ...cur, content };
+            if (visited.has(key(st))) break; // less room changes nothing
+            const rr = attempt(i, "wrap", st, { width: st.width ?? null, chars: Math.max(...content.split("\n").map((l) => graphemes(l).length)), fontSize: st.fontSize });
+            if (!rr) break;
             r = rr; cur = st; curMeasure = rr.m;
             if (rr.fit) return success(cur, rr.m, "wrap", i);
-            if (rr.m.width <= lim + EPS) break; // wide enough now; the height is for the next strategy
-            perLine--;
+            const excess = rr.m.width - lim;
+            if (excess <= EPS) break; // narrow enough now; the height is for the next strategy
+            room -= excess + lim * 1e-3;
           }
         }
         break;

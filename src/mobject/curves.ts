@@ -7,7 +7,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
-import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.ts";
+import { parsePath, subpathsToVMobject } from "./svg_path.ts";
 import * as V from "../core/math/vector.ts";
 
 export interface CubicBezierConfig extends VMobjectConfig {
@@ -125,8 +125,9 @@ export class Path extends VMobject {
     const { data, scale = 1, flipY = true, ...style } = config;
     super({ fillOpacity: 0, ...style });
     this.data = data;
-    const subpaths = parsePathToSubpaths(data);
+    const { subpaths, closed } = parsePath(data);
     subpathsToVMobject(this, subpaths, { scale, flipY });
+    this._closed = closed;
   }
 }
 

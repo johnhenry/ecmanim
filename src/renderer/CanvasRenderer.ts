@@ -2,10 +2,13 @@
 // isomorphic: the same code drives a browser <canvas> and a Node
 // @napi-rs/canvas surface. It knows nothing about video or the DOM.
 
+import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { Color } from "../core/color.ts";
+import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
+import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
 import type { FrameEffect } from "../core/effects.ts";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.ts";
 import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
@@ -54,6 +57,8 @@ interface StaticCacheEntry {
   cameraFingerprint: string;
   w: number;
   h: number;
+  /** What drawing it took of the frame's time for dashes. */
+  dashCost: number;
 }
 
 export interface CameraConfig {
@@ -298,6 +303,13 @@ export interface CanvasRendererOptions {
   createCanvas?: (w: number, h: number) => any;
 }
 
+// Take a temporary projection off again. A camera that had none of its own must
+// not keep one: the cache key would take it for a projection of the user's.
+function restoreToPixel(camera: any, own: PropertyDescriptor | undefined): void {
+  if (own) Object.defineProperty(camera, "toPixel", own);
+  else delete camera.toPixel;
+}
+
 export class CanvasRenderer {
   ctx: Ctx2D;
   camera: Camera;
@@ -364,12 +376,18 @@ export class CanvasRenderer {
   clear(): void {
     const { ctx, camera } = this;
     ctx.save();
+    // A transparent background does not cover the frame before. (`?.`: stand-in contexts without it.)
+    ctx.clearRect?.(0, 0, camera.pixelWidth, camera.pixelHeight);
     ctx.fillStyle = camera.background as string;
     ctx.fillRect(0, 0, camera.pixelWidth, camera.pixelHeight);
     ctx.restore();
   }
 
+  // What the frame has left for dashed strokes, see stroke_dash.ts.
+  private _dashBudget = newDashBudget();
+
   renderScene(mobjects: any[]): void {
+    this._dashBudget = newDashBudget();
     if (work) work.framesRasterized++;
     // Sync the viewport to an animatable camera frame (no-op when unset).
     this.camera.preRender?.();
@@ -414,7 +432,8 @@ export class CanvasRenderer {
   // frame effects: one filtered drawImage (blur/colorAdjust/glow/shadow),
   // then vignette and grain drawn on top.
   private _compositeFrame(sourceCanvas: any, frameFx: any[]): void {
-    const { ctx } = this;
+    const { ctx, camera } = this;
+    ctx.clearRect?.(0, 0, camera.pixelWidth, camera.pixelHeight); // see clear()
     const effects = frameFx.filter((e) => e.type !== "vignette");
     const plan = splitEffects(effects);
     // Frame-level noise is handled as an overlay (the frame is opaque --
@@ -474,16 +493,17 @@ export class CanvasRenderer {
     if (!this._zb) this._zb = new ZBuffer(camera.pixelWidth, camera.pixelHeight, superSample);
     this._zb.resize(camera.pixelWidth, camera.pixelHeight, superSample);
     const bg = parseHexColor(camera.background);
-    this._zb.clear(bg[0], bg[1], bg[2]);
+    this._zb.clear(bg[0], bg[1], bg[2], Math.round(backgroundAlpha(camera.background) * 255));
 
     // Collect the drawable family; text and images are deferred to an overlay.
     // Fixed-in-frame / fixed-orientation mobjects are drawn last, in screen
     // space, so HUD/titles stay put while the camera orbits.
     const overlay: any[] = [];
     const fixed: any[] = [];
-    const draw = (m: any, fixedInFrame: boolean, fixedOrient: boolean) => {
+    // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const draw = (m: any, fixedInFrame: boolean, label: any) => {
       const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = fixedOrient || !!m._fixedOrientation;
+      const fo = label ?? (m._fixedOrientation ? m : null);
       // Mesh3D (src/mobject/mesh3d.ts) is the GPU-only tier -- its own
       // `points` is just a cheap bounding-box proxy, not real face geometry,
       // so rasterizing it here would draw a wrong box shape. There is
@@ -496,13 +516,13 @@ export class CanvasRenderer {
         // ShaderMobject is GPU-only too: nothing is drawn, and it says so once.
         this._warnShader(m);
       } else if (m.points && m.points.length) {
-        if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, fixedOrient: fo });
+        if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, label: fo });
         else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
         else this._rasterMobject(m);
       }
       for (const s of m.submobjects) draw(s, fif, fo);
     };
-    for (const m of mobjects) draw(m, false, false);
+    for (const m of mobjects) draw(m, false, null);
 
     // Per-mobject effects apply only to the 2D-composited layers here
     // (overlay text/images, fixed-in-frame draws) -- the z-buffered solid
@@ -517,7 +537,11 @@ export class CanvasRenderer {
         else if (m._isDotCloud) this.drawDotCloud(m);
         else this.drawText(m);
       }
-      for (const { mob, fixedInFrame } of fixed) this._drawFixed(mob, fixedInFrame);
+      const centers = new Map<any, number[]>();
+      for (const { mob, fixedInFrame, label } of fixed) {
+        if (!fixedInFrame && !centers.has(label)) centers.set(label, label.getCenter());
+        this._drawFixed(mob, fixedInFrame, centers.get(label));
+      }
     };
 
     const frameFx = camera.frameEffects;
@@ -553,9 +577,10 @@ export class CanvasRenderer {
   // Draw a mobject that ignores (fixed-in-frame) or partially ignores
   // (fixed-orientation / billboard) the 3D camera projection. Fixed-in-frame:
   // interpret coords in frame space via the base 2D Camera mapping. Fixed-
-  // orientation: project the CENTER through the 3D camera, then draw the mobject
-  // un-rotated around that screen anchor.
-  _drawFixed(mob: any, fixedInFrame: boolean): void {
+  // orientation: project `center` through the 3D camera, then draw the mobject
+  // un-rotated around that screen anchor. It is the centre of the whole label
+  // that the mobject is a part of, so that the label keeps its shape (#482).
+  _drawFixed(mob: any, fixedInFrame: boolean, center?: number[]): void {
     const { ctx, camera } = this;
     // Base 2D frame->pixel mapping (no 3D rotation / perspective).
     const flat = (p: number[]): [number, number] => {
@@ -573,14 +598,14 @@ export class CanvasRenderer {
     if (!fixedInFrame) {
       // Fixed-orientation: anchor at the 3D-projected center, but draw the shape
       // flat (un-rotated) around it.
-      const center = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+      center ??= mob.getCenter() as number[];
       const [sx, sy] = camera.toPixel(center);
       const [fx, fy] = flat(center);
       offX = sx - fx;
       offY = sy - fy;
     }
 
-    const savedToPixel = camera.toPixel;
+    const savedToPixel = Object.getOwnPropertyDescriptor(camera, "toPixel");
     (camera as any).toPixel = (p: number[]): [number, number] => {
       const [x, y] = flat(p);
       return [x + offX, y + offY];
@@ -592,7 +617,7 @@ export class CanvasRenderer {
       else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
     } finally {
-      (camera as any).toPixel = savedToPixel;
+      restoreToPixel(camera, savedToPixel);
     }
   }
 
@@ -863,6 +888,8 @@ export class CanvasRenderer {
     const fill = mob.fillColor?.toRGBAString?.() ?? String(mob.fillColor);
     const stroke = mob.strokeColor?.toRGBAString?.() ?? String(mob.strokeColor);
     s += `|${fill}|${stroke}|${mob.strokeWidth}|${mob.fillOpacity}|${mob.strokeOpacity}|${mob.strokeEnd ?? 1}|${mob.strokeStart ?? 0}`;
+    if (mob.strokeDash) s += `|dash:${mob.strokeDash.pattern.join(",")}@${mob.strokeDash.offset}`;
+    if (mob.miterLimit) s += `|miter:${mob.miterLimit}`;
     return s;
   }
 
@@ -907,9 +934,10 @@ export class CanvasRenderer {
     const offCtx = canvas.getContext("2d");
 
     const savedCtx = this.ctx;
-    const savedToPixel = this.camera.toPixel;
+    const savedToPixel = Object.getOwnPropertyDescriptor(this.camera, "toPixel");
+    const toPixel = this.camera.toPixel;
     (this.camera as any).toPixel = (p: number[]): [number, number] => {
-      const [x, y] = savedToPixel.call(this.camera, p);
+      const [x, y] = toPixel.call(this.camera, p);
       return [x - minX, y - minY];
     };
     this.ctx = offCtx;
@@ -921,7 +949,7 @@ export class CanvasRenderer {
       else this.drawVMobject(mob);
     } finally {
       this.ctx = savedCtx;
-      (this.camera as any).toPixel = savedToPixel;
+      restoreToPixel(this.camera, savedToPixel);
     }
     return { canvas, minX, minY };
   }
@@ -942,9 +970,12 @@ export class CanvasRenderer {
     const cached = this._staticCache.get(mob);
     if (cached && cached.fingerprint === fingerprint && cached.cameraFingerprint === cameraFingerprint && cached.w === w && cached.h === h) {
       this.ctx.drawImage(cached.canvas, minX, minY);
+      // As if drawn again, so that the other strokes look the same in every frame.
+      this._dashBudget.left -= cached.dashCost;
       return;
     }
 
+    const budget = this._dashBudget.left;
     const off = this._renderToOffscreen(mob, pad);
     if (!off) {
       // No synchronous offscreen-canvas backend available -- fall back to
@@ -956,6 +987,7 @@ export class CanvasRenderer {
     this._staticCache.set(mob, {
       canvas: off.canvas, ctx: off.canvas.getContext("2d"),
       fingerprint, cameraFingerprint, w, h,
+      dashCost: budget - this._dashBudget.left,
     });
     this.ctx.drawImage(off.canvas, off.minX, off.minY);
   }
@@ -1102,8 +1134,16 @@ export class CanvasRenderer {
     ctx.save();
     let style: string | null = null;
     for (const d of dots) {
-      const next = d.color.toRGBAString(d.alpha);
-      if (next !== style) ctx.fillStyle = style = next;
+      const gradient = mob._dotGradient(d.color, d.alpha);
+      if (gradient) {
+        const x = d.x + gradient.at[0] * d.r, y = d.y + gradient.at[1] * d.r;
+        const paint = ctx.createRadialGradient(x, y, 0, x, y, d.r * gradient.radius);
+        for (const s of gradient.stops) paint.addColorStop(s.offset, s.color.toRGBAString(s.alpha));
+        ctx.fillStyle = paint;
+      } else {
+        const next = d.color.toRGBAString(d.alpha);
+        if (next !== style) ctx.fillStyle = style = next;
+      }
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       ctx.fill();
@@ -1247,7 +1287,7 @@ export class CanvasRenderer {
   // Motion Canvas's start-side partial draw). Curves in [startProportion,
   // proportion] of the total outline are emitted; entry/exit curves are
   // clipped exactly via partialBezier.
-  tracePath(mob: any, proportion = 1, startProportion = 0): void {
+  tracePath(mob: any, proportion = 1, startProportion = 0, close = false): void {
     const { ctx, camera } = this;
     const subpaths = mob.getSubpaths();
     const totalCurves = subpaths.reduce((n: number, sp: number[][]) => n + Math.max(0, Math.floor((sp.length - 1) / 3)), 0);
@@ -1256,7 +1296,7 @@ export class CanvasRenderer {
     let drawn = 0;
     let penDown = false;
 
-    for (const sp of subpaths) {
+    for (const [index, sp] of subpaths.entries()) {
       const nc = Math.floor((sp.length - 1) / 3);
       if (nc < 1) continue;
       if (drawn >= drawCurves) break;
@@ -1285,11 +1325,13 @@ export class CanvasRenderer {
         ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
         drawn += 1;
       }
+      if (close && comesBack(mob, sp, index, subpaths.length)) ctx.closePath();
     }
   }
 
   // Build a linear gradient across the mobject's projected bounding box in the
   // sheen direction, from its gradientColors. Returns null if unavailable.
+  private _gradientMatrix: [number, number, number, number, number, number] | null = null;
   _buildGradient(mob: any, alpha: number): CanvasGradient | null {
     const colors: any[] = mob.gradientColors;
     if (!colors || colors.length === 0) return null;
@@ -1302,6 +1344,20 @@ export class CanvasRenderer {
       maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
     }
     if (!isFinite(minx)) return null;
+    if (mob.gradientShape) {
+      // In the coordinates of its own unit circle; drawVMobject() sets the matrix.
+      const { focus, offsets } = mob.gradientShape;
+      const radial = ctx.createRadialGradient(focus[0], focus[1], 0, 0, 0, 1);
+      // Two stops in the same place make an edge, but @napi-rs/canvas keeps only the last of them.
+      const APART = 1e-6;
+      let last = -APART;
+      colors.forEach((c, i) => {
+        last = Math.min(Math.max(offsets[i] ?? 1, last + APART), 1 - (colors.length - 1 - i) * APART);
+        radial.addColorStop(last, c.toRGBAString(alpha * (c.a ?? 1)));
+      });
+      this._gradientMatrix = radialGradientMatrix(mob.gradientShape, minx, miny, maxx, maxy);
+      return radial;
+    }
     // Sheen direction in world space -> pixel space (y flips).
     const dir = mob.sheenDirection ?? [-1, 1, 0];
     const dx = dir[0];
@@ -1339,9 +1395,17 @@ export class CanvasRenderer {
       this.tracePath(mob, 1);
       ctx.closePath();
       const alpha = fillOpacity * opacity;
+      this._gradientMatrix = null;
       const grad = this._buildGradient(mob, alpha);
       ctx.fillStyle = grad ?? mob.fillColor.toRGBAString(alpha);
-      ctx.fill(mob.fillRule ?? "evenodd");
+      const matrix = this._gradientMatrix as number[] | null;
+      if (matrix) {
+        // The path is traced already, so this moves the paint only.
+        ctx.save();
+        ctx.transform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
+        ctx.fill(mob.fillRule ?? "evenodd");
+        ctx.restore();
+      } else ctx.fill(mob.fillRule ?? "evenodd");
     }
 
     // Background stroke: a wider stroke drawn under the main stroke.
@@ -1349,12 +1413,12 @@ export class CanvasRenderer {
     const bgOpacity = mob.backgroundStrokeOpacity ?? 1;
     if (bgWidth > 0 && bgOpacity > 0 && mob.backgroundStrokeColor) {
       ctx.beginPath();
-      this.tracePath(mob, proportion, startProportion);
+      this.tracePath(mob, proportion, startProportion, closesCorners(mob, proportion, startProportion));
       ctx.strokeStyle = mob.backgroundStrokeColor.toRGBAString(bgOpacity * opacity);
       ctx.lineWidth = bgWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      ctx.stroke();
+      this._strokeOutline(mob, mob.backgroundStrokeColor, bgOpacity * opacity, bgWidth * camera.strokeScale(), startProportion);
     }
 
     // Main stroke.
@@ -1362,12 +1426,36 @@ export class CanvasRenderer {
     const strokeWidth = mob.strokeWidth ?? 0;
     if (strokeWidth > 0 && strokeOpacity > 0) {
       ctx.beginPath();
-      this.tracePath(mob, proportion, startProportion);
+      this.tracePath(mob, proportion, startProportion, closesCorners(mob, proportion, startProportion));
       ctx.strokeStyle = mob.strokeColor.toRGBAString(strokeOpacity * opacity);
       ctx.lineWidth = strokeWidth * camera.strokeScale();
       ctx.lineJoin = lineJoin;
       ctx.lineCap = lineCap;
-      ctx.stroke();
+      this._strokeOutline(mob, mob.strokeColor, strokeOpacity * opacity, strokeWidth * camera.strokeScale(), startProportion);
+    }
+  }
+
+  // ctx.stroke() with the mobject's dashes and miter limit, when it has any.
+  // Both are put back, as nothing else here sets them.
+  private _strokeOutline(mob: any, color: Color, alpha: number, width: number, startProportion: number): void {
+    const { ctx, camera } = this;
+    const found = mob.strokeDash
+      ? dashInPixels(mob, { project: (p) => camera.toPixel(p), width: camera.pixelWidth, height: camera.pixelHeight, canvas: ctx.canvas?.width > 0 ? ctx.canvas : undefined, budget: this._dashBudget }, width, startProportion)
+      : null;
+    const dash = found && "lengths" in found ? found : null;
+    const share = found && "share" in found ? found.share : 1;
+    if (share < 1) ctx.strokeStyle = color.toRGBAString(alpha * share);
+    if (dash) {
+      ctx.setLineDash(dash.lengths);
+      ctx.lineDashOffset = dash.offset;
+    }
+    const miterLimit = drawnMiterLimit(mob);
+    if (miterLimit) ctx.miterLimit = miterLimit;
+    ctx.stroke();
+    if (miterLimit) ctx.miterLimit = 10;
+    if (dash) {
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
     }
   }
 }

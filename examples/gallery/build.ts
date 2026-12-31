@@ -100,7 +100,7 @@ function buildIndex(manifest: Manifest): string {
   (renders everything missing at low quality, then rebuilds this site — safe to re-run, skips
   anything already rendered). Pass <code>-- --category d3-parity</code> to render one gallery at a
   time, or <code>-- --limit 5</code> to try a few first. If a render fails, run
-  <code>npx ecmanim checkhealth</code> to check for a missing system dependency (ffmpeg, canvas, fonts).
+  <code>npx -p @johnhenry/ecmanim ecmanim checkhealth</code> to check for a missing system dependency (ffmpeg, canvas, fonts).
 </div>`
       : "";
   return page(

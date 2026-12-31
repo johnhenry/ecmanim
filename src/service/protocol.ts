@@ -11,6 +11,8 @@
 // coordinator ALSO path-resolves + prefix-checks + realpath-checks against the
 // project root before touching the filesystem.
 
+import { resolveOutputFormat } from "../core/render_format.ts";
+
 export const JOB_STATES = ["queued", "claimed", "running", "uploading", "done", "failed", "canceled"] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
@@ -206,10 +208,11 @@ export function validateJobSpec(raw: any): { spec?: JobSpec; errors: string[] } 
   return { spec, errors: [] };
 }
 
-/** File extension the job's artifact will have. */
+/** File extension the job's artifact will have. A transparent mp4 is a .mov, as render() writes it. */
 export function artifactExtension(spec: JobSpec): string {
   const format = spec.render?.format ?? "mp4";
   if (spec.render?.saveLastFrame || spec.render?.stillFrame != null || format === "png") return "png";
   if (format === "apng" || format === "zip") return format;
-  return format === "gif" ? "gif" : format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
+  const video = resolveOutputFormat({ format, transparent: spec.render?.transparent === true }).format;
+  return video === "gif" || video === "webm" || video === "mov" ? video : "mp4";
 }

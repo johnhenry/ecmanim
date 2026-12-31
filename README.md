@@ -64,7 +64,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
   loads into *both* ecmanim and Python manim, and a shared **Rust→WASM math
   core** callable from JS and Python (verified byte-identical). See
   [docs/plugins.md](docs/plugins.md).
-- **Near-complete manim parity.** 800+ exports on the main entry, ~120 registered mobjects, ~67
+- **Near-complete manim parity.** 900+ exports on the main entry, ~120 registered mobjects, ~67
   animations, all 45 registered rate functions (51 exported), and the full
   ~2200-color palette. See the [parity table](#api-parity-with-manim).
 
@@ -208,6 +208,7 @@ Runnable examples: [`examples/measure-labels.ts`](examples/measure-labels.ts),
 | `ecmanim/physics/rapier2d`, `ecmanim/physics/rapier3d` | optional dependency | rigid-body physics | real collision engines over optional Rapier WASM ([docs/physics.md](docs/physics.md)) |
 | `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 | `ecmanim/skeletal` | Node + browser | skeletal animation | `Skeleton`, FK, `Pose` tweening, `PoseLibrary` ([docs/skeletal.md](docs/skeletal.md)) |
+| `ecmanim/earth` | Node + browser | globe mobject | `VectorizedEarth`, with 12 KB of public-domain coastlines kept out of the core ([docs/icons.md](docs/icons.md#vectorizedearth)) |
 | `ecmanim/mcp` | Node | MCP server library (optional peers `@modelcontextprotocol/server`, `zod`) | `createEcmanimMcpServer`, `serveEcmanimMcpStdio`, `loadSkillCatalog` ([docs/mcp.md](docs/mcp.md)) |
 | `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](docs/authoring-studio.md)) |
 
@@ -271,7 +272,7 @@ extension. `@modelcontextprotocol/server` and `zod` are optional peers, installe
 
 ```bash
 npm install @johnhenry/ecmanim @modelcontextprotocol/server zod
-npx ecmanim mcp --project .
+npx -p @johnhenry/ecmanim ecmanim mcp --project .
 ```
 
 Scene code is not sandboxed, so enabling renders means trusting the scene files in that directory. Details:
@@ -391,9 +392,11 @@ src/
     brace.ts           Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace, LineBrace
     graph.ts           Graph, DiGraph (network graphs + layouts)
     vectors.ts         Vector, Arrow-based vector helpers
-    labeled.ts         LabeledLine, LabeledArrow
+    labeled.ts         LabeledLine, LabeledArrow, Label, LabeledPolygram
+    dashed.ts          DashedVMobject, CurvesAsSubmobjects
     shape_matchers.ts  SurroundingRectangle, BackgroundRectangle, Cross, Underline
     icons.ts           Checkmark, Exmark, SpeechBubble, ThoughtBubble
+    icons_composite.ts Clock, Speedometer, DieFace, Lightbulb, VideoIcon, Laptop, Dartboard, Piano
     coordinate_systems.ts NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval
     functions.ts       ParametricFunction, FunctionGraph, ImplicitFunction
     graphing_scale.ts  LogBase and axis scaling helpers
@@ -431,7 +434,7 @@ src/
     extra.ts           GrowFrom*, SpinInFromNothing, Indicate, Flash, Wiggle, Circumscribe, FocusOn, …
     creation_extra.ts  DrawBorderThenFill, Unwrite, TypeWithCursor, SpiralIn, letter/word reveals
     transform_extra.ts TransformFromCopy, MoveToTarget, Restore, ApplyMatrix, ApplyComplexFunction, …
-    transform_matching.ts  TransformMatchingShapes, TransformMatchingTex
+    transform_matching.ts  TransformMatchingShapes, TransformMatchingTex, TransformMatchingStrings
     movement.ts        Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow
     indication_extra.ts ShowPassingFlash, ApplyWave, Blink
     changing.ts        AnimatedBoundary, TracedPath
@@ -469,7 +472,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Area | manim | ecmanim | Notes |
 |------|-------|----------|-------|
 | Scene | `class S(Scene): def construct` | `class S extends Scene { async construct() }` | `await this.play(...)`, `await this.wait(t)` |
-| Play | `self.play(a, b, run_time=2)` | `await this.play(a, b, { _playConfig: true, runTime: 2 })` | parallel by default |
+| Play | `self.play(a, b, run_time=2, rate_func=linear, lag_ratio=0.2)` | `await this.play(a, b, { runTime: 2, rateFunc: linear, lagRatio: 0.2 })` | parallel by default; the options are set on every animation given, in place of its own, and a group gets them as a whole, as in CE (its timing keeps its own `lagRatio`). `lagRatio` staggers the submobjects for `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and `FadeInFromPoint`; CE staggers `Transform`, `.animate` and `FadeOut` as well (here `play()` warns that it has no effect). CE's other keywords are not taken |
 | `.animate` | `mob.animate.shift(RIGHT)`, `mob.animate(run_time=2).shift(RIGHT)` | `mob.animate.shift([1,0,0])`, `mob.animate({ runTime: 2 }).shift([1,0,0])` | chainable proxy; options go first and only once (else it throws, as in CE); also `mob.animate(m => m.scale(2))` (0.14.0, #116) |
 | Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`, arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
 | Tips / arcs | ArrowTip, ArcBetweenPoints, CurvedArrow, Sector, Angle | ✅ same | tips.ts, arcs.ts — Sector/AnnularSector/Angle/RightAngle |
@@ -532,9 +535,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`Write` is `Create`-based, not `DrawBorderThenFill`-based.** It reproduces CE's border-then-fill
   look and length-based defaults, but `Write` still extends `Create` (so `instanceof Create` holds),
   and raster `Text` reveals as a typewriter rather than tracing glyph outlines.
-- **`DoubleArrow` is a plain `Line` with two tips.** It has no default `buff` (CE:
-  0.25) and does not retract the shaft to the tip bases; `Arrow` also leaves the
-  shaft running to the tip point. Tip length/width defaults and the length ratio clamp do match CE.
+- **Arrow tips are flat in the XY plane.** `Arrow` and `DoubleArrow` match CE's `buff`, tip sizes and
+  shafts that stop at the tip's base, but an `Arrow` that leaves the XY plane keeps its shaft running to
+  the tip's point (use `Arrow3D` there). `CurvedArrow` shafts also still run to the point.
 - **`StreamLines` is not a line-for-line port.** The `create` / `startAnimation` / `endAnimation`
   animations follow CE, but random choices (shuffle order, flow start offsets) use a seeded
   generator so renders are repeatable, `endAnimation` is closed-form in its progress instead of
@@ -649,9 +652,9 @@ npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundl
 
 Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
-and browser bundlers via the package `exports` map, which has 13 entry points: `.`, `./node`,
+and browser bundlers via the package `exports` map, which has 14 entry points: `.`, `./node`,
 `./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
-`./authoring`, `./studio`, `./skeletal`, `./physics/rapier2d`,
+`./authoring`, `./studio`, `./skeletal`, `./earth`, `./physics/rapier2d`,
 `./physics/rapier3d` and `./mcp` (see the [Backends and entry points](#backends) table).
 
 ## License

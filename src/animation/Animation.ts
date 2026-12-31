@@ -1,12 +1,15 @@
 // Animation base class plus the core concrete animations. An Animation mutates
 // its target mobject each frame given interpolated alpha in [0,1].
 
+import { alignFamilies, blendRest } from "./align_families.ts";
 import { smooth, linear, running } from "./rate_functions.ts";
 import { Color } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import { pathAlongArc, straightPath, type PathFunc } from "../core/math/paths.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc } from "../core/types.ts";
+import { atLeast, forEachCopied } from "./copied_points.ts";
+import { numberOptions } from "../core/number_arg.ts";
 
 /** Configuration accepted by Animation constructors. */
 export interface AnimationConfig {
@@ -15,12 +18,24 @@ export interface AnimationConfig {
   remover?: boolean;
   introducer?: boolean;
   lagRatio?: number;
-  /** When true, wrap the rate function as t => rate(1 - t) (manim's reverse_rate_function). */
+  /** When true, wrap the rate function as t => rate(1 - t) (manim's reverse_rate_function). A group is played backwards as a whole; CE ignores it there. */
   reverseRateFunc?: boolean;
   /** Arc angle (radians) along which Transform-style animations move points. Default 0 (straight). */
   pathArc?: number;
   /** Explicit path function; overrides pathArc when given. */
   pathFunc?: PathFunc;
+  /**
+   * For `Transform` and what is made of it: let every closed outline of the
+   * target start where its points are nearest to those of the outline it comes
+   * from (each measured from its own middle), instead of at its first point.
+   * Letters and other shapes then twist less on the way. A turn disappears
+   * with it: a square to itself, a quarter turn on, does not move, also with
+   * `.animate({ matchStarts: true }).rotate(...)`, `ApplyMatrix` or
+   * `ClockwiseTransform`. Outlines with dashes or with a stroke drawn in part
+   * keep their start. `FadeIn`, `FadeTransform`, `ApplyMethod`, `matchTex` and
+   * `TransformAnimations` ignore it. Default false.
+   */
+  matchStarts?: boolean;
   /** When true (default), Scene.play suspends the mobject's updaters while the anim runs. */
   suspendMobjectUpdating?: boolean;
   /**
@@ -131,6 +146,24 @@ function cloneForCopy(v: any, memo: Map<any, any>): any {
   return v;
 }
 
+// The function each reversed one was made from, for getRateFunc().
+const reversedFrom = new WeakMap<RateFunc, RateFunc>();
+function reversed(base: RateFunc): RateFunc {
+  const rate = (t: number) => base(1 - t);
+  reversedFrom.set(rate, base);
+  return rate;
+}
+
+/**
+ * The eased value an animation ends at: `rateFunc(1)`. Exactly 0 or 1 when a
+ * rate function only misses it by rounding, so that the end is exact.
+ * @internal
+ */
+export function endAlpha(anim: { rateFunc: RateFunc }): number {
+  const end = anim.rateFunc(1);
+  return Math.abs(end - 1) < 1e-9 ? 1 : Math.abs(end) < 1e-9 ? 0 : end;
+}
+
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -146,6 +179,8 @@ export class Animation {
   startState: any;
   /** The `timeSpan` option, when one was given: see {@link AnimationConfig.timeSpan}. Read-only after construction. */
   declare timeSpan?: [number, number];
+  /** Set when the `reverseRateFunc` option was: `rateFunc` is then the reversed function. Read-only after construction. */
+  declare reverseRateFunc?: boolean;
 
   // `null` is allowed for group/composite animations whose own mobject is a
   // stand-in (AnimationGroup delegates all real work to its children).
@@ -156,15 +191,14 @@ export class Animation {
         "mobjects together, wrap them in a Group: new FadeIn(new Group(a, b, c))",
       );
     }
+    numberOptions(this.constructor.name, config, "runTime", "lagRatio");
     this.mobject = mobject;
     this.runTime = config.runTime ?? 1;
-    let rate = running(config.rateFunc ?? smooth);
     // reverse_rate_function: play the eased curve backwards (manim semantics).
-    if (config.reverseRateFunc) {
-      const base = rate;
-      rate = (t: number) => base(1 - t);
-    }
-    this.rateFunc = rate;
+    // Kept, because it also goes for a rate function set later.
+    if (config.reverseRateFunc) this.reverseRateFunc = true;
+    this.rateFunc = running(config.rateFunc ?? smooth);
+    if (this.reverseRateFunc) this.rateFunc = reversed(this.rateFunc);
     this.remover = config.remover ?? false; // remove mobject from scene when done
     this.introducer = config.introducer ?? false; // add mobject to scene at start
     this.lagRatio = config.lagRatio ?? 0;
@@ -269,18 +303,20 @@ export class Animation {
     return this;
   }
 
-  /** CE `get_rate_func()`. */
+  /** CE `get_rate_func()`: the rate function as it was given, also with `reverseRateFunc`. */
   getRateFunc(): RateFunc {
-    return this.rateFunc;
+    return reversedFrom.get(this.rateFunc) ?? this.rateFunc;
   }
 
   /**
    * CE `set_rate_func(rate_func)`: a function, or a registered name such as
-   * `"linear"`. It replaces the current one as given, so a `reverseRateFunc`
-   * from the constructor no longer applies.
+   * `"linear"`. An animation built with `reverseRateFunc`, such as `Uncreate`
+   * or `Unwrite`, plays it backwards too, so it still removes its mobject.
+   * `scene.play(animation, { rateFunc })` does the same.
    */
   setRateFunc(rateFunc: RateFunc | string): this {
-    this.rateFunc = running(rateFunc as RateFunc);
+    const rate = running(rateFunc);
+    this.rateFunc = this.reverseRateFunc ? reversed(rate) : rate;
     return this;
   }
 
@@ -325,6 +361,26 @@ export class Animation {
 }
 
 // --- transform-style animations -------------------------------------------
+
+// `matchStarts`: by place in the family, the points of the source and the target as they are without it.
+// Kept beside the animations, as their fields are part of the cache key.
+const ownStarts = new WeakMap<object, Map<number, [number[][], number[][]]>>();
+
+/** Put the points of `mobject` where `path` has them at `alpha`, between those of `start` and `target`. */
+function movePoints(mobject: any, start: any, target: any, path: PathFunc, alpha: number): void {
+  const live = mobject.getFamily(), starts = start.getFamily(), targets = target.getFamily();
+  const nm = Math.min(live.length, starts.length, targets.length);
+  for (let k = 0; k < nm; k++) {
+    const lp = live[k].points;
+    const sp = starts[k].points;
+    const tp = targets[k].points;
+    const n = Math.min(lp.length, sp.length, tp.length);
+    if (n === 0) continue;
+    const moved = path(sp.slice(0, n), tp.slice(0, n), alpha);
+    for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
+  }
+}
+
 export class Transform extends Animation {
   target: any;
   replace: boolean;
@@ -332,14 +388,20 @@ export class Transform extends Animation {
   startCopy: any;
   pathArc: number;
   pathFunc: PathFunc | null;
+  /** Only there when the families had to be made alike, so that other cache keys stay as they are. */
+  private declare _aligned?: true;
+  /** `matchStarts`; only there when it is on, for the same reason. */
+  declare matchStarts?: true;
 
   constructor(mobject: Mobject, target: Mobject, config: AnimationConfig & { replace?: boolean } = {}) {
     super(mobject, config);
+    numberOptions(this.constructor.name, config, "pathArc");
     this.target = target;
     this.replace = config.replace ?? false;
     this.pathArc = config.pathArc ?? 0;
     // Explicit pathFunc wins; else derive from pathArc (straight when 0).
     this.pathFunc = config.pathFunc ?? (this.pathArc !== 0 ? pathAlongArc(this.pathArc) : null);
+    if (config.matchStarts) this.matchStarts = true;
   }
 
   setup(): void {
@@ -347,8 +409,13 @@ export class Transform extends Animation {
     if (this.mobject.alignPointsWith && this.target.alignPointsWith) {
       this.targetCopy = this.target.copy();
       this.startCopy = this.startState.copy();
-      this.startCopy.alignPointsWith(this.targetCopy);
-      this.targetCopy.alignPointsWith(this.startCopy);
+      if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
+      const own = new Map<number, [number[][], number[][]]>();
+      const align = (a: any, b: any, i: number): void => {
+        const points = a._alignBoth(b, this.matchStarts);
+        if (points) own.set(i, points);
+      };
+      align(this.startCopy, this.targetCopy, 0);
       // FAMILY members must align too: interpolate() walks the families in
       // parallel and truncates each pair to min(points.length), so a VGroup
       // whose children had mismatched counts kept only the leading fraction
@@ -360,11 +427,10 @@ export class Transform extends Animation {
       for (let i = 0; i < n; i++) {
         const a = startFam[i], b = targetFam[i];
         if (a === this.startCopy || b === this.targetCopy) continue;
-        if (a.alignPointsWith && b.alignPointsWith && a.points.length !== b.points.length) {
-          a.alignPointsWith(b);
-          b.alignPointsWith(a);
-        }
+        if (a.alignPointsWith && b.alignPointsWith && (this.matchStarts || a.points.length !== b.points.length || String(a.subpathStarts) !== String(b.subpathStarts))) align(a, b, i);
       }
+      if (own.size) ownStarts.set(this, own);
+      else ownStarts.delete(this);
       // Reset the live mobject to the aligned start geometry (family-deep).
       const liveFam = this.mobject.getFamily?.() ?? [this.mobject];
       const alignedFam = this.startCopy.getFamily?.() ?? [this.startCopy];
@@ -382,22 +448,16 @@ export class Transform extends Animation {
   interpolateMobject(alpha: number): void {
     // Interpolate color/opacity/etc. via the mobject's own blend...
     this.mobject.interpolate(this.startState, this.targetCopy, alpha);
+    if (this._aligned) blendRest(this.mobject, this.startState, this.targetCopy, alpha);
     // ...then, when a curved path is active, override the point positions so
     // each point travels along the path function rather than a straight line.
-    if (this.pathFunc) {
+    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
+    // At either end the outlines are the source's or the target's own again, for
+    // what comes next: a stroke, a Create. Also when a there-and-back ends here.
+    const own = this.matchStarts && ownStarts.get(this), end = Math.abs(alpha) < 1e-9 ? 0 : Math.abs(alpha - 1) < 1e-9 ? 1 : null;
+    if (own && end !== null) {
       const live = this.mobject.getFamily();
-      const starts = this.startState.getFamily();
-      const targets = this.targetCopy.getFamily();
-      const nm = Math.min(live.length, starts.length, targets.length);
-      for (let k = 0; k < nm; k++) {
-        const lp = live[k].points;
-        const sp = starts[k].points;
-        const tp = targets[k].points;
-        const n = Math.min(lp.length, sp.length, tp.length);
-        if (n === 0) continue;
-        const moved = this.pathFunc(sp.slice(0, n), tp.slice(0, n), alpha);
-        for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
-      }
+      for (const [i, points] of own) if (live[i]?.points.length === points[end].length) live[i].points = points[end].map((p) => [...p]);
     }
   }
 }
@@ -410,6 +470,11 @@ export class ReplacementTransform extends Transform {
     this.remover = true;
     this.introducer = true;
     this.introduced = target;
+  }
+
+  /** @internal What it does to the scene at its end (hand_over.ts). */
+  get _swap(): { source: Mobject; target: Mobject } | undefined {
+    return this.introduced ? { source: this.mobject, target: this.introduced } : undefined;
   }
 
   finish(): this {
@@ -426,8 +491,9 @@ export class ReplacementTransform extends Transform {
  * `family_members_with_points()`): vector members with points, plus Text
  * (which reveals as a unit). Empty VGroup shells are excluded, so they don't
  * occupy a slot in the staggered (lagRatio) timeline.
+ * @internal
  */
-function familyWithPoints(mobject: any): any[] {
+export function familyWithPoints(mobject: any): any[] {
   return mobject.getFamily().filter((m: any) => m._isText || (m.points && m.points.length > 0));
 }
 
@@ -496,6 +562,7 @@ export class Create extends Animation {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => {
       if (m._isText) { m.revealFraction = 1; return; }
@@ -571,6 +638,7 @@ export class Write extends Create {
 
   finish(): this {
     super.finish();
+    if (endAlpha(this) !== 1) return this;
     this.mobject.getFamily().forEach((m: any, i: number) => {
       const o = this.orig?.[i];
       if (!o) return;
@@ -589,6 +657,7 @@ export class Uncreate extends Create {
   }
 
   finish(): this {
+    if (endAlpha(this) !== 0) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     this.mobject.getFamily().forEach((m: any) => (m.strokeEnd = 0));
     this.finished = true;
     return this;
@@ -663,6 +732,7 @@ export class FadeIn extends Animation {
   constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
   constructor(...args: Array<Mobject | FadeConfig | undefined>) {
     const { mobject, mobjects, config } = fadeArgs("FadeIn", args);
+    numberOptions("FadeIn", config, "scale");
     super(mobject, { ...config, introducer: true });
     this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];
@@ -700,12 +770,13 @@ export class FadeIn extends Animation {
   }
 
   protected fadeMember(m: any, i: number, a: number): void {
+    const start = atLeast(this.startPoints[i], m.points.length);
+    const final = atLeast(this.finalPoints[i], m.points.length);
+    if (!start || !final) return;
     const t = this.targetOpacities[i];
     m.fillOpacity = t.fill * a;
     m.strokeOpacity = t.stroke * a;
     m.opacity = t.op;
-    const start = this.startPoints[i];
-    const final = this.finalPoints[i];
     for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], final[j], a);
   }
 
@@ -717,12 +788,25 @@ export class FadeIn extends Animation {
     this.fadeMember(submob, index, subAlpha);
   }
 
+  // Staggered path: only members with points take a slot, as for Create. The
+  // rest (an empty group, or something drawn without points) goes by the whole.
+  interpolate(alpha: number): void {
+    if (!(this.lagRatio > 0)) return super.interpolate(alpha);
+    const eased = this.rateFunc(Math.max(0, Math.min(1, alpha)));
+    const slots = new Map<any, number>(familyWithPoints(this.mobject).map((m, j) => [m, j]));
+    this.mobject.getFamily().forEach((m: any, i: number) => {
+      const j = slots.get(m);
+      this.interpolateSubmobject(m, j === undefined ? eased : this.getSubAlpha(eased, j, slots.size), i);
+    });
+  }
+
   interpolateMobject(alpha: number): void {
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => this.fadeMember(m, i, alpha));
   }
 
   finish(): this {
+    if (endAlpha(this) !== 1) return Animation.prototype.finish.call(this) as this; // CE: interpolate(1)
     // Force the fully-faded-in end state regardless of lag windows.
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => this.fadeMember(m, i, 1));
@@ -751,6 +835,7 @@ export class FadeOut extends Animation {
   constructor(...mobjectsThenConfig: Array<Mobject | FadeConfig>);
   constructor(...args: Array<Mobject | FadeConfig | undefined>) {
     const { mobject, mobjects, config } = fadeArgs("FadeOut", args);
+    numberOptions("FadeOut", config, "scale");
     super(mobject, { ...config, remover: true });
     this.fadeMobjects = mobjects;
     this.shiftVec = config.shift ?? [0, 0, 0];
@@ -786,13 +871,11 @@ export class FadeOut extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       const s = this.startOpacities[i];
       m.fillOpacity = s.fill * (1 - alpha);
       m.strokeOpacity = s.stroke * (1 - alpha);
-      const start = this.startPoints[i];
-      const end = this.endPoints[i];
+      const end = atLeast(this.endPoints[i], m.points.length)!;
       for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], end[j], alpha);
     });
   }
@@ -804,12 +887,10 @@ export class FadeOut extends Animation {
     // invisible, but a later FadeIn re-showing the same mobject would
     // otherwise capture opacity 0 as its target and animate to invisible
     // (found by the D3 circle-packing port's zoom-out label restore).
-    const fam = this.mobject.getFamily();
-    fam.forEach((m: any, i: number) => {
+    forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
       const s = this.startOpacities[i];
       m.fillOpacity = s.fill;
       m.strokeOpacity = s.stroke;
-      const start = this.startPoints[i];
       for (let j = 0; j < m.points.length; j++) m.points[j] = [...start[j]];
     });
     this.finished = true;
@@ -822,6 +903,8 @@ export class ApplyMethod extends Animation {
   method: string | ((...args: any[]) => any);
   args: any[];
   targetCopy: any;
+  /** From `pathFunc` or `pathArc`; only there when one was given. */
+  declare pathFunc?: PathFunc;
 
   // Records the effect of calling `method(...args)` on a copy, then tweens to it.
   constructor(mobject: Mobject, method: string | ((...args: any[]) => any), ...args: any[]) {
@@ -832,8 +915,11 @@ export class ApplyMethod extends Animation {
       config = args.pop();
     }
     super(mobject, config);
+    numberOptions(this.constructor.name, config, "pathArc");
     this.method = method;
     this.args = args;
+    if (config.pathFunc) this.pathFunc = config.pathFunc;
+    else if (config.pathArc) this.pathFunc = pathAlongArc(config.pathArc);
   }
 
   setup(): void {
@@ -841,8 +927,7 @@ export class ApplyMethod extends Animation {
     const fn = typeof this.method === "string" ? this.targetCopy[this.method] : this.method;
     fn.apply(this.targetCopy, this.args);
     if (this.mobject.alignPointsWith) {
-      this.startState.alignPointsWith(this.targetCopy);
-      this.targetCopy.alignPointsWith(this.startState);
+      this.startState._alignBoth(this.targetCopy);
       this.mobject.points = this.startState.points.map((p: number[]) => [...p]);
       this.mobject.subpathStarts = [...(this.startState.subpathStarts ?? [])];
     }
@@ -850,19 +935,24 @@ export class ApplyMethod extends Animation {
 
   interpolateMobject(alpha: number): void {
     this.mobject.interpolate(this.startState, this.targetCopy, alpha);
+    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
   }
 }
 
+/** Marked, so that `ApplyMethod` does not take the options for an argument of the method. */
+const options = (config?: AnimationConfig | null): AnimationConfig => ({ ...config, _animConfig: true });
+
 // Convenience factories mirroring manim's mobject.animate syntax.
-export const Shift = (mob: Mobject, vec: number[], config?: AnimationConfig) => new ApplyMethod(mob, "shift", vec, config);
-export const MoveTo = (mob: Mobject, pt: number[], config?: AnimationConfig) => new ApplyMethod(mob, "moveTo", pt, config);
-export const ScaleAnim = (mob: Mobject, f: number, config?: AnimationConfig) => new ApplyMethod(mob, "scale", f, config);
+export const Shift = (mob: Mobject, vec: number[], config?: AnimationConfig) => new ApplyMethod(mob, "shift", vec, options(config));
+export const MoveTo = (mob: Mobject, pt: number[], config?: AnimationConfig) => new ApplyMethod(mob, "moveTo", pt, options(config));
+/** `config` goes to `scale()` too, for its `aboutPoint` and `scaleStroke`. */
+export const ScaleAnim = (mob: Mobject, f: number, config?: AnimationConfig) => new ApplyMethod(mob, "scale", f, ...(config ? [config] : []), options(config));
 // NOTE: the animated `Rotate` lives in ./extra.js (a full Animation subclass with
 // about_point support). Do not re-add a factory named `Rotate` here — it caused a
 // duplicate-export collision.
 
 export class FadeToColor extends ApplyMethod {
   constructor(mobject: Mobject, color: any, config: AnimationConfig = {}) {
-    super(mobject, "setColor", color, config);
+    super(mobject, "setColor", color, options(config));
   }
 }

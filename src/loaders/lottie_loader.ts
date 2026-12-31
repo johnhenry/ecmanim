@@ -202,6 +202,7 @@ function kfStart(kfs: any[], i: number): number[] | null {
 /** End value of keyframe `i`: its `e`, else the next keyframe's `s`. */
 function kfEnd(kfs: any[], i: number): number[] | null {
   const kf = kfs[i];
+  if (!kf) return null;
   if (kf.e != null) return Array.isArray(kf.e) ? kf.e : [kf.e];
   if (i + 1 < kfs.length && kfs[i + 1].s != null) {
     const s = kfs[i + 1].s;
@@ -308,9 +309,9 @@ export function evalVector(prop: any, frame: number): number[] {
 // ---------------------------------------------------------------------------
 
 const clonePath = (p: any): LottiePath => ({
-  v: (p.v ?? []).map((q: number[]) => [Number(q[0]) || 0, Number(q[1]) || 0]),
-  i: (p.i ?? []).map((q: number[]) => [Number(q[0]) || 0, Number(q[1]) || 0]),
-  o: (p.o ?? []).map((q: number[]) => [Number(q[0]) || 0, Number(q[1]) || 0]),
+  v: (p.v ?? []).map((q?: number[]) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
+  i: (p.i ?? []).map((q?: number[]) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
+  o: (p.o ?? []).map((q?: number[]) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
   c: !!p.c,
 });
 
@@ -441,10 +442,19 @@ export function parseGradientStops(g: any, frame: number): GradientStop[] {
     for (let i = 0; i + 1 < tail.length; i += 2) {
       alphas.push([Number(tail[i]) || 0, Math.min(1, Math.max(0, Number(tail[i + 1]) || 0))]);
     }
+    let furthest = -Infinity;
+    const reach = alphas.map(([at]) => (furthest = Math.max(furthest, at)));
     const alphaAt = (off: number): number => {
       if (!alphas.length) return 1;
       if (off <= alphas[0][0]) return alphas[0][1];
-      for (let i = 0; i < alphas.length - 1; i++) {
+      // The first stop at or after `off`; not one by one, as there may be as many as colors.
+      let from = 0, to = alphas.length - 1;
+      while (from < to) {
+        const mid = (from + to) >> 1;
+        if (reach[mid + 1] >= off) to = mid;
+        else from = mid + 1;
+      }
+      for (let i = from; i < alphas.length - 1; i++) {
         const [o0, a0] = alphas[i];
         const [o1, a1] = alphas[i + 1];
         if (off <= o1) {
@@ -630,11 +640,14 @@ export interface PolystarValues {
   innerRoundness?: number; // is, percent
 }
 
+/** The most points of a star or polygon, as in After Effects. */
+export const MAX_STAR_POINTS = 10_000;
+
 /** Polystar (sr) → closed path, following lottie-web's vertex/tangent
  *  construction (roundness = fraction of the circumscribed arc segment). */
-export function polystarPath(v: PolystarValues): LottiePath {
+export function polystarPath(v: PolystarValues, maxPoints = MAX_STAR_POINTS): LottiePath {
   const star = v.type !== 2;
-  const sides = Math.max(1, Math.floor(v.points));
+  const sides = Math.min(maxPoints, Math.max(1, Math.floor(v.points)));
   const numPts = star ? sides * 2 : sides;
   const angleStep = (2 * Math.PI) / numPts;
   const rotRad = (((v.rotation ?? 0) - 90) * Math.PI) / 180;

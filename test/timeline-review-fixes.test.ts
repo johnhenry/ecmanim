@@ -46,7 +46,7 @@ test("segment hash: a function track's motion is part of the hash", async () => 
 });
 
 test("segment hash: unchanged for scenes without media layers or function tracks", async () => {
-  // Values computed on main before the change.
+  // Values computed on main before the change; again for #275, which put more in every key.
   const h = await hashes(async (s) => {
     const c = new Circle(); const q = new Square();
     s.add(c, q);
@@ -56,7 +56,7 @@ test("segment hash: unchanged for scenes without media layers or function tracks
   });
   assert.deepEqual(h, EXPECTED_PLAIN_HASHES);
 });
-const EXPECTED_PLAIN_HASHES = ["8642bfc5", "8a200210", "da830410"];
+const EXPECTED_PLAIN_HASHES = ["7deed799", "d58e839b", "2e372713"];
 
 // Every recorded frame's value must be what the track reads at that frame's time.
 async function assertTracksMatchFrames(build: (s: Scene) => Promise<void>) {

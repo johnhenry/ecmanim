@@ -108,6 +108,7 @@ export class Matrix extends VGroup {
         rows: nRows,
         cols: nCols,
         buff: [this.h_buff, this.v_buff],
+        uniformCells: true,
       });
     }
     this.add(elementsGroup);

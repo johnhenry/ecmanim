@@ -37,12 +37,15 @@ export * as constants from "./core/constants.ts";
 export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.ts";
 export type { CopyOptions } from "./mobject/Mobject.ts";
 export { VMobject, VGroup } from "./mobject/VMobject.ts";
+export type { RadialGradientShape } from "./mobject/VMobject.ts";
 export {
   Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow,
   Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
+  Polyline, SmallDot,
 } from "./mobject/geometry.ts";
+export * from "./mobject/dashed.ts";
 export type { VectorizedPointConfig } from "./mobject/geometry.ts";
-export { DotCloud } from "./mobject/dot_cloud.ts";
+export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.ts";
 export type { DotCloudConfig, DotCloudGridOptions } from "./mobject/dot_cloud.ts";
 export { VDict } from "./mobject/vdict.ts";
 export type { VDictConfig, VDictKey, VDictMapping } from "./mobject/vdict.ts";
@@ -51,6 +54,7 @@ export * from "./mobject/arcs.ts";
 export * from "./mobject/polygram.ts";
 export * from "./mobject/shape_matchers.ts";
 export * from "./mobject/icons.ts";
+export * from "./mobject/icons_composite.ts";
 export * from "./mobject/vectors.ts";
 export * from "./mobject/labeled.ts";
 export * from "./mobject/boolean_ops.ts";
@@ -76,6 +80,8 @@ export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.ts";
 export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.ts";
 export { TexTemplate } from "./mobject/tex_template.ts";
 export type { TexTemplateConfig } from "./mobject/tex_template.ts";
+export { TexTemplateLibrary, TexFontTemplates } from "./mobject/tex_template_library.ts";
+export type { TexTemplates, TexFonts } from "./mobject/tex_template_library.ts";
 export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";
@@ -94,12 +100,13 @@ export {
 export type {
   VideoMetaInput, MetaSection, Chapter, ProvenanceInput, ResolvedIIIFVideo,
 } from "./metadata.ts";
-export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.ts";
-export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.ts";
+export { SVGMobject, parseXML, parseTransform, VMobjectFromSVGPath } from "./mobject/svg_mobject.ts";
+export { ThreeDScene, ThreeDCamera, ThreeDAxes, SpecialThreeDScene } from "./scene/three_d.ts";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.ts";
 export type { CameraStop } from "./scene/moving_camera_scene.ts";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.ts";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.ts";
+export type { BasisVectorsConfig, TransformableLabelConfig, UnitSquareConfig, VectorLabelConfig } from "./scene/vector_space_scene.ts";
 export { MultiCamera } from "./camera/multi_camera.ts";
 export { MappingCamera } from "./camera/mapping_camera.ts";
 export {
@@ -157,8 +164,8 @@ export type { GeoJSONOptions } from "./loaders/geojson_loader.ts";
 export { mercator, equirectangular } from "./loaders/geo_projection.ts";
 export type { GeoProjection } from "./loaders/geo_projection.ts";
 export { NumberLine, Axes, NumberPlane, PolarPlane, ComplexPlane, UnitInterval } from "./mobject/coordinate_systems.ts";
-export type { AxisLineOptions, AxisLabelOptions } from "./mobject/coordinate_systems.ts";
-export type { NumberLineConfig, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
+export type { AxisLineOptions, AxisLabelOptions, SecantSlopeParts } from "./mobject/coordinate_systems.ts";
+export type { NumberLineConfig, NumberFormat, NumberLabelConstructor, AxesConfig, NumberPlaneConfig } from "./mobject/coordinate_systems.ts";
 export { reprojectCurve } from "./mobject/coordinate_reprojection.ts";
 export type { CoordSystemLike, ReprojectOptions } from "./mobject/coordinate_reprojection.ts";
 export * from "./mobject/functions.ts";
@@ -185,11 +192,13 @@ export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.ts";
 export type { SoftBodyConfig, SoftBodyMobjectConfig } from "./mobject/soft_body.ts";
 export * from "./mobject/vector_field.ts";
 export * from "./mobject/graphing_scale.ts";
-export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.ts";
+export { Slider } from "./mobject/slider.ts";
+export type { SliderConfig } from "./mobject/slider.ts";
+export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.ts";
 export { indexLabels, familyTree, printFamily } from "./mobject/debug.ts";
 export type { IndexLabelsOptions } from "./mobject/debug.ts";
-export { alwaysShift, alwaysRotate, always, fAlways } from "./mobject/updater_utils.ts";
-export type { MethodName, MethodArgs, ArgGenerators, MethodArgGenerators } from "./mobject/updater_utils.ts";
+export { alwaysShift, alwaysRotate, always, fAlways, turnAnimationIntoUpdater, cycleAnimation } from "./mobject/updater_utils.ts";
+export type { MethodName, MethodArgs, ArgGenerators, MethodArgGenerators, AnimationUpdaterOptions } from "./mobject/updater_utils.ts";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
 export { FlexGroup, isYogaLoaded } from "./mobject/flex_group.ts";
 export type { FlexGroupConfig, FlexChildConfig, FlexDirection, JustifyContent, AlignItems } from "./mobject/flex_group.ts";
@@ -245,6 +254,8 @@ export {
   GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter,
   Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn,
 } from "./animation/extra.ts";
+export { ClockPassesTime } from "./animation/clock.ts";
+export type { ClockPassesTimeConfig } from "./animation/clock.ts";
 export {
   DrawBorderThenFill, Unwrite, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
   AddTextLetterByLetter, RemoveTextLetterByLetter, AddTextWordByWord,
@@ -254,9 +265,10 @@ export {
   TransformFromCopy, ClockwiseTransform, CounterclockwiseTransform, MoveToTarget,
   Restore, ApplyFunction, ApplyPointwiseFunction, ApplyPointwiseFunctionToCenter,
   ApplyMatrix, ApplyComplexFunction, ScaleInPlace, FadeTransform, FadeTransformPieces,
-  CyclicReplace, Swap,
+  CyclicReplace, Swap, TransformAnimations,
 } from "./animation/transform_extra.ts";
-export { TransformMatchingShapes, TransformMatchingTex, matchingParts } from "./animation/transform_matching.ts";
+export { TransformMatchingShapes, TransformMatchingTex, TransformMatchingStrings, matchingParts } from "./animation/transform_matching.ts";
+export type { TransformMatchingStringsConfig } from "./animation/transform_matching.ts";
 // Automatic shared-element matching (auto-Transform by matchId/text/shape).
 export { TransformMatchingAuto, autoMatchKeys } from "./animation/auto_matching.ts";
 // Diagram-as-code with animated board transitions (parse -> layout -> board).
@@ -272,9 +284,9 @@ export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.ts";
 export {
   FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround,
-  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn,
+  ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn, TurnInsideOut, FlashyFadeIn,
 } from "./animation/indication_extra.ts";
-export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig } from "./animation/indication_extra.ts";
+export type { FlashAroundConfig, AroundConfig, CircleIndicateConfig, FlashyFadeInConfig } from "./animation/indication_extra.ts";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.ts";
 export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.ts";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.ts";
@@ -339,6 +351,7 @@ export type { Topology } from "./loaders/topojson.ts";
 export { dataJoin, interpolateFrames, rankFrame } from "./animation/data_join.ts";
 
 // --- 3b1b campaign (v0.5.0) ---------------------------------------------------
+export { polylabel } from "./core/math/polylabel.ts";
 export { sieve, primesUpTo, isPrime, eigen2x2 } from "./core/math/primes.ts";
 export { hilbertCurve, lsystem } from "./layout/hilbert.ts";
 export { FourierPath, dftOfPath, samplePath } from "./mobject/fourier_path.ts";
@@ -481,13 +494,8 @@ export { compileExpr, evalExpr } from "./plugins/expr.ts";
 export { use, registry, Registry } from "./plugins/registry.ts";
 export type { Plugin, PluginLike, RegistryKind } from "./plugins/registry.ts";
 
-// Quality presets mirroring manim's -ql / -qm / -qh flags.
-export const QUALITIES: Record<string, { pixelWidth: number; pixelHeight: number; fps: number }> = {
-  low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-  medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-  high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-  fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-};
+// Quality presets mirroring manim's -ql / -qm / -qh / -qp / -qk flags.
+export { QUALITIES } from "./core/constants.ts";
 
 // Measurement (epic #200): only the three scene-facing entry points live on the
 // root. The generic geometry vocabulary and helpers (Point/Size/Rect/Insets,

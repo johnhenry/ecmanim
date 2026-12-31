@@ -51,8 +51,8 @@ const cases: Record<string, { make: (target: any, config: any) => any; options: 
   Circumscribe: {
     make: (t, c) => new Circumscribe(t, c),
     options: [
-      () => ({}), () => ({ fadeIn: true }), () => ({ fadeIn: true, fadeOut: true }), () => ({ fadeOut: false }),
-      () => ({ timeWidth: 0.3 }), () => ({ timeWidth: 0.6 }), () => ({ shape: Circle }), () => ({ strokeWidth: 9 }),
+      () => ({}), () => ({ fadeIn: true }), () => ({ fadeIn: true, fadeOut: true }), () => ({ fadeOut: true }),
+      () => ({ timeWidth: 0.2 }), () => ({ timeWidth: 0.6 }), () => ({ shape: Circle }), () => ({ strokeWidth: 9 }),
       () => ({ color: "#ff0000" }), () => ({ buff: 0.4 }), () => ({ fixedInFrame: true }), () => ({ fixedOrientation: true }),
       () => ({ rateFunc: linear }), () => ({ camera: camera(0.5) }), () => ({ camera: camera(1) }),
       () => ({ fadeIn: true, strokeWidth: 9 }), () => ({ fadeIn: true, color: "#ff0000" }),
@@ -61,7 +61,7 @@ const cases: Record<string, { make: (target: any, config: any) => any; options: 
   ApplyWave: {
     make: (t, c) => new ApplyWave(t, c),
     options: [
-      () => ({}), () => ({ ripples: 1 }), () => ({ ripples: 3 }), () => ({ waveFunc: linear }),
+      () => ({}), () => ({ ripples: 2 }), () => ({ ripples: 3 }), () => ({ waveFunc: linear }),
       () => ({ waveFunc: power(2) }), () => ({ waveFunc: power(3) }), () => ({ direction: [1, 0, 0] }),
       () => ({ amplitude: 0.5 }), () => ({ wavelength: 2 }), () => ({ timeWidth: 0.5 }), () => ({ rateFunc: linear }),
     ],
@@ -156,3 +156,18 @@ for (const [name, run] of Object.entries(strokeScenes)) {
     }
   });
 }
+
+test("where the outline of an animated mobject ends is in the key; plain and hidden ones add nothing", async () => {
+  const hash = async (end: number | undefined, grouped: boolean) => {
+    const s = new Scene({ fps: 10 });
+    const m = new Rectangle({ width: 2, height: 1 });
+    if (end !== undefined) m.strokeEnd = end;
+    await s.play(new Indicate(grouped ? new VGroup(new Circle(), m) : m));
+    return s.playRecords[0].hash;
+  };
+  for (const grouped of [false, true]) {
+    const keys = await Promise.all([undefined, 0.3, 0.6].map((end) => hash(end, grouped)));
+    assert.equal(new Set(keys).size, 3);
+    assert.equal(await hash(1, grouped), keys[0]);
+  }
+});
