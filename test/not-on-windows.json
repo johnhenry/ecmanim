@@ -12,6 +12,6 @@
   ],
   "it runs npm or ps as on Linux": ["exports-map.test.ts", "raw-rgba.test.ts"],
   "it needs the font DejaVu Sans": ["ass-mobject.test.ts"],
-  "files that are still open, and signals": ["ffmpeg-single-stream-crash.test.ts", "issue-337-worker-early-exit.test.ts", "issue-347-many-renders.test.ts"],
+  "process.exit() during a render leaves the unfinished files there": ["issue-347-many-renders.test.ts"],
   "links, pipes and processes as on Linux": ["mcp/hardening.test.ts", "mcp/render-image.test.ts"]
 }

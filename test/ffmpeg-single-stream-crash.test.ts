@@ -63,7 +63,7 @@ test(
       // process is still referencing this render's temp directory (i.e. no
       // orphaned ffmpeg left hanging on stdin).
       await new Promise((r) => setTimeout(r, 300));
-      const ps = execFileSync("ps", ["-A", "-o", "command"]).toString();
+      const ps = process.platform === "win32" ? "" : execFileSync("ps", ["-A", "-o", "command"]).toString();
       assert.ok(!ps.includes(dir), "no orphaned ffmpeg process should remain referencing the render's temp directory");
     } finally {
       rmSync(dir, { recursive: true, force: true });
