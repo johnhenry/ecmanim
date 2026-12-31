@@ -752,6 +752,8 @@ async function cmdRender(args: any) {
     process.exit(1);
   }
   const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
+  const backgroundOpacity = filled._backgroundOpacity === undefined ? {} : { _backgroundOpacity: filled._backgroundOpacity };
+  if (args.output && targets.length > 1) console.error(`note: -o ${args.output} is for one scene; the ${targets.length} scenes go to ${outputDir}, each under its own name`);
   // Only passed when given, so the config file's value still applies.
   const disableCaching = !!args.disable_caching;
   // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -850,6 +852,7 @@ async function cmdRender(args: any) {
         background: args.bg ?? undefined,
         workers,
         transparent,
+        ...backgroundOpacity,
         ...(disableCaching ? { disableCaching } : {}),
         ...(saveSections ? { saveSections } : {}),
         ...maxFilesCachedOpt,
@@ -873,6 +876,7 @@ async function cmdRender(args: any) {
       background: args.bg ?? undefined,
       saveLastFrame,
       transparent,
+      ...backgroundOpacity,
       fromAnimationNumber,
       uptoAnimationNumber,
       ...(disableCaching ? { disableCaching } : {}),
