@@ -255,6 +255,185 @@ test("many groups that lose a member take time in proportion (#542)", () => {
   assert.ok(many < few * 30 + 200, `${few} ms for 1000, ${many} ms for 8000`);
 });
 
+// --- a saved state goes back to what the shape showed when it was saved (#552) ---
+
+/** Every way back to a saved state. */
+const backs: Array<[string, (scene: any, m: any) => unknown]> = [
+  ["restore()", (_, m) => m.restore()],
+  ["Restore", (scene, m) => scene.play(new Restore(m))],
+  [".animate.restore()", (scene, m) => scene.play(m.animate.restore())],
+  ["Transform into the saved state", (scene, m) => scene.play(new Transform(m, m.savedState))],
+  ["Restore in a Succession", (scene, m) => scene.play(new Succession([new FadeOut(box(5)), new Restore(m)]))],
+];
+/** What is seen of the scene: how many outlines are drawn that are not transparent. */
+const seen = (scene: any): number => drawn(scene).filter((m: any) => m.fillOpacity > 0).length;
+for (const [name, back] of backs) {
+  test(`a saved state brings back what it had, and keeps out what was out: ${name} (#552)`, async () => {
+    for (const nested of [false, true]) {
+      const scene: any = new Scene({ fps: 4 }), label = box(0, 0.5), card = box(), shape = box(0, 2).add(nested ? card.add(label) : label), all = nested ? 3 : 2;
+      scene.add(shape);
+      // Saved with the label.
+      shape.saveState();
+      await scene.play(new FadeOut(label));
+      await scene.play(shape.animate.scale(1.5));
+      assert.equal(seen(scene), all - 1);
+      await back(scene, shape);
+      assert.deepEqual([seen(scene), drawn(scene).length, paths(scene)], [all, all, all], "saved before");
+      assert.ok(Math.abs(shape.getWidth() - 2) < 1e-9);
+      // A second time.
+      await back(scene, shape);
+      assert.deepEqual([seen(scene), paths(scene)], [all, all], "restored twice");
+      // The same state again, after another fade.
+      const now = nested ? shape.submobjects[0].submobjects[0] : shape.submobjects[0];
+      await scene.play(new FadeOut(now));
+      await back(scene, shape);
+      assert.deepEqual([seen(scene), paths(scene)], [all, all], "after another fade");
+      // Saved again, without the label.
+      await scene.play(new FadeOut(nested ? shape.submobjects[0].submobjects[0] : shape.submobjects[0]));
+      shape.saveState();
+      for (let i = 0; i < 2; i++) {
+        await back(scene, shape.shift([1, 0, 0]));
+        assert.deepEqual([seen(scene), paths(scene)], [all - 1, all - 1], "saved after");
+      }
+      // It came in since: it was not there when the state was saved.
+      scene.add(nested ? shape.submobjects[0].submobjects[0] : shape.submobjects[0]);
+      assert.equal(paths(scene), all);
+      await back(scene, shape);
+      assert.equal(seen(scene), all - 1, "came in since");
+    }
+  });
+  test(`the tip of an arrow comes back with its saved state: ${name} (#552)`, async () => {
+    const scene: any = new Scene({ fps: 4 }), arrow: any = new Arrow([0, 0, 0], [2, 0, 0]);
+    scene.add(arrow);
+    arrow.saveState();
+    await scene.play(new FadeOut(arrow.tip));
+    assert.equal(paths(scene), 1);
+    await back(scene, arrow);
+    assert.equal(paths(scene), 2);
+  });
+}
+
+test("a saved state and time that goes back (#552)", async () => {
+  for (const after of [false, true]) {
+    const scene: any = new Scene({ fps: 4 }), label = box(), shape = box(0, 2).add(label), dot = box(5);
+    scene.add(shape);
+    if (after) scene.remove(label);
+    shape.saveState();
+    if (after) scene.add(label); else scene.remove(label);
+    const look = label.fillOpacity, both: any = new Succession([new FadeOut(dot), new Restore(shape)]);
+    addAnimated(scene, [both]); both._enterScene(scene); both.begin(); enterScene(scene, both);
+    for (let i = 0; i < 2; i++) {
+      both.interpolate(0.9);
+      assert.ok(after ? label.fillOpacity < 0.5 : label.fillOpacity > 0.5);
+      assert.ok(drawn(scene).includes(label));
+      both.interpolate(0.1);
+      assert.deepEqual([drawn(scene).includes(label), label.fillOpacity], [after, look]);
+    }
+    both.interpolate(1); both.finish(); leaveScene(scene, both);
+    assert.equal(seen(scene), after ? 1 : 2);
+  }
+});
+
+test("other ways to keep an older copy of a shape (#552)", async () => {
+  // A label in front of its box is seen, so the saved state has it; it is not drawn twice.
+  const a = await setting();
+  a.scene.bringToFront(a.label);
+  a.shape.saveState();
+  a.shape.restore();
+  assert.equal(paths(a.scene), 3);
+  a.scene.remove(a.label);
+  a.shape.restore();
+  assert.equal(paths(a.scene), 3);
+
+  // The box was away when it was saved, or when it was restored: what comes in is whole.
+  const b = await setting();
+  b.shape.saveState();
+  b.scene.remove(b.shape);
+  b.shape.restore();
+  b.scene.add(b.shape);
+  assert.equal(paths(b.scene), 3);
+  await b.scene.play(new Transform(b.shape, b.shape.copy().shift([1, 0, 0])));
+  assert.equal(seen(b.scene), 3);
+  b.scene.remove(b.shape.submobjects[0], b.shape);
+  b.shape.saveState();
+  b.scene.add(b.shape);
+  await b.scene.play(new Restore(b.shape));
+  assert.equal(seen(b.scene), 3);
+
+  // After restore() the box is as any other: a copy, a target and .animate keep out what is out now.
+  for (const move of [(m: any) => new Transform(m, m.copy().shift([1, 0, 0])), (m: any) => { m.generateTarget().shift([1, 0, 0]); return new MoveToTarget(m); }, (m: any) => m.animate.shift([1, 0, 0])]) {
+    const { scene, shape, label } = await setting();
+    scene.add(label);
+    shape.saveState();
+    shape.restore();
+    scene.remove(shape.submobjects[0]);
+    await scene.play(move(shape));
+    assert.equal(paths(scene), 2);
+  }
+
+  // A target from before the fade says how the box moves, not what it shows. A copy from before has its label.
+  for (const [make, n] of [[(m: any) => { m.generateTarget(); return () => new MoveToTarget(m); }, 1], [(m: any) => { const copy = m.copy(); return () => new Transform(m, copy); }, 2]] as Array<[(m: any) => () => any, number]>) {
+    const scene: any = new Scene({ fps: 4 }), label = box(), shape = box(0, 2).add(label);
+    scene.add(shape);
+    const later = make(shape);
+    await scene.play(new FadeOut(label));
+    await scene.play(later());
+    assert.equal(paths(scene), n);
+  }
+
+  // The scene's own states put back exactly what was there, also around a restore().
+  const c = await setting(), state = c.scene.saveState();
+  c.scene.add(c.label);
+  c.shape.saveState();
+  c.scene.remove(c.label);
+  c.shape.restore();
+  assert.equal(paths(c.scene), 3);
+  c.scene.restoreState(state);
+  assert.deepEqual([paths(c.scene), c.shape.submobjects], [2, [c.label]]);
+  await c.scene.play(new Restore(c.shape));
+  assert.equal(paths(c.scene), 3);
+});
+
+test("a group that is out is judged by its members when a state is saved (#552)", async () => {
+  for (const [, back] of backs) {
+    const scene: any = new Scene({ fps: 4 }), a = box(-1), b = box(1), inside = new VGroup(a, b), crate = box(0, 4).add(inside);
+    scene.add(crate);
+    // The group is out, and its members are drawn on their own: they are seen.
+    scene.remove(inside);
+    scene.add(a, b);
+    crate.saveState();
+    await back(scene, crate);
+    assert.equal(seen(scene), 3, "not drawn twice");
+    scene.remove(a, b);
+    assert.equal(seen(scene), 1);
+    await back(scene, crate);
+    assert.equal(seen(scene), 3, "the members were seen");
+    // Only one of them is out.
+    scene.remove(crate.submobjects[0].submobjects[0]);
+    crate.saveState();
+    scene.add(crate.submobjects[0].submobjects[0]);
+    assert.equal(seen(scene), 3);
+    await back(scene, crate);
+    assert.equal(seen(scene), 2, "one member was out");
+    // All of the group is out.
+    scene.remove(crate.submobjects[0]);
+    crate.saveState();
+    scene.add(crate.submobjects[0]);
+    await back(scene, crate);
+    assert.equal(seen(scene), 1, "the group was out");
+  }
+});
+
+test("a shape in two scenes has one saved state, and each scene goes back to what it showed (#552)", () => {
+  const one: any = new Scene(), two: any = new Scene(), label = box(), shape = box(0, 2).add(label);
+  one.add(shape); two.add(shape);
+  one.remove(label);
+  shape.saveState();
+  one.add(label); two.remove(label);
+  shape.restore();
+  assert.deepEqual([paths(one), paths(two)], [1, 2]);
+});
+
 // --- random steps against a model of the rule --------------------------------
 
 /** What is drawn, as the rule has it: a set of shapes. A group is its members. */
@@ -343,6 +522,21 @@ function randomRun(seed: number, steps: number): Promise<number> {
     }
     return parts.length ? t.add(...parts) : t;
   };
+  /** By shape with a saved state: the parts of the state that it did not show then. */
+  const kept = new Map<any, Set<any>>();
+  const keep = (m: any): void => {
+    m.saveState();
+    const gone = new Set<any>();
+    // Of a shape that is away nothing is out: it will come in whole. But a shape in it can be there.
+    const walk = (x: any, y: any, there: boolean, away: boolean): void => x.submobjects.forEach((p: any, i: number) => {
+      const out = away || (there && p.points.length > 0 && !model.on.has(p));
+      if (out) gone.add(y.submobjects[i]);
+      walk(p, y.submobjects[i], p.points.length ? model.on.has(p) : there, out);
+    });
+    walk(m, m.savedState, model.on.has(m), false);
+    kept.set(m, gone);
+  };
+  const back = (m: any): { a: any; how: string } => (rnd(2) ? { a: new Restore(m), how: "Restore" } : { a: m.animate.restore().build(), how: "animate.restore" });
   const turn = (m: any, t: any): { a: any; how: string } => {
     switch (rnd(4)) {
       case 0: return { a: new Transform(m, t), how: "Transform" };
@@ -360,7 +554,12 @@ function randomRun(seed: number, steps: number): Promise<number> {
       case 3: return { a: new Indicate(m), then: () => model.in(m), what: `Indicate ${it}` };
       case 4: return { a: m.animate.shift([0.1, 0, 0]).build(), then: () => model.in(m), what: `move ${it}` };
       case 5: case 6: {
-        const x = pick(shapes), t = other(x, 0), { a, how } = turn(x, t);
+        const x = pick(shapes);
+        if (kept.has(x) && sameKind(x, x.savedState) && rnd(2)) {
+          const t = x.savedState, gone = kept.get(x)!, { a, how } = back(x);
+          return { a, then: () => model.become(x, t, gone), what: `${how} of ${names.get(x)}` };
+        }
+        const t = other(x, 0), { a, how } = turn(x, t);
         return { a, then: () => model.become(x, t, new Set()), what: `${how} of ${names.get(x)} to ${tree(t)}` };
       }
       default: return { a: new ReplacementTransform(...two!), then: () => { model.out(two![0]); model.in(two![1]); }, what: `replace ${two!.map((n) => names.get(n)).join(" by ")} in a play` };
@@ -370,7 +569,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
 
   const step = async (): Promise<void> => {
     const list = some(), all = list.map((m) => names.get(m)).join(", ");
-    switch (rnd(17)) {
+    switch (rnd(21)) {
       case 0: case 1: scene.add(...list); list.forEach((m) => model.in(m)); return check(`add ${all}`);
       case 2: case 3: scene.remove(...list); list.forEach((m) => model.out(m)); return check(`remove ${all}`);
       case 4: { const g = new Group(...list); scene.add(g); model.in(g); return check(`add Group(${all})`); }
@@ -430,6 +629,20 @@ function randomRun(seed: number, steps: number): Promise<number> {
         assert.equal(n, m.getFamily().filter((p: any) => like.on.has(p)).length, `seed ${seed}:\n${log.join("\n")}\na copy of ${names.get(m)}`);
         return;
       }
+      case 16: case 17: { const m = pick(shapes); keep(m); return check(`${names.get(m)}.saveState()`); }
+      case 18: { // restore() makes new parts, so the scene goes back after it
+        const m = [...kept.keys()].filter((x) => model.on.has(x) && sameKind(x, x.savedState))[0], each = (x: any): any[] => [x, ...x.submobjects.flatMap(each)];
+        if (!m || elsewhere() || pool.some((p) => p !== m && p.getFamily().includes(m) && p.points.length) || scene.mobjects.filter((p: any) => p.getFamily().includes(m)).length !== 1) return;
+        if (each(m).length !== new Set(each(m)).size) return;
+        const state = scene.saveState(), gone = kept.get(m)!, before = shownFamily(scene, m).length;
+        const shows = (y: any): boolean[] => y.submobjects.flatMap((q: any) => [!gone.has(q), ...shows(q)]), wants = shows(m.savedState);
+        m.restore();
+        const now = new Set(shownFamily(scene, m)), is = each(m).slice(1);
+        is.forEach((p, i) => { if (p.points.length) assert.equal(now.has(p), wants[i], `seed ${seed}:\n${log.join("\n")}\nrestore() of ${names.get(m)}, part ${i}`); });
+        scene.restoreState(state);
+        assert.equal(shownFamily(scene, m).length, before);
+        return check(`${names.get(m)}.restore(), and back`);
+      }
       default: { // time that goes forward and back
         const parts: Array<ReturnType<typeof anim>> = [];
         for (let i = 0; i < 3; i++) parts.push(anim(parts));
@@ -452,6 +665,9 @@ function randomRun(seed: number, steps: number): Promise<number> {
 test("random steps draw what the rule says", async () => {
   let n = 0;
   const runs = Number(process.env.RUNS ?? 1000);
-  for (let seed = 1; seed <= runs; seed++) n += await randomRun(seed, 40);
+  for (let seed = 1; seed <= runs; seed++) {
+    n += await randomRun(seed, 40);
+    await new Promise((r) => setImmediate(r)); // lets go of what only a WeakRef holds
+  }
   assert.ok(n > runs * 20, `${n} steps`);
 });
