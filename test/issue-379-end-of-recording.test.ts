@@ -77,7 +77,7 @@ test("a recording on a slow page is whole and says how long it is", async (t) =>
     for (const audio of [true, false]) for (const how of ["one slow frame", "hidden"]) {
       const r = await page.evaluate(([a, h]: any) => (window as any).run(a, h, 4), [audio, how]), what = `${audio ? "with sound" : "silent"} ${how}: ${JSON.stringify(r)}`;
       assert.equal(r.drawn, 80, what);
-      assert.ok(r.frames >= 76, what); // a busy machine loses one or two
+      assert.ok(r.frames >= (audio ? 79 : 76), what); // a busy machine loses one or two of a silent one
       assert.ok(r.span < (how === "hidden" ? 8 : 6.5), what);
       assert.ok(r.lastFrame >= r.span - 0.06 || audio, what); // with sound the clock stands still in the gap
     }
