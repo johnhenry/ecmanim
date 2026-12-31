@@ -407,7 +407,7 @@ export class Mobject {
       ]);
     }
     this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor as number)));
-    if (opts.scaleRadii !== false) for (const m of new Set<any>(this.getFamily())) m._scaleRadii?.(Math.abs(factor));
+    if (opts.scaleRadii !== false) for (const m of new Set<any>(this.getFamily())) m._scaleRadii?.(Math.abs(factor as number));
     return this;
   }
 
