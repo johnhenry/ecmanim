@@ -13,11 +13,11 @@ import { codeFromUrl } from "./mobject/text/code_file.ts";
 import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
-import { GifEncoder } from "./encoders/gif.ts";
+import type { GifEncoder } from "./encoders/gif.ts";
 
-// mp4-muxer is imported lazily (only when recordMp4 runs), and GifEncoder does
-// the same with gifenc, so that importing this module, and the unbundled browser
-// demos, never needs a bare specifier to resolve.
+// mp4-muxer is imported lazily (only when recordMp4 runs), and so are the encoders
+// of ./encoders/ with their packages, so that importing this module, and the
+// unbundled browser demos, never needs a bare specifier to resolve.
 async function loadMp4Muxer(): Promise<any> {
   return await import("mp4-muxer");
 }
@@ -299,10 +299,11 @@ export async function recordGif(sceneOrConstruct: any, options: BrowserOptions =
   if (typeof document === "undefined" && !options.canvas) {
     throw new Error("recordGif() is browser-only: needs a document or options.canvas");
   }
+  const { GifEncoder: Encoder } = await import("./encoders/gif.ts");
   let gif: GifEncoder | undefined;
   const { frames } = await driveFrames(sceneOrConstruct, options, async (ctx, canvas) => {
     const { width, height } = canvas;
-    gif ??= await GifEncoder.create({ width, height, maxColors: options.maxColors, defaultDelayMs: Math.round(1000 / (options.fps ?? 30)) });
+    gif ??= await Encoder.create({ width, height, maxColors: options.maxColors, defaultDelayMs: Math.round(1000 / (options.fps ?? 30)) });
     // A palette per frame, so that colours follow the animation. A pixel below 50 % alpha is clear (#498).
     gif.addFrame(ctx.getImageData(0, 0, width, height).data);
   });
