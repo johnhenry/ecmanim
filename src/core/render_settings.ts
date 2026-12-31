@@ -90,7 +90,9 @@ export async function resolveRenderSettings(sceneOrConstruct: any, options: Reco
 
   let background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
   if (options.transparent && options.background == null && backgroundAlpha(background) === 1) {
-    background = `rgba(${backgroundRgb(background).join(", ")}, 0)`;
+    // How clear, `background_opacity` of the config can say.
+    const opacity = renderConfig().background_opacity;
+    background = `rgba(${backgroundRgb(background).join(", ")}, ${opacity < 1 ? opacity : 0})`;
   }
   return { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont: options.vectorFont ?? stylePreset?.font };
 }
