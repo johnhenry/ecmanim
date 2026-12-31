@@ -47,10 +47,21 @@ export function tempPathFor(outPath: string): string {
   return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
 
+/**
+ * Remove the unfinished file of a render that failed. On Windows the system can hold it for a moment after its
+ * ffmpeg has ended (#528). It is only a leftover: when it stays, that must not take the place of the error of the scene.
+ * @internal
+ */
+export async function discard(path: string, remove: (path: string) => void = (p) => rmSync(p, { force: true })): Promise<void> {
+  for (let left = 40; left > 0; left--) {
+    try { return remove(path); } catch { await new Promise<void>((r) => setTimeout(r, 50)); }
+  }
+}
+
 /** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
-export function removeTempFilesOf(thread: number, dir: string): void {
+export async function removeTempFilesOf(thread: number, dir: string): Promise<void> {
   if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.includes(`.tmp-${processMark}-t${thread}-`)) rmSync(join(dir, f), { force: true });
+  for (const f of readdirSync(dir)) if (f.includes(`.tmp-${processMark}-t${thread}-`)) await discard(join(dir, f));
 }
 
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
@@ -198,7 +209,7 @@ export function createFfmpegEncoder(opts: any) {
       keepAlive(true);
       if (!exited) ff.kill("SIGKILL");
       await closed;
-      rmSync(tempPath, { force: true });
+      await discard(tempPath);
     },
   };
 }

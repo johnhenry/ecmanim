@@ -535,7 +535,7 @@ async function renderSegments(
   )).catch(async (err) => {
     // Nobody needs the other workers now, and renderParallel() may remove their directory next.
     await Promise.all([...started.values()].map(stopWorker));
-    for (const thread of started.keys()) removeTempFilesOf(thread, r.cacheDir);
+    for (const thread of started.keys()) await removeTempFilesOf(thread, r.cacheDir);
     throw err;
   });
   for (const res of results) totalReused += res.reused;
