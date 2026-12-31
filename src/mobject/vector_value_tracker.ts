@@ -122,6 +122,11 @@ export class VectorDecimalNumber extends VGroup {
     return this._format(this.value);
   }
 
+  /** @internal The em of the font at `fontSize` 1, in scene units: that of `Text`. */
+  protected get _emPerFontSize(): number {
+    return 1.4;
+  }
+
   /** Mirror DecimalNumber._format. */
   _format(value: number): string {
     const neg = value < 0;
@@ -148,7 +153,7 @@ export class VectorDecimalNumber extends VGroup {
     }
     const cfg = this._cfg;
     const px = UNITS_PER_WORLD;
-    const scaleToWorld = (this.fontSize / px) * 1.4;
+    const scaleToWorld = (this.fontSize / px) * this._emPerFontSize;
     const scaleFactor = px / font.unitsPerEm;
     let x = 0;
     for (const ch of Array.from(text)) {
