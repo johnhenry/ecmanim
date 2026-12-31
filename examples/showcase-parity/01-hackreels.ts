@@ -47,7 +47,8 @@ class HackReels extends MovingCameraScene {
     // Pull back out and close.
     await this.play(frame.animate.scale(1 / 0.72).moveTo([0, 0, 0]), { runTime: 1.0 });
     await this.wait(0.3);
-    await this.play(new FadeOut(before), new FadeOut(after), new FadeOut(title), { runTime: 0.8 });
+    // `before` has the shape of `after` since diffTo(); `after` itself is not in the scene.
+    await this.play(new FadeOut(before), new FadeOut(title), { runTime: 0.8 });
   }
 }
 
