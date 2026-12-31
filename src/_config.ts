@@ -54,6 +54,10 @@ export interface ManimConfig {
   dry_run?: boolean;
   /** Digits of the frame number in the names of a png or svg sequence. Absent: 6. Manim CE has 4. */
   zero_pad?: number;
+  /** Where to write, as `-o` and `output` say. Absent or empty: a name in `output_dir`. */
+  output_file?: string | null;
+  /** Alpha of the background, 0 to 1. Below 1 is like `transparent`, with this much of the background. Absent: 1. */
+  background_opacity?: number;
   [key: string]: any;
 }
 
@@ -145,6 +149,8 @@ const ALIASES: Record<string, string> = {
   frameRounding: "frame_rounding",
   dryRun: "dry_run",
   zeroPad: "zero_pad",
+  outputFile: "output_file",
+  backgroundOpacity: "background_opacity",
   bg: "background",
 };
 
@@ -189,11 +195,48 @@ export function resolveConfig(overrides: Record<string, any> = {}): ManimConfig 
   return merged;
 }
 
+/** The keys of Manim CE's `[CLI]` section that mean something here, and their names here. */
+const CFG_KEYS: Record<string, string> = {
+  quality: "quality", pixel_width: "pixelWidth", pixel_height: "pixelHeight", frame_rate: "fps", format: "format",
+  background_color: "background", background_opacity: "background_opacity", transparent: "transparent",
+  media_dir: "output_dir", output_file: "output_file", save_last_frame: "save_last_frame", save_sections: "save_sections",
+  from_animation_number: "from_animation_number", upto_animation_number: "upto_animation_number",
+  disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run",
+};
+const CFG_TEXT = new Set(["quality", "format", "background_color", "media_dir", "output_file"]);
+const CFG_FLAGS: Record<string, boolean> = { true: true, yes: true, on: true, 1: true, false: false, no: false, off: false, 0: false };
+
+/** Read the `[CLI]` section of a `manim.cfg`, as Python's configparser does. `unused`: the keys that there is nothing for. */
+function parseManimCfg(text: string): { settings: Record<string, any>; unused: string[] } {
+  const settings: Record<string, any> = {}, unused: string[] = [];
+  let section = "";
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (/^\s*(?:[#;]|$)/.test(line)) continue;
+    const head = /^\[([^\]]*)\]/.exec(line);
+    if (head) { section = head[1]; continue; }
+    if (section !== "CLI") continue;
+    const at = line.search(/[=:]/);
+    if (at < 1) continue;
+    const key = line.slice(0, at).trim().toLowerCase(), value = line.slice(at + 1).trim();
+    if (value === "") continue; // not set
+    if (!Object.hasOwn(CFG_KEYS, key)) { unused.push(key); continue; }
+    const flag = value.toLowerCase();
+    // A value that cannot be read stays as it is: the error of the render names it.
+    settings[CFG_KEYS[key]] = key === "quality" ? value.replace(/_quality$/, "")
+      : CFG_TEXT.has(key) ? value
+      : typeof (DEFAULTS as any)[CFG_KEYS[key]] === "boolean" || key === "dry_run" ? (Object.hasOwn(CFG_FLAGS, flag) ? CFG_FLAGS[flag] : value)
+      : Number.isFinite(Number(value)) ? Number(value) : value;
+  }
+  return { settings, unused };
+}
+
 /**
  * Load a `manim.config.{js,json}` (or a caller-supplied path) and merge it INTO
  * the mutable `config` object (layer 2). Returns the mutated `config`. If no
  * file is found, returns `config` unchanged. Field names may be snake_case or
- * camelCase; a quality preset expands to dimensions/fps.
+ * camelCase; a quality preset expands to dimensions/fps. A path that ends in
+ * `.cfg` is a `manim.cfg` of Manim CE: what its `[CLI]` section says is used
+ * where there is something like it here.
  */
 export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   const { resolve } = await import("node:path");
@@ -212,7 +255,11 @@ export async function loadConfigFile(path?: string): Promise<ManimConfig> {
   if (!found) return config;
 
   let raw: any;
-  if (found.endsWith(".json")) {
+  if (found.endsWith(".cfg")) {
+    const { settings, unused } = parseManimCfg(readFileSync(found, "utf8"));
+    if (unused.length) console.warn(`[ecmanim] ${path}: not used: ${unused.join(", ")}`);
+    raw = settings;
+  } else if (found.endsWith(".json")) {
     raw = JSON.parse(readFileSync(found, "utf8"));
   } else {
     const mod = await import(pathToFileURL(found).href);
@@ -240,6 +287,8 @@ export interface RenderConfig {
   renderer: string;
   dry_run: boolean;
   zero_pad: number;
+  output_file?: string;
+  background_opacity: number;
 }
 
 /**
@@ -263,7 +312,7 @@ export function renderConfig(): RenderConfig {
     get pixelHeight() { return pixels("pixelHeight"); },
     get fps() { return read("fps", "a number above 0", (v) => Number.isFinite(v) && v > 0) ?? DEFAULTS.fps; },
     get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
-    get transparent() { return flag("transparent"); },
+    get transparent() { return flag("transparent") || this.background_opacity < 1; },
     get save_last_frame() { return flag("save_last_frame"); },
     get from_animation_number() { return read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0); },
     get upto_animation_number() {
@@ -274,6 +323,8 @@ export function renderConfig(): RenderConfig {
     get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
     get dry_run() { return flag("dry_run"); },
     get zero_pad() { return read("zero_pad", "a whole number from 0 to 20", (v) => Number.isInteger(v) && v >= 0 && v <= 20) ?? 6; },
+    get output_file() { return read("output_file", "the path of a file", (v) => typeof v === "string") || undefined; },
+    get background_opacity() { return read("background_opacity", "a number from 0 to 1", (v) => typeof v === "number" && v >= 0 && v <= 1) ?? 1; },
   };
 }
 
