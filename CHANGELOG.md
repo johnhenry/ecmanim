@@ -94,7 +94,7 @@ it was, what it is now, and how to get the old picture back.
 - The last of the `points` of an arrow is the base of its tip; `getStart()` and `getEnd()` give the ends with the tips (#127).
 - `getSubAlpha()` takes the time before easing and returns the eased value. An animation class of your own that calls it must not ease the time itself (#144).
 - When a part is taken out of a group, the other members take the place of the group in `scene.mobjects`. The group object keeps all its members, but its updaters do not run any more, and what you add to it is not drawn, until you add the group again (#527).
-- Three things of `scene.remove()` are not as in CE (#527). A shape with an outline of its own stays when something that was added to it is removed; CE takes the shape out too. The part stays in its `submobjects`, moves with it, and is drawn again when it is added. A group that is added again is whole and in its old place. `scene.remove(new VGroup(a, b))` takes out `a` and `b` when they are in the scene on their own; CE leaves them.
+- Three things of `scene.remove()` are not as in CE (#527). A shape with an outline of its own stays when something that was added to it is removed; CE takes the shape out too. The part stays in its `submobjects`, moves with it, and is drawn again when it is added itself, or when the shape comes in again after it was gone. Moving, grouping or adding a shape that is there does not bring it back (#541). A group that is added again is whole and in its old place. `scene.remove(new VGroup(a, b))` takes out `a` and `b` when they are in the scene on their own; CE leaves them.
 - If you draw a scene yourself, give the renderer `scene.mobjects` itself, not a copy: the list knows which parts of a shape are out (#527).
 
 ### Added
@@ -103,9 +103,12 @@ it was, what it is now, and how to get the old picture back.
 - `addTip()`, `addBothTips()`, `hasTip()`, `getTip()`, `getTips()`, `popTips()` and `resetEndpointsBasedOnTip()` on every `Line` and `Arc`, through the class `TipableVMobject` (#133).
 - `-c` takes a `manim.cfg` of Manim CE, and the config has `output_file` and `background_opacity` (#146).
 - `ecmanim render` of a file with several scenes asks in a terminal which ones to render; elsewhere a note says which one it is (#146).
+- A seed for the random numbers of a scene: `new Scene({ seed })`, `--seed`, the config key `seed`. `randomColor()`, `randomBrightColor()`, `shuffle()`, `RandomColorGenerator` and the new `random()` follow it, also with `--workers`. `Math.random()` does not (#146).
+- `verbosity`, `progress_bar`, `log_to_file` and `log_dir` in the config and as options of `ecmanim render`: levels for the messages, a bar in the terminal, and a log file with one JSON object a line. The defaults print what was printed before (#146).
 
 ### Changed
 
+- `--name=value` works for every flag of `ecmanim`. It was ignored, so a script with `--format=gif`, `--write_all=true` or `--fps=-5` now does something else: the first two are used, the last is an error (#146).
 - `-t` and `transparent: true` give a fully clear background also when the config has a `background_opacity`, as in Manim CE (#146).
 - `ecmanim render` says so when `-o` is not used because several scenes are rendered (#146).
 
@@ -115,6 +118,10 @@ it was, what it is now, and how to get the old picture back.
 - A render whose cached segments are removed by another process while it runs ends with an error that names the missing segment. It used to give a shorter video without a word (#483).
 - `loadVideo()` could leave out the last frame of a file that does not say how long it is (#521).
 - After a yoyo `Repeat` over a `Succession` with a `ReplacementTransform`, the source is still there. It showed until the last frame of the way back and was gone then (#536).
+- `ecmanim inspect --json`, `plan` and `cfg` give clean JSON when the scene prints something with `console.log()`; that goes to stderr now (#146).
+- A video whose first `play()` or `wait()` has one or two frames says its right length. It was two frames too short, with a wrong frame rate; all frames were there (#500).
+- Windows: a render that fails reports the error of the scene, not that its unfinished file is still locked (#528).
+- MCP server: a run ends with everything it started on Windows too, at the time limit and when the client goes away. Links and junctions in place of the output file or folder are refused on every system, and messages do not show local paths in file URLs (#544).
 
 ## 0.28.0 — 2026-12-31
 
