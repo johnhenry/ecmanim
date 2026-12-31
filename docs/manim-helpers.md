@@ -797,7 +797,7 @@ for the y-axis of `Axes` and the y- and z-axis of `ThreeDAxes`; and `DR` with 0.
 axes of a `NumberPlane` or `ComplexPlane`. `addLabels` uses them too. A `labelDirection` in
 `axisConfig` is for the x-axis; set that of the y-axis in `yAxisConfig`. (On a
 `NumberPlane` the one in `axisConfig` is for both.) To have the numbers where versions
-before 1.0 had them, as good as: `{ lineToNumberBuff: 0.1 + 0.35 / 2 }`.
+up to 0.28 had them, as good as: `{ lineToNumberBuff: 0.1 + 0.35 / 2 }`.
 
 The label of a negative number has a real minus sign (U+2212), where the font has it, and its
 digits are under the tick, as in CE.
@@ -871,7 +871,7 @@ It is not a control for the mouse.
   GREEN]` with `gradient: true`, `strokeColor: BLACK`, `showSignedArea: true` (what goes down
   has the inverted color), `widthScaleFactor: 1.001`, over the range of the graph.
   `boundedGraph` measures from another graph, and `blend` gives the borders the color of the
-  rectangle. The picture of versions before 1.0: `{ dx: 1, color: "#58C4DD", blend: true,
+  rectangle. The picture of versions up to 0.28: `{ dx: 1, color: "#58C4DD", blend: true,
   showSignedArea: false, widthScaleFactor: 1 }`, with the step of the x-axis as `dx`.
 - `getSecantSlopeGroup(x, graph, { dx, dxLabel, dyLabel, includeSecantLine })` returns a group
   with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`. As in CE `dx`
@@ -966,7 +966,7 @@ const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
   long. `azimuthStep` is the number of lines in a full turn, by default that of CE for the
   units: 20 for `"PI radians"` and `"TAU radians"`, 36 for `"degrees"`, 40 for `"gradians"`,
   and 1 for `azimuthUnits: null`, which writes plain parts of the turn. It need not be whole.
-  The plane of versions before 1.0 was `{ size: 6, radiusMax: 3 }`, with 12 lines for degrees.
+  The plane of versions up to 0.28 was `{ size: 6, radiusMax: 3 }`, with 12 lines for degrees.
 - `addCoordinates(rValues, aValues)` writes the radii along the axis to the right, and the
   azimuths as TeX around the circle, in place of the plain ones a new plane has. `aValues` are
   parts of a full turn. `getCoordinateLabels()` returns the same two groups without adding them.

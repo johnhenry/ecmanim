@@ -563,7 +563,7 @@ convention. See `examples/post-processing.ts` for a working scanline pass.
 
 **Color-space note**: ecmanim disables `THREE.ColorManagement` and draws to the
 canvas without a conversion to sRGB, so a color looks the same as in the CPU
-renderer, with post-processing and without. (Before 1.0 it was lighter without:
+renderer, with post-processing and without. (Up to 0.28 it was lighter without:
 `#58C4DD` came out as `#9FE3EF`. For that picture set
 `threeRenderer.renderer.outputColorSpace = THREE.SRGBColorSpace`, or pass
 `postProcessing: { output: true }`.) three's `OutputPass` applies sRGB conversion + tone
