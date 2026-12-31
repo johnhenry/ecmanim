@@ -22,6 +22,9 @@ function folder(files: Record<string, string> = {}): string {
   return cwd;
 }
 const run = (cwd: string, args: string[]) => spawnSync(process.execPath, ["--no-warnings", CLI, ...args], { encoding: "utf8", cwd });
+const two = `import { Scene } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+export class One extends Scene { async construct() { await this.wait(0.2); } }
+export class Two extends Scene { async construct() { await this.wait(0.4); } }`;
 const small = ["-r", "64x36", "--fps", "5"];
 
 test("a manim.cfg of Manim CE", async () => {
@@ -66,7 +69,7 @@ test("a value of a manim.cfg that cannot be used is an error that names the key"
 });
 
 test("output_file is what -o says; -o, --media_dir and -a win", () => {
-  const cwd = folder({ "c.json": JSON.stringify({ output_file: "films/a.mp4" }), "two.mjs": `export const One = async (s) => { await s.wait(0.2); }; export const Two = One;` });
+  const cwd = folder({ "c.json": JSON.stringify({ output_file: "films/a.mp4" }), "two.mjs": two });
   const there = () => ["films/a.mp4", "b.mp4", "m/scene.mp4", "media/One.mp4", "media/Two.mp4"].filter((f) => existsSync(join(cwd, f)));
   for (const [args, file] of [[[], "films/a.mp4"], [["-o", "b.mp4"], "b.mp4"], [["--media_dir", "m"], "m/scene.mp4"]] as Array<[string[], string]>) {
     assert.equal(run(cwd, ["render", "scene.mjs", "-c", "c.json", ...small, ...args]).status, 0, file);
@@ -89,7 +92,7 @@ test("background_opacity: like transparent, with so much of the background", asy
 });
 
 test("several scenes: the first one and a note when nobody can be asked", () => {
-  const cwd = folder({ "two.mjs": `export const One = async (s) => { await s.wait(0.2); }; export const Two = async (s) => { await s.wait(0.2); };` });
+  const cwd = folder({ "two.mjs": two });
   const r = run(cwd, ["render", "two.mjs", ...small]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /two\.mjs has 2 scenes \(One, Two\); rendering One\./);
