@@ -5,7 +5,7 @@
 
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.ts";
@@ -258,6 +258,35 @@ export function runFfmpeg(args: string[], verbose: boolean, throwOnFail = false)
   });
 }
 
+/** The first packets of a video: how many there are, up to `count`, and how many frames the first one is decoded before it is shown. */
+async function firstPackets(file: string, count: number): Promise<{ count: number; delay: number }> {
+  const text = await new Promise<string>((res) => {
+    let out = "";
+    const ff = spawn("ffmpeg", ["-v", "error", "-i", file, "-map", "0:v:0", "-c", "copy", "-frames:v", String(count), "-avoid_negative_ts", "disabled", "-f", "framecrc", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+    ff.stdout.on("data", (d) => (out += d));
+    ff.on("error", () => res(""));
+    ff.on("close", () => res(out));
+  });
+  // stream, decoding time, time, duration, size, checksum
+  const packets = text.split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+  const [first] = packets;
+  return { count: packets.length, delay: first && first[3] > 0 ? Math.round((first[2] - first[1]) / first[3]) : 0 };
+}
+
+/**
+ * x264 decodes a video of three frames or more some frames ahead, for its B-frames, and a shorter one not.
+ * When the first of the videos to join is such a short one, ffmpeg squeezes the decoding times of the others
+ * to fit, and the file says that it is some frames shorter than it is (#500). Returns how many; 0 when they fit.
+ */
+async function delayMissing(partials: string[]): Promise<number> {
+  if (!/\.mp4$/i.test(partials[0] ?? "")) return 0;
+  const first = await firstPackets(partials[0], 3);
+  if (first.count === 0 || first.count > 2) return 0;
+  // The largest file has as much of it as any.
+  const largest = partials.reduce((a, b) => (statSync(b).size > statSync(a).size ? b : a));
+  return (await firstPackets(largest, 1)).delay - first.delay;
+}
+
 // Concatenate partial movie files into the final output using ffmpeg's concat
 // demuxer (stream copy — no re-encode). Falls back to a re-encode concat if
 // stream-copy fails (e.g. mismatched partials). With `filter` they are always
@@ -270,8 +299,11 @@ export async function concatPartials(partials: string[], outPath: string, verbos
   const body = partials.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n";
   isTemporary(listPath);
   writeFileSync(listPath, body);
-  const args = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...(filter ? ["-vf", filter] : ["-c", "copy"]), outPath];
-  const ok = await runFfmpeg(args, verbose, filter !== undefined);
+  const args = (how: string[]) => ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...how, outPath];
+  const delay = filter ? 0 : await delayMissing(partials);
+  // An ffmpeg without this filter joins them as they are.
+  const ok = (delay > 0 && await runFfmpeg(args(["-c", "copy", "-bsf:v", `setts=pts=PTS-STARTPTS:dts=(N-${delay})*DURATION`]), verbose)) ||
+    await runFfmpeg(args(filter ? ["-vf", filter] : ["-c", "copy"]), verbose, filter !== undefined);
   if (!ok) {
     // Re-encode fallback.
     const args2 = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, outPath];
