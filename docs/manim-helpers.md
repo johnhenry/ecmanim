@@ -764,7 +764,7 @@ types only, except `animateOf`.
 |---|---|
 | `getTickMarks()` | Returns the tick group built at construction. |
 | `getTick(x, size)` | Builds a tick at `x`, perpendicular to the line as it is now. Not added. |
-| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. `getNumberMobject(x, { direction, buff })` places the label beside the point with `nextTo` instead (`direction` defaults to DOWN, `buff` to 0.25). |
+| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. `getNumberMobject(x, { direction, buff, fontSize, color })` takes its own side, distance and look. |
 | `addNumbers(xValues, { excluding })` | Builds the labels and adds them, replacing earlier ones. |
 | `addLabels({ value: label }, { direction, buff, fontSize, color, labelConstructor })` | Puts a custom label beside the line at each value and keeps them in `labels`, replacing earlier ones. A mobject is used as it is, a string becomes `MathTex`, a number becomes `Text`; `labelConstructor(label)` overrides that. A `Map` works too. |
 | `addTicks()` | Rebuilds the tick marks for the line as it is now (after a rotation, or a change to `tickSize`), replacing the current ones. |
@@ -773,11 +773,16 @@ types only, except `animateOf`.
 
 Config keys: `includeTicks` (default true), `longerTickMultiple` (default 2, the length
 of the `numbersWithElongatedTicks` ticks), `unitSize` (default 1, used when `length` is
-not given), and `labelDirection` / `lineToNumberBuff`. With neither of the last two set,
-number labels are placed as before: centred `tickSize + fontSize` below the point, which
-does not follow a rotated line. With either set they are placed with `nextTo` on that side
-(`labelDirection` defaults to DOWN, `lineToNumberBuff` to 0.25), and `addLabels` uses them
-as its defaults. `Axes` builds its y-axis labels itself and does not read them.
+not given), and `labelDirection` / `lineToNumberBuff`: the side of the line that the
+number labels go on, and how far from it. The defaults are those of CE: DOWN and 0.25; LEFT
+for the y-axis of `Axes` and the y- and z-axis of `ThreeDAxes`; and `DR` with 0.1 for both
+axes of a `NumberPlane` or `ComplexPlane`. `addLabels` uses them too. A `labelDirection` in
+`axisConfig` is for the x-axis; set that of the y-axis in `yAxisConfig`. (On a
+`NumberPlane` the one in `axisConfig` is for both.) To have the numbers where versions
+before 1.0 had them, as good as: `{ lineToNumberBuff: 0.1 + 0.35 / 2 }`.
+
+The label of a negative number has a real minus sign (U+2212), where the font has it, and its
+digits are under the tick, as in CE.
 
 How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` and
 `ComplexPlane` (in `axisConfig`, `xAxisConfig` and so on):
@@ -786,7 +791,8 @@ How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` an
   true), `showEllipsis` and `unit`, as on `DecimalNumber`. Without `numDecimalPlaces` every
   number keeps the decimals it has, where CE writes two. Without the key, numbers are
   written as before: at most three decimals and no commas.
-- `labelConstructor(text, { fontSize, color })`: builds the label from the written number.
+- `labelConstructor(text, { fontSize, color })`: builds the label from the written number,
+  in which a minus is the "-" of the keyboard, so that TeX and `Number()` understand it.
   The default is a `Text`. CE takes a class here; this is a function. `addLabels` uses it
   too, unless the call has its own.
 
@@ -826,9 +832,6 @@ logarithmic line (`numberLineConfig: { scaling: new LogBase(10) }`) range and va
 give the range a step or set `addTickLabels: false`, because 1 to 1000 has 1000 labels otherwise.
 It is not a control for the mouse.
 
-Not ported: CE's minus-sign alignment
-([#138](https://github.com/johnhenry/ecmanim/issues/138)).
-
 ## Axes
 
 - `plotDerivativeGraph(graph, config)` plots the derivative of a plot or function, in
@@ -839,12 +842,22 @@ Not ported: CE's minus-sign alignment
 - `getTangentLine(x, graph, { length = 5, color })` returns a line centred on the graph
   at `x`, at the tangent's on-screen angle.
 
-- `getRiemannRectangles(graph, { dx, color, ... })` takes CE's options too. For what CE draws by
-  default: `{ dx: 0.1, color: [BLUE, GREEN], gradient: true, strokeColor: BLACK, showSignedArea:
-  true, widthScaleFactor: 1.001 }`. `boundedGraph` measures from another graph, and `blend` gives
-  the borders the color of the rectangle.
+- `plot(fn, { xRange, useSmoothing, discontinuities, dtForDerivative, ...style })` returns a
+  `ParametricFunction`: a smooth curve through samples, by default 200 of them. A function
+  with corners or jumps needs `useSmoothing: false` (straight lines between the samples) or
+  `discontinuities: [x, ...]`, or it swings past them. `plotParametricCurve` and
+  `plotPolarGraph` join their samples with straight lines.
+- `plotImplicitCurve(fn, { n = 60, useSmoothing = false, ...style })` returns one
+  `VMobject`, with a subpath for each branch of the curve.
+- `getRiemannRectangles(graph, options)` has the defaults of CE: `dx: 0.1`, `color: [BLUE,
+  GREEN]` with `gradient: true`, `strokeColor: BLACK`, `showSignedArea: true` (what goes down
+  has the inverted color), `widthScaleFactor: 1.001`, over the range of the graph.
+  `boundedGraph` measures from another graph, and `blend` gives the borders the color of the
+  rectangle. The picture of versions before 1.0: `{ dx: 1, color: "#58C4DD", blend: true,
+  showSignedArea: false, widthScaleFactor: 1 }`, with the step of the x-axis as `dx`.
 - `getSecantSlopeGroup(x, graph, { dx, dxLabel, dyLabel, includeSecantLine })` returns a group
-  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`.
+  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`. As in CE `dx`
+  is a tenth of the x-axis by default, and the labels are made small enough for their lines.
 
 **Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
@@ -931,6 +944,11 @@ const tip = plane.i2gp(Math.PI / 6, rose);
 const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
 ```
 
+- `radiusMax` is 4 by default and `size`, the width, twice that, so a radius of 1 is 1 unit
+  long. `azimuthStep` is the number of lines in a full turn, by default that of CE for the
+  units: 20 for `"PI radians"` and `"TAU radians"`, 36 for `"degrees"`, 40 for `"gradians"`,
+  and 1 for `azimuthUnits: null`, which writes plain parts of the turn. It need not be whole.
+  The plane of versions before 1.0 was `{ size: 6, radiusMax: 3 }`, with 12 lines for degrees.
 - `addCoordinates(rValues, aValues)` writes the radii along the axis to the right, and the
   azimuths as TeX around the circle, in place of the plain ones a new plane has. `aValues` are
   parts of a full turn. `getCoordinateLabels()` returns the same two groups without adding them.
