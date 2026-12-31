@@ -16,6 +16,7 @@ ecmanim submit <scene> [--coordinator <url>] [options]
 ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json]
 ecmanim cfg [--write]
+ecmanim cache <list|clear> [dir]
 ecmanim init [file]
 ecmanim plugins
 ecmanim checkhealth
@@ -34,6 +35,7 @@ Run `ecmanim` (or `-h` / `--help`) with no command to print usage.
 ecmanim inspect <file> [scene] [-t 1.5,8,end] [--every-frame] [--json] [--output <file>]
                 [--from <s>] [--to <s>] [--fps <n>] [--min-text-px <n>]
                 [--fail-on error|warning|note] [--storyboard <dir>]
+                [--no-marks] [--before <file>] [--before-scene <name>]
 ```
 
 Runs a scene without encoding and checks what is on screen for layout problems:
@@ -58,8 +60,18 @@ saying what was written goes to stderr. With `--from`/`--to` only the frames
 whose time is inside that window are drawn. It cannot be combined with
 `--every-frame`, and it needs `@napi-rs/canvas`. Problems are boxed in red with
 their number, 1 for the first problem of the report; stderr lists each number
-with the problem's `key`. See
-[measurement.md](measurement.md#storyboards).
+with the problem's `key`. `--no-marks` leaves the boxes out of the pictures; the
+list on stderr stays. See [measurement.md](measurement.md#storyboards).
+
+`--before <file>` compares with an earlier version of the scene and writes
+`before-after-01.png` and so on instead: each moment before the change on the
+left and after it on the right, three pairs to a sheet. It takes the scene of the
+same name from that file; `--before-scene <name>` names another, and on its own
+compares two scenes of one file. stderr says which problems are resolved,
+unresolved, new or unknown. The report and the exit status stay those of
+`<file>`. A file with relative imports needs them where the copy is, so keep the
+earlier version beside the new one. The three flags need `--storyboard`. See
+[measurement.md](measurement.md#before-and-after).
 
 ---
 
@@ -79,7 +91,7 @@ file may:
   Scene and returns).
 
 Scene selection order: `--scene`/positional name if it matches an export → the
-default export → the first exported `Scene` subclass found. With `-a` /
+default export (with a warning, when the name is not its own) → the first exported `Scene` subclass found. With `-a` /
 `--write_all`, every exported `Scene` subclass is rendered.
 
 ### Options
@@ -87,16 +99,16 @@ default export → the first exported `Scene` subclass found. With `-a` /
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
-| `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production` |
-| `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` (overrides quality dims) |
+| `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production`, or Manim's letters: `-ql`, `-qm`, `-qh`, `-qk`, `-qp` |
+| `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` or `1920,1080` (overrides quality dims) |
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
 | `-f` | `--format` | fmt | `mp4` | `mp4` \| `webm` \| `gif` \| `mov` \| `png` \| `apng` \| `zip` |
-| `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video) |
-| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444) |
+| `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
+| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
-|  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering |
+|  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering. `--clear-cache` is the same |
 |  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
 |  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
@@ -146,7 +158,29 @@ ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--w
 
 Prints the resolved default config as JSON (defaults < loaded config file <
 overrides). `--write` saves it to `manim.config.json` in the current directory
-instead of printing.
+instead of printing; give it to `render` with `-c manim.config.json`.
+
+---
+
+## `cache`
+
+```
+ecmanim cache list [dir] [-c <config>]
+ecmanim cache clear [dir] [-c <config>]
+```
+
+`list` prints the files of the [partial cache](#caching-partial-movie-files),
+the least recently used first, each with its time and its size in bytes.
+`clear` deletes them. `dir` is the directory the videos are written to, or its
+`partial/` directory; without it, the `output_dir` of the config (`media`).
+
+Only files with the names that a render gives its partials are listed and
+deleted, in a directory named `partial`. Any other file stays, also in there, and
+so do files that a render is writing and partials of a version before 0.21
+(`--flush_cache` deletes the whole directory). An option that `cache` does not
+have, and a config file that is not there, are an error. Do not
+clear a cache while a render uses it: the render still needs its partials at
+the end.
 
 ---
 
@@ -279,8 +313,9 @@ exposing the coordinator beyond loopback.
 
 ## Config file format
 
-`render` and `cfg` can load a `manim.config.{js,mjs,json}` (auto-discovered in the
-cwd, or an explicit `--config <file>`). It feeds the **middle layer** of a
+`render` and `cfg` load the file you give with `--config <file>` (`-c`). A file
+in the current folder is not loaded by itself, whatever its name; in code,
+`loadConfigFile()` without a path takes `manim.config.{js,mjs,json}` from there. It feeds the **middle layer** of a
 three-tier config (hard-coded defaults < config file < CLI/per-call overrides).
 
 A JSON file is the settings object directly; a JS/MJS module may `export default`
@@ -295,19 +330,44 @@ explicitly.
   "quality": "high",          // low | medium | high | fourk | production
   "background": "#0d1117",     // alias: "bg"
   "format": "mp4",             // mp4 | webm | gif | mov | png | png-sequence
-  "output_dir": "media",       // alias: outputDir
+  "output_dir": "media",       // alias: outputDir; where `render` writes without -o,
+                                // relative to the current directory
   "fps": 60,                    // alias: frame_rate
   "disable_caching": false,     // alias: disableCaching
   "max_files_cached": null,     // alias: maxFilesCached; null or -1 = no limit
-  "frame_rounding": "segment",  // alias: frameRounding; "grid" keeps the video on scene.time (docs/timeline.md)
+  "frame_rounding": "grid",     // alias: frameRounding; "segment" is the rounding of 0.20 and earlier (docs/timeline.md)
   "transparent": false,
   "save_last_frame": false,     // alias: saveLastFrame
   "from_animation_number": null,// alias: fromAnimationNumber
-  "upto_animation_number": null,// alias: uptoAnimationNumber
+  "upto_animation_number": null,// alias: uptoAnimationNumber; null or -1 = to the end
   "save_sections": false,       // alias: saveSections
   "renderer": "canvas"          // canvas | webgl
 }
 ```
+
+An option given on the command line, or to `render()` and `renderParallel()`,
+wins over the config file. Two settings would replace a format you ask for, so
+they do not apply to a given `--format` (`format` in code):
+
+- `save_last_frame`: `--format gif` writes the gif. To get the picture, give `-s`.
+- `transparent`, for `--format mp4` only, which has no alpha channel: the mp4 is
+  opaque. For a transparent `.mov`, give `-t` or `--format mov`.
+
+The format does not follow the name in `-o`: with `"format": "gif"` in the file,
+`-o A.mp4` still gets the gif format. A note says so; give `--format` as well.
+
+`null` means not set. For `format`, `transparent`, `save_last_frame`,
+`from_animation_number`, `upto_animation_number`, `output_dir` and `renderer`, a
+value of the wrong type stops the render with an error that names the key, and
+so does an unknown `renderer`. A value that is not used, because an option
+overrides it, is not checked. The same holds for `config` in code. On the command
+line, `pixelWidth`, `pixelHeight` and `fps` are checked too.
+
+A given `-q` replaces `quality`, `pixelWidth`, `pixelHeight` and `fps` of the file
+together. `-r` replaces the size only, and `--fps` the frame rate only.
+
+A given `-n` replaces `from_animation_number` and `upto_animation_number`
+together.
 
 ### Quality presets
 
@@ -320,6 +380,8 @@ explicitly.
 | `production` | 2560×1440 | 60 |
 
 `-r WxH` / `--resolution` and `--fps` override the preset's dimensions/fps.
+
+Another name is ignored, with a warning.
 
 From code, the same table is `QUALITY_PRESETS` in `@johnhenry/ecmanim/node`, a
 record of `{ pixelWidth, pixelHeight, fps }` by preset name
@@ -355,6 +417,14 @@ resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored und
 JS-encoded. These bypass the partial-movie cache and `--workers` (sequential
 fallback); audio is not applied. See [encoders.md](encoders.md).
 
+With a background that is not opaque (`--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
+`apng` and `zip` keep the alpha of every pixel. In a `gif` a pixel is either
+transparent or opaque: from an alpha of 50 % up it is opaque, in its own colour.
+An `mp4` has no alpha (without `-t`), so its frames are blended over the colour of
+the background. Give the background to the render or its camera: `gif` and its
+cached segments follow the one the render starts with, not one that `construct()`
+sets later.
+
 Video encoding pipes `@napi-rs/canvas` PNG frames to `ffmpeg`; audio added via
 `scene.addSound(...)` is muxed in during encoding. `ffmpeg` and `ffprobe` must be
 on `PATH`.
@@ -371,12 +441,81 @@ ffmpeg's concat demuxer into the final video — so editing one animation only
 re-renders that animation.
 
 - `--disable_caching` — render everything fresh, no partials reused or written.
+  With `--workers` the segments are kept in a temporary directory until the
+  video is put together.
 - `--flush_cache` — delete the `partial/` directory before rendering.
 
 From code, `flushCache(outputOrDir)` in `@johnhenry/ecmanim/node` does what
 `--flush_cache` does: given an output file it deletes the `partial/` directory
 beside it, and given a directory it deletes the `partial/` directory inside it.
 It does nothing when there is none.
+
+### What the key covers
+
+A segment's key is made of what is on screen and in which order it is drawn
+(points, paint, opacity, effects, text, the pixels of a bitmap), the fields of the
+animations playing (target, angle, child animations), the values of the rate
+function, the camera, the length, the frame rate, the resolution, the
+background, the scene parameters, the files of registered fonts and the
+version of ecmanim. It has no object ids in it, so the same `construct()` gives
+the same keys in another process. A script made by a bundler does not know the
+version: use `--flush_cache` or `flushCache()` after an update there.
+
+### Segments that are drawn every time
+
+The key cannot show what your own code does: the variables a function uses, a
+`#private` field, a class it does not know. A segment that depends on such
+code is not cached. It is drawn on every render, and the rest of the scene is
+still reused. That goes for a segment with
+
+- an updater, on anything on screen (this includes `alwaysRedraw`, `fAlways`,
+  `bind()`, captions, video and physics);
+- an animation that runs a function you gave it, such as `UpdateFromFunc`,
+  `UpdateFromAlphaFunc`, `Homotopy`, `PhaseFlow`, `ChangingDecimal` or
+  `tween()`, or a custom `pathFunc`;
+- an animation of your own: a class, whether or not it extends `Animation`, or
+  a plain object with `begin`, `interpolate` and `finish`;
+- a mobject or camera whose class, or which itself, replaces a method of the
+  library (`getSubpaths()`, `interpolate()`, `getCenter()`, `strokeScale()`,
+  ...), or a mobject class that defines `update()`; a class that only adds
+  methods, or overrides `copy()`, is fine;
+- a scene class that overrides `updateMobjects()` or `emitFrame()`;
+- a `MediaLayer` made from a frame provider without `source.hash`
+  (`loadMedia()` sets it);
+- a task started with `spawn()` that is still running;
+- a stop condition (`wait()` with `stopCondition`, `waitUntil`).
+
+A method replaced on a class of the library (`VMobject.prototype.getSubpaths =
+...`) makes every segment one of these, unless the new function has `hashExtra`.
+
+`scene.onLog` gets a message of level `"cache"` with the reason for each. To
+have such a segment cached, say what the code depends on:
+
+```ts
+mob.addUpdater((m, dt) => m.rotate(speed * dt), { hashExtra: () => `${speed}` });
+
+const wave = Object.assign((x, y, z, t) => [x, y + height * t, z], { hashExtra: () => `${height}` });
+scene.play(new Homotopy(wave, mob));
+
+class Swing extends Animation {
+  _hashExtra() { return `${this.angle}`; }
+}
+```
+
+The text has to name everything the function uses that is not on screen, or a
+changed value shows the old frames. An edit of the function itself or of a
+method of the class is noticed. An edit of another function that it calls is
+not: use `--flush_cache` after that.
+
+`alwaysRotate`, `alwaysShift`, `always`, `followCamera()`, `ParticleSystem`,
+`StreamLines` and `Clip` do this themselves.
+
+Rate functions need nothing: the key has their values. They are called more
+often than once per frame for that, so a rate function must give the same
+value for the same time. One that does not makes its segment uncached.
+
+Frames drawn outside `play()` and `wait()`, which is what `moveCamera()` and
+your own calls of `scene.emitFrame()` do, are never cached.
 
 ### Limiting the cache size (`max_files_cached`)
 
@@ -406,6 +545,8 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
 - A render never deletes the partials of the video it has just written, so a
   scene with more segments than the limit still renders and still reuses all
   of its segments next time; the directory then holds more than `n` files.
+- Only files with the names that a render gives its partials are counted and
+  deleted, not another movie in that directory.
 - The cache is one directory per output directory, shared by every scene
   written there. The limit counts all of them. Do not set a limit on renders
   that run at the same time into one output directory: one may delete a
@@ -419,8 +560,8 @@ From code: `render(scene, { maxFilesCached: 200 })`, the same option on
 
 To empty the cache, use `--flush_cache` or `flushCache()`. From code,
 `prunePartialCache(cacheDir, maxFiles, keep?)` in `@johnhenry/ecmanim/node`
-runs the same pruning on a directory. An `ecmanim cache clear` command is
-planned (#146).
+runs the same pruning on a directory. `ecmanim cache list` shows what is in the
+cache and `ecmanim cache clear` empties it without a render ([`cache`](#cache)).
 
 The render summary reports how many partials were reused.
 

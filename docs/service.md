@@ -67,7 +67,7 @@ functions this entry point exports:
 | `sanitizeRenderOptions(raw, errors)` | keeps only the render options in the allowlist; an unknown key or a wrong type is an error, not dropped |
 | `RENDER_OPTION_ALLOWLIST` | the render options a job may set, with their types: `quality`, `format`, `fps`, `pixelWidth`, `pixelHeight`, `resolution`, `background`, `transparent`, `saveLastFrame`, `style`, `aspectRatio`, `stillFrame`, `workers` |
 | `isUnsafeScenePath(path)` | true for an absolute path, a drive letter, a URL, a `..` segment, an empty or over-long string. The coordinator also resolves the path and checks it stays inside the project. |
-| `artifactExtension(spec)` | the extension the finished file will have (`png` for stills, else the format) |
+| `artifactExtension(spec)` | the extension the finished file will have (`png` for stills, `mov` for a transparent mp4, else the format) |
 | `JOB_STATES` | `queued`, `claimed`, `running`, `uploading`, `done`, `failed`, `canceled` |
 
 ```ts

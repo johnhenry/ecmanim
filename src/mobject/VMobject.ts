@@ -9,6 +9,7 @@ import { roundedSubpath } from "./round_corners.ts";
 import { Color } from "../core/color.ts";
 import { lerpEffects } from "../core/effects.ts";
 import * as V from "../core/math/vector.ts";
+import { byName, isNamed } from "../core/number_arg.ts";
 import {
   bezier,
   straightControlPoints,
@@ -16,6 +17,9 @@ import {
   subdivideBezier,
   getSmoothCubicBezierHandlePoints,
 } from "../core/math/bezier.ts";
+import { bestTurn, closedUp, isClosed, turned } from "../core/math/outline_start.ts";
+import { MAX_DASHES, dashCount, isDashPattern, lerpStrokeDash, makeStrokeDash, outlineLength } from "../core/stroke_dash.ts";
+import type { StrokeDash } from "../core/stroke_dash.ts";
 import { shoelaceDirection } from "../core/math/vector.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import type { CopyOptions } from "./Mobject.ts";
@@ -34,11 +38,74 @@ export interface VMobjectConfig extends MobjectConfig {
   lineCap?: CanvasLineCap;
   /** Which parts of a self-overlapping or compound path are filled. See {@link VMobject.fillRule}. */
   fillRule?: CanvasFillRule;
+  /** How far a miter join may stick out. See {@link VMobject.miterLimit}. */
+  miterLimit?: number;
   backgroundStrokeColor?: ColorLike;
   backgroundStrokeWidth?: number;
   backgroundStrokeOpacity?: number;
   sheenFactor?: number;
   sheenDirection?: number[];
+}
+
+/** How a radial gradient lies on a mobject. Not changed once made, so copies share it. */
+export interface RadialGradientShape {
+  /**
+   * `[a, b, c, d, e, f]`: takes the unit circle, `(x, y)` to
+   * `(a x + c y + e, b x + d y + f)`, to the rim. In parts of the mobject's
+   * bounding box, with `(0, 0)` its lower left corner.
+   */
+  readonly matrix: readonly number[];
+  /** Where the first color is, in the unit circle. */
+  readonly focus: readonly [number, number];
+  /** One for each of `gradientColors`, from 0 to 1, never decreasing. */
+  readonly offsets: readonly number[];
+}
+
+/** @internal Checked and put in order: a focus on or outside the rim moves just inside, as in SVG 1.1. */
+export function radialGradientShape(matrix: number[], focus: number[], offsets: number[]): RadialGradientShape {
+  const far = Math.hypot(focus[0], focus[1]);
+  const keep = far > 0.99 ? 0.99 / far : 1;
+  let last = 0;
+  return {
+    matrix, focus: [focus[0] * keep, focus[1] * keep],
+    offsets: offsets.map((o) => (last = Math.max(last, Math.min(1, Number.isFinite(o) ? o : 0)))),
+  };
+}
+
+/** @internal The matrix of `shape` in pixels, on a bounding box in pixels (y down). */
+export function radialGradientMatrix(shape: RadialGradientShape, minX: number, minY: number, maxX: number, maxY: number): [number, number, number, number, number, number] {
+  const w = maxX - minX || 1, h = maxY - minY || 1;
+  const [a, b, c, d, e, f] = shape.matrix;
+  return [a * w, -b * h, c * w, -d * h, minX + e * w, maxY - f * h];
+}
+
+interface Gradient { colors: Color[]; direction: number[]; shape?: RadialGradientShape }
+
+/** The gradient `alpha` of the way from that of `a` to that of `b`, or undefined for a flat color. One of them has one. */
+function lerpGradient(a: VMobject, b: VMobject, alpha: number): Gradient | undefined {
+  const of = (m: VMobject): Gradient | undefined => (m.gradientColors?.length ? { colors: m.gradientColors, direction: m.sheenDirection, shape: m.gradientShape } : undefined);
+  const from = of(a), to = of(b);
+  if (alpha <= 0 || alpha >= 1) return alpha <= 0 ? from : to;
+  const flat = (like: Gradient, color: Color): Gradient => ({ ...like, colors: like.colors.map(() => color) });
+  if (from && to && (from.colors.length !== to.colors.length || !from.shape !== !to.shape)) {
+    // Not to be mixed stop by stop: through one color in the middle.
+    const middle = Color.lerp(mean(from.colors), mean(to.colors), 0.5);
+    return alpha < 0.5 ? mix(from, flat(from, middle), alpha * 2) : mix(flat(to, middle), to, alpha * 2 - 1);
+  }
+  return mix(from ?? flat(to!, a.fillColor), to ?? flat(from!, b.fillColor), alpha);
+}
+
+const mean = (colors: Color[]): Color => colors.reduce((sum, c, i) => Color.lerp(sum, c, 1 / (i + 1)));
+
+function mix(a: Gradient, b: Gradient, t: number): Gradient {
+  const numbers = (p: readonly number[], q: readonly number[]): number[] => p.map((v, i) => v + ((q[i] ?? 0) - v) * t);
+  const direction = numbers(a.direction, b.direction);
+  return {
+    colors: a.colors.map((c, i) => Color.lerp(c, b.colors[i], t)),
+    // Opposite directions have no middle.
+    direction: Math.hypot(...direction) > 1e-9 ? direction : a.direction,
+    shape: a.shape && b.shape && radialGradientShape(numbers(a.shape.matrix, b.shape.matrix), numbers(a.shape.focus, b.shape.focus), numbers(a.shape.offsets, b.shape.offsets)),
+  };
 }
 
 export class VMobject extends Mobject {
@@ -57,6 +124,16 @@ export class VMobject extends Mobject {
    * buffer and the Three.js renderer do not read it.
    */
   declare fillRule?: CanvasFillRule;
+  /** @internal Which subpaths are closed, one for each, on shapes read from a file. Not changed once made. */
+  declare _closed?: readonly boolean[];
+  /**
+   * With `lineJoin: "miter"`: a corner whose point would be longer than this
+   * many stroke widths is cut off. Unset by default, which is 10 on Canvas and
+   * the viewer's 4 in SVG output.
+   */
+  declare miterLimit?: number;
+  /** The dashes of the stroke; unset for a solid line. Set it with {@link VMobject.setDash}. */
+  declare strokeDash?: StrokeDash;
   strokeStart: number;
   strokeEnd: number;
   _straightPath?: boolean;
@@ -68,6 +145,8 @@ export class VMobject extends Mobject {
   sheenFactor: number;
   sheenDirection: number[];
   gradientColors?: Color[];
+  /** Set by {@link VMobject.setRadialGradient}: `gradientColors` spread out from a point instead of along `sheenDirection`. */
+  declare gradientShape?: RadialGradientShape;
 
   constructor(config: VMobjectConfig = {}) {
     super(config);
@@ -83,6 +162,12 @@ export class VMobject extends Mobject {
     this.lineJoin = config.lineJoin ?? "round";
     this.lineCap = config.lineCap ?? "round";
     if (config.fillRule) this.fillRule = config.fillRule;
+    if (config.miterLimit !== undefined && config.miterLimit !== null) {
+      if (!(config.miterLimit >= 1 && Number.isFinite(config.miterLimit))) {
+        throw new RangeError(`miterLimit must be a finite number from 1 up, not ${config.miterLimit}.`);
+      }
+      this.miterLimit = config.miterLimit;
+    }
     // Fraction of the path drawn — used by Create/Write/ShowPartial.
     this.strokeStart = 0;
     this.strokeEnd = 1;
@@ -133,6 +218,7 @@ export class VMobject extends Mobject {
   // bezier segments. This is how Line / Polygon / Rectangle are defined.
   setPointsAsCorners(corners: number[][]): this {
     this.points = [];
+    if (this._closed) this._closed = undefined;
     this.subpathStarts = [0];
     this._straightPath = true; // segments are straight -> cheap to flatten (z-buffer)
     if (corners.length === 0) return this;
@@ -163,6 +249,7 @@ export class VMobject extends Mobject {
   // Build a smooth cubic spline passing through the given anchor points.
   setPointsSmoothly(anchors: number[][]): this {
     this.points = [];
+    if (this._closed) this._closed = undefined;
     this.subpathStarts = [0];
     this._straightPath = false;
     if (anchors.length === 0) return this;
@@ -236,9 +323,11 @@ export class VMobject extends Mobject {
    * `Rectangle` the order is upper left, lower left, lower right, upper right.
    * 0 leaves a corner sharp and a negative radius bends it inwards.
    */
-  roundCorners(radius: number | number[] = 0.5): this {
+  roundCorners(radius: number | number[] | { radius: number | number[] } = 0.5): this {
+    radius = byName<number | number[]>(radius, "radius");
     const radii = Array.isArray(radius) ? radius : [radius];
     if (radii.every((r) => !r)) return this;
+    for (const r of radii) this._checkNumber(r, "roundCorners(): the radius");
     const points: number[][] = [];
     const starts: number[] = [];
     for (const sp of this.getSubpaths()) {
@@ -378,7 +467,11 @@ export class VMobject extends Mobject {
 
   // Numerically integrate the arc length of the nth curve.
   getNthCurveLength(n: number, samples = 10): number {
-    const f = this.getNthCurveFunction(n);
+    return this._curveLength(this._allCurves()[n], samples);
+  }
+
+  private _curveLength([a, b, c, d]: number[][], samples: number): number {
+    const f = (t: number): Vec3 => bezier(a, b, c, d, t);
     let length = 0;
     let prev = f(0);
     for (let i = 1; i <= samples; i++) {
@@ -392,17 +485,17 @@ export class VMobject extends Mobject {
   // Total arc length of the whole outline.
   getArcLength(samples = 10): number {
     let total = 0;
-    const nc = this._allCurves().length;
-    for (let i = 0; i < nc; i++) total += this.getNthCurveLength(i, samples);
+    for (const curve of this._allCurves()) total += this._curveLength(curve, samples);
     return total;
   }
 
   // [[function, length], ...] for every curve.
   getCurveFunctionsWithLengths(samples = 10): Array<[(t: number) => Vec3, number]> {
     const curves = this._allCurves();
-    return curves.map(([a, b, c, d], i) => {
+    return curves.map((curve) => {
+      const [a, b, c, d] = curve;
       const f = (t: number) => bezier(a, b, c, d, t);
-      return [f, this.getNthCurveLength(i, samples)] as [(t: number) => Vec3, number];
+      return [f, this._curveLength(curve, samples)] as [(t: number) => Vec3, number];
     });
   }
 
@@ -423,15 +516,24 @@ export class VMobject extends Mobject {
   }
 
   // --- partial outlines ---------------------------------------------------
-  // Make this VMobject the [a, b] slice of `vmobject`'s outline (curve-wise).
+  /**
+   * Make this VMobject the part from `a` to `b` (0 to 1, counted in curves) of
+   * the outline of `vmobject`. The contours of an outline that has several stay
+   * apart, and the part from 0 to 1 is the outline as it is, both as in CE.
+   */
   pointwiseBecomePartial(vmobject: VMobject, a: number, b: number): this {
     a = Math.max(0, Math.min(1, a));
     b = Math.max(0, Math.min(1, b));
+    // The whole outline is open or closed as that is; a part of it says nothing about it.
+    const whole = a === 0 && b === 1;
+    const closed = whole ? vmobject._closed : undefined;
+    if (closed || this._closed) this._closed = closed;
     const curves = vmobject._allCurves();
     const nc = curves.length;
-    if (nc === 0) {
+    if (nc === 0 || (whole && vmobject.subpathStarts.length > 1)) {
       this.points = vmobject.points.map((p) => V.clone(p));
       this.subpathStarts = [...vmobject.subpathStarts];
+      this._straightPath = false;
       return this;
     }
     if (b <= a) {
@@ -442,44 +544,44 @@ export class VMobject extends Mobject {
       return this;
     }
     const lowerIndex = Math.floor(a * nc);
-    const upperIndex = Math.floor(b * nc);
+    const upperIndex = Math.min(Math.floor(b * nc), nc - 1); // b = 1 is the end of the last curve
     const lowerResidue = a * nc - lowerIndex;
     const upperResidue = b * nc - upperIndex;
 
-    const newPoints: number[][] = [];
-    const li = Math.min(lowerIndex, nc - 1);
-    const ui = Math.min(upperIndex, nc - 1);
+    // The curves that begin a contour.
+    const first = new Set<number>();
+    let count = 0;
+    for (const sp of vmobject.getSubpaths()) {
+      first.add(count);
+      count += Math.max(0, Math.floor((sp.length - 1) / 3));
+    }
 
-    if (li === ui) {
-      const [p0, p1, p2, p3] = curves[li];
-      const seg = partialBezier(p0, p1, p2, p3, lowerResidue, upperResidue);
-      newPoints.push(seg[0], seg[1], seg[2], seg[3]);
-    } else {
-      // First (partial) curve: [lowerResidue, 1].
-      {
-        const [p0, p1, p2, p3] = curves[li];
-        const seg = partialBezier(p0, p1, p2, p3, lowerResidue, 1);
-        newPoints.push(seg[0], seg[1], seg[2], seg[3]);
+    const newPoints: number[][] = [];
+    const newStarts: number[] = [];
+    const li = Math.min(lowerIndex, nc - 1);
+    const ui = upperIndex;
+    for (let i = li; i <= ui; i++) {
+      const from = i === li ? lowerResidue : 0, to = i === ui ? upperResidue : 1;
+      if (i > li && to === 0) break; // the part ends where this curve begins
+      const [p0, p1, p2, p3] = curves[i];
+      const seg = i > li && i < ui ? [p0, p1, p2, p3].map((p) => V.clone(p)) : partialBezier(p0, p1, p2, p3, from, to);
+      if (i === li || first.has(i)) {
+        newStarts.push(newPoints.length);
+        newPoints.push(seg[0]);
       }
-      // Whole middle curves.
-      for (let i = li + 1; i < ui; i++) {
-        const [, p1, p2, p3] = curves[i];
-        newPoints.push(V.clone(p1), V.clone(p2), V.clone(p3));
-      }
-      // Last (partial) curve: [0, upperResidue].
-      if (ui < nc && upperResidue > 0) {
-        const [p0, p1, p2, p3] = curves[ui];
-        const seg = partialBezier(p0, p1, p2, p3, 0, upperResidue);
-        newPoints.push(V.clone(seg[1]), V.clone(seg[2]), V.clone(seg[3]));
-      }
+      newPoints.push(seg[1], seg[2], seg[3]);
     }
     this.points = newPoints;
-    this.subpathStarts = [0];
+    this.subpathStarts = newStarts;
     this._straightPath = false;
     return this;
   }
 
-  // Return a NEW VMobject that is the [a, b] slice of this one's outline.
+  /**
+   * Return a NEW VMobject that is the [a, b] slice of this one's outline. On an
+   * outline that ends where it begins, `a > b` goes through that point: from `a`
+   * to the end, and on from the start to `b`. On an open one it is a point.
+   */
   getSubcurve(a: number, b: number): VMobject {
     const vm = new VMobject();
     vm.setStyle({
@@ -490,6 +592,13 @@ export class VMobject extends Mobject {
       strokeOpacity: this.strokeOpacity,
     });
     vm.pointwiseBecomePartial(this, a, b);
+    if (a > b && this.points.length > 1 && isClosed(this.points)) {
+      vm.pointwiseBecomePartial(this, a, 1);
+      // The last contour and the first one meet in that point, and are drawn as one line.
+      const { points, subpathStarts } = new VMobject().pointwiseBecomePartial(this, 0, b), shift = vm.points.length - 1;
+      vm.points = vm.points.concat(points.slice(1));
+      vm.subpathStarts = [...vm.subpathStarts, ...subpathStarts.slice(1).map((i) => i + shift)];
+    }
     return vm;
   }
 
@@ -824,6 +933,39 @@ export class VMobject extends Mobject {
   }
 
   /**
+   * Draw the stroke as dashes. `lengths` is what SVG's `stroke-dasharray`
+   * takes: dash, gap, dash, gap and so on, in scene units (one number is used
+   * for both). `offset` is how far into that pattern the outline starts, so
+   * animating it makes the dashes run: `mob.animate.setDash([0.2], 1)`.
+   *
+   * The lengths are measured on the mobject as it is now and grow with it when
+   * it is scaled. `null`, or lengths that are all 0, make the stroke solid.
+   * Applies to the whole family unless `family` is false. Drawn by the Canvas
+   * and SVG renderers, which draw dashes that are too fine to be seen, or take
+   * too long to draw, as a fainter solid line;
+   * the 3D camera's depth buffer and the Three.js renderer
+   * draw a solid line. For dashes that are mobjects of their own, use
+   * `DashedVMobject`.
+   */
+  setDash(lengths: number | number[] | null, offset = 0, family = true): this {
+    if (family) {
+      for (const m of this.submobjects) if (m instanceof VMobject) m.setDash(lengths, offset, family);
+    }
+    const list = lengths === null ? [] : Array.isArray(lengths) ? lengths : [lengths];
+    if (!Number.isFinite(offset) || !list.every((v) => Number.isFinite(v) && v >= 0)) {
+      throw new RangeError("setDash: the lengths must be finite numbers from 0 up, and the offset finite.");
+    }
+    if (!isDashPattern(list)) {
+      if (this.strokeDash) this.strokeDash = undefined;
+      return this;
+    }
+    const dash = makeStrokeDash(list, offset, outlineLength(this.getSubpaths()));
+    if (dash && dashCount(dash) > MAX_DASHES) throw new RangeError(`setDash: that would be more than ${MAX_DASHES} dashes.`);
+    if (dash) this.strokeDash = dash;
+    return this;
+  }
+
+  /**
    * CE `match_style(vmobject, family=True)`: copy `vmobject`'s fill, stroke,
    * background stroke and sheen onto this mobject. With `family`, the direct
    * submobjects are then paired up with `vmobject`'s (the shorter list is
@@ -845,6 +987,7 @@ export class VMobject extends Mobject {
       this.sheenFactor = st.sheenFactor;
       this.sheenDirection = [...st.sheenDirection];
       this.gradientColors = src.gradientColors ? src.gradientColors.map((g: Color) => Color.parse(g)) : undefined;
+      if (src.gradientShape || this.gradientShape) this.gradientShape = src.gradientShape;
     }
     if (family) {
       const mine = this.submobjects;
@@ -868,6 +1011,7 @@ export class VMobject extends Mobject {
       }
     }
     this.sheenFactor = factor;
+    if (this.gradientShape) this.gradientShape = undefined;
     if (direction != null) this.sheenDirection = direction;
     if (factor === 0) {
       this.gradientColors = undefined;
@@ -896,8 +1040,17 @@ export class VMobject extends Mobject {
     return this;
   }
 
-  // Fill/stroke with a gradient across the mobject; stored for the renderer.
+  /**
+   * On a shape: fill and stroke with one smooth gradient across it. On a group
+   * (submobjects and no points of its own): colour the family members in
+   * sequence along the gradient, one flat colour each, as CE does (see
+   * {@link setSubmobjectColorsByGradient}).
+   */
   setColorByGradient(...colors: ColorLike[]): this {
+    if (this.gradientShape) this.gradientShape = undefined;
+    if (colors.length > 0 && this.points.length === 0 && this.submobjects.length > 0) {
+      return this.setSubmobjectColorsByGradient(...colors);
+    }
     this.gradientColors = colors.map((c) => Color.parse(c));
     if (colors.length > 0) {
       this.fillColor = Color.parse(colors[0]);
@@ -906,12 +1059,45 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  /**
+   * Fill this mobject with colors that spread out from a point, the first one
+   * innermost. The numbers are parts of the bounding box, `[0, 0]` its lower
+   * left corner, so in a box that is not square the rings are ellipses.
+   * `offsets` places the colors between 0 (the focus) and 1 (the rim); without
+   * it they are evenly spaced. The alpha of a color counts. The fill has to be
+   * visible (`fillOpacity`). For Canvas and SVG output, not for Three.js.
+   */
+  setRadialGradient(
+    colors: ColorLike[],
+    { center = [0.5, 0.5], radius = 0.5, focus = center, offsets }: { center?: number[]; radius?: number; focus?: number[]; offsets?: number[] } = {},
+  ): this {
+    if (colors.length === 0) throw new RangeError("setRadialGradient needs at least one color.");
+    if (!(radius > 0 && Number.isFinite(radius))) throw new RangeError(`setRadialGradient: radius must be a positive number, got ${radius}.`);
+    for (const [name, at] of [["center", center], ["focus", focus]] as const) {
+      if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) throw new RangeError(`setRadialGradient: ${name} must be [x, y], got ${JSON.stringify(at)}.`);
+    }
+    if (offsets && !offsets.every((o) => Number.isFinite(o))) throw new RangeError("setRadialGradient: offsets must be numbers from 0 to 1.");
+    if (offsets && offsets.length !== colors.length) throw new RangeError(`setRadialGradient: ${colors.length} colors need as many offsets, got ${offsets.length}.`);
+    this.gradientColors = colors.map((c) => Color.parse(c));
+    this.fillColor = Color.parse(colors[0]);
+    this.gradientShape = radialGradientShape(
+      [radius, 0, 0, radius, center[0], center[1]],
+      [(focus[0] - center[0]) / radius, (focus[1] - center[1]) / radius],
+      offsets ?? colors.map((_, i) => (colors.length === 1 ? 0 : i / (colors.length - 1))),
+    );
+    return this;
+  }
+
   // Scale, optionally scaling the stroke width alongside the geometry.
-  scale(factor: number, opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {}): this {
+  scale(
+    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean },
+    opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {},
+  ): this {
+    if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);
     if (opts.scaleStroke) {
-      this.strokeWidth *= Math.abs(factor);
-      this.backgroundStrokeWidth *= Math.abs(factor);
+      this.strokeWidth *= Math.abs(factor as number);
+      this.backgroundStrokeWidth *= Math.abs(factor as number);
     }
     return this;
   }
@@ -981,6 +1167,109 @@ export class VMobject extends Mobject {
     return this;
   }
 
+  /**
+   * @internal Give this and `other` the same outlines, curve for curve, for a morph
+   * by index. Both sides use one order: that of the outlines here, with
+   * the other's put in the order that fits them. (With `alignPointsWith` on each side in turn, each one
+   * keeps its own order, and the wrong outlines would meet.)
+   *
+   * With `matchStarts`, the closed outlines of `other` also start where that
+   * brings their points nearest to those here. Returned are then the points of
+   * both, here and there, as they are without that: as many, and starting where
+   * they did. Null when nothing was changed for it.
+   */
+  _alignBoth(other: VMobject, matchStarts = false): [number[][], number[][]] | null {
+    const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
+    for (const paths of [pathsA, raw]) {
+      const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
+      while (paths.length < count) paths.push([end]);
+    }
+    const pathsB = count > 1 ? VMobject._pairOutlines(pathsA, raw) : raw;
+    const asGiven = [[...pathsA], [...pathsB]], closed = pathsA.map(() => false);
+    let changed = false;
+    const stroked = (m: VMobject): boolean => m.strokeWidth * m.strokeOpacity > 0 || m.backgroundStrokeWidth * m.backgroundStrokeOpacity > 0;
+    // Dashes and a stroke drawn in part show where an outline starts, so it stays there.
+    const showsStart = (stroked(this) || stroked(other)) && [this, other].some((m) => m.strokeDash || m.strokeStart > 0 || m.strokeEnd < 1);
+    if (matchStarts && !showsStart) {
+      // A fill goes back to the start by itself, and glyphs leave that line out.
+      // With a stroke it would be seen, so such an outline stays open.
+      const canClose = (m: VMobject, path: number[][]): boolean => path.length > 3 && (isClosed(path) || (m.fillOpacity > 0 && !stroked(m)));
+      pathsA.forEach((path, i) => {
+        if (!canClose(this, path) || !canClose(other, pathsB[i])) return;
+        closed[i] = true;
+        pathsA[i] = closedUp(path);
+        pathsB[i] = closedUp(pathsB[i]);
+        changed ||= pathsA[i] !== asGiven[0][i] || pathsB[i] !== asGiven[1][i];
+      });
+    }
+    const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
+    closed.forEach((yes, i) => {
+      if (!yes) return;
+      pathsA[i] = VMobject._growSubpath(pathsA[i], curves[i]);
+      pathsB[i] = VMobject._growSubpath(pathsB[i], curves[i]);
+      const turn = bestTurn(pathsA[i], pathsB[i]);
+      if (turn === 0) return;
+      pathsB[i] = turned(pathsB[i], turn);
+      changed = true;
+    });
+    for (const [mob, paths] of [[this, pathsA], [other, pathsB]] as const) {
+      const points: number[][] = [], starts: number[] = [];
+      paths.forEach((path, i) => {
+        starts.push(points.length);
+        for (const p of VMobject._growSubpath(path, curves[i])) points.push(p);
+      });
+      mob.points = points;
+      mob.subpathStarts = starts;
+    }
+    const without = (paths: number[][][]): number[][] => paths.flatMap((path, i) => VMobject._growSubpath(path, curves[i]));
+    return changed ? [without(asGiven[0]), without(asGiven[1])] : null;
+  }
+
+  /**
+   * `b` in the order in which its outlines should meet those of `a`: the order
+   * they have, unless that lets a hole meet an outside. (A hole and the outside
+   * around it share a centre and run in opposite directions, so a morph from
+   * the one to the other passes through nothing.) The order turned by some
+   * places is taken when it halves the way the outlines go.
+   */
+  static _pairOutlines(a: number[][][], b: number[][][]): number[][][] {
+    const outside = (paths: number[][][]): Array<boolean | null> => {
+      const normals = paths.map((path) => {
+        const n = [0, 0, 0], o = path[0] ?? n;
+        for (let i = 1; i < path.length; i++) V.cross(V.sub(path[i - 1], o), V.sub(path[i], o)).forEach((v, k) => { n[k] += v; });
+        return n;
+      });
+      const main = normals.reduce((m, n) => (V.length(n) > V.length(m) ? n : m), [0, 0, 0]), size = V.dot(main, main);
+      return normals.map((n) => { const d = V.dot(n, main); return Math.abs(d) <= 1e-9 * size ? null : d > 0; });
+    };
+    const kindA = outside(a), kindB = outside(b);
+    const clashes = (order: number[]): number =>
+      order.reduce((sum, j, i) => sum + (kindA[i] !== null && kindB[j] !== null && kindA[i] !== kindB[j] ? 1 : 0), 0);
+    let order = b.map((_, j) => j);
+    if (clashes(order) > 0) {
+      // Each outline takes the first that is left of its kind; then what is left over.
+      const left = new Set(order);
+      const take = (fits: (j: number) => boolean): number => {
+        for (const j of left) if (fits(j)) { left.delete(j); return j; }
+        return -1;
+      };
+      const taken = kindA.map((kind) => (kind === null ? -1 : take((j) => kindB[j] === kind)));
+      const none = taken.map((j, i) => (j < 0 && kindA[i] !== null ? take((k) => kindB[k] === null) : j));
+      order = none.map((j) => (j < 0 ? take(() => true) : j));
+    }
+    if (b.length <= 32) {
+      const centresA = a.map((path) => V.centerOfMass(path)), centresB = b.map((path) => V.centerOfMass(path));
+      const way = (o: number[]): number => o.reduce((sum, j, i) => sum + V.length(V.sub(centresA[i], centresB[j])), 0);
+      const most = clashes(order);
+      let best = way(order) / 2;
+      for (let turn = 1; turn < b.length; turn++) {
+        const turned = b.map((_, i) => (i + turn) % b.length), length = way(turned);
+        if (length < best && clashes(turned) <= most) { best = length; order = turned; }
+      }
+    }
+    return order.map((j) => b[j]);
+  }
+
   // Try each of the nSub cyclic rotations of `b`'s subpath order, scoring by
   // total centroid-to-centroid travel distance against `a`'s order, and keep
   // the minimum -- O(n^2), capped at nSub<=32 (falls back to identity order
@@ -1048,9 +1337,21 @@ export class VMobject extends Mobject {
     this.fillOpacity = start.fillOpacity + (target.fillOpacity - start.fillOpacity) * alpha;
     this.strokeOpacity = start.strokeOpacity + (target.strokeOpacity - start.strokeOpacity) * alpha;
     this.strokeWidth = start.strokeWidth + (target.strokeWidth - start.strokeWidth) * alpha;
+    if (start.strokeDash || target.strokeDash) {
+      this.strokeDash = lerpStrokeDash(start.strokeDash, target.strokeDash, alpha);
+    }
+    if (start.gradientColors?.length || target.gradientColors?.length) {
+      const gradient = lerpGradient(start, target, alpha);
+      this.gradientColors = gradient?.colors.map((c) => Color.parse(c));
+      this.sheenDirection = [...(gradient?.direction ?? target.sheenDirection)];
+      if (gradient?.shape || this.gradientShape) this.gradientShape = gradient?.shape;
+    }
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
     }
+    const closed = (alpha < 1 ? start : target)._closed;
+    if (closed) this._closed = closed;
+    else if (this._closed) this._closed = undefined;
     const sn = Math.min(this.submobjects.length, start.submobjects.length, target.submobjects.length);
     for (let i = 0; i < sn; i++) this.submobjects[i].interpolate(start.submobjects[i], target.submobjects[i], alpha);
     return this;

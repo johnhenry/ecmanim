@@ -59,6 +59,11 @@ await scene.play(new Repeat(new Indicate(circle), { count: 3, yoyo: true, repeat
 repeat is out of scope (there's no infinite-time concept in this render
 model) — `count: Infinity` throws.
 
+A `rateFunc` in these options is not used: each cycle runs with the wrapped
+animation's own. One given to `scene.play(repeat, { rateFunc })`, to a
+`Timeline`'s `defaults` or to `setRateFunc()` eases all cycles as a whole. `Sequence`
+does the same with its time before, during and after the window.
+
 `cycle()`/`staggerRange()` (`ecmanim`) are composable value-transform helpers
 for `LaggedStartMap`'s `(mobject, index, total)` factory signature:
 
@@ -181,6 +186,9 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - `play(n.animate.setValue(100))` morphs the digits and ends on 100. Digits are
   paired from the left; where one number has more, the extra ones fade in or
   out. To count through the values in between, use `ChangeDecimalToValue`.
+- What `setOpacity`, `setFill`, `setStroke` and `setStyle` set stays when the value changes. The
+  stroke of the digits has opacity 0 until you set it: `n.setStroke(RED, 3)` shows nothing,
+  `n.setStroke(RED, 3, 1)` does.
 - Glyph outlines are cached per font, so a number that changes every frame does
   not read the font again.
 
@@ -263,6 +271,7 @@ that plays `factory()` again and again.
 ```js
 import { renderStill } from "@johnhenry/ecmanim/node";
 await renderStill(MyScene, { output: "poster.png", time: 1.5 }); // or { frame: 45 }
+// time: seconds in the video at the frame rate a render has; past the end, the scene as construct() leaves it
 
 import { registerComposition, compositionsToJSON } from "@johnhenry/ecmanim";
 registerComposition("intro", IntroScene, { fps: 30, width: 1920, height: 1080 });

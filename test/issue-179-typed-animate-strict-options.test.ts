@@ -54,6 +54,6 @@ test("the strict option types cover every option NumberLine, Axes and NumberPlan
   assert.deepEqual(optionsRead("NumberLine", "Axes"), declared("NumberLineConfig"));
   // Axes also reads `tips`, which the open interface leaves to its index signature: StrictAxesConfig adds it.
   assert.deepEqual(optionsRead("Axes", "NumberPlane"), [...declared("AxesConfig"), "tips"].sort());
-  assert.deepEqual(optionsRead("NumberPlane", "PolarPlane"), ["backgroundLineStyle", "fadedLineRatio", "fadedLineStyle", "xLength", "xRange", "yLength", "yRange"]);
+  assert.deepEqual(optionsRead("NumberPlane", "PolarPlane"), ["axisConfig", "backgroundLineStyle", "fadedLineRatio", "fadedLineStyle", "xLength", "xRange", "yLength", "yRange"]);
   assert.deepEqual(optionsRead("NumberPlane", "PolarPlane", "bg"), ["color", "strokeColor", "strokeOpacity", "strokeWidth"]);
 });

@@ -5,21 +5,27 @@
 // heavy highlighter dependency.
 
 import { VGroup } from "../VMobject.ts";
+import type { VMobjectConfig } from "../VMobject.ts";
+import type { Mobject } from "../Mobject.ts";
 import { Text } from "./Text.ts";
 import type { TextConfig } from "./Text.ts";
 import { Rectangle, Dot } from "../geometry.ts";
+import { RoundedRectangle } from "../polygram.ts";
 import * as V from "../../core/math/vector.ts";
 import { Transform, Animation, FadeOut } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
-import { AnimationGroup } from "../../animation/composition.ts";
+import { AnimationGroup, sceneOf } from "../../animation/composition.ts";
+import { activeSwap, setSwap } from "../../animation/hand_over.ts";
 import { TransformMatchingAuto } from "../../animation/auto_matching.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
+import { cssReader, markupReader } from "./code_markup.ts";
+import type { LineReader } from "./code_markup.ts";
 
 export interface CodeConfig extends TextConfig {
   /**
    * `js`, `ts`, `python`, `json`, `bash` (`sh`, `shell`, `zsh`), `rust` (`rs`),
-   * `c`, `cpp` (`c++`), `go` (`golang`), `java` or `sql`. Any other name is
-   * colored as `js`. Default `js`.
+   * `c`, `cpp` (`c++`), `go` (`golang`), `java`, `sql`, `html` (`htm`), `xml`
+   * (`svg`) or `css`. Any other name is colored as `js`. Default `js`.
    */
   language?: string;
   tabWidth?: number;
@@ -27,8 +33,19 @@ export interface CodeConfig extends TextConfig {
   /** Number shown beside the first line (manim's `line_numbers_from`). Default 1. */
   lineNumbersFrom?: number;
   lineSpacing?: number;
+  /**
+   * A named set of colors, background included: one of {@link Code.themes}, such
+   * as `"github-dark"` or `"solarized-light"` (manim's `formatter_style`).
+   * `style`, `backgroundColor` and `backgroundConfig.fillColor` win over it.
+   */
+  theme?: string;
+  /** Colors by kind of token: `keyword`, `string`, `comment`, `number`, `default`, and `lineNumber` (default: the comment color). */
   style?: Record<string, string>;
   background?: "rectangle" | "window";
+  /** Options of the background's `Rectangle` (manim's `background_config`), and `buff`, the room around the code (default 0.3). */
+  backgroundConfig?: VMobjectConfig & { buff?: number; cornerRadius?: number };
+  /** `Text` options for the code and the line numbers that win over the ones given directly (manim's `paragraph_config`). `lineSpacing` is the gap between lines; a color is ignored. */
+  paragraphConfig?: TextConfig & { lineSpacing?: number };
   backgroundColor?: string;
   cornerRadius?: number;
 }
@@ -67,6 +84,43 @@ const DEFAULT_STYLE: Record<string, string> = {
   comment: "#75715E",
   number: "#AE81FF",
   default: "#F8F8F2",
+};
+
+// Named color sets, with the names and colors of the styles of the same name in
+// Pygments 2.21.1, which Manim CE uses.
+const THEMES: Record<string, Record<string, string>> = {
+  monokai: { keyword: "#66D9EF", string: "#E6DB74", comment: "#959077", number: "#AE81FF", default: "#F8F8F2", lineNumber: "#F8F8F2", background: "#272822" },
+  "github-dark": { keyword: "#FF7B72", string: "#A5D6FF", comment: "#8B949E", number: "#A5D6FF", default: "#E6EDF3", lineNumber: "#6E7681", background: "#0D1117" },
+  dracula: { keyword: "#FF79C6", string: "#BD93F9", comment: "#6272A4", number: "#FFB86C", default: "#F8F8F2", lineNumber: "#F1FA8C", background: "#282A36" },
+  nord: { keyword: "#81A1C1", string: "#A3BE8C", comment: "#616E87", number: "#B48EAD", default: "#D8DEE9", lineNumber: "#D8DEE9", background: "#2E3440" },
+  "one-dark": { keyword: "#C678DD", string: "#98C379", comment: "#7F848E", number: "#D19A66", default: "#ABB2BF", lineNumber: "#ABB2BF", background: "#282C34" },
+  "gruvbox-dark": { keyword: "#FB4934", string: "#B8BB26", comment: "#928374", number: "#D3869B", default: "#DDDDDD", lineNumber: "#DDDDDD", background: "#282828" },
+  "solarized-dark": { keyword: "#859900", string: "#2AA198", comment: "#586E75", number: "#2AA198", default: "#839496", lineNumber: "#586E75", background: "#002B36" },
+  material: { keyword: "#BB80B3", string: "#C3E88D", comment: "#546E7A", number: "#F78C6C", default: "#EEFFFF", lineNumber: "#37474F", background: "#263238" },
+  vim: { keyword: "#CDCD00", string: "#CD0000", comment: "#000080", number: "#CD00CD", default: "#CCCCCC", lineNumber: "#CCCCCC", background: "#000000" },
+  default: { keyword: "#008000", string: "#BA2121", comment: "#3D7B7B", number: "#666666", default: "#000000", lineNumber: "#000000", background: "#F8F8F8" },
+  "solarized-light": { keyword: "#859900", string: "#2AA198", comment: "#93A1A1", number: "#2AA198", default: "#657B83", lineNumber: "#93A1A1", background: "#FDF6E3" },
+  "gruvbox-light": { keyword: "#9D0006", string: "#79740E", comment: "#928374", number: "#8F3F71", default: "#000000", lineNumber: "#000000", background: "#FBF1C7" },
+  friendly: { keyword: "#007020", string: "#4070A0", comment: "#60A0B0", number: "#40A070", default: "#000000", lineNumber: "#666666", background: "#F0F0F0" },
+  vs: { keyword: "#0000FF", string: "#A31515", comment: "#008000", number: "#000000", default: "#000000", lineNumber: "#000000", background: "#FFFFFF" },
+  xcode: { keyword: "#A90D91", string: "#C41A16", comment: "#177500", number: "#1C01CE", default: "#000000", lineNumber: "#000000", background: "#FFFFFF" },
+};
+
+/** The language a file name or URL stands for, for `Code`'s `language` option: `"main.rs"` is `rust`. `undefined` for an unknown extension. */
+export function codeLanguageOf(fileName: string): string | undefined {
+  const of = (name: string): string | undefined => {
+    const extension = /\.([^./\\]+)$/.exec(name)?.[1].toLowerCase();
+    return extension !== undefined && Object.hasOwn(EXTENSIONS, extension) ? EXTENSIONS[extension] : undefined;
+  };
+  // In a file name `#` and `?` are letters like any other; in a URL the path ends there.
+  const path = fileName.split(/[?#]/)[0];
+  return /^[a-z][a-z\d+.-]+:\/\//i.test(fileName) ? of(path) : of(fileName) ?? of(path);
+}
+
+const EXTENSIONS: Record<string, string> = {
+  js: "js", mjs: "js", cjs: "js", jsx: "js", ts: "ts", mts: "ts", cts: "ts", tsx: "ts", py: "python", pyi: "python", json: "json",
+  sh: "bash", bash: "bash", zsh: "bash", rs: "rust", c: "c", h: "c", cc: "cpp", cpp: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp",
+  go: "go", java: "java", sql: "sql", html: "html", htm: "html", xml: "xml", svg: "xml", css: "css",
 };
 
 interface Tok { text: string; color: string; }
@@ -308,9 +362,26 @@ function tokenizeSpecLine(
   return { toks, inside };
 }
 
+function markupLanguage(lang: string): LineReader | null {
+  if (lang === "css") return cssReader();
+  if (lang === "xml" || lang === "svg") return markupReader();
+  if (lang !== "html" && lang !== "htm") return null;
+  // What is in a <script> is colored as js always was; the kinds stand in for the colors.
+  const kinds = { keyword: "keyword", string: "string", comment: "comment", number: "number", default: "default" } as const;
+  return markupReader((line) => tokenizeLine(line, "js", kinds)
+    .flatMap(({ text, color }) => (text ? [{ text, kind: color as keyof typeof kinds }] : [])));
+}
+
 // Tokenize source lines: the languages in LANGUAGES by their own syntax, any
 // other (js, ts, python, and names nothing is known about) line by line.
 function tokenizeLines(sourceLines: string[], lang: string, style: Record<string, string>): Tok[][] {
+  const reader = markupLanguage(lang);
+  if (reader) {
+    return sourceLines.map((line) => {
+      const toks = reader(line).map(({ text, kind }) => ({ text, color: style[kind] }));
+      return toks.length ? toks : [{ text: "", color: style.default }];
+    });
+  }
   const spec = languageSpec(lang);
   if (!spec) return sourceLines.map((line) => tokenizeLine(line, lang, style));
   let inside: OpenBlock | null = null;
@@ -444,6 +515,9 @@ class CodeSelectionAnimation extends Animation {
     if (config.runTime == null) this.runTime = 0.3;
   }
 
+  /** Cache-key text: this class is not exported, and its fields say all it does. */
+  _hashExtra(): string { return ""; }
+
   begin(): this {
     this._starts = this.mobject.submobjects.map((t: any) => t.opacity ?? 1);
     return super.begin();
@@ -477,6 +551,9 @@ export class Code extends VGroup {
   // an identically-styled Code.
   private _config: CodeConfig = {};
 
+  /** The names `theme` takes. */
+  static readonly themes: readonly string[] = Object.freeze(Object.keys(THEMES));
+
   constructor(codeOrConfig: string | CodeConfig = "", config: CodeConfig = {}) {
     super();
 
@@ -493,10 +570,16 @@ export class Code extends VGroup {
     this.language = normalizeLang(config.language);
     this.tabWidth = config.tabWidth ?? 4;
     this.showLineNumbers = config.lineNumbers ?? true;
-    this.style = { ...DEFAULT_STYLE, ...(config.style ?? {}) };
+    if (config.theme !== undefined && !Object.hasOwn(THEMES, config.theme)) {
+      throw new RangeError(`Code: unknown theme ${JSON.stringify(config.theme)}. Known: ${Code.themes.join(", ")}.`);
+    }
+    const theme = config.theme === undefined ? null : THEMES[config.theme];
+    const { background: themeBackground = undefined, ...themeStyle } = theme ?? {};
+    this.style = { ...DEFAULT_STYLE, ...themeStyle, ...(config.style ?? {}) };
     this.codeString = code;
 
-    const lineSpacing = config.lineSpacing ?? 0.1;
+    const textConfig = { ...config, ...config.paragraphConfig };
+    const lineSpacing = textConfig.lineSpacing ?? 0.1;
     const lineNumbersFrom = config.lineNumbersFrom ?? 1;
     const tab = " ".repeat(this.tabWidth);
     const rawLines = code.replace(/\t/g, tab).split("\n");
@@ -514,7 +597,7 @@ export class Code extends VGroup {
       for (const t of toks) {
         // Render leading spaces so indentation is preserved; empty tokens skip.
         const display = t.text === "" ? " " : t.text;
-        const tokMob = new Text(display, { ...config, color: t.color, align: "left" } as TextConfig);
+        const tokMob = new Text(display, { ...textConfig, color: t.color, align: "left" } as TextConfig);
         if (prev) {
           tokMob.nextTo(prev, V.RIGHT, 0.05);
           // nextTo aligns bounding-box CENTERS, so mixed-height tokens (caps
@@ -538,7 +621,7 @@ export class Code extends VGroup {
       lineMobs.push(lineGroup);
 
       if (this.showLineNumbers) {
-        const num = new Text(String(idx + lineNumbersFrom), { ...config, color: this.style.comment, align: "left" } as TextConfig);
+        const num = new Text(String(idx + lineNumbersFrom), { ...textConfig, color: this.style.lineNumber ?? this.style.comment, align: "left" } as TextConfig);
         this.lineNumbers.add(num);
       }
     });
@@ -562,17 +645,19 @@ export class Code extends VGroup {
     if (this.showLineNumbers) content.add(this.lineNumbers);
 
     // Background.
-    const bgColor = config.backgroundColor ?? "#272822";
-    const pad = 0.3;
+    const { buff: pad = 0.3, cornerRadius = 0, ...backgroundConfig } = config.backgroundConfig ?? {};
+    const bgColor = config.backgroundColor ?? themeBackground ?? "#272822";
     const bgWidth = Math.max(content.getWidth() + 2 * pad, 1);
     const bgHeight = Math.max(content.getHeight() + 2 * pad, 1);
-    const rect = new Rectangle({
-      width: bgWidth,
-      height: bgHeight,
+    const rectConfig = {
       fillColor: bgColor,
       fillOpacity: 1,
       strokeWidth: 0,
-    });
+      ...backgroundConfig,
+      width: bgWidth,
+      height: bgHeight,
+    };
+    const rect = cornerRadius > 0 ? new RoundedRectangle({ ...rectConfig, cornerRadius }) : new Rectangle(rectConfig);
     rect.moveTo(content.getCenter());
 
     if ((config.background ?? "rectangle") === "window") {
@@ -608,6 +693,28 @@ export class Code extends VGroup {
     }
   }
 
+  // Be the code of `other`, whose tokens `pairs` maps to those of this one. Returns what undoes it.
+  private _takeOver(other: Code, pairs: Map<Mobject, Mobject>): () => void {
+    const { codeString, language, tabWidth, style, _config, _tokenLoc } = this;
+    const lines = this.codeLines.submobjects, tokens = this.codeTokens.submobjects, parts = lines.map((l) => l.submobjects);
+    const now = other.codeTokens.submobjects.map((t) => pairs.get(t) ?? t.copy());
+    this.codeTokens.submobjects = now;
+    this._tokenLoc = other._tokenLoc.slice();
+    this.codeLines.submobjects = other.codeLines.submobjects.map((_, n) => {
+      const line = lines[n] ?? new VGroup();
+      line.submobjects = now.filter((_t, i) => this._tokenLoc[i].line === n);
+      return line;
+    });
+    Object.assign(this, { codeString: other.codeString, language: other.language, tabWidth: other.tabWidth, style: other.style });
+    this._config = { ...other._config, lineNumbers: this.showLineNumbers };
+    return () => {
+      lines.forEach((l, n) => { l.submobjects = parts[n]; });
+      this.codeLines.submobjects = lines;
+      this.codeTokens.submobjects = tokens;
+      Object.assign(this, { codeString, language, tabWidth, style, _config, _tokenLoc });
+    };
+  }
+
   /**
    * Morph this Code's tokens into `other`'s via TransformMatchingAuto (the
    * Reveal.js Auto-Animate / Framer Motion layoutId idea), reusing the
@@ -622,16 +729,16 @@ export class Code extends VGroup {
    * not a bug to fix here; a true diff/patience-alignment algorithm would be
    * a separate, larger feature.
    *
-   * Cleanup gotcha (confirmed via a real end-to-end scene render, not just
-   * this file's own unit tests): tokens present ONLY in `other` (e.g. a
-   * newly-inserted argument) are real children of `other`, individually
-   * `FadeIn`-ed by the underlying `TransformMatchingAuto` -- `Scene.play()`
-   * auto-adds any animation's introduced mobjects directly to the scene,
-   * even though `other` itself was never explicitly added. Fading out only
-   * `this` afterward leaves those new-token mobjects behind as permanent,
-   * untracked scene members. Fade out `other` too (in addition to `this`)
-   * to fully clear the diff's result -- same pattern real manim's
-   * `TransformMatchingTex` callers already have to follow.
+   * When `this` is in the scene it is the code of `other` once the animation is
+   * over: it has the tokens (its own where they matched, copies of the new
+   * ones), the lines, the source and the style of `other`, and the next
+   * `diffTo()` starts from there. Make that one after this one was played.
+   * `other` is not in the scene then, and what is done to one of the two does
+   * not reach the other. The line numbers stay those of `this`.
+   *
+   * In one `Succession` with another diff that goes on from `other`
+   * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
+   * in the scene, and the last one is there at the end.
    *
    * FadeOut-vs-nested-token bug (found via extracted golden-parity frames,
    * showcase-parity/01-hackreels -- was mistaken at first glance for a pure
@@ -685,15 +792,36 @@ export class Code extends VGroup {
     // group is done, undoing FadeOut.finish()'s scene-level "it was removed"
     // assumption, which doesn't hold for these nested tokens.
     const fadeOutTokens = tokenAnims.filter((a: any) => a instanceof FadeOut).map((a: any) => a.mobject);
-    const baseFinish = group.finish.bind(group);
-    group.finish = (): AnimationGroup => {
+    const baseFinish = group.finish.bind(group), baseRemove = group.getMobjectsToRemove.bind(group), baseRewind = group._rewind.bind(group);
+    let loose: Mobject[] = []; // the new tokens of `other`, which come in one by one and leave at the end
+    let undo: (() => void) | null = null;
+    // hashExtra: it only hides tokens that are in the cache key as the mobjects of the fades.
+    group.finish = Object.assign((): AnimationGroup => {
       baseFinish();
       for (const tok of fadeOutTokens) {
         const fam = typeof tok.getFamily === "function" ? tok.getFamily() : [tok];
         for (const m of fam) { m.fillOpacity = 0; m.strokeOpacity = 0; if (m.opacity != null) m.opacity = 0; }
       }
+      // With a swap, `other` takes the place of `this` as a whole.
+      const scene = sceneOf(group);
+      if (scene && !activeSwap(group) && scene.mobjects.some((m: Mobject) => m.getFamily().includes(this))) {
+        loose = group.getMobjectsToIntroduce();
+        const pairs = new Map(tokenAnims.filter((a: any) => a instanceof Transform).map((a: any) => [a.target, a.mobject]));
+        if (config.fadeTransformMismatches !== false) undo = this._takeOver(other, pairs);
+      }
       return group;
-    };
+    }, { hashExtra: () => "hide faded tokens" });
+    // Not enumerable: the cache key is made of the fields, and the frames are the same.
+    const define = (name: string, value: unknown) => Object.defineProperty(group, name, { value, writable: true, configurable: true });
+    define("getMobjectsToRemove", () => [...baseRemove(), ...loose]);
+    define("_rewind", () => {
+      undo?.();
+      undo = null;
+      loose = [];
+      baseRewind();
+    });
+    // Alone, `this` stays in the scene in the shape of `other`; when another one goes on from `other`, that takes over.
+    setSwap(group, { source: this, target: other, restore: true, onlyInChain: true });
     return group;
   }
 
@@ -750,8 +878,11 @@ export class Code extends VGroup {
       // and add the real `target` (geometries coincide at alpha 1).
       const introduced = animation.getMobjectsToIntroduce();
       const self = this;
-      (animation as any).getMobjectsToRemove = () => [...introduced, self];
+      // hashExtra: both are in the cache key already, as fields of the animation.
+      delete (animation as any).getMobjectsToRemove; // to be a field of the cache key again
+      (animation as any).getMobjectsToRemove = Object.assign(() => [...introduced, self], { hashExtra: () => "swap" });
       (animation as any).introduced = target;
+      setSwap(animation, { source: self, target, restore: true });
       return { animation, target, before } as CodeEditResult & { before: string };
     };
   }

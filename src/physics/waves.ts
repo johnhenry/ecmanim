@@ -4,6 +4,7 @@
 
 import { VMobject } from "../mobject/VMobject.ts";
 import { Color } from "../core/color.ts";
+import { rangeArg } from "../core/number_arg.ts";
 
 export interface WaveConfig {
   xRange?: [number, number, number]; // [min, max, step]
@@ -27,7 +28,8 @@ export abstract class WaveCurve extends VMobject {
 
   constructor(config: WaveConfig = {}) {
     super();
-    const [xMin, xMax, xStep] = config.xRange ?? [-5, 5, 0.1];
+    const [xMin, xMax, xStep = 0.1] = config.xRange ?? [-5, 5];
+    rangeArg(`${this.constructor.name}: xRange`, [xMin, xMax, xStep]);
     this.xMin = xMin; this.xMax = xMax; this.xStep = xStep;
     this.amplitude = config.amplitude ?? 1;
     this.wavelength = config.wavelength ?? 2;

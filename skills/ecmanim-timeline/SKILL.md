@@ -52,7 +52,8 @@ Position grammar (`add(animation, position?)`):
 
 Notes grounded in `src/animation/timeline.ts`:
 - `defaults.runTime` (if set) is applied to *every* added animation, overwriting
-  its own `runTime`; `defaults.rateFunc` likewise overwrites `anim.rateFunc`.
+  its own `runTime`; `defaults.rateFunc` likewise replaces its rate
+  function (`Uncreate`, `Unwrite` and `reverseRateFunc: true` play it backwards).
   Omit `defaults` if animations should keep their individual timings.
 - Each `add()` accepts either a built animation or an `.animate` proxy builder
   (`mob.animate.shift(...)`) — the Timeline calls `.build()` on it internally.

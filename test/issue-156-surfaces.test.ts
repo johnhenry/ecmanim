@@ -2,6 +2,7 @@
 // the new Surface options.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   Surface, Sphere, Cylinder, Cone, Torus, SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify, Dot3D, Line3D,
   Square, Circle, Difference, VGroup, VMobject, ThreeDCamera, CanvasRenderer,
@@ -150,6 +151,32 @@ test("Sphere's center is the middle of the whole sphere, also for a part of it",
   }
 });
 
+// Faces as CE builds them (test/fixtures/ce-3e19ee0/generate.py).
+const ce = JSON.parse(readFileSync(new URL("./fixtures/ce-3e19ee0/brace-surface.json", import.meta.url), "utf8"));
+const sameFaces = (mine: any, theirs: number[][][], msg: string) => {
+  assert.equal(mine.submobjects.length, theirs.length, msg);
+  mine.submobjects.forEach((f: any, i: number) => {
+    for (let k = 0; k < 4; k++) near(f.points[3 * k], theirs[i][k], 1e-6, `${msg} face ${i} corner ${k}`);
+  });
+};
+
+test("Sphere: u is the azimuth and v the angle from the bottom, as in CE", () => {
+  sameFaces(new Sphere({ radius: 2, resolution: [4, 3] }), ce.sphere.full, "sphere");
+  sameFaces(new Sphere({ resolution: [2, 2], uRange: [(3 * PI) / 2, 2 * PI], vRange: [PI / 2, PI] }), ce.sphere.patch, "patch");
+  // Not CE's (24, 12): the default has the 36 x 18 faces it always had.
+  assert.deepEqual(new Sphere().resolution, [36, 18]);
+});
+
+test("Cylinder: u is the height and v the azimuth, as in CE", () => {
+  const open = { showEnds: false };
+  sameFaces(new Cylinder({ radius: 2, height: 3, resolution: [2, 4], ...open }), ce.cylinder.full, "cylinder");
+  sameFaces(new Cylinder({ resolution: [1, 3], vRange: [0, PI], ...open }), ce.cylinder.half, "half");
+  assert.deepEqual(new Cylinder().resolution, [8, 36]);
+  // The end caps have as many sides as the wall.
+  const caps = new Cylinder({ resolution: [2, 7] }).submobjects.slice(14) as any[];
+  assert.deepEqual(caps.map((f) => f.getAnchors().length), [8, 8]);
+});
+
 test("setURange and setVRange rebuild the surface where it was built", () => {
   const s = new Surface((u, v) => [u, v, 0]);
   assert.equal(s.setURange([0, 3]), s);
@@ -172,21 +199,21 @@ test("setURange and setVRange rebuild the surface where it was built", () => {
 
 const span = (m: any, axis: number) => { const b = m.getBoundingBox(); return [b.min[axis], b.max[axis]]; };
 
-test("setVRange moves the ends of a Cylinder and the base of a Cone", () => {
+test("setURange moves the ends of a Cylinder and setVRange the base of a Cone", () => {
   const cyl = new Cylinder({ height: 2 });
   const n = cyl.submobjects.length;
-  cyl.setVRange([-1, 0]);
+  cyl.setURange([-1, 0]);
   assert.equal(cyl.submobjects.length, n);
   near(span(cyl, 2), [-1, 0], 1e-9, "no cap left at z = 1");
   near(cyl.submobjects.slice(-2).map((f) => f.getCenter()[2]), [0, -1]);
   near(cyl.getStart(), [0, 0, 0], 1e-9);
   near(cyl.getEnd(), [0, 0, -1], 1e-9);
-  cyl.setURange([0, PI]);
-  near(span(cyl, 2), [-1, 0], 1e-9, "a later setURange keeps them");
-  cyl.setVRange([-1, 1]).setURange([0, 2 * PI]);
+  cyl.setVRange([0, PI]);
+  near(span(cyl, 2), [-1, 0], 1e-9, "a later setVRange keeps them");
+  cyl.setURange([-1, 1]).setVRange([0, 2 * PI]);
   const fresh = new Cylinder({ height: 2 });
   cyl.submobjects.forEach((f, i) => f.points.forEach((p, k) => near(p, fresh.submobjects[i].points[k])));
-  near(size(new Cylinder({ height: 4, direction: RIGHT }).setVRange([0, 1])), size(new Cylinder({ height: 1, direction: RIGHT })), 1e-9, "turned");
+  near(size(new Cylinder({ height: 4, direction: RIGHT }).setURange([0, 1])), size(new Cylinder({ height: 1, direction: RIGHT })), 1e-9, "turned");
 
   const cone = new Cone({ height: 2, direction: OUT, showBase: true }).setVRange([0, 0.5]);
   near(span(cone, 2), [1, 2], 1e-9, "no base left at z = 0");
@@ -216,13 +243,13 @@ test("setURange and setVRange keep the constructor's point", () => {
     same(s.setVRange([s.vRange[0], (s.vRange[0] + s.vRange[1]) / 2]), at, `${name} setVRange`);
   }
   // The same surface as before, not only the same middle, with the ends on the tube.
-  const cyl = new Cylinder({ point: at }), again = new Cylinder({ point: at }).setURange([0, 2 * PI]);
+  const cyl = new Cylinder({ point: at }), again = new Cylinder({ point: at }).setVRange([0, 2 * PI]);
   cyl.submobjects.forEach((f, i) => f.points.forEach((p, k) => near(p, again.submobjects[i].points[k])));
   near(size(cyl), [2, 2, 2], 1e-9);
   near(size(new Cylinder({ point: at, direction: RIGHT })), [2, 2, 2], 1e-9);
   near(size(new Cone({ point: at, height: 2, showBase: true })), [2, 2, 2], 1e-9);
   const line = new Line3D([2, 1, -2], [4, 1, -2]);
-  near(span(line.setURange([0, PI]), 0), [2, 4], 1e-9);
+  near(span(line.setVRange([0, PI]), 0), [2, 4], 1e-9);
   const point = [...at], ball = new Sphere({ point });
   point[0] = 99;
   same(ball.setVRange([0, 2 * PI]), at, "a copy of the point");

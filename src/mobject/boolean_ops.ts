@@ -117,6 +117,7 @@ function copyStyle(target: VMobject, source: VMobject): void {
   // combination: the existing gradient and clipPath tests each cover their
   // feature in isolation, never together).
   if (source.gradientColors) target.gradientColors = source.gradientColors;
+  if (source.gradientShape) target.gradientShape = source.gradientShape;
   target.sheenDirection = source.sheenDirection;
 }
 

@@ -72,6 +72,7 @@ import {
   rectPath,
   ellipsePath,
   polystarPath,
+  MAX_STAR_POINTS,
   trimWindow,
   matMul,
   matApply,
@@ -97,6 +98,23 @@ export interface LottieConfig {
   speed?: number;
   /** Loop playback in attachTo (default true). */
   loop?: boolean;
+  /**
+   * How much of a file is drawn, so that one that asks for too much does not
+   * stop the program. What is over a limit is left out, with a note in
+   * `warnings`. Give the ones to change, as whole numbers from 1.
+   */
+  limits?: {
+    /** Layers, those of a precomp counted wherever it is used (default 10,000). */
+    layers?: number;
+    /** Points of a star or polygon (default 10,000). */
+    starPoints?: number;
+    /** Points of the shapes of one frame, before the repeaters; again for each trim and group transform (default 2,000,000). */
+    points?: number;
+    /** Shapes that the repeaters make in one frame (default 20,000). */
+    repeatedShapes?: number;
+    /** Points in the shapes that the repeaters make in one frame (default 2,000,000). */
+    repeatedPoints?: number;
+  };
 }
 
 /** Load a Lottie animation (object or JSON string) into a LottieMobject.
@@ -118,6 +136,20 @@ interface MaskSlot {
   /** The masksProperties entries unioned into this slot. */
   defs: any[];
 }
+
+/** What a shape, a mask path or a solid counts in `limits.points`, besides its points. */
+const SHAPE_COST = 10;
+/** How many layers may be the matte of the next one, in a row. */
+const MAX_MATTE_CHAIN = 100;
+/** What a character of a text layer counts in `limits.points`. */
+const CHARACTER_COST = 400;
+/** The most different notes in `warnings`. */
+const MAX_WARNINGS = 1000;
+/** How deep groups of shapes may be nested. */
+const MAX_GROUP_DEPTH = 500;
+const DEFAULT_LIMITS: Required<NonNullable<LottieConfig["limits"]>> = {
+  layers: 10_000, starPoints: MAX_STAR_POINTS, points: 2_000_000, repeatedShapes: 20_000, repeatedPoints: 2_000_000,
+};
 
 interface LayerInst {
   def: any;
@@ -148,6 +180,8 @@ interface ShapeLeaf {
   hasStroke: boolean;
   /** Linear-gradient endpoints, transformed alongside the points. */
   gradPts?: [number[], number[]];
+  /** A transform still to apply: over the limit of a frame they are multiplied first, not applied one by one. */
+  later?: Mat2D;
 }
 
 // ---------------------------------------------------------------------------
@@ -165,6 +199,7 @@ function appendLottiePath(mob: VMobject, p: LottiePath, m?: Mat2D): void {
     return [wx, wy, 0];
   };
   mob.subpathStarts.push(mob.points.length);
+  mob._closed = [...(mob._closed ?? []), !!p.c];
   mob.points.push(P(p.v[0][0], p.v[0][1]));
   for (let k = 1; k < n; k++) {
     const a = p.v[k - 1];
@@ -192,6 +227,10 @@ function appendLottiePath(mob: VMobject, p: LottiePath, m?: Mat2D): void {
 
 /** Transform a leaf in place: points, gradient endpoints, stroke width. */
 function applyMatrixToLeaf(leaf: ShapeLeaf, m: Mat2D): void {
+  if (leaf.later) {
+    leaf.later = matMul(m, leaf.later);
+    return;
+  }
   for (const p of leaf.mob.points) {
     const [x, y] = matApply(m, p[0], p[1]);
     p[0] = x;
@@ -243,6 +282,10 @@ export class LottieMobject extends Group {
   /** Pixel→world map (scale + y-flip + centering), fixed at construction. */
   private _worldMat: Mat2D;
   private _clock = 0;
+  private _layers = 0;
+  private _limits = { ...DEFAULT_LIMITS };
+  private _repeated = { shapes: 0, points: 0 };
+  private _points = 0;
   private _currentFrame: number;
 
   constructor(anim: LottieAnimation, config: LottieConfig = {}) {
@@ -256,6 +299,10 @@ export class LottieMobject extends Group {
     this.duration = this.totalFrames / (this.fps || 30);
     this.compWidth = anim.w;
     this.compHeight = anim.h;
+    for (const k of Object.keys(DEFAULT_LIMITS) as Array<keyof typeof DEFAULT_LIMITS>) {
+      const given = Math.floor(Number(config.limits?.[k] ?? NaN));
+      this._limits[k] = given >= 1 ? given : DEFAULT_LIMITS[k];
+    }
     this.speed = config.speed ?? 1;
     this.loop = config.loop ?? true;
 
@@ -288,6 +335,8 @@ export class LottieMobject extends Group {
    *  Same frame in, same world geometry out, in any call order. */
   setFrame(f: number): this {
     this._currentFrame = f;
+    this._repeated = { shapes: 0, points: 0 };
+    this._points = 0;
     this._updateComp(this._root, f, this._worldMat, 1);
     return this;
   }
@@ -337,8 +386,11 @@ export class LottieMobject extends Group {
 
   // --- warnings --------------------------------------------------------------
 
+  private _warned = new Set<string>();
   private _warn(msg: string): void {
-    if (!this.warnings.includes(msg)) this.warnings.push(msg);
+    if (this._warned.size >= MAX_WARNINGS || this._warned.has(msg)) return;
+    this._warned.add(msg);
+    this.warnings.push(msg);
   }
 
   // --- static structure ------------------------------------------------------
@@ -354,6 +406,14 @@ export class LottieMobject extends Group {
     }
 
     for (const def of layers) {
+      if (!def || typeof def !== "object") {
+        this._warn("a layer without data skipped");
+        continue;
+      }
+      if (++this._layers > this._limits.layers) {
+        this._warn(`more than ${this._limits.layers} layers — the rest skipped`);
+        break;
+      }
       const content = new Group();
       content.name = String(def?.nm ?? "layer");
       const inst: LayerInst = { def, content, outer: content };
@@ -419,6 +479,11 @@ export class LottieMobject extends Group {
           wrap.add(mob);
         }
         for (const r of rest) {
+          // Each is drawn on a layer of its own.
+          if (++this._layers > this._limits.layers) {
+            this._warn(`more than ${this._limits.layers} layers and masks — the rest skipped`);
+            break;
+          }
           const mob = makeMaskMob(r.op);
           slots.push({ mob, defs: [r.def] });
           wrap.add(mob);
@@ -434,10 +499,17 @@ export class LottieMobject extends Group {
 
     // Track mattes: a layer with `tt` uses the layer ABOVE it (previous in
     // the array, usually flagged td:1) as its matte.
+    let chain = 0;
     for (let i = 0; i < insts.length; i++) {
       const def = insts[i].def;
       const tt = def.tt;
+      chain = tt ? chain + 1 : 0;
       if (!tt) continue;
+      if (chain > MAX_MATTE_CHAIN) {
+        this._warn(`more than ${MAX_MATTE_CHAIN} track mattes of each other — the rest ignored`);
+        chain = 0;
+        continue;
+      }
       if (i === 0) {
         this._warn(`track matte on topmost layer "${def.nm ?? "?"}" has no matte source`);
         continue;
@@ -473,17 +545,21 @@ export class LottieMobject extends Group {
     const matCache = new Map<LayerInst, Mat2D>();
     const seen = new Set<LayerInst>();
     const localMat = (inst: LayerInst): Mat2D => {
-      const hit = matCache.get(inst);
-      if (hit) return hit;
-      let m = evalTransform(inst.def.ks, frame).m;
-      if (inst.def.parent != null && !seen.has(inst)) {
-        seen.add(inst);
-        const parent = comp.byInd.get(inst.def.parent);
-        if (parent) m = matMul(localMat(parent), m);
-        seen.delete(inst);
+      // Up to a layer that is known, has no parent or is its own ancestor; not by recursion, as the row may be long.
+      const chain: LayerInst[] = [];
+      seen.clear();
+      let at: LayerInst | undefined = inst;
+      for (; at && !matCache.has(at) && !seen.has(at); at = at.def.parent != null ? comp.byInd.get(at.def.parent) : undefined) {
+        seen.add(at);
+        chain.push(at);
       }
-      matCache.set(inst, m);
-      return m;
+      let m = at ? matCache.get(at) ?? evalTransform(at.def.ks, frame).m : undefined;
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const own = evalTransform(chain[i].def.ks, frame).m;
+        m = m ? matMul(m, own) : own;
+        matCache.set(chain[i], m);
+      }
+      return m!;
     };
 
     for (const inst of comp.insts) {
@@ -505,9 +581,12 @@ export class LottieMobject extends Group {
         for (const slot of inst.maskSlots) {
           slot.mob.points = [];
           slot.mob.subpathStarts = [];
+          slot.mob._closed = [];
           let o = 1;
           for (const md of slot.defs) {
+            if (!this._spend(1)) break;
             const path = evalShapePath(md.pt, frame);
+            if (path) this._points += SHAPE_COST + path.v.length * 3;
             if (path) appendLottiePath(slot.mob, path, M);
             if (md.o != null) o = Math.min(o, evalScalar(md.o, frame) / 100);
           }
@@ -521,6 +600,11 @@ export class LottieMobject extends Group {
           const children: Mobject[] = [];
           for (const leaf of leaves) {
             applyMatrixToLeaf(leaf, M);
+            const { later } = leaf;
+            if (later) {
+              leaf.later = undefined;
+              applyMatrixToLeaf(leaf, later);
+            }
             leaf.mob.strokeWidth *= STROKE_PX_PER_WORLD_UNIT;
             leaf.mob.fillOpacity *= opacity;
             leaf.mob.strokeOpacity *= opacity;
@@ -580,6 +664,7 @@ export class LottieMobject extends Group {
       for (const slot of inst.maskSlots) {
         slot.mob.points = [];
         slot.mob.subpathStarts = [];
+        slot.mob._closed = [];
       }
     }
     if (inst.child) {
@@ -594,8 +679,13 @@ export class LottieMobject extends Group {
   /** Build one items list (a layer's `shapes` or a group's `it`) at `frame`.
    *  Returned leaves are in the LOCAL space of this list (the group's own
    *  `tr` is already applied). */
-  private _buildShapeItems(items: any[], frame: number): ShapeLeaf[] {
+  private _buildShapeItems(items: any[], frame: number, depth = 0): ShapeLeaf[] {
     const leaves: ShapeLeaf[] = [];
+    if (!this._spend(1)) return leaves;
+    if (depth > MAX_GROUP_DEPTH) {
+      this._warn(`groups nested deeper than ${MAX_GROUP_DEPTH} levels truncated`);
+      return leaves;
+    }
     const raws: ShapeLeaf[] = [];
     const styles: any[] = [];
     const modifiers: Array<{ item: any; scopeEnd: number }> = [];
@@ -613,16 +703,23 @@ export class LottieMobject extends Group {
       mob.points = [];
       mob.subpathStarts = [];
       appendLottiePath(mob, path);
+      this._points += SHAPE_COST + mob.points.length;
       const leaf: ShapeLeaf = { mob, raw: true, hasFill: false, hasStroke: false };
       raws.push(leaf);
       leaves.push(leaf);
     };
 
     for (const item of items ?? []) {
+      this._points++;
       if (!item || item.hd) continue;
+      // Over the limit no more shapes, but the ones there are get their style.
+      if (this._points >= this._limits.points && !/^(fl|st|gf|gs|tm|rp|tr)$/.test(item.ty)) {
+        this._tooManyPoints();
+        continue;
+      }
       switch (item.ty) {
         case "gr":
-          leaves.push(...this._buildShapeItems(item.it ?? [], frame));
+          for (const leaf of this._buildShapeItems(item.it ?? [], frame, depth + 1)) leaves.push(leaf);
           break;
         case "sh":
           addRaw(evalShapePath(item.ks, frame));
@@ -637,18 +734,21 @@ export class LottieMobject extends Group {
         case "el":
           addRaw(ellipsePath(evalVector(item.p, frame), evalVector(item.s, frame)));
           break;
-        case "sr":
+        case "sr": {
+          const points = evalScalar(item.pt, frame);
+          if (points >= this._limits.starPoints + 1) this._warn(`star or polygon with more than ${this._limits.starPoints} points — the rest skipped`);
           addRaw(polystarPath({
             type: item.sy === 2 ? 2 : 1,
-            points: evalScalar(item.pt, frame),
+            points,
             position: evalVector(item.p, frame),
             rotation: item.r != null ? evalScalar(item.r, frame) : 0,
             outerRadius: item.or != null ? evalScalar(item.or, frame) : 0,
             innerRadius: item.ir != null ? evalScalar(item.ir, frame) : 0,
             outerRoundness: item.os != null ? evalScalar(item.os, frame) : 0,
             innerRoundness: item.is != null ? evalScalar(item.is, frame) : 0,
-          }));
+          }, this._limits.starPoints));
           break;
+        }
         case "fl":
         case "st":
         case "gf":
@@ -676,10 +776,19 @@ export class LottieMobject extends Group {
 
     // Styles: apply to this group's raw paths (first fill / first stroke of
     // the group win per path — AE exports one of each per group).
-    for (const st of styles) this._applyStyle(st, raws, frame);
+    // Once every path has one, the other fills (or strokes) have nothing to do.
+    let filled = false, stroked = false;
+    for (const st of styles) {
+      const isFill = st.ty === "fl" || st.ty === "gf";
+      if (isFill ? filled : stroked) continue;
+      this._applyStyle(st, raws, frame);
+      if (isFill) filled = raws.every((leaf) => leaf.hasFill);
+      else stroked = raws.every((leaf) => leaf.hasStroke);
+    }
 
     // Modifiers, in item order, over the leaves that preceded them.
     for (const { item, scopeEnd } of modifiers) {
+      if (!this._spend(Math.min(scopeEnd, leaves.length))) break;
       const scope = leaves.slice(0, Math.min(scopeEnd, leaves.length));
       if (item.ty === "tm") this._applyTrim(item, scope, frame);
       else this._applyRepeater(item, scope, leaves, frame);
@@ -687,14 +796,39 @@ export class LottieMobject extends Group {
 
     // The group's own transform maps everything into the parent's space.
     if (trItem) {
+      const now = this._count(leaves);
       const { m, opacity } = evalTransform(trItem, frame);
       for (const leaf of leaves) {
-        applyMatrixToLeaf(leaf, m);
+        if (now || leaf.later) applyMatrixToLeaf(leaf, m);
+        else leaf.later = m;
         leaf.mob.fillOpacity *= opacity;
         leaf.mob.strokeOpacity *= opacity;
       }
     }
     return leaves;
+  }
+
+  private _tooManyPoints(): void {
+    this._warn(`more than ${this._limits.points} points in a frame — the rest skipped`);
+  }
+
+  /** Count other work, in points. False when there is too much of it. */
+  private _spend(work: number): boolean {
+    if (this._points >= this._limits.points + this._limits.repeatedPoints) {
+      this._tooManyPoints();
+      return false;
+    }
+    this._points += work;
+    return true;
+  }
+
+  /** Count the points of `leaves` once more, for work on all of them. False when there are too many. */
+  private _count(leaves: ShapeLeaf[]): boolean {
+    let points = this._points;
+    for (const leaf of leaves) points += leaf.mob.points.length;
+    if (points > this._limits.points + this._limits.repeatedPoints) return false;
+    this._points = points;
+    return true;
   }
 
   private _applyStyle(item: any, raws: ShapeLeaf[], frame: number): void {
@@ -732,20 +866,20 @@ export class LottieMobject extends Group {
       }
       case "gf": {
         const stops = parseGradientStops(item.g, frame);
+        this._points += 3 * stops.length;
         const o = item.o != null ? evalScalar(item.o, frame) / 100 : 1;
         const linear = item.t !== 2;
         if (!linear) {
           this._warn("radial gradient fill approximated as flat mid-stop fill");
         }
+        const colors = stops.map((s) => new Color(s.r, s.g, s.b, 1));
         for (const leaf of raws) {
           if (leaf.hasFill) continue;
           leaf.hasFill = true;
           leaf.mob.fillOpacity = Math.min(1, Math.max(0, o));
           if (linear && stops.length > 1) {
             leaf.mob.fillColor = new Color(stops[0].r, stops[0].g, stops[0].b, 1);
-            leaf.mob.gradientColors = stops.map(
-              (s) => new Color(s.r, s.g, s.b, 1),
-            );
+            leaf.mob.gradientColors = colors;
             leaf.gradPts = [
               [...evalVector(item.s, frame)],
               [...evalVector(item.e, frame)],
@@ -760,6 +894,7 @@ export class LottieMobject extends Group {
       case "gs": {
         this._warn("gradient stroke approximated as solid mid-stop stroke");
         const stops = parseGradientStops(item.g, frame);
+        this._points += 3 * stops.length;
         const m = midStop(stops);
         const o = item.o != null ? evalScalar(item.o, frame) / 100 : 1;
         const w = item.w != null ? evalScalar(item.w, frame) : 1;
@@ -782,6 +917,10 @@ export class LottieMobject extends Group {
     const o = item.o != null ? evalScalar(item.o, frame) : 0;
     const [a, b] = trimWindow(s, e, o);
     if (item.m === 2 && scope.length > 1) {
+      if (!this._count(scope)) {
+        this._tooManyPoints();
+        return;
+      }
       // "Individually": the window spans the CONCATENATION of the shapes,
       // distributed by arc length.
       const lengths = scope.map((l) => Math.max(1e-9, l.mob.getArcLength(8)));
@@ -817,7 +956,16 @@ export class LottieMobject extends Group {
     frame: number,
   ): void {
     if (!scope.length) return;
-    const copies = Math.max(0, Math.round(evalScalar(item.c, frame)));
+    const asked = Math.max(0, Math.round(evalScalar(item.c, frame)) || 0);
+    const points = scope.reduce((n, leaf) => n + leaf.mob.points.length + (leaf.mob.gradientColors?.length ?? 0), 0);
+    const made = this._repeated, limits = this._limits;
+    const copies = Math.min(asked, Math.floor((limits.repeatedShapes - made.shapes) / scope.length), Math.floor((limits.repeatedPoints - made.points) / Math.max(1, points)));
+    made.shapes += copies * scope.length;
+    made.points += copies * points;
+    if (copies < asked) {
+      this._warn("repeater with too many copies — the rest skipped");
+      if (copies < 1) return; // what it repeats stays as it is
+    }
     const offset = item.o != null ? evalScalar(item.o, frame) : 0;
     const tr = item.tr ?? {};
     const anchor = tr.a != null ? evalVector(tr.a, frame) : [0, 0];
@@ -852,6 +1000,7 @@ export class LottieMobject extends Group {
           gradPts: src.gradPts
             ? [[...src.gradPts[0]], [...src.gradPts[1]]]
             : undefined,
+          later: src.later,
         };
         applyMatrixToLeaf(leaf, m);
         leaf.mob.fillOpacity *= alpha;
@@ -860,7 +1009,8 @@ export class LottieMobject extends Group {
       }
     }
     leaves.length = 0;
-    leaves.push(...kept, ...out);
+    for (const leaf of kept) leaves.push(leaf);
+    for (const leaf of out) leaves.push(leaf);
   }
 
   // --- text ---------------------------------------------------------------------
@@ -890,6 +1040,11 @@ export class LottieMobject extends Group {
     const fontSize = (Number(doc.s) || 24) * scale;
     const fc = Array.isArray(doc.fc) ? normalizeColor(doc.fc) : [1, 1, 1, 1];
     const text = String(doc.t).replace(/\r/g, "\n");
+    if (this._points + CHARACTER_COST * text.length > this._limits.points + this._limits.repeatedPoints) {
+      this._tooManyPoints();
+      return null;
+    }
+    this._points += CHARACTER_COST * text.length;
     const mob = new Text(text, {
       fontSize,
       color: new Color(fc[0], fc[1], fc[2], 1),

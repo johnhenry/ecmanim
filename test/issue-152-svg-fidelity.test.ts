@@ -181,8 +181,8 @@ test("<style> rules by class, id and tag, in cascade order", () => {
     "#000001", // id over class
     "#222222", // inline style over rules
     "#111111", // !important over inline style
-    "#ff0000", // a selector with a combinator is not used
-    "#000000", // nor one with a pseudo-class
+    "#123456", // a selector with a combinator
+    "#000000", // one with a pseudo-class is not used
   ]);
   assert.equal(shapes(m)[1].strokeWidth, 7);
 });
@@ -281,7 +281,8 @@ test("an explicit fillRule is part of the cache key, of a wait() and of a play()
   const [unset, even, non] = [await hashes(), await hashes("evenodd"), await hashes("nonzero")];
   for (const i of [0, 1]) assert.equal(new Set([unset[i], even[i], non[i]]).size, 3, ["wait", "play"][i]);
   assert.deepEqual(await hashes("evenodd"), even);
-  assert.deepEqual(unset, ["3c659cf3", "f2bbc5a8"], "the keys from before fillRule existed");
+  // Recorded without fillRule; again for #268 and #275, which put more in every key.
+  assert.deepEqual(unset, ["0a19bd09", "e6f32561"], "fillRule is only in the keys that have one");
 });
 
 // --- fidelity: "svg" -------------------------------------------------------------------

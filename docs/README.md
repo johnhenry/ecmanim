@@ -43,11 +43,12 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 |---|---|
 | [Primitives](primitives.md) | Expression drivers, a GSAP-style Timeline, keyframe tracks, timing presets, vector numbers, style presets, stills |
 | [Manim helper methods](manim-helpers.md) | Getters, updater helpers, `GrowArrow`, path functions, matrix, table, Tex, number line, axes and bar chart helpers ported from manim; colour conversions, scene z-order and accessors, 3D camera accessors, `fixInFrame`, `withConfig`, `Code` line-number offsets, `odeSolutionPoints` |
+| [Colours and constants](colors-and-constants.md) | Every named colour with its value, D3 colour scales, colour conversions, directions, spacing and default constants, `QUALITIES` |
 | [Timeline](timeline.md) | Seek to any time, markers, keyframe tracks, JSON timeline readback, media layers |
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |
 | [Geometry figures](geometry-figures.md) | Textbook geometry from a declarative spec |
-| [Explainer icons](icons.md) | `Checkmark`, `Exmark`, `SpeechBubble`, `ThoughtBubble` |
+| [Explainer icons](icons.md) | Marks, speech and thought bubbles, `Lightbulb`, `VideoIcon`, `DieFace`, `Clock` with `ClockPassesTime`, `Speedometer`, `Laptop`, `Dartboard`, `Piano`, and the globe `VectorizedEarth` |
 | [Loading images and SVG files](images-and-svg.md) | `loadImage`, `imageMobject`, `imageFromArray`, `loadSVG`, in Node and in the browser |
 | [Particles](particles.md) | `ParticleSystem` and its presets |
 | [Physics](physics.md) | Analytic fields, waves, rigid bodies |

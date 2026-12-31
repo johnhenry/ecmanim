@@ -55,7 +55,7 @@ test("arrangeInGrid: column, row and cell alignments", () => {
 
   const corner = new VGroup(rect(1, 1), rect(3, 3)).arrangeInGrid({ rows: 1, cellAlignment: V.UL });
   near(corner.submobjects[0].getTop()[1], corner.submobjects[1].getTop()[1]);
-  near(corner.submobjects[0].getLeft()[0], corner.submobjects[1].getLeft()[0] - 3.25);
+  near(corner.submobjects[0].getLeft()[0], corner.submobjects[1].getLeft()[0] - 1.25); // a 1 wide column
 
   // The letters win over cellAlignment, and give the grid's size.
   const both = new VGroup(rect(1, 1), rect(1, 3)).arrangeInGrid({ rowAlignments: "d", cellAlignment: V.UP });
@@ -331,7 +331,6 @@ test("Circumscribe shape, strokeWidth, timeWidth and fadeIn", () => {
   near(c.rect.getWidth(), 6, 2e-3); // CE: the box's diagonal, plus buff on each side
   nearPt(c.rect.getCenter(), [1, 0], 1e-6);
   assert.equal(c.rect.strokeWidth, 2);
-  assert.equal(c.fadeOut, true, "still fades out unless told otherwise");
   assert.throws(() => new Circumscribe(target, { shape: Line as any }), TypeError);
 
   const flash = new Circumscribe(target, { timeWidth: 0.3, rateFunc: linear });

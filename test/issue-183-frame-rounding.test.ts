@@ -1,4 +1,4 @@
-// #183: `frameRounding: "grid"` keeps the video on the scene clock, and
+// #183: `frameRounding: "grid"`, the default, keeps the video on the scene clock, and
 // `fixedStep` makes physics independent of the frame rate.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,20 +51,22 @@ for (const fps of [15, 24, 30, 60]) {
   });
 }
 
-test("the default is segment rounding, with the frame counts it always had", async () => {
-  const { s } = await run(10, undefined, build);
-  assert.equal(s.frameRounding, "segment");
+test('the default is the frame grid; "segment" has the frame counts of 0.20', async () => {
+  const now = await run(10, undefined, build), grid = await run(10, "grid", build);
+  assert.equal(now.s.frameRounding, "grid");
+  assert.deepEqual(now.frames, grid.frames);
+  const { s } = await run(10, "segment", build);
   assert.equal(s.frameCount, 40 * 4 + 40 * (1 + 3 + 1));
   assert.throws(() => new Scene({ frameRounding: "clock" as any }), /frameRounding must be/);
 });
 
 test("the config key frame_rounding sets the default; the scene's own option wins", () => {
-  withConfig({ frame_rounding: "grid" }, () => {
-    assert.equal(new Scene().frameRounding, "grid");
-    assert.equal(new Scene({ frameRounding: "segment" }).frameRounding, "segment");
+  withConfig({ frame_rounding: "segment" }, () => {
+    assert.equal(new Scene().frameRounding, "segment");
+    assert.equal(new Scene({ frameRounding: "grid" }).frameRounding, "grid");
   });
-  withConfig({ frameRounding: "grid" } as any, () => assert.equal(new Scene().frameRounding, "grid"));
-  assert.equal(new Scene().frameRounding, "segment");
+  withConfig({ frameRounding: "segment" } as any, () => assert.equal(new Scene().frameRounding, "segment"));
+  assert.equal(new Scene().frameRounding, "grid");
 });
 
 test("lengths that fit the frame grid give the same frames and cache keys in both modes", async () => {

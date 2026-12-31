@@ -6,9 +6,13 @@
 // finish/getMobjectsToIntroduce/getMobjectsToRemove), so it wraps a leaf
 // Animation, an AnimationGroup, or a built Timeline identically.
 
+import { numberOptions } from "../core/number_arg.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import type { RateFunc } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { activeSwap } from "./hand_over.ts";
+import type { Swap } from "./hand_over.ts";
 
 export interface RepeatConfig extends AnimationConfig {
   /** Number of times the wrapped animation plays. Must be a finite integer >= 1. */
@@ -25,16 +29,19 @@ interface CycleWindow {
   reversed: boolean;
 }
 
-// NOTE: a Repeat's own `rateFunc`/easing config is NOT used to drive playback
+// NOTE: a `rateFunc` in the constructor's config is NOT used to drive playback
 // -- interpolate() dispatches directly to the wrapped animation's own timing
 // per cycle, to avoid double-easing confusion (the wrapped animation already
-// has its own rateFunc).
+// has its own rateFunc). One set later, by setRateFunc(), scene.play() or a
+// Timeline's defaults, eases all cycles as a whole, as in an AnimationGroup (#325).
 export class Repeat extends Animation {
   animation: any;
   count: number;
   yoyo: boolean;
   repeatDelay: number;
   private cycles: CycleWindow[];
+  /** Set by setRateFunc(). Declared only: a Repeat without it has no such field. */
+  declare private easesWhole?: boolean;
 
   constructor(animation: any, config: RepeatConfig) {
     if (!Number.isFinite(config.count) || config.count < 1) {
@@ -43,6 +50,7 @@ export class Repeat extends Animation {
         `playback belongs in a Studio live-preview loop, not the renderable-clip contract.`,
       );
     }
+    numberOptions("Repeat", config, "repeatDelay");
     const cycleRunTime = animation.runTime;
     const repeatDelay = config.repeatDelay ?? 0;
     const totalRunTime = config.count * cycleRunTime + (config.count - 1) * repeatDelay;
@@ -66,6 +74,19 @@ export class Repeat extends Animation {
     }
   }
 
+  /** @internal */
+  _enterScene(scene: any, again = false): void { this.animation._enterScene?.(scene, again); }
+  /** @internal What ends when this ends (hand_over.ts): nothing when it is played backwards at the end. */
+  get _inner(): any { return this._endsAtStart() ? undefined : this.animation; }
+  /** @internal Played backwards at the end, a matching transform leaves its source. */
+  get _swap(): Swap | undefined {
+    const swap = activeSwap(this.animation);
+    return swap?.own ? { source: swap.source, target: swap.source, own: true } : undefined;
+  }
+  private _endsAtStart(): boolean { return !!this.cycles?.at(-1)?.reversed; }
+  /** @internal */
+  _rewind(): void { if (this.animation._rewind) this.animation._rewind(); else this.animation.interpolate(0); }
+
   begin(): this {
     this.started = true;
     this.animation.begin();
@@ -87,7 +108,8 @@ export class Repeat extends Animation {
   }
 
   interpolate(alpha: number): void {
-    const t = Math.max(0, Math.min(1, alpha));
+    let t = Math.max(0, Math.min(1, alpha));
+    if (this.easesWhole) t = Math.max(0, Math.min(1, this.rateFunc(t)));
     const win = this.windowAt(t);
     const span = win.end - win.start || 1e-9;
     let local = Math.max(0, Math.min(1, (t - win.start) / span));
@@ -110,6 +132,11 @@ export class Repeat extends Animation {
 
   getMobjectsToIntroduce(): Mobject[] {
     return this.animation.getMobjectsToIntroduce();
+  }
+
+  setRateFunc(rateFunc: RateFunc | string): this {
+    this.easesWhole = true;
+    return super.setRateFunc(rateFunc);
   }
 
   getMobjectsToRemove(): Mobject[] {

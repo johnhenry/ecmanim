@@ -103,6 +103,8 @@ function paintOf(m: any): Paint {
   if (m._isText && !m.chars?.submobjects?.length) {
     return { fill: op > 0 && (m.fillOpacity ?? 1) > 0, stroke: false, strokeWidth: 0, cap: "butt", join: "miter", bgStrokeWidth: 0 };
   }
+  // A cloud has no fill or stroke of its own: it draws a disc around each point.
+  if (m._isDotCloud) return { fill: op > 0 && m.points.length > 0 && m.getRadius() > 0, stroke: false, strokeWidth: 0, cap: "butt", join: "miter", bgStrokeWidth: 0 };
   const fill = op > 0 && (m.fillOpacity ?? 0) > 0 && (m.points?.length ?? 0) > 0;
   const sw = m.strokeWidth ?? 0;
   const stroke = op > 0 && (m.strokeOpacity ?? 0) > 0 && sw > 0 && (m.points?.length ?? 0) > 0;
@@ -207,6 +209,13 @@ function memberInk(m: any, w: Walk): Extents {
   const ex = new Extents();
   if (m._isImage) {
     for (const p of imageInkQuad(m, w)) ex.add(p[0], p[1]);
+  } else if (m._isDotCloud) {
+    m.points.forEach((p: number[], i: number) => {
+      const r = m.radiusAt(i);
+      ex.add(p[0] - r, p[1] - r);
+      ex.add(p[0] + r, p[1] + r);
+    });
+    if (m.glowFactor > 0) w.approx.add("glowing dots: ink goes to the rim of the glow, which fades to nothing there");
   } else if (typeof m.getSubpaths === "function" && !m._isText) {
     for (const sp of m.getSubpaths()) addSubpathExtents(sp, ex);
     if ((m.strokeEnd ?? 1) < 1 || (m.strokeStart ?? 0) > 0) {
@@ -226,6 +235,13 @@ function sampleMemberPoints(m: any, w: Walk | null): number[][] {
   const pts: number[][] = [];
   if (m._isImage) {
     return w ? imageInkQuad(m, w) : (m.points ?? []);
+  }
+  if (m._isDotCloud) {
+    m.points.forEach(([x, y, z]: number[], i: number) => {
+      const r = m.radiusAt(i);
+      pts.push([x - r, y, z], [x + r, y, z], [x, y - r, z], [x, y + r, z]);
+    });
+    return pts;
   }
   if (typeof m.getSubpaths === "function" && !m._isText) {
     for (const sp of m.getSubpaths()) {
@@ -380,6 +396,18 @@ function projectBounds(w: Walk, camera: CameraLike, clip: Rect | null): Projecte
   for (const pm of w.painted) {
     const conv = pm.fixed ? base.with({ fixedInFrame: true }) : base;
     const pad = pm.strokePx + pm.effPx;
+    // A dot is a disc on the screen from wherever the camera looks, which the four samples around it are not.
+    if (pm.mob._isDotCloud && !pm.fixed && !clip) {
+      for (const p of pm.mob.points) {
+        const c = conv.worldToFrame(p);
+        if (!c.ok) { bad++; firstBad ??= c.reason; }
+      }
+      for (const { x, y, r } of pm.mob._projectDots(camera)) {
+        inkPts.push({ x: x - r, y: y - r }, { x: x + r, y: y + r });
+        paintedPts.push({ x: x - r - pad, y: y - r - pad }, { x: x + r + pad, y: y + r + pad });
+      }
+      continue;
+    }
     for (const p of pm.samples) {
       // Clip by clamping into the clip rectangle: exact for rectangular content, a bound for curves.
       const cx = clip ? Math.min(clip.x + clip.width, Math.max(clip.x, p[0])) : p[0];
@@ -490,7 +518,8 @@ export function measureAnchors(mob: Mobject, opts: AnchorOptions = {}): AnchorRe
     seen.add(m);
     if ((m.points?.length ?? 0) > 0 && typeof m.getSubpaths === "function" && !m._isImage && !m._isText) pathMembers.push(m);
   }
-  const firstPt = pathMembers.length ? pathMembers[0].points[0] : null;
+  // A DoubleArrow's first path is its shaft, which starts at the base of the start tip.
+  const firstPt = pathMembers.length ? (pathMembers[0].tipStart ? pathMembers[0].getStart() : pathMembers[0].points[0]) : null;
   const lastMember = pathMembers.length ? pathMembers[pathMembers.length - 1] : null;
   const lastPt = lastMember ? lastMember.points[lastMember.points.length - 1] : null;
   if (firstPt && lastPt) {

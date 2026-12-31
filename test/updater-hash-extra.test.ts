@@ -1,18 +1,6 @@
-// addUpdater(fn, {hashExtra}) — an opt-in cache-safety escape hatch (see
-// Mobject.ts's JSDoc on addUpdater for the full rationale): a fixed-step
-// simulation's updater closure can capture tunable state (a boids flock's
-// perceptionRadius, a spring's damping) that changes what a wait() holds on
-// without changing anything the partial-movie cache's fingerprint otherwise
-// sees (position/paint/opacity of the mobject itself). Without hashExtra,
-// tuning such a parameter mid-iteration can silently replay a stale cached
-// segment (found porting the p5.js campaign's boids/soft-body demos).
-//
-// Mechanism: hashExtra is attached as a property on the updater function
-// itself (mirroring how Animation's own _hashExtra() lives directly on the
-// animation instance), read back by Scene's _mobjectFingerprint() — which
-// backs BOTH _sceneContentFingerprint() (every wait()) and
-// _untouchedMobjectsFingerprint() (play()'s fix for unanimated siblings,
-// see test/hash-invalidation.test.ts) — so one mechanism covers both paths.
+// addUpdater(fn, { hashExtra }): what an updater reads besides the mobjects on
+// screen, as text for the partial-movie cache key. Without it the segments the
+// updater runs in are drawn every time (test/issue-275-cached-frames.test.ts).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

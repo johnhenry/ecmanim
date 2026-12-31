@@ -17,7 +17,8 @@ import type { MobjectConfig } from "../Mobject.ts";
 import { VMobject, VGroup } from "../VMobject.ts";
 import { Color } from "../../core/color.ts";
 import * as V from "../../core/math/vector.ts";
-import { getDefaultFont, getRegisteredFont } from "../vectorized_text.ts";
+import { fontList, getDefaultFont, getRegisteredFont } from "../vectorized_text.ts";
+import { warnOnce } from "../../core/warn_once.ts";
 import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.ts";
 import type { ColorLike } from "../../core/types.ts";
 import type { CopyOptions } from "../Mobject.ts";
@@ -26,6 +27,8 @@ import type { CopyOptions } from "../Mobject.ts";
 export interface TextConfig extends MobjectConfig {
   fontSize?: number;
   font?: any;
+  /** `Text` only: warn once when `font` is a name that was not given to `registerFont`. Default false. */
+  warnMissingFont?: boolean;
   weight?: string;
   slant?: string;
   align?: string;
@@ -300,6 +303,11 @@ export class Text extends VGroup {
     if (this._isText) this._rasterFontSize = size;
   }
 
+  /** The font names that `font` can take: those given to `registerFont`. Fonts of the system are not listed. */
+  static fontList(): string[] {
+    return fontList();
+  }
+
   /** The string this text was built from (manim's `text` / `get_text()`). */
   getText(): string {
     return this.text;
@@ -326,9 +334,12 @@ export class Text extends VGroup {
 
     // A string `font` that names a registered family (registerFont, #137) uses
     // that font's outlines; any other string keeps the default font, as before.
-    const font = config.font && typeof config.font !== "string"
-      ? config.font
-      : (typeof config.font === "string" ? getRegisteredFont(config.font) : undefined) ?? getDefaultFont();
+    const named = typeof config.font === "string" ? getRegisteredFont(config.font) : undefined;
+    const font = config.font && typeof config.font !== "string" ? config.font : named ?? getDefaultFont();
+    if (config.warnMissingFont && typeof config.font === "string" && !named) {
+      const known = fontList();
+      warnOnce(`font ${config.font.trim().toLowerCase()}`, `Text: the font ${JSON.stringify(config.font)} is not registered, so ${font ? "the default font is used" : "the canvas looks for it"}. Registered: ${known.length ? known.join(", ") : "none"}. See registerFont().`);
+    }
 
     if (config.width != null) {
       // Real glyph-advance measurement when a vector font is available (so

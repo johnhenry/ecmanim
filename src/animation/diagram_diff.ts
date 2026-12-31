@@ -32,6 +32,7 @@
 import type { AnimationConfig } from "./Animation.ts";
 import { FadeIn, FadeOut, Animation } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import type { Swap } from "./hand_over.ts";
 import { buildMatchingFromKeyed } from "./transform_matching.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
@@ -91,6 +92,11 @@ export class DiagramDiff extends AnimationGroup {
     this.matchedIds = partition.matched;
     this.addedIds = partition.added;
     this.removedIds = partition.removed;
+  }
+
+  /** @internal What it does to the scene at its end, in a group too (hand_over.ts). */
+  get _swap(): Swap {
+    return { source: this._oldDiagram, target: this.introduced, restore: true };
   }
 
   /** matchTex's cleanup contract: the old diagram, the loose FadeIn wrappers

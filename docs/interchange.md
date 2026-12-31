@@ -48,6 +48,22 @@ is negated on export/import.
 - Round-tripping is supported for what's in scope: `loadLottie(vmobjectToLottieJSON(m))`
   reproduces the geometry.
 
+An animated Lottie file is drawn up to a limit of layers, points and repeated
+shapes, so that a file that asks for too much does not stop the program. What
+is over a limit is left out, with a note in `warnings`. The limits are an option:
+
+```js
+const anim = loadLottie(json, { limits: { layers: 20_000, repeatedShapes: 50_000 } });
+```
+
+| `limits` | default | |
+| --- | --- | --- |
+| `layers` | 10,000 | layers, those of a precomp counted wherever it is used |
+| `starPoints` | 10,000 | points of a star or polygon |
+| `points` | 2,000,000 | points of the shapes of one frame, before the repeaters; small shapes, masks, gradient stops, text, trims and group transforms count too |
+| `repeatedShapes` | 20,000 | shapes that the repeaters make in one frame |
+| `repeatedPoints` | 2,000,000 | points in these shapes |
+
 ## Watermark
 
 ```js
@@ -56,6 +72,13 @@ await render(MyScene, { watermark: { text: "@channel", position: "bottom-right",
 // or an image logo: { image: "logo.png", position: "top-left", opacity: 0.9 }
 // or standalone: import { applyWatermark } from "@johnhenry/ecmanim/node"; await applyWatermark("v.mp4", {...});
 ```
+
+`render()` keeps the alpha of a video with a transparent background. For a `.mov`
+or `.webm` of your own, pass it: `applyWatermark("v.mov", {...}, { transparent: true })`.
+
+The text is drawn as it is written, except for `%{pts}` (the time in seconds), `%{n}`, `%{localtime}`, `%{gmtime}`
+and `%{pict_type}` of ffmpeg's [text expansion](https://ffmpeg.org/ffmpeg-filters.html#Text-expansion).
+`opacity`, `fontSize` and `margin` must be numbers.
 
 Positions: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`.
 

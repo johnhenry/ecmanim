@@ -13,6 +13,7 @@
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import { TransformMatchingTex } from "../animation/transform_matching.ts";
+import { sceneOf } from "../animation/composition.ts";
 import { Color, WHITE } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.ts";
@@ -1178,7 +1179,10 @@ export function matchTex(
   // glyphs piled up -- the cleanup gotcha diffTo()'s doc comment warns
   // about, now handled inside the wrapper.
   const introduced = animation.getMobjectsToIntroduce();
-  (animation as any).getMobjectsToRemove = () => [...introduced, old];
+  // hashExtra: both are in the cache key already, as fields of the animation.
+  // In a scene the matching transform swaps them by itself, also as part of a group.
+  const remove = animation.getMobjectsToRemove;
+  (animation as any).getMobjectsToRemove = Object.assign(() => (sceneOf(animation) ? remove.call(animation) : [...introduced, old]), { hashExtra: () => "swap" });
   (animation as any).introduced = target;
   return { animation, target };
 }
