@@ -54,7 +54,7 @@ function parseArgs(argv: string[]) {
     const a = argv[i];
     if (a === "--") { args._.push(...argv.slice(i + 1)); break; }
     if (a.startsWith("--")) {
-      const key = a.slice(2);
+      const key = TWO_WORDS.get(a.slice(2).replaceAll("-", "_")) ?? a.slice(2);
       const next = argv[i + 1];
       // Value-taking long flags: anything whose next token isn't another flag.
       if (next !== undefined && !next.startsWith("-") && !BOOL_LONG.has(key)) {
@@ -94,8 +94,14 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
-  "dry_run", "open", "wait", "watch", "timeline", "sources", "draft",
+  "dry_run", "force", "open", "wait", "watch", "timeline", "sources", "draft",
 ]);
+
+// The long flags of two words. Both spellings work: --dry_run and --dry-run.
+const TWO_WORDS = new Map([
+  "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "max_files_cached",
+  "media_dir", "save_last_frame", "save_sections", "write_all", "zero_pad",
+].map((key) => [key.replace("-", "_"), key]));
 
 // ---------------------------------------------------------------------------
 // help text
@@ -110,7 +116,7 @@ Usage:
   ecmanim submit <scene> [--coordinator <url>] [options]
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
   ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
-  ecmanim cfg [show | export [dir]] [--write]
+  ecmanim cfg [show | export [dir] [--force]] [--write]
   ecmanim cache <list|clear> [dir]
   ecmanim init [file]
   ecmanim plugins
@@ -185,7 +191,8 @@ Inspect (layout checks without rendering):
                              Exit status: 0 clean, 1 problems, 2 could not run
 
 Subcommands:
-  cfg          Print the resolved default config (--write to save manim.config.json, export [dir] to save it in dir)
+  cfg          Print the resolved default config (--write to save manim.config.json, export [dir] to save it in dir,
+               where --force replaces a file that is there)
   cache list [dir]   List the files of the partial cache in an output directory, the least recently used first
   cache clear [dir]  Delete them (default directory: media, or output_dir of the config file given with -c)
   init [file]  Scaffold a starter scene file (default: scene.js)
@@ -237,7 +244,7 @@ function parseFromUpto(s: string): { from: number | null; upto: number | null } 
 async function cmdCfg(args: any) {
   const [, action = "show", dir, ...more] = args._;
   if ((action !== "show" && action !== "export") || more.length || (action === "show" && dir !== undefined)) {
-    console.error("Usage: ecmanim cfg [show | export [dir]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
+    console.error("Usage: ecmanim cfg [show | export [dir] [--force]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
     process.exit(1);
   }
   const cfg = await import(nodePath("../src/_config.ts"));
@@ -249,8 +256,17 @@ async function cmdCfg(args: any) {
   });
   if (args.write || action === "export") {
     const out = resolve(dir ?? ".", "manim.config.json");
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, JSON.stringify(resolved, null, 2));
+    // `cfg --write` replaces the file, as it always did.
+    const keep = action === "export" && !args.force;
+    try {
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, JSON.stringify(resolved, null, 2), { flag: keep ? "wx" : "w" });
+    } catch (e: any) {
+      console.error(keep && e.code === "EEXIST" && existsSync(out)
+        ? `cfg export: ${out} is there already; give --force to replace it`
+        : `cfg: cannot write ${out}: ${e.message}`);
+      process.exit(1);
+    }
     console.log(`Wrote ${out}`);
   } else {
     console.log(cfg.configToJSON(resolved));
@@ -617,6 +633,7 @@ async function cmdInspect(): Promise<number> {
 async function openFile(path: string): Promise<void> {
   const { spawn } = await import("node:child_process");
   const program = process.env.ECMANIM_OPENER ?? ({ darwin: "open", win32: "explorer.exe" } as Record<string, string>)[process.platform] ?? "xdg-open";
+  if (!program.trim()) { console.error(`note: could not open ${path}: ECMANIM_OPENER is empty`); return; }
   const child = spawn(program, [resolve(path)], { stdio: "ignore", detached: true });
   child.unref();
   await new Promise<void>((done) => {
@@ -701,6 +718,7 @@ async function cmdRender(args: any) {
     });
     if (ownOutput === undefined) outputDir = args.media_dir ?? configured.output_dir;
     dryRun = !!args.dry_run || configured.dry_run;
+    if (args.zero_pad === undefined && !dryRun && !filled.saveLastFrame && ["png", "png-sequence", "svg"].includes(filled.format)) void configured.zero_pad;
     renderer = args.renderer ?? configured.renderer;
     // Always one of the two, also without a config file: a scene's own size and
     // frame rate (calculateMetadata) do not apply on the command line.

@@ -109,21 +109,43 @@ export function putIn(scene: any, mobjects: Mobject[]): void {
   for (const m of mobjects) goneFrom(scene).delete(m);
 }
 
-/** Put `next` wherever `old` is: in the scene, and in every group there. In the scene when `old` is nowhere. */
-export function exchange(scene: any, old: Mobject, next: Mobject): void {
+/**
+ * Put `next` wherever `old` is: in the scene, and in every group there. In the scene when `old` is nowhere.
+ * When `old` is part of a group, `next` leaves the places that it had on screen, else it would be drawn twice (#497).
+ * Returns what puts it there again, for after the exchange back.
+ */
+export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
   let found = false;
+  const took = new Set<Mobject>(); // the groups where `next` has the place of `old` now
+  const places: Array<{ group: Mobject; at: number }> = [], topAt = scene.mobjects.indexOf(next);
   const own = new Set([...old.getFamily(), ...next.getFamily()]);
   for (const group of new Set<Mobject>(scene.mobjects.flatMap((m: Mobject) => m.getFamily()))) {
-    if (own.has(group) || !group.submobjects.includes(old)) continue;
-    const parts = group.submobjects.filter((m) => m !== old || !group.submobjects.includes(next));
-    group.submobjects = parts.map((m) => (m === old ? next : m));
+    if (own.has(group)) continue;
+    const at = group.submobjects.indexOf(next), here = group.submobjects.includes(old);
+    // Not when `next` holds `old` (then its place is the only one), and not for the same mobject.
+    const leaves = at >= 0 && old !== next && !next.getFamily().includes(old);
+    if (leaves) places.push({ group, at });
+    if (!here) continue;
+    // Both in one group: `next` moves to the place of `old`, or stays when it holds it.
+    group.submobjects = at < 0 || old === next ? group.submobjects.map((m) => (m === old ? next : m))
+      : leaves ? group.submobjects.filter((m) => m !== next).map((m) => (m === old ? next : m))
+      : group.submobjects.filter((m) => m !== old);
     found = true;
+    took.add(group);
   }
   goneFrom(scene).add(old);
   goneFrom(scene).delete(next);
   const top = scene.mobjects.includes(old);
   if (top) scene.remove(old);
   if (top || !found) scene.add(next);
+  else if (topAt >= 0 && old !== next && !next.getFamily().includes(old)) scene.remove(next); // it is in the group now
+  if (!found) places.length = 0;
+  for (const { group } of places) if (!took.has(group)) group.submobjects = group.submobjects.filter((m) => m !== next);
+  const again = (list: Mobject[], at: number) => (list.includes(next) ? list : [...list.slice(0, at), next, ...list.slice(at)]);
+  return () => {
+    for (const { group, at } of places) group.submobjects = again(group.submobjects, at);
+    if (topAt >= 0) scene.mobjects = again(scene.mobjects, topAt);
+  };
 }
 
 /** Whether `m` is in the scene only as part of a group. */
@@ -166,7 +188,8 @@ export class Turn {
   private out: Mobject[] = [];
   /** Of those, the ones that were in the scene itself and not put there by this. */
   private taken: Mobject[] = [];
-  private swapped = false;
+  /** After a swap: puts the target where it was on screen before. */
+  private swapped: (() => void) | null = null;
 
   constructor(anim: any, scene: any) {
     this.anim = anim;
@@ -195,9 +218,8 @@ export class Turn {
       this.take(loose, coming);
       // It came in by itself; in a group it is there already, and the target takes that place alone.
       if (coming.includes(swap.source)) scene.remove(swap.source);
-      exchange(scene, swap.source, swap.target);
+      this.swapped = exchange(scene, swap.source, swap.target);
       if (swap.restore) putBack(this.looks);
-      this.swapped = true;
       this.out = [swap.source, ...loose];
       return;
     }
@@ -214,7 +236,7 @@ export class Turn {
   /** Everything as before it began. */
   undo(over: boolean): void {
     const { anim, scene } = this, swap = activeSwap(anim);
-    if (over && this.swapped) exchange(scene, swap!.target, swap!.source);
+    if (over && this.swapped) { exchange(scene, swap!.target, swap!.source); this.swapped(); }
     if (over) putIn(scene, this.taken);
     if (anim._rewind) anim._rewind();
     else { anim.interpolate(0); anim.finished = false; }
