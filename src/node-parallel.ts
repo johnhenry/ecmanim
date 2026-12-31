@@ -33,7 +33,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.ts";
 import { inSceneRun } from "./core/noise.ts";
-import { config as manimConfig } from "./_config.ts";
+import { config as manimConfig, renderConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
 import { sceneExport } from "./scene/orchestrate.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
@@ -342,6 +342,13 @@ export async function renderParallel(
   sceneExportName: string,
   options: RenderParallelOptions = {},
 ): Promise<RenderParallelResult> {
+  if (options.dryRun ?? renderConfig().dry_run) {
+    // Nothing is written, so there is nothing for workers to hand over.
+    const { workers: _workers, outPath, ...rest } = options;
+    const { render } = await import("./node.ts");
+    const drawn = await render(await loadSceneTarget(sceneModulePath, sceneExportName), { ...rest, output: outPath, dryRun: true });
+    return { outPath: drawn.output, segments: 0, workers: 1, reused: 0, sounds: drawn.sounds };
+  }
   if (!(options.disableCaching ?? manimConfig.disable_caching)) return renderSegments(sceneModulePath, sceneExportName, options);
   // The workers hand their segments over as files, so without the cache they
   // need another place for them (#329).
