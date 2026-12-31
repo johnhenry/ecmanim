@@ -1129,7 +1129,7 @@ instead, since that is what you index with.
 ## Braces
 
 `Brace` draws Manim CE's brace: a filled outline with thick shoulders and thin
-ends. `glyph: "stroke"` draws the curly line of constant width it was up to 0.20.
+ends. `glyph: "stroke"` draws the curly line of constant width it was up to 0.28.
 
 ```js
 import { Brace, BraceLabel, ArcBrace, LineBrace, Square, Arc, Line, UP } from "@johnhenry/ecmanim";
