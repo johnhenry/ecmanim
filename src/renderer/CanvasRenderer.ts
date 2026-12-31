@@ -5,6 +5,7 @@
 import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
+import { highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
@@ -501,9 +502,11 @@ export class CanvasRenderer {
     const overlay: any[] = [];
     const fixed: any[] = [];
     // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const about = highlightPlaces(mobjects);
     const draw = (m: any, fixedInFrame: boolean, label: any) => {
-      const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = label ?? (m._fixedOrientation ? m : null);
+      const place = about?.get(m);
+      const fif = fixedInFrame || !!m._fixedInFrame || !!place?.frame;
+      const fo = label ?? place?.label ?? (m._fixedOrientation ? m : null);
       // Mesh3D (src/mobject/mesh3d.ts) is the GPU-only tier -- its own
       // `points` is just a cheap bounding-box proxy, not real face geometry,
       // so rasterizing it here would draw a wrong box shape. There is

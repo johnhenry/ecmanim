@@ -8,6 +8,7 @@ import { Animation, endAlpha } from "./Animation.ts";
 import { forEachCopied } from "./copied_points.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
+import { fixWith, isFixedWith } from "../renderer/fixed_with.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import * as rf from "./rate_functions.ts";
@@ -68,6 +69,13 @@ function billboardLocalPoints(localPoints: number[][], center: number[], right: 
  *  for a target that's a genuine, still-3D world-space point). */
 function usesCameraBillboard(config: ExtraConfig, fixedInFrame: boolean, fixedOrientation: boolean): boolean {
   return !fixedInFrame && !fixedOrientation && !!config.camera && typeof config.camera.projectionDepth === "function";
+}
+
+/** Place a highlight on the screen as its target is, also when that is a part of something fixed.
+ *  Not when the config says otherwise, or when the highlight is turned to the camera by itself. */
+function fixAsTarget(highlight: any, target: any, config: ExtraConfig, fixedInFrame: boolean, fixedOrientation: boolean): void {
+  if (config.fixedInFrame != null || config.fixedOrientation != null || usesCameraBillboard(config, fixedInFrame, fixedOrientation)) return;
+  fixWith(highlight, target);
 }
 
 // Config accepted by the extra animations. All class-specific fields are
@@ -139,7 +147,7 @@ interface ExtraConfig extends AnimationConfig {
 function highlightFingerprint(mobject: any, opacities?: Array<{ fill: number; stroke: number; op: number }>): string {
   return JSON.stringify([
     mobject.getFamily().map((m: any) => [
-      m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation,
+      m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation, isFixedWith(m),
     ]),
     opacities ?? null, // the full ones, when begin() has already hidden the mobject
   ]);
@@ -536,6 +544,7 @@ export class Flash extends Animation {
     const fixedOrientation = config.fixedOrientation ?? !!sourceMobject?._fixedOrientation;
     if (fixedInFrame) lines.getFamily().forEach((m: any) => { m._fixedInFrame = true; });
     if (fixedOrientation) lines.getFamily().forEach((m: any) => { m._fixedOrientation = true; });
+    if (sourceMobject) fixAsTarget(lines, sourceMobject, config, fixedInFrame, fixedOrientation);
 
     super(lines, { ...config, introducer: true, remover: true });
     this.point = center;
@@ -707,6 +716,7 @@ export class Circumscribe extends Animation {
     const fixedOrientation = config.fixedOrientation ?? !!(target as any)._fixedOrientation;
     (rect as any)._fixedInFrame = fixedInFrame;
     (rect as any)._fixedOrientation = fixedOrientation;
+    fixAsTarget(rect, target, config, fixedInFrame, fixedOrientation);
 
     super(rect, {
       // CE eases each half of the faded versions by itself (see interpolateMobject).
@@ -820,6 +830,7 @@ export class FocusOn extends Animation {
     const fixedOrientation = config.fixedOrientation ?? !!(sourceMobject as any)?._fixedOrientation;
     (circle as any)._fixedInFrame = fixedInFrame;
     (circle as any)._fixedOrientation = fixedOrientation;
+    if (sourceMobject) fixAsTarget(circle, sourceMobject, config, fixedInFrame, fixedOrientation);
 
     super(circle, {
       rateFunc: config.rateFunc ?? rf.smooth,

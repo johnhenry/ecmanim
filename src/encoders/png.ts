@@ -4,11 +4,11 @@
 
 import { zlibSync } from "fflate";
 import { crc32Update } from "./crc32.ts";
+import { checkDims, checkFrame, type RgbaBytes } from "./frame.ts";
+
+export { checkDims, checkFrame, type RgbaBytes };
 
 export const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-
-/** Accepted pixel buffers: RGBA bytes, row-major, top-left origin. */
-export type RgbaBytes = Uint8Array | Uint8ClampedArray;
 
 export function ascii(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
@@ -49,19 +49,6 @@ export function compressRgba(rgba: RgbaBytes, width: number, height: number, lev
     raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
   }
   return zlibSync(raw, { level: level as any });
-}
-
-export function checkFrame(rgba: RgbaBytes, width: number, height: number): void {
-  const want = width * height * 4;
-  if (rgba.length !== want) {
-    throw new Error(`addFrame(): expected ${want} bytes (${width}x${height} RGBA), got ${rgba.length}`);
-  }
-}
-
-export function checkDims(width: number, height: number): void {
-  for (const [k, v] of [["width", width], ["height", height]] as const) {
-    if (!Number.isInteger(v) || v < 1 || v > 0x7fffffff) throw new Error(`${k} must be a positive integer, got ${v}`);
-  }
 }
 
 export function concat(parts: Uint8Array[]): Uint8Array {

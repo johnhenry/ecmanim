@@ -6,6 +6,10 @@ import { ThreeDCamera, ThreeDScene } from "../src/scene/three_d.ts";
 import { CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { Square } from "../src/mobject/geometry.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
+import { Circumscribe, Flash, FocusOn } from "../src/animation/extra.ts";
+import { FlashAround } from "../src/animation/indication_extra.ts";
+import { isFixedWith } from "../src/renderer/fixed_with.ts";
+import { YELLOW } from "../src/core/color.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
 
 const W = 160, H = 90;
@@ -90,4 +94,47 @@ test("a group with a fixed orientation keeps its shape, and its centre is where 
   assert.ok(Math.abs(red[0] + 0.5 - x - (own[0] - c[0]) * unit) < 1 && Math.abs(red[1] + 0.5 - y + (own[1] - c[1]) * unit) < 1, `${red} at ${x} ${y}`);
   // In a group that is not fixed, the label is still the outermost one with the flag.
   assert.ok(same(data, await render(new VGroup(viaScene))));
+});
+
+/** The box of the yellow pixels, also of faint ones: the lines are thinner than a pixel here. */
+function yellow(data: Uint8ClampedArray): { x: number; y: number; width: number } {
+  let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let i = 0; i < W * H; i++) {
+    if (!(data[4 * i] > 15 && data[4 * i + 1] > 15 && data[4 * i + 2] < 0.7 * data[4 * i])) continue;
+    x0 = Math.min(x0, i % W); x1 = Math.max(x1, i % W); y0 = Math.min(y0, Math.floor(i / W)); y1 = Math.max(y1, Math.floor(i / W));
+  }
+  assert.ok(x1 > x0, "something yellow is there");
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, width: x1 - x0 };
+}
+
+test("a highlight about a part of a fixed label is about it, not beside it (#496)", async (t) => {
+  if (!(await loadNapiCanvas())) return t.skip("@napi-rs/canvas unavailable");
+  const unit = W / new ThreeDCamera().frameWidth;
+  const flags: Array<(label: any) => void> = [
+    (label) => { new ThreeDScene().addFixedOrientationMobjects(label); },
+    (label) => { label.fixOrientation(); },
+    (label) => { label._fixedInFrame = true; }, // on the group only
+  ];
+  for (const flag of flags) {
+    for (const make of [
+      (part: any) => new Circumscribe(part, { fadeIn: true }),
+      (part: any) => new Flash(part, { color: YELLOW, numLines: 4 }),
+      (part: any) => new FocusOn(part, { color: YELLOW, fillOpacity: 1, startRadius: 1 }),
+      (part: any) => new FlashAround(part, { timeWidth: 3 }),
+    ]) {
+      const label = formula().shift([1, -1, 0.5]), part = label.submobjects[1];
+      flag(label);
+      const anim: any = make(part);
+      anim.begin();
+      anim.interpolate(0.5);
+      const alone = middle(await render(label), 1), box = yellow(await render(label, anim.mobject));
+      assert.ok(Math.abs(box.x - alone[0]) <= 1.5 && Math.abs(box.y - alone[1]) <= 1.5, `${anim.constructor.name}: ${box.x} ${box.y}, not ${alone}`);
+      if (anim instanceof Circumscribe) assert.ok(Math.abs(box.width - (0.6 + 0.2) * unit) < 3, `not turned with the camera: ${box.width}`);
+    }
+  }
+  // What the caller says counts, and about something that is not fixed nothing changes.
+  const label = formula().fixOrientation();
+  assert.equal(isFixedWith((new Circumscribe(label.submobjects[1], { fixedOrientation: false }) as any).mobject), false);
+  const loose = formula(), rect = (new Circumscribe(loose.submobjects[1]) as any).mobject;
+  assert.ok(same(await render(loose, rect), await render(loose, rect.copy())));
 });

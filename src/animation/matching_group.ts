@@ -8,6 +8,8 @@ import type { Mobject } from "../mobject/Mobject.ts";
 
 // Kept beside the animations, as their fields are part of the cache key.
 const looks = new WeakMap<object, Array<[Mobject, Look]>>();
+/** Puts the target where it was on screen before. */
+const places = new WeakMap<object, () => void>();
 
 /**
  * A group of animations that turns the parts of `source` into those of
@@ -53,7 +55,7 @@ export class MatchingGroup extends AnimationGroup {
     if (scene && this._source !== this._target) {
       const loose = this._loose();
       takeOut(scene, loose.filter((m) => m !== this._source));
-      exchange(scene, this._source, this._target);
+      places.set(this, exchange(scene, this._source, this._target));
     }
     return this;
   }
@@ -79,6 +81,7 @@ export class MatchingGroup extends AnimationGroup {
       scene?.remove(...this._loose().filter((m) => m !== this._source));
     } else if (scene && this._source !== this._target) {
       exchange(scene, this._target, this._source);
+      places.get(this)?.();
     }
     this.finished = false;
   }
