@@ -146,7 +146,7 @@ Render options:
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
-  -c, --config <file>        Load a manim.config.{js,json}
+  -c, --config <file>        Load a manim.config.{js,json}, or a manim.cfg of Manim CE
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
       --workers <n>          Render segments across N worker threads (renderParallel)
@@ -642,6 +642,26 @@ async function openFile(path: string): Promise<void> {
   });
 }
 
+/** Which of several scenes to render: asked for in a terminal, as Manim does, and the first one elsewhere. */
+async function pickScenes(names: string[], file: string): Promise<string[]> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.error(`note: ${file} has ${names.length} scenes (${names.join(", ")}); rendering ${names[0]}. Name another one, or give -a for all.`);
+    return names.slice(0, 1);
+  }
+  const { createInterface } = await import("node:readline/promises");
+  const { parseChoice } = await import(nodePath("../src/core/scene_choice.ts"));
+  const ask = createInterface({ input: process.stdin, output: process.stdout });
+  let done = false;
+  // Ctrl+C and the end of the input stop the command.
+  ask.on("close", () => { if (!done) process.exit(130); });
+  console.log(names.map((name, i) => `${i + 1}: ${name}`).join("\n"));
+  for (;;) {
+    const choice = parseChoice(await ask.question("Scenes to render, by number or name, with commas between (* for all): "), names);
+    if (choice.length) { done = true; ask.close(); return choice; }
+    console.log("There is no such scene.");
+  }
+}
+
 async function cmdRender(args: any) {
   const file = args._[1];
   if (!file || !existsSync(resolve(file))) {
@@ -677,9 +697,8 @@ async function cmdRender(args: any) {
     // The name is for the output file; the workers load the export by its own (#330).
     targets.push({ name: sceneName ?? "default", target: mod.default, exportName: "default" });
   } else {
-    for (const [k, v] of Object.entries(mod)) {
-      if (isScene(v)) { targets.push({ name: k, target: v }); break; }
-    }
+    const names = Object.keys(mod).filter((k) => isScene(mod[k]));
+    for (const name of names.length > 1 && !sceneName ? await pickScenes(names, file) : names.slice(0, 1)) targets.push({ name, target: mod[name] });
   }
 
   // A name that nothing has is not an error here, but the video shows another scene than the one asked for.
@@ -699,7 +718,7 @@ async function cmdRender(args: any) {
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
   const { renderConfig } = await import(nodePath("../src/_config.ts"));
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
-  const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
+  let ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   for (const key of ["media_dir", "zero_pad"]) {
     if (args[key] === true) { console.error(`render: --${key} needs a value`); process.exit(1); }
@@ -716,6 +735,7 @@ async function cmdRender(args: any) {
       fromAnimationNumber: range?.from,
       uptoAnimationNumber: range?.upto,
     });
+    if (ownOutput === undefined && targets.length === 1 && !args.media_dir) ownOutput = configured.output_file;
     if (ownOutput === undefined) outputDir = args.media_dir ?? configured.output_dir;
     dryRun = !!args.dry_run || configured.dry_run;
     if (args.zero_pad === undefined && !dryRun && !filled.saveLastFrame && ["png", "png-sequence", "svg"].includes(filled.format)) void configured.zero_pad;
