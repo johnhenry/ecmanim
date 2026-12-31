@@ -66,7 +66,7 @@ test("the tag-based overload throws a clear error when _domainSamples is absent"
 test("reprojectCurve(curve, targetSystem) reads the _domainSamples tag stamped by Axes.plot()", () => {
   const ax = new Axes({ xRange: [-2, 2, 1], yRange: [-2, 2, 1] });
   const pp = new PolarPlane({ size: 6, radiusMax: 3, radiusStep: 1 });
-  const curve = ax.plot((x) => x, { xRange: [-1, 1, 0.5] });
+  const curve = ax.plot((x) => x, { xRange: [-1, 1, 0.5], useSmoothing: false });
   const domainSamples = (curve as any)._domainSamples;
   assert.ok(Array.isArray(domainSamples) && domainSamples.length > 0);
 

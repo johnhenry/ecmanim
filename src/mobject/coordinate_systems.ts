@@ -638,12 +638,11 @@ export class Axes extends VGroup {
       this.yAxis.numbers = undefined as any;
     }
 
-    // manim parity: Axes centers ITSELF on screen after construction (its
-    // data origin is wherever the ranges put it). Asymmetric ranges like
-    // xRange [0, 5] used to hang off-screen up-right because the data origin
-    // sat at the world origin. coordsToPoint reads live axis geometry, so
-    // the mapping follows the shift.
-    this.center();
+    // manim parity: the middle of the two ranges is at the center of the
+    // screen, wherever the data origin is then. Labels, tips and ticks do not
+    // count. coordsToPoint reads live axis geometry, so the mapping follows.
+    const middle = ({ axisLine }: NumberLine) => V.midpoint(axisLine.getStart(), axisLine.getEnd());
+    this.shift([-middle(this.xAxis)[0], -middle(this.yAxis)[1], 0]);
 
     if (this.yAxis.includeNumbers && !this.yAxis.numbers) {
       this.yAxis._addNumbers();
@@ -723,6 +722,7 @@ export class Axes extends VGroup {
       return this.coordsToPoint(x, y);
     }, { strokeColor: color, fillOpacity: 0, ...rest, color, tRange: [start, stop, step] });
     building = false;
+    if (stop < start) graph.points = [];
     (graph as any).underlyingFunction = fn;
     // manim parity: plots carry their domain bounds (FollowingGraphCamera
     // does `axes.i2gp(graph.t_min, graph)`).
@@ -1345,11 +1345,13 @@ export class Axes extends VGroup {
       const t = vA === vB ? 0.5 : vA / (vA - vB);
       return this.coordsToPoint(xA + (xB - xA) * t, yA + (yB - yA) * t);
     };
+    // One value for each corner, so that the cells around it agree on its side of the curve.
+    const xs = Array.from({ length: n + 1 }, (_, i) => xa + i * dx), ys = Array.from({ length: n + 1 }, (_, j) => ya + j * dy);
+    const values = xs.map((x) => ys.map((y) => fn(x, y)));
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
-        const x0 = xa + i * dx, x1 = x0 + dx;
-        const y0 = ya + j * dy, y1 = y0 + dy;
-        const v00 = fn(x0, y0), v10 = fn(x1, y0), v11 = fn(x1, y1), v01 = fn(x0, y1);
+        const x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1];
+        const v00 = values[i][j], v10 = values[i + 1][j], v11 = values[i + 1][j + 1], v01 = values[i][j + 1];
         const edges: number[][] = [];
         if ((v00 > 0) !== (v10 > 0)) edges.push(interp(x0, y0, v00, x1, y0, v10));
         if ((v10 > 0) !== (v11 > 0)) edges.push(interp(x1, y0, v10, x1, y1, v11));
@@ -1361,7 +1363,8 @@ export class Axes extends VGroup {
       }
     }
     const { n: _n, useSmoothing = false, ...style } = opts;
-    return joinSegments(new VMobject({ strokeColor: color, fillOpacity: 0, ...style, color }), segments, useSmoothing);
+    const real = segments.filter(([a, b]) => V.distance(a, b) > 1e-6); // a curve through a corner makes some without a length
+    return joinSegments(new VMobject({ strokeColor: color, fillOpacity: 0, ...style, color }), real, useSmoothing);
   }
 
   plotLineGraph(
