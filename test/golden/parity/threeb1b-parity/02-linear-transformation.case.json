@@ -1,7 +1,7 @@
 {
   "source": {
     "file": "examples/threeb1b-parity/02-linear-transformation.ts",
-    "sha256": "829a885716d5593ba5ba099604272095b05f309046d403f8865412524f0ea3c9"
+    "sha256": "62f7260fccdfc82e561f6eb52f18a710d7f2e35f9e274f021a0e40c38ecf517c"
   },
   "golden": {
     "sha256": "79da48a7fd9df83cf902d1efbeac0020113ed38ad1e4231aaa22672c7c94a43a",
