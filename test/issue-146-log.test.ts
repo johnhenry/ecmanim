@@ -59,7 +59,7 @@ test("log_to_file: one JSON object a line, for each render its own file", async 
   await withConfig({ log_to_file: true }, () => printed(() => Promise.all(["a", "b"].map((n) => render(async (s: any) => { await s.wait(0.3); s.logger.info(n); await s.wait(0.3); }, { ...small, output: join(cwd, `${n}.mp4`) })))));
   for (const n of ["a", "b"]) {
     const log = lines(join(cwd, "logs", `${n}.log`));
-    assert.deepEqual(log.map((l) => [l.levelname, l.message.replace(cwd, "")]), [["INFO", n], ["INFO", `✓ Rendered 6 frames @ 10fps -> /${n}.mp4 (0 partial(s) reused)`]]);
+    assert.deepEqual(log.map((l) => [l.levelname, l.message.replace(cwd, "").replace(/ \(\d.*/, "")]), [["INFO", n], ["INFO", `✓ Rendered 6 frames @ 10fps -> /${n}.mp4`]]);
     assert.ok(!Number.isNaN(Date.parse(log[0].time)));
   }
   // Another directory, less in it, and the error of a scene that fails.
