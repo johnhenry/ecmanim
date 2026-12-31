@@ -10,6 +10,7 @@ import {
   scale,
   cross,
   normalize,
+  dot,
   rotationMatrix,
   matrixVectorProduct,
   PI,
@@ -39,7 +40,12 @@ export function straightPath(): PathFunc {
     }), "straight");
 }
 
-/** Move each point along a circular arc of `arcAngle` radians about `axis`. */
+/**
+ * Move each point along a circular arc of `arcAngle` radians about `axis`.
+ * When start and end are not at the same height along the axis, the point moves
+ * evenly from one height to the other, like on a screw. (Manim CE leaves the
+ * height as it is, and jumps at the end.)
+ */
 export function pathAlongArc(arcAngle: number, axis: number[] = [0, 0, 1]): PathFunc {
   if (Math.abs(arcAngle) < STRAIGHT_PATH_THRESHOLD) return straightPath();
   const unitAxis = normalize(axis);
@@ -59,7 +65,10 @@ export function pathAlongArc(arcAngle: number, axis: number[] = [0, 0, 1]): Path
       }
       // np.dot(start - center, rot.T)  ==  rot @ (start - center)
       const rotated = matrixVectorProduct(rot, sub(s, center));
-      return add(center, rotated) as Vec3;
+      const point = add(center, rotated) as Vec3;
+      // The rotation does not move the point along the axis.
+      const height = dot(vect, unitAxis);
+      return height === 0 ? point : add(point, scale(unitAxis, alpha * height)) as Vec3;
     });
   }, "arc", arcAngle, unitAxis);
 }

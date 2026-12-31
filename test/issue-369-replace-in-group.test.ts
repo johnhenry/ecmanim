@@ -2,6 +2,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { AnimationGroup, Circle, Code, ReplacementTransform, Scene, Square, Succession, ThreeDScene, VGroup } from "../src/node.ts";
+import { exchange } from "../src/animation/hand_over.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
 
 before(async () => { await loadVectorFont(); });
@@ -89,4 +90,41 @@ test("directly in the scene nothing changes: the source is on screen, and the ta
   empty.frameHandler = (async () => { first ??= [...empty.mobjects]; }) as any;
   await empty.play(new ReplacementTransform(c, d));
   assert.ok(first.length === 1 && first[0] === c && empty.mobjects.length === 1 && empty.mobjects[0] === d);
+});
+
+test("a target that is on screen already leaves its old place, and has it again when the animation is played back (#497)", async () => {
+  const cases: Array<[string, (s: any) => any]> = [
+    ["by itself", (s) => { s.scene.mobjects = [s.b, ...s.scene.mobjects]; return null; }],
+    ["in another group", (s) => { const g = new VGroup(new Square(), s.b, new Square()); s.scene.add(g); return g; }],
+    ["in the same group", (s) => { s.box.add(s.b); return null; }],
+  ];
+  const wraps: Array<(x: any) => any> = [(x) => x, (x) => new AnimationGroup([x]), (x) => new Succession([x])];
+  for (const [name, put] of cases) for (const wrap of wraps) {
+    const s = setting(), group = put(s);
+    await s.scene.play(wrap(new ReplacementTransform(s.a, s.b)));
+    assert.deepEqual(drawn(s.scene, [s.a, s.b]), [0, 1], name);
+    assert.ok(s.box.submobjects.length === 2 && s.box.submobjects[0] === (s.b as any) && s.box.submobjects[1] === s.other, name);
+    if (group) assert.equal(group.submobjects.length, 2);
+  }
+  for (const [name, put] of cases) {
+    const s = setting();
+    put(s);
+    const tree = () => s.scene.mobjects.map((m: any) => m.getFamily()), before = tree();
+    const back = exchange(s.scene, s.a, s.b);
+    exchange(s.scene, s.b, s.a);
+    back();
+    const after = tree();
+    assert.ok(before.length === after.length && before.every((f: any, i: number) => f.length === after[i].length && f.every((m: any, j: number) => m === after[i][j])), name);
+  }
+});
+
+test("a target that holds the source, and one in another group when the source is not in a group, stay where they are (#497)", () => {
+  const scene = new Scene({ fps: 10 }), a = new Square(), b = new VGroup(a, new Square()), top = new VGroup(b);
+  scene.add(top);
+  exchange(scene, a, b);
+  assert.ok(top.submobjects.length === 1 && top.submobjects[0] === b);
+  const c = new Square(), d = new Circle(), g = new VGroup(d), other = new Scene({ fps: 10 });
+  other.add(c, g);
+  exchange(other, c, d);
+  assert.ok(g.submobjects.length === 1 && other.mobjects.length === 2);
 });

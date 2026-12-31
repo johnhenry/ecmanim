@@ -13,20 +13,11 @@ import { codeFromUrl } from "./mobject/text/code_file.ts";
 import type { Code, CodeConfig } from "./mobject/text/code.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.ts";
+import type { GifEncoder } from "./encoders/gif.ts";
 
-// GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
-// them here does NOT run any browser-only code — the module graph loads fine in
-// Node (used by some tests that import this file). gifenc ships as CJS whose
-// named exports Node's ESM loader cannot statically detect, so we import the
-// gifenc / mp4-muxer are imported LAZILY (only when recordGif/recordMp4 run) so
-// that importing this module — and the unbundled browser demos — never needs a
-// bare "gifenc"/"mp4-muxer" specifier to resolve. Loaded on first use.
-async function loadGifenc(): Promise<any> {
-  const pkg: any = await import("gifenc");
-  // Browser ESM exposes named exports on the namespace; Node CJS puts them on
-  // `default`. Prefer whichever actually carries GIFEncoder.
-  return pkg.GIFEncoder ? pkg : (pkg.default ?? pkg);
-}
+// mp4-muxer is imported lazily (only when recordMp4 runs), and so are the encoders
+// of ./encoders/ with their packages, so that importing this module, and the
+// unbundled browser demos, never needs a bare specifier to resolve.
 async function loadMp4Muxer(): Promise<any> {
   return await import("mp4-muxer");
 }
@@ -308,32 +299,18 @@ export async function recordGif(sceneOrConstruct: any, options: BrowserOptions =
   if (typeof document === "undefined" && !options.canvas) {
     throw new Error("recordGif() is browser-only: needs a document or options.canvas");
   }
-  const { GIFEncoder, quantize, applyPalette } = await loadGifenc();
-  if (typeof GIFEncoder !== "function") {
-    throw new Error("recordGif() requires the 'gifenc' package (GIFEncoder/quantize/applyPalette unavailable)");
-  }
-
-  const maxColors = Math.max(2, Math.min(256, options.maxColors ?? 256));
-  const gif = GIFEncoder();
-  let delay = 100; // ms per frame, set once fps is known
-
-  const { fps, frames } = await driveFrames(sceneOrConstruct, options, (ctx, canvas, frame) => {
-    if (frame === 0) delay = Math.round(1000 / (options.fps ?? 30));
+  const { GifEncoder: Encoder } = await import("./encoders/gif.ts");
+  let gif: GifEncoder | undefined;
+  const { frames } = await driveFrames(sceneOrConstruct, options, async (ctx, canvas) => {
     const { width, height } = canvas;
-    const data = ctx.getImageData(0, 0, width, height).data;
-    // Per-frame palette so colors track the animation faithfully.
-    const palette = quantize(data, maxColors);
-    const index = applyPalette(data, palette);
-    gif.writeFrame(index, width, height, { palette, delay });
+    gif ??= await Encoder.create({ width, height, maxColors: options.maxColors, defaultDelayMs: Math.round(1000 / (options.fps ?? 30)) });
+    // A palette per frame, so that colours follow the animation. A pixel below 50 % alpha is clear (#498).
+    gif.addFrame(ctx.getImageData(0, 0, width, height).data);
   });
-  delay = Math.round(1000 / fps);
-  if (frames === 0) {
+  if (frames === 0 || !gif) {
     throw new Error("recordGif() produced no frames");
   }
-
-  gif.finish();
-  const bytes = gif.bytes() as Uint8Array;
-  return new Blob([bytes as any], { type: "image/gif" });
+  return new Blob([gif.finish() as any], { type: "image/gif" });
 }
 
 // Convenience: trigger a browser download of a recorded GIF.
