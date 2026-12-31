@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, RasterText, VectorDecimalNumber,
-  Scene, Circle, Transform, ChangeDecimalToValue, Color, RED, ValueTracker, VGroup,
+  Scene, Circle, Text, Transform, ChangeDecimalToValue, Color, RED, ValueTracker, VGroup,
   FadeIn, FadeOut, Create, Write, DrawBorderThenFill, GrowFromCenter, SpinInFromNothing, Indicate, Wiggle, ApplyWave, Blink, measureText,
 } from "../src/index.ts";
 import { VMobject } from "../src/mobject/VMobject.ts";
@@ -182,6 +182,19 @@ test("DecimalNumber and Integer are glyph outlines, centred where they are creat
     assert.equal(g.opacity, 0.5);
     assert.equal(g.zIndex, 4);
     assert.equal(g.fillColor.toHex(), Color.parse(RED).toHex());
+  }
+});
+
+test("the digits have the size of canvas text, 1 / 1.4 of that of Text", () => {
+  for (const fontSize of [0.7, 0.35]) {
+    const digit = new DecimalNumber(8, { ...integer, fontSize }).getHeight();
+    near(digit * 1.4, new VectorDecimalNumber(8, { ...integer, fontSize }).getHeight(), 1e-9);
+    near(digit * 1.4, new Text("8", { fontSize }).getHeight(), 1e-6);
+    const n: any = new DecimalNumber(8, { ...integer, fontSize });
+    n.setValue(888);
+    near(n.getHeight(), digit, 1e-9);
+    n.fontSize = fontSize * 2;
+    near(n.getHeight(), digit * 2, 1e-9);
   }
 });
 
