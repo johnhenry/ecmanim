@@ -60,11 +60,19 @@ export interface Change<K extends Kind = Kind> { kind: K; key: object; before: F
 export class Rest {
   /** Whether a part was ever out. When not, there is nothing to look for. */
   any = false;
-  /** What the scene draws. */
-  list: readonly any[] = [];
   private readonly facts: { [K in Kind]: WeakMap<object, Facts[K]> } = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
   private readonly parts = new WeakSet<object>();
   private notes: Array<WeakRef<Note>> = [];
+  // Weak: a shape that lost a part holds on to this, and would keep everything else that was in the scene (#554).
+  private readonly scene: WeakRef<{ mobjects: readonly any[] }>;
+
+  constructor(scene: { mobjects: readonly any[] }) { this.scene = new WeakRef(scene); }
+
+  /** What the scene draws. Nothing once the scene is gone. */
+  get list(): readonly any[] { return this.scene.deref()?.mobjects ?? []; }
+
+  /** Whether the scene is gone. */
+  get gone(): boolean { return !this.scene.deref(); }
 
   get<K extends Kind>(kind: K, key: object): Facts[K] | undefined { return this.facts[kind].get(key); }
 
@@ -93,8 +101,12 @@ export class Rest {
     this.set("hidden", shape, new Set([...out ?? [], part]));
     this.any = true;
     this.parts.add(part);
-    if (!hiders.has(shape)) hiders.set(shape, new Set());
-    hiders.get(shape)!.add(this);
+    const all = hiders.get(shape);
+    if (!all) hiders.set(shape, new Set([this]));
+    else if (!all.has(this)) {
+      for (const rest of all) if (rest.gone) all.delete(rest);
+      all.add(this);
+    }
   }
 
   show(shape: object, part: any): void {
@@ -130,7 +142,7 @@ const hiders = new WeakMap<object, Set<Rest>>();
 let current: Rest | null = null;
 
 /** Say that `list` is what a scene draws, with what it hides. */
-export function belongsTo(list: readonly any[], rest: Rest): void { listed.set(list, rest); rest.list = list; }
+export function belongsTo(list: readonly any[], rest: Rest): void { listed.set(list, rest); }
 
 /** Called when `part` was added to `shape` and was not in it: it is not out of it any more. */
 export function joined(shape: object, part: object): void {
