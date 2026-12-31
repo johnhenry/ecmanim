@@ -538,6 +538,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`play()` adds what it animates, in a `Succession` at its turn.** A mobject that is not in the scene
   comes in when `play()` begins, as in CE. In a `Succession` it comes in when its own animation begins,
   as with separate `play()` calls; CE adds all of them at the start.
+- **`scene.remove()` also takes out the members of a group, and a part out of its group.** The rest of the
+  group stays in its place, as in CE, also after a `FadeOut` of a part. Unlike CE, a shape with an outline of
+  its own stays when something that was added to it is removed, and a group that is added again is whole.
 - **Arrow tips are flat in the XY plane.** `Arrow` and `DoubleArrow` match CE's `buff`, tip sizes and
   shafts that stop at the tip's base, but an `Arrow` that leaves the XY plane keeps its shaft running to
   the tip's point (use `Arrow3D` there). `CurvedArrow` shafts also still run to the point.
