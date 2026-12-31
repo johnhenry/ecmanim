@@ -102,6 +102,7 @@ the scene, give `-a`, or add `< /dev/null`.
 ### Options
 
 A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
+`--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|

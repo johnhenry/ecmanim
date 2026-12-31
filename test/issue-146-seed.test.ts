@@ -109,6 +109,8 @@ test("--seed: two renders draw the same frames, also colours chosen while the fi
   const seven = frames("a", "--seed", "7");
   assert.equal(frames("b", "--seed", "7"), seven);
   assert.notEqual(frames("c", "--seed", "8"), seven);
+  assert.equal(frames("e", "--seed=7"), seven);
+  assert.equal(frames("n", "--seed", "-3"), frames("m", "--seed=-3"));
   for (const bad of ["many", "1.5"]) {
     const r = run("--seed", bad);
     assert.equal(r.status, 1);
