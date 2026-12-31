@@ -118,7 +118,7 @@ A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 |  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |
 |  | `--save_sections` | — | off | Also write per-section videos + a JSON index |
 |  | `--timeline` | — | off | Also write `<output>.timeline.json`, validated against the timeline schema ([timeline.md](timeline.md)); with `-n` it covers the rendered range |
-| `-c` | `--config` | file | — | Load a `manim.config.{js,json}` before rendering |
+| `-c` | `--config` | file | — | Load a `manim.config.{js,json}`, or a `manim.cfg` of Manim CE, before rendering |
 |  | `--bg` | color | `#000000` | Background color |
 |  | `--renderer` | r | `canvas` | `canvas` (default) \| `webgl` (browser-only; note printed) |
 |  | `--encoder` | enc | `ffmpeg` | `ffmpeg` \| `js`. `js` encodes gif/apng/zip without ffmpeg; errors with mp4/webm/mov/png |
@@ -352,9 +352,20 @@ explicitly.
   "save_sections": false,       // alias: saveSections
   "dry_run": false,             // alias: dryRun; draw every frame, write nothing
   "zero_pad": 6,                // alias: zeroPad; digits in the names of a png or svg sequence
+  "output_file": null,          // alias: outputFile; what -o says, for the command line
+  "background_opacity": 1,      // alias: backgroundOpacity; below 1 is like "transparent", with this much background
   "renderer": "canvas"          // canvas | webgl
 }
 ```
+
+A file whose name ends in `.cfg` is read as a `manim.cfg` of Manim CE, so a
+Manim project can keep its own: `ecmanim render scene.js -c manim.cfg`. Of its
+`[CLI]` section these are used: `quality`, `pixel_width`, `pixel_height`,
+`frame_rate`, `format`, `background_color`, `background_opacity`, `transparent`,
+`media_dir` (as `output_dir`; the videos go straight into it), `output_file`,
+`save_last_frame`, `save_sections`, `from_animation_number`,
+`upto_animation_number`, `disable_caching`, `max_files_cached`, `zero_pad` and
+`dry_run`. A warning names the others. A key without a value is not set.
 
 An option given on the command line, or to `render()` and `renderParallel()`,
 wins over the config file. Two settings would replace a format you ask for, so
