@@ -2,6 +2,8 @@
 // it must be relative, free of `..`, and its REAL location (symlinks resolved) must be inside the root.
 // Node-only. Imports nothing from the MCP SDK, so it loads without the optional peers.
 import { realpathSync, statSync, lstatSync, mkdirSync, openSync, fstatSync, readSync, closeSync, constants } from "node:fs";
+import { rm } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { resolve, sep, relative, join, dirname, basename } from "node:path";
 
 /** A refused path or root. The message is safe to show to an agent: it never contains an absolute path. */
@@ -65,40 +67,56 @@ export function ensureOutputDir(root: string, name: string): string {
     st = lstatSync(dir);
   } catch {
     mkdirSync(dir);
-    return realpathSync(dir);
+    st = lstatSync(dir);
   }
   if (st.isSymbolicLink() || !st.isDirectory()) throw new ConfinementError(`${name} exists in the project but is not a plain directory; remove or rename it`);
-  return realpathSync(dir);
+  if (realpathSync(dir) !== dir) throw new ConfinementError(`${name} is not directly in the project`);
+  return dir;
+}
+
+/** @internal For the tests: how the file is opened. */
+export interface OpenOptions {
+  /** The flag that refuses a link in open(). Windows has none; there it is 0. */
+  noFollow?: number;
+  open?: (path: string, flags: number) => number;
 }
 
 /**
- * Read a file the server itself just wrote into `dir` (a real, already-verified directory), refusing anything that is
- * not a regular, singly-linked file directly inside it. Only the PARENT of `file` is resolved; the final name is opened
- * as given with O_NOFOLLOW, so a symlink swapped in after the write is refused rather than followed. The type, link
- * count and size are taken from the open descriptor, so the checks and the read are on the same inode. Never reads
- * more than `maxBytes`. Non-blocking open, so a FIFO swapped in cannot hang the server.
+ * Read `path`, a real path, and refuse anything that is not a plain file there. With O_NOFOLLOW open() itself refuses
+ * a link. Windows has no such flag, so the file that was opened is compared with what lies at the path: it must not be
+ * a link or junction before and after, be the same file, and its real path must be the path itself. This way a link
+ * that is swapped in between is seen on every system. Type, link count and size are taken from the open descriptor.
  */
-export function readRegularFileCapped(dir: string, file: string, maxBytes: number): Buffer {
-  let parent: string;
-  try {
-    parent = realpathSync(dirname(file));
-  } catch {
-    throw new ConfinementError("the output file is not available");
-  }
-  const name = basename(file);
-  if (parent !== dir || name === "" || name === "." || name === "..") throw new ConfinementError("the output file is not directly inside the output directory");
+function readPlainFile(path: string, maxBytes: number, what: string, singleLink: boolean, o: OpenOptions = {}): Buffer {
+  const noFollow = o.noFollow ?? constants.O_NOFOLLOW ?? 0;
+  const changed = (): never => { throw new ConfinementError(`${what} could not be opened as a plain file`); };
+  const look = () => {
+    try {
+      const st = lstatSync(path, { bigint: true });
+      return st.isSymbolicLink() ? changed() : st;
+    } catch {
+      return changed();
+    }
+  };
+  look();
   let fd: number;
   try {
-    fd = openSync(join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = (o.open ?? openSync)(path, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK ?? 0));
   } catch {
-    throw new ConfinementError("the output file could not be opened as a plain file");
+    return changed();
   }
   try {
-    const st = fstatSync(fd);
-    if (!st.isFile()) throw new ConfinementError("the output is not a regular file");
-    if (st.nlink !== 1) throw new ConfinementError("the output file has other hard links");
-    if (st.size > maxBytes) throw new ConfinementError(`the output is larger than ${maxBytes} bytes`);
-    const buf = Buffer.alloc(st.size);
+    const st = fstatSync(fd, { bigint: true });
+    if (!st.isFile()) throw new ConfinementError(`${what} is not a regular file`);
+    const at = look();
+    // Some versions of Node give 32 and some 64 bits of the volume's number on Windows, so only the low ones count.
+    if (at.ino !== st.ino || BigInt.asUintN(32, at.dev) !== BigInt.asUintN(32, st.dev)) changed();
+    let real = "";
+    try { real = realpathSync(path); } catch { changed(); }
+    if (real !== path) changed();
+    if (singleLink && st.nlink !== 1n) throw new ConfinementError(`${what} has other hard links`);
+    if (st.size > BigInt(maxBytes)) throw new ConfinementError(`${what} is larger than ${maxBytes} bytes`);
+    const buf = Buffer.alloc(Number(st.size));
     let off = 0;
     while (off < buf.length) {
       const n = readSync(fd, buf, off, buf.length - off, off);
@@ -109,6 +127,63 @@ export function readRegularFileCapped(dir: string, file: string, maxBytes: numbe
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * Read a file the server itself just wrote into `dir` (a real, already-verified directory), refusing anything that is
+ * not a regular, singly-linked file directly inside it. Only the PARENT of `file` is resolved; the final name is opened
+ * as given, and a link in its place is refused rather than followed. Never reads more than `maxBytes`. Non-blocking
+ * open, so a FIFO swapped in cannot hang the server.
+ */
+export function readRegularFileCapped(dir: string, file: string, maxBytes: number, open?: OpenOptions): Buffer {
+  let parent: string;
+  try {
+    parent = realpathSync(dirname(file));
+  } catch {
+    throw new ConfinementError("the output file is not available");
+  }
+  const name = basename(file);
+  if (parent !== dir || name === "" || name === "." || name === "..") throw new ConfinementError("the output file is not directly inside the output directory");
+  return readPlainFile(join(dir, name), maxBytes, "the output file", true, open);
+}
+
+/** Read a file of the project that an agent named. A link inside the project is fine; one that is swapped in after the check is not. */
+export function readInRoot(root: string, rel: unknown, maxBytes: number, open?: OpenOptions): Buffer {
+  return readPlainFile(resolveInRoot(root, rel, { kind: "file" }), maxBytes, "the file", false, open);
+}
+
+/** True while `dir`, a real directory, is still in its place, and not a link or junction to another one. */
+export function isStillDir(dir: string): boolean {
+  try {
+    const st = lstatSync(dir);
+    return !st.isSymbolicLink() && st.isDirectory() && realpathSync(dir) === dir;
+  } catch {
+    return false;
+  }
+}
+
+/** Delete files, and folders with what is in them. A file that is still in use, as Windows has it, is tried again for `ms`; what stays is left. Never throws. */
+export async function removeQuietly(paths: string[], ms = 3000): Promise<void> {
+  const end = Date.now() + ms;
+  for (let left = paths; ;) {
+    const failed: string[] = [];
+    for (const p of left) await rm(p, { force: true, recursive: true }).catch(() => { failed.push(p); });
+    if (!failed.length || Date.now() >= end) return;
+    left = failed;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+/** `text` with a name in place of each folder, also where it is written as a file URL, as in a stack trace, or in JSON. */
+export function hideFolders(text: string, folders: Array<[dir: string, name: string]>, windows = process.platform === "win32"): string {
+  for (const [dir, name] of folders) {
+    const plain = dir.replace(/[\\/]+$/, "");
+    if (plain.length < 2) continue;
+    const forms = [pathToFileURL(plain, { windows }).href, JSON.stringify(plain).slice(1, -1), plain, ...(windows ? [plain.replaceAll("\\", "/")] : [])];
+    const any = forms.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    text = text.replace(new RegExp(any, windows ? "gi" : "g"), () => name);
+  }
+  return text;
 }
 
 /** True when `b` is structurally a PNG: signature, an IHDR first chunk with 1..maxW x 1..maxH dimensions, and a closing IEND. */

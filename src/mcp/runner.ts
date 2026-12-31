@@ -1,7 +1,8 @@
 // Runs the ecmanim CLI in a child process with a fixed argv, a scrubbed environment, a hard timeout and capped output.
 // This is the ONLY place the MCP server executes scene code, and it never forwards agent-supplied argv: callers build
 // the argv from validated fields. Node-only; imports nothing from the MCP SDK.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Environment variables a scene process may inherit. Everything else (tokens, API keys, coordinator URL) is dropped. */
@@ -31,14 +32,24 @@ export function renderChildEntry(): string {
   return fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./render-child.ts" : "./render-child.js", import.meta.url));
 }
 
-/** Process groups of scene runs that are still going. They are killed when the server exits, so a client that
+/** Scene runs (on POSIX their process groups) that are still going. They are killed when the server exits, so a client that
  *  disconnects mid-run cannot leave a runaway scene behind (the per-run timeout dies with the server). */
 const live = new Set<number>();
 let hooked = false;
-function killAllLive(): void {
-  for (const pgid of live) {
-    try { process.kill(-pgid, "SIGKILL"); } catch { /* already gone */ }
+const WINDOWS = process.platform === "win32";
+/** Kill a scene process and everything it started. */
+function killTree(pid: number): void {
+  if (!WINDOWS) {
+    try { process.kill(-pid, "SIGKILL"); } catch { /* already gone */ }
+    return;
   }
+  // Windows has no process groups. The full path, because a bare name is looked up in the current folder first.
+  const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+  spawnSync(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 10_000 });
+  try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+}
+function killAllLive(): void {
+  for (const pid of live) killTree(pid);
   live.clear();
 }
 function hookExit(): void {
@@ -81,7 +92,11 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
       cwd: opts.cwd,
       env: childEnv(opts.env),
       stdio: ["ignore", "pipe", "pipe"],
-      detached: true, // own process group, so the timeout can kill ffmpeg and any other grandchild too
+      // POSIX: its own process group, so the timeout can kill ffmpeg and any other grandchild too. Not on Windows:
+      // there Node ends the children it did not detach when it ends itself, even when it is killed, and so on down
+      // to ffmpeg. A detached one would live on.
+      detached: !WINDOWS,
+      windowsHide: true,
     });
     hookExit();
     if (child.pid !== undefined) live.add(child.pid);
@@ -98,14 +113,21 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
       err = Buffer.concat([err, d]);
       if (err.length > maxErr) err = err.subarray(err.length - maxErr);
     });
-    const killGroup = (): void => {
-      try { process.kill(-child.pid!, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* already gone */ } }
+    let ended = false;
+    const kill = (): void => {
+      // On Windows the number of a process that has ended can be the one of another program by now.
+      if (child.pid !== undefined && !(WINDOWS && ended)) killTree(child.pid);
     };
-    const timer = setTimeout(() => { timedOut = true; killGroup(); }, opts.timeoutMs);
+    // Something the scene started and that is out of reach can hold the pipes open. Do not wait for it.
+    const letGo = (): void => { child.stdout!.destroy(); child.stderr!.destroy(); };
+    let grace: NodeJS.Timeout | undefined;
+    const timer = setTimeout(() => { timedOut = true; kill(); grace = setTimeout(letGo, 2000); }, opts.timeoutMs);
+    child.on("exit", () => { ended = true; });
     child.on("error", (e) => { clearTimeout(timer); if (child.pid !== undefined) live.delete(child.pid); reject(e); });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      killGroup();
+      clearTimeout(grace);
+      kill();
       if (child.pid !== undefined) live.delete(child.pid); // anything the scene left running in the group goes with it
       resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: err.toString("utf8") });
     });

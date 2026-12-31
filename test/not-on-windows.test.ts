@@ -9,5 +9,5 @@ test("not-on-windows.json has files that exist, each once, and no more than it h
   assert.deepEqual(files.filter((f) => !existsSync(new URL(f, import.meta.url))), []);
   assert.equal(new Set(files).size, files.length);
   // Lower this number when files leave the list. Do not raise it.
-  assert.equal(files.length, 26);
+  assert.equal(files.length, 24);
 });
