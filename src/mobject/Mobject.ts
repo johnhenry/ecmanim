@@ -1,7 +1,7 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
-import { joined, sameHidden } from "../core/drawn_parts.ts";
+import { copied, joined, sameHidden, targetFrom } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
@@ -245,6 +245,7 @@ function ownField(m: object, key: string, value: unknown): void {
 export class Mobject {
   id: number;
   points: number[][];
+  /** The parts of it. Change them with `add()`, `insert()`, `addToBack()` and `remove()`. After a change of the list by hand, `scene.add(part)` draws a part that was taken out of the scene. */
   submobjects: Mobject[];
   name: string;
   /**
@@ -990,7 +991,7 @@ export class Mobject {
 
   // Store a deep copy of the current state; restore() reverts to it.
   saveState(): this {
-    this.savedState = this.copy();
+    this.savedState = targetFrom(this);
     return this;
   }
 
@@ -1003,7 +1004,7 @@ export class Mobject {
 
   // Create and store a copy to be mutated as an animation target.
   generateTarget(useDeepcopy = true): Mobject {
-    this.target = useDeepcopy ? this.copy() : this;
+    this.target = useDeepcopy ? targetFrom(this) : this;
     return this.target;
   }
 
@@ -1206,11 +1207,13 @@ export class Mobject {
   addToBack(...mobs: (Mobject | Mobject[])[]): this {
     const flat = mobs.flat().filter((m) => m && !this.submobjects.includes(m));
     this.submobjects = [...flat, ...this.submobjects];
+    for (const m of flat) joined(this, m);
     return this;
   }
 
   insert(index: number, mob: Mobject): this {
     this.submobjects.splice(index, 0, mob);
+    joined(this, mob);
     return this;
   }
 
@@ -1884,6 +1887,7 @@ export class Mobject {
       _copyDepth--;
       _copyKeepUpdaters = outerKeep;
     }
+    copied(this, c);
     // Object.assign copies the effects ARRAY by reference -- deep-clone so a
     // later mutation on the copy (e.g. animating a blur radius) can't
     // retroactively change the original.

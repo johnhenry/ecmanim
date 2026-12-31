@@ -9,6 +9,7 @@
 import { isNamed, numberArg, numberOptions } from "../core/number_arg.ts";
 import { alignFamilies, blendRest } from "./align_families.ts";
 import { copyToShow } from "./hand_over.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
@@ -82,11 +83,11 @@ export class Restore extends Transform {
 // Transform `mobject` into a copy with `fn` applied via applyFunction.
 export class ApplyFunction extends Transform {
   constructor(fn: (p: number[]) => number[], mobject: Mobject, config: AnimationConfig = {}) {
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     target.applyFunction(fn);
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.applyFunction(fn);
       this.target = t;
     }, { key: [fn] });
@@ -97,11 +98,11 @@ export class ApplyFunction extends Transform {
 // Semantically the same as ApplyFunction here; kept as a distinct name.
 export class ApplyPointwiseFunction extends Transform {
   constructor(fn: (p: number[]) => number[], mobject: Mobject, config: AnimationConfig = {}) {
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     target.applyFunction(fn);
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.applyFunction(fn);
       this.target = t;
     }, { key: [fn] });
@@ -113,12 +114,12 @@ export class ApplyPointwiseFunction extends Transform {
 // is shifted rigidly to that new center.
 export class ApplyPointwiseFunctionToCenter extends Transform {
   constructor(fn: (p: number[]) => number[], mobject: Mobject, config: AnimationConfig = {}) {
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     const newCenter = fn(mobject.getCenter());
     target.moveTo(newCenter);
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.moveTo(fn(mobject.getCenter()));
       this.target = t;
     }, { key: [fn] });
@@ -132,12 +133,12 @@ export class ApplyMatrix extends Transform {
     mobject: Mobject,
     config: AnimationConfig & { aboutPoint?: number[] } = {},
   ) {
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     const aboutPoint = config.aboutPoint ?? V.ORIGIN;
     target.applyMatrix(matrix, { aboutPoint });
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
       this.target = t;
     }, { key: [matrix, config.aboutPoint] });
@@ -151,11 +152,11 @@ export class ApplyComplexFunction extends Transform {
     mobject: Mobject,
     config: AnimationConfig = {},
   ) {
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     target.applyComplexFunction(fn);
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.applyComplexFunction(fn);
       this.target = t;
     }, { key: [fn] });
@@ -173,11 +174,11 @@ export class ScaleInPlace extends Transform {
       scaleFactor = scaleFactor.scaleFactor;
     }
     numberArg(scaleFactor, "ScaleInPlace: the scale factor");
-    const target = (mobject as any).copy();
+    const target: any = targetFrom(mobject);
     target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
     super(mobject, target, config);
     setRetargetAfterHold(this, () => {
-      const t = (mobject as any).copy();
+      const t: any = targetFrom(mobject);
       t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
       this.target = t;
     }, { key: [scaleFactor] });
@@ -302,7 +303,7 @@ export class CyclicReplace extends AnimationGroup {
     const pathArc = config.pathArc ?? Math.PI / 2;
     const targets = (): any[] => {
       const centers = mobjects.map((m) => m.getCenter());
-      return mobjects.map((m, i) => m.copy().moveTo(centers[(i + 1) % mobjects.length]));
+      return mobjects.map((m, i) => targetFrom(m).moveTo(centers[(i + 1) % mobjects.length]));
     };
     const { lagRatio: _lagRatio, ...each } = config; // that of the group
     const anims: any[] = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...each }));

@@ -3,10 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Camera } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
-import { addAnimated, enterScene, leaveScene, restOf } from "../src/animation/hand_over.ts";
+import { addAnimated, enterScene, leaveScene, restOf, shownFamily } from "../src/animation/hand_over.ts";
 import { Player } from "../src/player.ts";
 import {
-  Arrow, Broadcast, FadeIn, FadeOut, FlashyFadeIn, Group, Indicate, ReplacementTransform, Scene, Square, Succession, TransformFromCopy, Triangle, VGroup,
+  ApplyMethod, Arrow, Broadcast, FadeIn, FadeOut, FlashyFadeIn, Group, Indicate, MoveToTarget, RasterText, ReplacementTransform, Restore, Scene, Square, Succession, Transform, TransformFromCopy, Triangle, VGroup,
 } from "../src/index.ts";
 
 const box = (x = 0, sideLength = 1): any => new Square({ sideLength, fillOpacity: 1, strokeWidth: 0 }).moveTo([x, 0, 0]);
@@ -29,6 +29,13 @@ const stays: Array<[string, (s: Awaited<ReturnType<typeof setting>>) => unknown,
   ["Indicate of a new group", ({ scene, shape, dot }) => scene.play(new Indicate(new VGroup(shape, dot)))],
   ["a new group moves", ({ scene, shape, dot }) => scene.play(new VGroup(shape, dot).animate.shift([1, 0, 0]))],
   ["ReplacementTransform of the box", ({ scene, shape }) => scene.play(new ReplacementTransform(shape, new Triangle({ fillOpacity: 1 })))],
+  ["MoveToTarget with generateTarget()", ({ scene, shape }) => { shape.generateTarget().shift([1, 0, 0]); return scene.play(new MoveToTarget(shape)); }],
+  ["Restore of a saved state", ({ scene, shape }) => { shape.saveState(); shape.shift([1, 0, 0]); return scene.play(new Restore(shape)); }],
+  [".animate.restore()", ({ scene, shape }) => { shape.saveState(); shape.shift([1, 0, 0]); return scene.play(shape.animate.restore()); }],
+  ["Transform into a changed copy of the box", ({ scene, shape }) => scene.play(new Transform(shape, shape.copy().shift([1, 0, 0])))],
+  ["Transform into a box whose label is out too", async ({ scene, shape, dot }) => { const inner = box(3, 0.5); dot.add(inner); scene.remove(inner); await scene.play(new Transform(shape, dot)); }],
+  [".animate.become() of a box whose label is out too", async ({ scene, shape, dot }) => { const inner = box(3, 0.5); dot.add(inner); scene.remove(inner); await scene.play(shape.animate.become(dot)); }],
+  ["Transform into a box without a label", ({ scene, shape }) => scene.play(new Transform(shape, box(3, 2)))],
   ["add() of the box", ({ scene, shape }) => { scene.add(shape); return scene.wait(0.25); }],
   ["bringToFront() and bringToBack() of the box", async ({ scene, shape }) => { scene.bringToFront(shape); await scene.wait(0.25); scene.bringToBack(shape); await scene.wait(0.25); }],
   ["addForegroundMobject() of the box", ({ scene, shape }) => { scene.addForegroundMobject(shape); return scene.wait(0.25); }],
@@ -52,6 +59,94 @@ test("the tip of an arrow that faded out stays out when the arrow is replaced", 
   scene.frameHandler = async () => { most = Math.max(most, paths(scene)); };
   await scene.play(new ReplacementTransform(arrow, box()));
   assert.equal(most, 1);
+});
+
+/** What turns the box into another one. */
+const comes: Array<[string, (s: any, shape: any, other: any) => any]> = [
+  ["Transform", (_, shape, other) => new Transform(shape, other)],
+  [".animate.become()", (_, shape, other) => shape.animate.become(other)],
+  ["MoveToTarget", (_, shape, other) => { shape.target = other; return new MoveToTarget(shape); }],
+  ["ApplyMethod of become()", (_, shape, other) => new ApplyMethod(shape, "become", other)],
+  ["ReplacementTransform", (_, shape, other) => new ReplacementTransform(shape, other)],
+  ["Transform in a Succession", (_, shape, other) => new Succession([new Transform(shape, other)])],
+];
+for (const [name, make] of comes) test(`a label of the target fades in for one that is out: ${name} (#545, #548)`, async () => {
+  const { scene, shape, label, dot } = await setting(), other = box(3, 2).add(box(3).add(box(3, 0.5)));
+  label.add(box(0, 0.5));
+  other.submobjects[0].backgroundStrokeOpacity = 1;
+  const seen: number[] = [], counts: number[] = [];
+  scene.frameHandler = async () => { seen.push(shape.submobjects[0].fillOpacity); counts.push(paths(scene)); };
+  await scene.play(make(scene, shape, other), { runTime: 1 });
+  assert.ok(seen[0] < 0.5 && seen.every((x, i) => !i || x >= seen[i - 1]), seen.join(" "));
+  assert.equal(seen.at(-1), 1);
+  assert.equal(counts.at(-1), 4);
+  const now = scene.mobjects.find((m: any) => m !== dot);
+  assert.deepEqual([drawn(scene).length, paths(scene)], [4, 4]);
+  assert.deepEqual([now.submobjects[0].getCenter()[0], now.submobjects[0].fillOpacity, now.submobjects[0].backgroundStrokeOpacity], [3, 1, 1]);
+});
+
+test("more labels, a nested one, raster text and the tip of an arrow come in with the target (#548)", async () => {
+  const a = await setting();
+  await a.scene.play(new Transform(a.shape, box(3, 2).add(box(2), box(3), box(4))));
+  assert.equal(paths(a.scene), 5);
+
+  const b = await setting(), group = new VGroup(b.shape);
+  await b.scene.play(new Transform(group, new VGroup(box(3, 2).add(box(3)))));
+  assert.ok(drawn(b.scene).includes(b.label));
+
+  const scene: any = new Scene({ fps: 4 }), text = new RasterText("one"), shape = box(0, 2).add(text);
+  scene.add(shape);
+  scene.remove(text);
+  const seen: number[] = [];
+  scene.frameHandler = async () => { seen.push(text.opacity); };
+  await scene.play(new Transform(shape, box(3, 2).add(new RasterText("two"))), { runTime: 1 });
+  assert.ok(scene.getMobjectFamilyMembers().includes(text));
+  assert.ok(seen[0] < 0.5 && seen.at(-1) === 1, seen.join(" "));
+
+  const arrow: any = new Arrow([0, 0, 0], [2, 0, 0]), arrows: any = new Scene({ fps: 4 });
+  arrows.add(arrow);
+  await arrows.play(new FadeOut(arrow.tip));
+  await arrows.play(new Transform(arrow, new Arrow([0, 0, 0], [0, 2, 0])));
+  assert.ok(drawn(arrows).includes(arrow.tip));
+});
+
+test("a label that is out of the target fades out, and one that only the target has does not come in (#548)", async () => {
+  for (const make of [(m: any, t: any) => new Transform(m, t), (m: any, t: any) => new ReplacementTransform(m, t), (m: any, t: any) => m.animate.become(t), (m: any, t: any) => new ApplyMethod(m, "become", t)]) for (const own of [true, false]) {
+    const scene: any = new Scene({ fps: 4 }), shape = box(0, 2), label = box(), target = box(3, 2), other = box(3);
+    if (own) shape.add(label);
+    scene.add(shape, target.add(other));
+    scene.remove(other);
+    const seen: number[] = [], most: number[] = [];
+    scene.frameHandler = async () => { seen.push(label.fillOpacity); most.push(paths(scene)); };
+    const copy = target.copy();
+    await scene.play(make(shape, target), { runTime: 1 });
+    await scene.wait(0.25);
+    if (own) assert.ok(seen.every((x, i) => !i || x <= seen[i - 1]) && seen.at(-1) === 0, `${make} ${seen.join(" ")}`);
+    else assert.equal(Math.max(...most), 2, String(make));
+    assert.equal(other.fillOpacity, copy.submobjects[0].fillOpacity);
+  }
+});
+
+test("going back before the label came in shows it as it was (#548)", async () => {
+  const { scene, shape, label } = await setting(), look = [label.fillOpacity, label.getCenter()[0]];
+  const both: any = new Succession([new FadeOut(box(5)), new Transform(shape, box(3, 2).add(box(3)))]);
+  addAnimated(scene, [both]); both._enterScene(scene); both.begin(); enterScene(scene, both);
+  for (let i = 0; i < 2; i++) {
+    both.interpolate(0.9);
+    assert.ok(drawn(scene).includes(label));
+    both.interpolate(0.1);
+    assert.ok(!drawn(scene).includes(label));
+    assert.deepEqual([label.fillOpacity, label.getCenter()[0]], look);
+  }
+});
+
+test("insert() and addToBack() bring a part back, as add() does (#548)", async () => {
+  for (const put of [(m: any, p: any) => m.addToBack(p), (m: any, p: any) => m.insert(0, p), (m: any, p: any) => m.add(p)]) {
+    const { scene, shape, label } = await setting();
+    shape.remove(label);
+    put(shape, label);
+    assert.ok(drawn(scene).includes(label), String(put));
+  }
 });
 
 test("a copy keeps out what is out when it begins, not when it was made", async () => {
@@ -136,6 +231,29 @@ class Model {
     m.submobjects.forEach((p: any) => this.in(p));
   }
   out(m: any): void { for (const p of m.getFamily()) this.on.delete(p); }
+  /** `x` turns into `y`; `gone` are the parts of `y` that are out of it. Returns how opaque the parts are then. */
+  become(m: any, target: any, gone: Set<any>, isOut: (shape: any, part: any) => boolean = () => true): Map<any, number> {
+    const looks = new Map<any, number>();
+    const visit = (x: any, y: any, shown: boolean, whole: boolean, away: boolean, asIs = false, hid = false): void => {
+      const from = [...x.submobjects], to = y.submobjects, n = from.length, k = to.length;
+      from.forEach((p: any, i: number) => {
+        // Fewer to more: spread out. More to fewer: likewise, and some have none.
+        const at = n <= k ? Math.ceil((i * k) / n) : Array.from({ length: k }, (_, j) => Math.ceil((j * n) / k)).indexOf(i);
+        const q = to[at];
+        if (!q) return;
+        const out = away || gone.has(q);
+        const kept = asIs || (out && (hid || isOut(x, p) || (shown && p.points.length > 0 && !this.on.has(p)))); // out of both
+        if (p.points.length && !kept) looks.set(p, out ? 0 : 1);
+        if (!p.points.length) visit(p, q, shown, whole, out, kept, hid || isOut(x, p));
+        else if (this.on.has(p)) visit(p, q, true, false, out, kept);
+        else if (!shown) visit(p, q, false, false, out, kept);
+        else if (!out) { this.on.add(p); visit(p, q, true, true, false, false, true); }
+      });
+    };
+    visit(m, target, this.on.has(m), false, false);
+    this.in(m);
+    return looks;
+  }
   alone(list: any[]): void {
     const was = this.on;
     this.on = new Set();
@@ -176,16 +294,40 @@ function randomRun(seed: number, steps: number): Promise<number> {
     if (pool.some((m) => m.getFamily().includes(to) && from.getFamily().includes(m))) return null;
     if (from.getFamily().some((m: any) => m !== from && scene.mobjects.includes(m))) return null;
     if (from.getFamily().some((m: any) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))))) return null;
-    return paths(scene) === drawn(scene).length ? [from, to] : null;
+    const every = scene.mobjects.flatMap((m: any) => shownFamily(scene, m));
+    return every.length === new Set(every).size ? [from, to] : null;
   };
   /** An animation, and what the rule says of it. No replacement after something that may bring in a part of it a second time. */
+  /** Something for `m` to turn into, with parts of its own. */
+  const other = (m: any, most: number): any => {
+    if (!m.points.length) return new VGroup(...m.submobjects.map((p: any) => other(p, most)));
+    const parts: any[] = m.submobjects.map((p: any) => other(p, most)), t = box(1);
+    if (parts.every((p) => p.points.length)) {
+      if (parts.length && !rnd(3)) parts.splice(rnd(parts.length), 1);
+      else if (most && !rnd(3)) parts.push(box(1).add(box(1)));
+    }
+    return parts.length ? t.add(...parts) : t;
+  };
+  const turn = (m: any, t: any): { a: any; how: string } => {
+    switch (rnd(4)) {
+      case 0: return { a: new Transform(m, t), how: "Transform" };
+      case 1: return { a: m.animate.become(t).build(), how: "become" };
+      case 2: m.target = t; return { a: new MoveToTarget(m), how: "MoveToTarget" };
+      default: return { a: new Transform(m, t.copy()), how: "Transform to a copy" };
+    }
+  };
+  const elsewhere = (): boolean => pool.some((m) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))));
   const anim = (before: Array<{ what: string }> = []): { a: any; then: () => void; what: string } => {
     const m = rnd(2) ? pick(pool) : new Group(...some()), it = names.get(m) ?? `Group(${text(m.submobjects)})`, two = before.every((p) => p.what.startsWith("FadeOut")) ? twoApart() : null;
-    switch (rnd(two ? 6 : 5)) {
+    switch (rnd(two ? 8 : 7)) {
       case 0: return { a: new FadeIn(m), then: () => model.in(m), what: `FadeIn ${it}` };
       case 1: case 2: return { a: new FadeOut(m), then: () => model.out(m), what: `FadeOut ${it}` };
       case 3: return { a: new Indicate(m), then: () => model.in(m), what: `Indicate ${it}` };
       case 4: return { a: m.animate.shift([0.1, 0, 0]).build(), then: () => model.in(m), what: `move ${it}` };
+      case 5: case 6: {
+        const x = pick(shapes), t = other(x, 0), { a, how } = turn(x, t);
+        return { a, then: () => model.become(x, t, new Set()), what: `${how} of ${names.get(x)} to ${tree(t)}` };
+      }
       default: return { a: new ReplacementTransform(...two!), then: () => { model.out(two![0]); model.in(two![1]); }, what: `replace ${two!.map((n) => names.get(n)).join(" by ")} in a play` };
     }
   };
@@ -193,14 +335,14 @@ function randomRun(seed: number, steps: number): Promise<number> {
 
   const step = async (): Promise<void> => {
     const list = some(), all = list.map((m) => names.get(m)).join(", ");
-    switch (rnd(14)) {
+    switch (rnd(17)) {
       case 0: case 1: scene.add(...list); list.forEach((m) => model.in(m)); return check(`add ${all}`);
       case 2: case 3: scene.remove(...list); list.forEach((m) => model.out(m)); return check(`remove ${all}`);
       case 4: { const g = new Group(...list); scene.add(g); model.in(g); return check(`add Group(${all})`); }
       case 5: scene.bringToFront(...list); list.forEach((m) => model.in(m)); return check(`front ${all}`);
       case 6: scene.bringToBack(...list); list.forEach((m) => model.in(m)); return check(`back ${all}`);
       case 7: scene.addForegroundMobject(...list); list.forEach((m) => model.in(m)); check(`foreground ${all}`); scene.removeForegroundMobject(...list); return;
-      case 8: if (rnd(4) || pool.some((m) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))))) return; scene.removeAllExcept(...list); model.alone(list); return check(`alone ${all}`);
+      case 8: if (rnd(4) || elsewhere()) return; scene.removeAllExcept(...list); model.alone(list); return check(`alone ${all}`);
       case 9: case 10: { const { a: one, then, what } = anim(); await scene.play(one, { runTime: 0.25 }); then(); return check(what); }
       case 11: {
         const two = twoApart();
@@ -216,9 +358,37 @@ function randomRun(seed: number, steps: number): Promise<number> {
         m.remove(part);
         check(`${names.get(m)}.remove(${names.get(part)})`);
         if (!rnd(3)) return;
-        m.add(part); if (model.on.has(m)) model.in(part);
+        const way = pick(["add", "addToBack", "insert"]);
+        if (way === "insert") m.insert(0, part); else m[way](part);
+        if (model.on.has(m)) model.in(part);
         saved = null;
-        return check(`${names.get(m)}.add(${names.get(part)})`);
+        return check(`${names.get(m)}.${way}(${names.get(part)})`);
+      }
+      case 13: case 14: { // a target that is in the scene, with some of its parts out
+        const m = pick(shapes), t = other(m, 1), gone = new Set<any>(t.getFamily().filter((p: any) => p !== t && !rnd(3)));
+        scene.add(t);
+        for (const p of gone) scene.remove(p);
+        for (const p of [...gone]) for (const q of p.getFamily()) gone.add(q);
+        const is = tree(t), { a: one, how } = turn(m, t);
+        const had = new Set(m.getFamily());
+        const looks = model.become(m, t, gone, (x, p) => !!restOf(scene).out(x)?.has(p));
+        await scene.play(one, { runTime: 0.25 });
+        // What the target has more: a part that was made for it.
+        const made = (x: any): void => x.submobjects.forEach((p: any) => { if (had.has(p) ? p.points.length && !model.on.has(p) : false) return; if (p.points.length) model.on.add(p); made(p); });
+        made(m);
+        const all = (x: any): any[] => [x, ...x.submobjects.flatMap(all)];
+        if (all(m).length === new Set(all(m)).size) for (const [p, opacity] of looks) assert.equal(p.fillOpacity, opacity, `seed ${seed}:\n${log.join("\n")}\n${how} of ${names.get(m)} to ${is}: ${names.get(p) ?? "?"}`);
+        scene.remove(t);
+        return check(`${how} of ${names.get(m)} to ${is}`);
+      }
+      case 15: { // a copy that an animation shows
+        if (elsewhere()) return;
+        const m = pick(shapes), copies = new Broadcast(m, { nMobjects: 1 }), like = new Model();
+        addAnimated(scene, [copies]);
+        like.on = new Set(model.on); like.in(m);
+        const n = copies.broadcastCopies[0].getFamily().filter((p: any) => p.points.length).length;
+        assert.equal(n, m.getFamily().filter((p: any) => like.on.has(p)).length, `seed ${seed}:\n${log.join("\n")}\na copy of ${names.get(m)}`);
+        return;
       }
       default: { // time that goes forward and back
         const parts: Array<ReturnType<typeof anim>> = [];

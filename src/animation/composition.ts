@@ -6,6 +6,7 @@ import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
 import { retargetInTurn, retargetKeys, setRetargetAfterHold } from "./retarget.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { Turn, activeSwap, noteChains, sourcesOf, targetsOf, touches } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -299,7 +300,7 @@ export function animateOf<M extends { animate: any }>(mob: M, options?: AnimateO
 }
 
 export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any {
-  let target = mob.copy();
+  let target = targetFrom<any>(mob);
   let cannotPassArgs = false;
   // Every edit applied to the target, so _retarget() can redo them on a
   // fresh copy (used by an anchored play(), which holds before it starts).
@@ -324,7 +325,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
     // recorded edits (a play() anchored with at/offset calls this after its
     // hold, so the target reflects updaters that ran meanwhile).
     _retarget() {
-      target = mob.copy();
+      target = targetFrom<any>(mob);
       state._target = target;
       for (const edit of edits) edit(target);
     },
