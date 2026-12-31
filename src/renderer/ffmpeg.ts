@@ -4,7 +4,8 @@
 // byte-compatible across both cache paths. Node-only (spawns the `ffmpeg` CLI).
 
 /// <reference types="node" />
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
@@ -130,6 +131,19 @@ export function startFfmpeg(opts: any) {
   return spawn("ffmpeg", ffmpegEncodeArgs(opts), { stdio: ["pipe", "inherit", opts.verbose ? "inherit" : "ignore"] });
 }
 
+/**
+ * End an ffmpeg at once. On Windows the `ffmpeg` in the PATH is often a small launcher that starts the real one, as
+ * Chocolatey installs it. Ending only the launcher leaves the real ffmpeg running: it finds its input closed, and
+ * then writes the file that nobody wants, after it has been removed (#549). So there everything that it started ends too.
+ */
+function killFfmpeg(ff: ChildProcess): void {
+  if (process.platform === "win32" && ff.pid !== undefined) {
+    const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+    if (spawnSync(taskkill, ["/pid", String(ff.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).status === 0) return;
+  }
+  ff.kill("SIGKILL");
+}
+
 // Await the write callback so at most one frame is pending, even for large
 // RGBA buffers. The encoder owns the stream's error listener (see below).
 export function writeToStream(stream: any, buf: any): Promise<void> {
@@ -165,7 +179,7 @@ export function createFfmpegEncoder(opts: any) {
   let exited = false;
   let finished = false;
   // process.exit() in a scene, or a worker that ends early: nobody calls abort().
-  const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
+  const onExit = () => { killFfmpeg(ff); rmSync(tempPath, { force: true }); };
   addOpenEncoder(onExit);
   // In a worker of renderParallel(), ffmpeg does not keep the thread alive between
   // two frames, so a worker whose scene waits for something that never comes can
@@ -207,7 +221,7 @@ export function createFfmpegEncoder(opts: any) {
       // SIGTERM can leave ffmpeg blocked on stdin on macOS. This output is
       // being discarded, so use unconditional termination and wait for close.
       keepAlive(true);
-      if (!exited) ff.kill("SIGKILL");
+      if (!exited) killFfmpeg(ff);
       await closed;
       await discard(tempPath);
     },
