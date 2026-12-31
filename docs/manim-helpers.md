@@ -157,7 +157,7 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 
 | Tips, on any `Line` or `Arc` | Does |
 |---|---|
-| `addTip({ tip, tipShape, tipLength, tipWidth, atStart })` | A tip at the end, or at the start with `atStart`, in the stroke's colour and 0.35 long. The whole stays as long as it was: the line stops at the back of the tip. A tip that is already there is replaced (CE adds a second one). |
+| `addTip({ tip, tipShape, tipLength, tipWidth, atStart })` | On every `TipableVMobject`: `Line`, `Arc` and what extends them. A tip at the end, or at the start with `atStart`, in the stroke's colour and 0.35 long. The whole stays as long as it was: the line stops at the back of the tip. A tip that is already there is replaced (CE adds a second one). |
 | `addBothTips({ tipShape, tipLength, tipWidth })` | One at each end. |
 | `hasTip()`, `hasStartTip()`, `getTip()`, `getTips()` | What there is. `getTip()` throws when there is none. |
 | `popTips()` | Takes the tips off and returns them in a group; the line then runs to where their points were. |
