@@ -93,7 +93,11 @@ file may:
 Scene selection order: `--scene`/positional name if it matches an export → the
 default export (with a warning, when the name is not its own) → the first exported `Scene` subclass found; when there are
 several, a terminal asks which ones, and elsewhere a note says which one it is. With `-a` /
-`--write_all`, every exported `Scene` subclass is rendered.
+`--write_all`, every exported `Scene` subclass is rendered. `-o` is for one scene: with several it is not used, and a note
+says where they go.
+
+A script is only asked when its input and output are both a terminal. To be sure that it never waits for an answer, name
+the scene, give `-a`, or add `< /dev/null`.
 
 ### Options
 
@@ -368,8 +372,13 @@ Manim project can keep its own: `ecmanim render scene.js -c manim.cfg`. Of its
 `upto_animation_number`, `disable_caching`, `max_files_cached`, `zero_pad` and
 `dry_run`. A warning names the others. A key without a value is not set.
 
+Only load a config file that you trust. A `.js` file runs as a program when it is
+loaded. A `.json` or `.cfg` file does not, but it says where files are written,
+and can replace files there.
+
 An option given on the command line, or to `render()` and `renderParallel()`,
-wins over the config file. Two settings would replace a format you ask for, so
+wins over the config file. `-t` is fully clear, whatever `background_opacity`
+says, as in Manim CE. Two settings would replace a format you ask for, so
 they do not apply to a given `--format` (`format` in code):
 
 - `save_last_frame`: `--format gif` writes the gif. To get the picture, give `-s`.

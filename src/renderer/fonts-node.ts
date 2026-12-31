@@ -32,6 +32,7 @@ function scanForFont() {
     "/System/Library/Fonts",
     "/Library/Fonts",
     join(process.env.HOME || "", "Library/Fonts"),
+    join(process.env.WINDIR || "C:\\Windows", "Fonts"),
   ];
   const wanted = [/DejaVuSans\.ttf$/i, /LiberationSans-Regular\.ttf$/i, /NotoSans-Regular\.ttf$/i, /Arial\.ttf$/i];
   const found: string[] = [];

@@ -95,14 +95,18 @@ window.endless = async (what) => {
   try { return await Promise.race([read, new Promise((r) => wait(() => r("never"), 8000))]); } finally { window.setTimeout = wait; clearInterval(timer); }
 };
 // An element whose file does not say how long it is, but whose end was seen already.
-window.seen = async (clip, fps) => {
+// With "late" the browser tells the frame of the seek before after "seeked" (#521).
+window.seen = async (clip, fps, late) => {
   page = "";
   const v = document.createElement("video");
   v.muted = true; v.src = URL.createObjectURL(await (await fetch(clip)).blob());
   await new Promise((r) => v.onloadeddata = r);
   const before = v.duration;
   await new Promise((r) => { v.onseeked = r; v.currentTime = 1e9; });
-  const known = v.duration, p = (await loadVideo(v, { fps, mode: "precapture" })).provider;
+  const known = v.duration, listen = v.requestVideoFrameCallback.bind(v);
+  let old = late ? 1 : 0;
+  v.requestVideoFrameCallback = (f) => old-- > 0 ? (queueMicrotask(() => f(0, { mediaTime: 0 })), 0) : listen(f);
+  const p = (await loadVideo(v, { fps, mode: "precapture" })).provider;
   return { before: String(before), known, greys: Array.from({ length: p.frameCount }, (_, i) => grey(p.frameAt(i / fps))) };
 };
 window.ready = true;
@@ -203,8 +207,8 @@ test("loadVideo: every frame is in its place, and live has the element", async (
       assert.equal(r.greys.length, fps, what);
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
     }
-    for (const fps of [10, 30]) {
-      const r = await page.evaluate(([c, f]: any) => (window as any).seen(c, f), [`/live-${fps}.webm`, fps]), what = `seen live-${fps}: ${JSON.stringify(r)}`;
+    for (const fps of [10, 30]) for (const late of [true, false]) {
+      const r = await page.evaluate(([c, f, l]: any) => (window as any).seen(c, f, l), [`/live-${fps}.webm`, fps, late]), what = `seen live-${fps}${late ? ", a frame told late" : ""}: ${JSON.stringify(r)}`;
       assert.ok(r.before === "Infinity" && r.known < 1, what);
       assert.equal(r.greys.length, fps, what);
       r.greys.forEach((g: number, i: number) => assert.ok(Math.abs(g - (step(fps) * i * 255) / 219) < 4, `frame ${i} of ${what}`));
