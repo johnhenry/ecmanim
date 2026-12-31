@@ -1,13 +1,14 @@
 // Animation base class plus the core concrete animations. An Animation mutates
 // its target mobject each frame given interpolated alpha in [0,1].
 
-import { alignFamilies, blendRest } from "./align_families.ts";
+import { alignFamilies, blendRest, invisible } from "./align_families.ts";
 import { smooth, linear, running } from "./rate_functions.ts";
 import { Color } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import { pathAlongArc, straightPath, type PathFunc } from "../core/math/paths.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc } from "../core/types.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { atLeast, forEachCopied } from "./copied_points.ts";
 import { numberOptions } from "../core/number_arg.ts";
 
@@ -471,6 +472,18 @@ function movePoints(anim: Animation, start: any, target: any, path: PathFunc, al
   }
 }
 
+/** @internal For hand_over.ts. `change` is called when parts come in or go; `away` are those that the target does not draw. */
+export interface Becomes { target: any; aligned?: boolean; change?: (away: Set<any>) => void }
+/** By animation that is about to begin: the parts of its target that fade out. */
+const fading = new WeakMap<object, Set<any>>();
+function fadeAway(anim: object, target: any, copy: any): void {
+  const away = fading.get(anim), members = away && copy.getFamily();
+  fading.delete(anim);
+  if (members) target.getFamily().forEach((m: any, i: number) => { if (members[i] && away!.has(m)) invisible(members[i]); });
+}
+/** The targets that an ApplyMethod has made for hand_over.ts just before it begins. */
+const made = new WeakMap<object, any>();
+
 export class Transform extends Animation {
   target: any;
   replace: boolean;
@@ -494,10 +507,14 @@ export class Transform extends Animation {
     if (config.matchStarts) this.matchStarts = true;
   }
 
+  /** @internal What the mobject turns into, before `begin()`. */
+  _becomes(): Becomes { return { target: this.target, aligned: true, change: (away) => { this._aligned = true; fading.set(this, away); } }; }
+
   setup(): void {
     // Align point counts so interpolation is well defined.
     if (this.mobject.alignPointsWith && this.target.alignPointsWith) {
       this.targetCopy = this.target.copy();
+      fadeAway(this, this.target, this.targetCopy);
       this.startCopy = this.startState.copy();
       if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
       const own = new Map<number, [number[][], number[][]]>();
@@ -993,10 +1010,27 @@ export class ApplyMethod extends Animation {
     else if (config.pathArc) this.pathFunc = pathAlongArc(config.pathArc);
   }
 
+  /** Only there when a part comes in or goes, so that other cache keys stay as they are. */
+  private declare _changes?: true;
+
+  private _make(): any {
+    const target: any = targetFrom(this.mobject);
+    const fn = typeof this.method === "string" ? target[this.method] : this.method;
+    fn.apply(target, this.args);
+    return target;
+  }
+
+  /** @internal */
+  _becomes(): Becomes {
+    const target = this._make();
+    made.set(this, target);
+    return { target, change: (away) => { this._changes = true; fading.set(this, away); } };
+  }
+
   setup(): void {
-    this.targetCopy = this.mobject.copy();
-    const fn = typeof this.method === "string" ? this.targetCopy[this.method] : this.method;
-    fn.apply(this.targetCopy, this.args);
+    this.targetCopy = made.get(this) ?? this._make();
+    made.delete(this);
+    fadeAway(this, this.targetCopy, this.targetCopy);
     if (this.mobject.alignPointsWith) {
       this.startState._alignBoth(this.targetCopy);
       this.mobject.points = this.startState.points.map((p: number[]) => [...p]);
@@ -1006,6 +1040,7 @@ export class ApplyMethod extends Animation {
 
   interpolateMobject(alpha: number): void {
     blendFamily(this, this.startState, this.targetCopy, alpha);
+    if (this._changes) blendRest(this.mobject, this.startState, this.targetCopy, (m) => alphaOf(this, m, alpha));
     if (this.pathFunc) movePoints(this, this.startState, this.targetCopy, this.pathFunc, alpha);
   }
 

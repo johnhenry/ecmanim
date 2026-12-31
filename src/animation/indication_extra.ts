@@ -6,6 +6,7 @@ import { Animation, alphaOf, Create, FadeIn, FadeOut, Transform } from "./Animat
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup, Succession } from "./composition.ts";
 import { copyToShow } from "./hand_over.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { Wiggle } from "./extra.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
@@ -533,7 +534,7 @@ export const WiggleOutThenIn = Wiggle;
 export class TurnInsideOut extends Transform {
   constructor(mobject: Mobject, config: AnimationConfig = {}) {
     const target = (): any => {
-      const t: any = mobject.copy();
+      const t: any = targetFrom(mobject);
       for (const m of t.getFamily()) m.reversePoints?.();
       return t;
     };

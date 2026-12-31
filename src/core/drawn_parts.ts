@@ -10,11 +10,21 @@
 //    that removes it, or something that takes its place.
 // 3. It is back when IT comes in: `add()`, an animation that brings it in or
 //    moves it. Then it is in its shape again, or in front or behind when that
-//    was asked for. It is also back when it is added to its shape anew.
+//    was asked for. It is also back when it is put into its shape anew, with
+//    `add()`, `addToBack()` or `insert()`. (Nobody sees it when `submobjects`
+//    is changed by hand: then call `scene.add(part)`.)
 // 4. It is back when its shape comes in, as what comes in is whole. A shape
 //    that is drawn already does not come in, whatever is done with it: added
 //    again, moved, put in a new group, brought to the front, replaced. It
 //    keeps its parts out, and so does a copy of it that an animation shows.
+//    But when an animation turns the shape into another mobject, it turns into
+//    what that one draws. A part that is out and that the target draws fades
+//    in as that one, and a part that is out of the target fades out. A part
+//    stays out when it is out of the target too, or when the target was made from the
+//    shape itself: by `.animate`, by `generateTarget()`, or by `copy()` while the
+//    part is out. Such a target has no part of its own there, unless it is
+//    in the scene and draws one. What is put in the place of the shape at the
+//    end, as by ReplacementTransform, always has its own parts.
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
 // 6. Going back in time restores all of this exactly.
@@ -42,6 +52,7 @@ export class Rest {
   /** Whether a part was ever out. When not, there is nothing to look for. */
   any = false;
   private readonly facts: { [K in Kind]: WeakMap<object, Facts[K]> } = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
+  private readonly parts = new WeakSet<object>();
   private notes: Array<WeakRef<Note>> = [];
 
   get<K extends Kind>(kind: K, key: object): Facts[K] | undefined { return this.facts[kind].get(key); }
@@ -61,11 +72,15 @@ export class Rest {
   /** The parts that are out of `shape`. */
   out(shape: object): ReadonlySet<any> | undefined { return this.get("hidden", shape); }
 
+  /** Whether `part` was ever out of a shape. */
+  wasOut(part: object): boolean { return this.parts.has(part); }
+
   hide(shape: object, part: any): void {
     const out = this.out(shape);
     if (out?.has(part)) return;
     this.set("hidden", shape, new Set([...out ?? [], part]));
     this.any = true;
+    this.parts.add(part);
     if (!hiders.has(shape)) hiders.set(shape, new Set());
     hiders.get(shape)!.add(this);
   }
@@ -107,6 +122,27 @@ export function belongsTo(list: object, rest: Rest): void { listed.set(list, res
 /** Called when `part` was added to `shape` and was not in it: it is not out of it any more. */
 export function joined(shape: object, part: object): void {
   for (const rest of hiders.get(shape) ?? []) rest.show(shape, part);
+}
+
+/** By member of a target that was made from a mobject: the member that it was made from. */
+const madeOf = new WeakMap<object, object>();
+
+/** A copy of `m` to change and to turn `m` into. A part that is out of `m` is no part of its own there. */
+export function targetFrom<T extends { copy(): any; getFamily(): any[] }>(m: T): T {
+  const copy = m.copy(), from = m.getFamily(), to: any[] = copy.getFamily();
+  if (from.length === to.length) to.forEach((x, i) => madeOf.set(x, from[i]));
+  return copy;
+}
+export const madeFrom = (part: object): object | undefined => madeOf.get(part);
+
+/** `copy` is a copy of `m`: it stands for the same as `m`, and its parts for those that are out of `m` now. */
+export function copied(m: any, copy: any): void {
+  const from = madeOf.get(m);
+  if (from) madeOf.set(copy, from);
+  for (const rest of hiders.get(m) ?? []) for (const part of rest.out(m) ?? []) {
+    const like = copy.submobjects[m.submobjects.indexOf(part)];
+    if (like && !madeOf.has(like)) madeOf.set(like, part);
+  }
 }
 
 /** Run `fn`, which gives `m` other members of the same build, as `restore()` does: what was not drawn is not drawn after it. */

@@ -8,7 +8,7 @@ import type { VMobject } from "../mobject/VMobject.ts";
 const drawn = (m: VMobject): boolean => m.points.length > 0;
 
 /** Whether every member can be copied and morphed by its points. */
-function isVectorFamily(root: any): boolean {
+export function isVectorFamily(root: any): boolean {
   return root.getFamily().every((m: any) => typeof m.alignPointsWith === "function" && !m._isText && !m._isImage && !m._isParticles && !m._isDotCloud);
 }
 
@@ -20,9 +20,10 @@ function sameShape(a: VMobject, b: VMobject): boolean {
     a.submobjects.every((m, i) => sameShape(m as VMobject, b.submobjects[i] as VMobject));
 }
 
-function invisible(m: VMobject): VMobject {
-  for (const part of m.getFamily() as VMobject[]) part.fillOpacity = part.strokeOpacity = part.backgroundStrokeOpacity = 0;
-  return m;
+/** `m` itself, without its family. */
+export function invisible(m: any): void {
+  if (typeof m.alignPointsWith === "function") m.fillOpacity = m.strokeOpacity = m.backgroundStrokeOpacity = 0;
+  else m.opacity = 0;
 }
 
 /** A mobject with an outline and one without: the outline becomes the first child. */
@@ -61,7 +62,8 @@ function standIn(m: VMobject, like: VMobject): VMobject {
   } else made = alone(like);
   const kids = m.submobjects as VMobject[], count = like.submobjects.length;
   made.submobjects = like.submobjects.map((part, i) => standIn(kids.length ? kids[Math.floor((i * kids.length) / count)] : m, part as VMobject));
-  return invisible(made);
+  made.getFamily().forEach(invisible);
+  return made;
 }
 
 /** For each of `count` children, which of the `have` it comes from, and whether it is that one itself or a stand-in. */
@@ -122,6 +124,18 @@ function walk(live: VMobject, start: VMobject, target: VMobject): void {
   }
 }
 
+/** The children of `a`, each with the child of `b` that it turns into, if there is one. With `grow` as `alignFamilies` pairs them. */
+export function counterparts(a: any, b: any, grow: boolean): Array<[part: any, target: any]> {
+  if (pairThemselves(a, b)) return [];
+  let from: any[] = a.submobjects, to: any[] = b.submobjects;
+  if (!grow) return from.map((part, i) => [part, to[i]]);
+  if (drawn(a) && !drawn(b)) from = [null, ...from];
+  else if (drawn(b) && !drawn(a)) to = [null, ...to];
+  const places = spread(to.length, from.length);
+  return spread(from.length, to.length).flatMap(([i, itself], k): Array<[any, any]> =>
+    (itself && from[i] ? [[from[i], places[k][1] ? to[places[k][0]] : undefined]] : []));
+}
+
 /**
  * Give `live`, its copy `start` and `target` families of one shape. Members
  * that one side lacks are added to it, invisible. Families that have the same
@@ -141,6 +155,7 @@ export function blendRest(live: VMobject, start: VMobject, target: VMobject, alp
   const members = live.getFamily() as any[], from = start.getFamily() as any[], to = target.getFamily() as any[];
   if (members.length !== from.length || from.length !== to.length) return; // members that pair their children themselves
   members.forEach((m, k) => {
+    if (typeof m.alignPointsWith !== "function") return; // raster text, an image
     const share = Math.max(0, Math.min(1, alphaOf(m)));
     const a = from[k], b = to[k];
     for (const key of SMOOTH) m[key] = share === 1 ? b[key] : a[key] + (b[key] - a[key]) * share;
