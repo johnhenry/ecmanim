@@ -10,9 +10,10 @@ loadVectorFont();
 
 test("DecimalNumber, Integer and VectorDecimalNumber draw a real minus", () => {
   const sign = (text: string): number => new VText(text, { fontSize: 0.7 }).submobjects[0].getWidth();
-  const minus = sign("\u2212 1"), hyphen = sign("- 1");
-  assert.ok(minus > hyphen * 1.5);
+  const text = sign("\u2212 1"), hyphen = sign("- 1");
+  assert.ok(text > hyphen * 1.5);
   for (const n of [new DecimalNumber(-1.5), new Integer(-2), new VectorDecimalNumber(-1.5)] as any[]) {
+    const minus = n instanceof DecimalNumber ? text / 1.4 : text; // its digits are smaller than those of Text
     assert.ok(Math.abs(n.submobjects[0].getWidth() - minus) < 1e-3, `${n.submobjects[0].getWidth()} instead of ${minus}`);
     assert.ok(n.getTex().startsWith("-"));
     n.setValue(3);
