@@ -1,7 +1,7 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
-import { copied, joined, savedFrom, showAsSaved, targetFrom } from "../core/drawn_parts.ts";
+import { copied, joined, ownParts, savedFrom, showAsSaved, targetFrom } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
@@ -938,6 +938,7 @@ export class Mobject {
     // the primitive behind always_redraw and transform-less morphs.
     copyMemberwiseStyle(this, src);
     this.submobjects = src.submobjects;
+    ownParts(this);
     return this;
   }
 
