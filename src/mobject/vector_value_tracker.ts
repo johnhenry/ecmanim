@@ -135,6 +135,11 @@ export class VectorDecimalNumber extends VGroup {
     return sign + s + (this.showEllipsis ? "…" : "") + this.unit;
   }
 
+  /** The sign as it is drawn: a real minus, "−", where the font has one. `getTex()` keeps the "-" of TeX. */
+  private _drawn(text: string): string {
+    return text.startsWith("-") && this._font.charToGlyph("\u2212")?.index ? "\u2212" + text.slice(1) : text;
+  }
+
   // Build one glyph VMobject per character and arrange left→right (reuses the
   // VText glyph pipeline: charToGlyph → path → parsePathToSubpaths → VMobject).
   protected _layout(text: string): void {
@@ -151,7 +156,7 @@ export class VectorDecimalNumber extends VGroup {
     const scaleToWorld = (this.fontSize / px) * 1.4;
     const scaleFactor = px / font.unitsPerEm;
     let x = 0;
-    for (const ch of Array.from(text)) {
+    for (const ch of Array.from(this._drawn(text))) {
       const glyph = glyphAt(font, ch, x, px);
       const mob = new VMobject();
       if (glyph.subpaths.length) {
