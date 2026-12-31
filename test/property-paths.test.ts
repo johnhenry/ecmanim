@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { check, distance, point, unit } from "./_strategies.ts";
+import { check, distance, even, point, unit } from "./_strategies.ts";
 import { clockwisePath, counterclockwisePath, pathAlongArc, pathAlongCircles, spiralPath, straightPath, type PathFunc } from "../src/core/math/paths.ts";
 
 const length = (v: number[]) => Math.hypot(...v);
 const minus = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
 /** An arc of up to nearly a full turn. At a full turn there is no circle through two different points. */
-const angle = () => fc.double({ min: 0.05, max: 6, noNaN: true }).chain((a) => fc.constantFrom(a, -a));
+const angle = () => even(0.05, 6).chain((a) => fc.constantFrom(a, -a));
 const axis = () => point(1).filter((a) => length(a) > 0.1);
 const several = () => fc.array(fc.tuple(point(10), point(10)), { minLength: 1, maxLength: 5 });
 /** `to`, moved along the axis to the height of `from`: an arc about an axis does not change the height (#492). */
@@ -66,6 +66,7 @@ test("a very small angle is the straight path, and half a turn is the named one"
     assert.deepEqual(pathAlongArc(0.005)(from, to, t), straight);
     assert.deepEqual(spiralPath(-0.005)(from, to, t), straight);
     assert.deepEqual(clockwisePath()(from, to, t), pathAlongArc(-Math.PI)(from, to, t));
+    assert.deepEqual(counterclockwisePath()(from, to, t), pathAlongArc(Math.PI)(from, to, t));
     pathAlongArc(0.0101)(from, to, t).forEach((p, i) => near(p, straight[i], 0.2, "no jump beside the limit:"));
   }));
 });

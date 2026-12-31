@@ -120,3 +120,46 @@ test("cfg show and cfg export", () => {
   }
   for (const args of [["purge"], ["show", "x"], ["export", "a", "b"]]) assert.equal(run(cwd, ["cfg", ...args]).status, 1, `${args}`);
 });
+
+test("cfg export keeps a file that is there, and says why it cannot write", () => {
+  const cwd = folder(), file = join(cwd, "manim.config.json");
+  writeFileSync(file, "mine");
+  const r = run(cwd, ["cfg", "export"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /is there already; give --force to replace it/);
+  assert.equal(readFileSync(file, "utf8"), "mine");
+  assert.equal(run(cwd, ["cfg", "export", "--force", "."]).status, 0);
+  assert.notEqual(readFileSync(file, "utf8"), "mine");
+  for (const args of [["scene.mjs"], ["scene.mjs", "--force"], ["scene.mjs/deeper"]]) {
+    const failed = run(cwd, ["cfg", "export", ...args]);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /^cfg: cannot write /, `${args}`);
+    assert.doesNotMatch(failed.stderr, /\n\s+at /, "no stack trace");
+  }
+});
+
+test("a long flag of two words can have a hyphen", () => {
+  const cwd = folder(), dry = run(cwd, ["render", "--dry-run", "scene.mjs", ...small]);
+  assert.match(dry.stdout, /5 frames drawn, nothing written/);
+  assert.deepEqual(readdirSync(cwd).sort(), START);
+  assert.equal(run(cwd, ["render", "scene.mjs", "-f", "png", "--zero-pad", "2", "--media-dir", "mine", ...small]).status, 0);
+  assert.ok((readdirSync(join(cwd, "mine"), { recursive: true }) as string[]).some((f) => /frame_00\.png$/.test(f)));
+  assert.equal(run(cwd, ["render", "--save-last-frame", "scene.mjs", "-o", "last.png", ...small]).status, 0);
+  assert.ok(existsSync(join(cwd, "last.png")));
+});
+
+test("a wrong zero_pad in the config file matters for a sequence only, and gives a short message", () => {
+  const cwd = folder();
+  writeFileSync(join(cwd, "c.json"), JSON.stringify({ zero_pad: "many" }));
+  assert.equal(run(cwd, ["render", "scene.mjs", "-c", "c.json", "-o", "a.mp4", ...small]).status, 0);
+  const r = run(cwd, ["render", "scene.mjs", "-c", "c.json", "-f", "png", ...small]);
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr, 'render: config: zero_pad must be a whole number from 0 to 20, got "many"\n');
+  assert.equal(run(cwd, ["render", "scene.mjs", "-c", "c.json", "-f", "png", "--zero_pad", "3", ...small]).status, 0);
+});
+
+test("an empty ECMANIM_OPENER is a note", () => {
+  const cwd = folder(), r = run(cwd, ["render", "scene.mjs", "--open", "-o", "a.mp4", ...small], { ECMANIM_OPENER: "" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /note: could not open a\.mp4: ECMANIM_OPENER is empty/);
+});

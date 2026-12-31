@@ -539,7 +539,10 @@ export class Text extends VGroup {
       for (const run of runs) {
         if (run.start > start || run.end <= start) continue;
         if (run.rise) piece.y += run.rise * piece.em;
-        if (run.size) piece.em = "times" in run.size ? piece.em * run.size.times : "named" in run.size ? em * run.size.named : fontSizePt(run.size.points) * 1.4;
+        if (run.size) {
+          const size = "times" in run.size ? piece.em * run.size.times : "named" in run.size ? em * run.size.named : fontSizePt(run.size.points) * 1.4;
+          if (size < 1e9) piece.em = size; // sizes inside sizes can grow past every number
+        }
         if (run.font) piece.font = run.font;
         if (run.underline) piece.underline = true;
         if (run.strike) piece.strike = true;
@@ -965,7 +968,8 @@ function markupSize(value: string): TextRun["size"] | null {
   if (v === "larger") return { times: STEP };
   if (v === "smaller") return { times: 1 / STEP };
   const number = /^(\d+(?:\.\d+)?|\.\d+)(pt|%)?$/.exec(v);
-  if (!number || !(Number(number[1]) > 0)) return null;
+  // The limit is that of Pango, a 32-bit number of 1024ths of a point.
+  if (!number || !(Number(number[1]) > 0) || Number(number[1]) >= 2 ** (number[2] ? 21 : 31)) return null;
   if (number[2] === "%") return { times: Number(number[1]) / 100 };
   return { points: number[2] === "pt" ? Number(number[1]) : Number(number[1]) / 1024 };
 }
@@ -984,7 +988,7 @@ function unescapeMarkup(text: string): string {
 /** The style of one opening tag. A tag that is not known gives an empty one: it is left out of the text, as before. */
 function markupStyle(name: string, attributes: string): Omit<TextRun, "start" | "end"> {
   const a: Record<string, string> = {};
-  for (const m of attributes.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) a[m[1].toLowerCase()] = unescapeMarkup(m[2] ?? m[3] ?? m[4]);
+  for (const m of attributes.matchAll(/(?<![\w-])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) a[m[1].toLowerCase()] = unescapeMarkup(m[2] ?? m[3] ?? m[4]);
   switch (name) {
     case "b": return { bold: true };
     case "i": return { italic: true };
@@ -1033,20 +1037,22 @@ export class MarkupText extends Text {
       length += text.replace(/\n/g, "").length;
     };
     const runs: TextRun[] = [];
-    const open: Array<{ name: string; run: TextRun }> = [];
-    for (const m of markup.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[^>]*)?)>/g)) {
+    const open = new Map<string, TextRun[]>(); // by name, the innermost one last
+    // After the last ">" there is no tag.
+    for (const m of markup.slice(0, markup.lastIndexOf(">") + 1).matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[^>]*)?)>/g)) {
       push(markup.slice(last, m.index));
       last = m.index + m[0].length;
       const name = m[2].toLowerCase();
       if (!m[1]) {
         const run: TextRun = { start: length, end: -1, ...markupStyle(name, m[3]) };
         runs.push(run);
-        open.push({ name, run });
+        if (!open.has(name)) open.set(name, []);
+        open.get(name)!.push(run);
         continue;
       }
       // `<b><i>x</b></i>`: each tag ends where its own closing tag is.
-      const i = open.map((o) => o.name).lastIndexOf(name);
-      if (i >= 0) open.splice(i, 1)[0].run.end = length;
+      const run = open.get(name)?.pop();
+      if (run) run.end = length;
     }
     push(markup.slice(last));
     return { plain, runs: runs.filter((r) => r.end > r.start) }; // a tag that is not closed does nothing
