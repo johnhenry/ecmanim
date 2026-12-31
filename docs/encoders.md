@@ -77,7 +77,9 @@ then saves the file through a temporary link:
 
 `recordMp4` throws when there is no `document` and no `options.canvas`, when
 `VideoEncoder` / `VideoFrame` are missing, and when the browser supports neither
-codec. `recordGif` takes `maxColors` (2 to 256, default 256).
+codec. `recordGif` takes `maxColors` (2 to 256, default 256). With a `background` that is not
+opaque it keeps transparency as `GifEncoder` does: a pixel is clear below 50 %
+alpha, and opaque in its own colour from there up.
 
 `record` and `recordMp4` leave sound out unless called with `audio: true`; see
 [Sound in a recording](voiceover.md#sound-in-a-recording).
