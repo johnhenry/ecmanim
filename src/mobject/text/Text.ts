@@ -988,7 +988,11 @@ function unescapeMarkup(text: string): string {
 /** The style of one opening tag. A tag that is not known gives an empty one: it is left out of the text, as before. */
 function markupStyle(name: string, attributes: string): Omit<TextRun, "start" | "end"> {
   const a: Record<string, string> = {};
-  for (const m of attributes.matchAll(/(?<![\w-])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) a[m[1].toLowerCase()] = unescapeMarkup(m[2] ?? m[3] ?? m[4]);
+  // Each word is read once, also one without a value.
+  for (const m of attributes.matchAll(/([\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    const value = m[2] ?? m[3] ?? m[4];
+    if (value !== undefined) a[m[1].toLowerCase()] = unescapeMarkup(value);
+  }
   switch (name) {
     case "b": return { bold: true };
     case "i": return { italic: true };
