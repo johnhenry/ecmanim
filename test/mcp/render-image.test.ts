@@ -105,8 +105,10 @@ test("readRegularFileCapped refuses a symlink to a sibling file, a FIFO, a hard-
   writeFileSync(join(dir, "real.png"), "abcdef");
   symlinkSync(join(dir, "real.png"), join(dir, "link.png"));
   assert.throws(() => readRegularFileCapped(dir, join(dir, "link.png"), 100), ConfinementError);
-  execFileSync("mkfifo", [join(dir, "fifo.png")]);
-  assert.throws(() => readRegularFileCapped(dir, join(dir, "fifo.png"), 100), /regular file/);
+  if (process.platform !== "win32") {
+    execFileSync("mkfifo", [join(dir, "fifo.png")]);
+    assert.throws(() => readRegularFileCapped(dir, join(dir, "fifo.png"), 100), /regular file/);
+  }
   writeFileSync(join(base, "secret"), "TOPSECRET");
   linkSync(join(base, "secret"), join(dir, "hard.png"));
   assert.throws(() => readRegularFileCapped(dir, join(dir, "hard.png"), 100), /hard links/);
