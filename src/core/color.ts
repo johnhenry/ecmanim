@@ -3,6 +3,7 @@
 
 import type { ColorLike } from "./types.ts";
 import { registry } from "../plugins/registry.ts";
+import { random } from "./random.ts";
 
 // Re-export the full palettes (manim core names + X11/XKCD/SVGNAMES/BS381/AS2700/
 // DVIPSNAMES namespace objects). Importing this module also runs its registration
@@ -394,16 +395,16 @@ export function averageColor(...colors: (ColorLike | Color)[]): Color {
   return new Color(r / n, g / n, b / n, a / n);
 }
 
-/** A random color (uniform in RGB). */
+/** A random color (uniform in RGB). It follows the seed of the scene, see `random()`. */
 export function randomColor(): Color {
-  return new Color(Math.random(), Math.random(), Math.random(), 1);
+  return new Color(random(), random(), random(), 1);
 }
 
-/** A random, saturated & bright color. */
+/** A random, saturated & bright color. It follows the seed of the scene, see `random()`. */
 export function randomBrightColor(): Color {
   const base = randomColor();
   const [h] = base.toHsv();
-  return Color.fromHsv(h, 0.5 + Math.random() * 0.5, 0.7 + Math.random() * 0.3);
+  return Color.fromHsv(h, 0.5 + random() * 0.5, 0.7 + random() * 0.3);
 }
 
 /** manim's 3D shading helper: darken/lighten an rgb by surface orientation. */
@@ -519,8 +520,8 @@ const PALETTE_COLORS: string[] = [...new Set([
 /**
  * Manim CE's `RandomColorGenerator(seed, sample_colors)`: `next()` picks a
  * colour from a fixed list. With a `seed` the sequence is the same on every
- * run (use it in scenes, which must render the same each time); without one
- * it uses `Math.random()`. `sampleColors` defaults to the named palette of
+ * run; without one it follows the seed of the scene, see `random()`, and is
+ * different each time when there is none. `sampleColors` defaults to the named palette of
  * this module. The picks are not CE's for the same seed: CE uses Python's
  * `random`, and its default list is longer.
  */
@@ -534,7 +535,7 @@ export class RandomColorGenerator {
     if (sample.length === 0) throw new RangeError("RandomColorGenerator: sampleColors must not be empty");
     this.colors = sample.map((c) => Color.parse(c));
     if (options.seed == null) {
-      this._random = Math.random;
+      this._random = random;
     } else {
       if (!Number.isFinite(options.seed)) throw new RangeError(`RandomColorGenerator: seed must be a finite number, got ${options.seed}`);
       // mulberry32
