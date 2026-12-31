@@ -94,7 +94,7 @@ function parseArgs(argv: string[]) {
 const BOOL_LONG = new Set([
   "save_last_frame", "transparent", "write_all", "verbose", "help",
   "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
-  "wait", "watch", "timeline", "sources", "draft",
+  "dry_run", "open", "wait", "watch", "timeline", "sources", "draft",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ Usage:
   ecmanim submit <scene> [--coordinator <url>] [options]
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
   ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
-  ecmanim cfg [--write]
+  ecmanim cfg [show | export [dir]] [--write]
   ecmanim cache <list|clear> [dir]
   ecmanim init [file]
   ecmanim plugins
@@ -120,6 +120,10 @@ Usage:
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
+      --media_dir <dir>      Directory for the videos when -o is not given (default: media)
+      --open                 Open the result in the default program when it is done
+      --dry_run              Draw every frame and write nothing, to see that the scene works
+      --zero_pad <n>         Digits of the frame number in a png or svg sequence (default: 6)
   -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
                              -ql -qm -qh -qk -qp for short, as in Manim
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
@@ -127,8 +131,8 @@ Render options:
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
       --encoder <enc>        ffmpeg | js  (default: ffmpeg; js = no-ffmpeg gif/apng/zip)
   -s, --save_last_frame      Write only the final frame as a PNG (no video)
-  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444);
-                             for an empty background add --bg "rgba(0,0,0,0)"
+  -t, --transparent          Transparent background (mp4 falls back to .mov / ProRes 4444);
+                             a background given with --bg is kept
   -a, --write_all            Render every exported Scene in the file
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache
@@ -181,7 +185,7 @@ Inspect (layout checks without rendering):
                              Exit status: 0 clean, 1 problems, 2 could not run
 
 Subcommands:
-  cfg          Print the resolved default config (--write to save manim.config.json)
+  cfg          Print the resolved default config (--write to save manim.config.json, export [dir] to save it in dir)
   cache list [dir]   List the files of the partial cache in an output directory, the least recently used first
   cache clear [dir]  Delete them (default directory: media, or output_dir of the config file given with -c)
   init [file]  Scaffold a starter scene file (default: scene.js)
@@ -231,6 +235,11 @@ function parseFromUpto(s: string): { from: number | null; upto: number | null } 
 // ---------------------------------------------------------------------------
 
 async function cmdCfg(args: any) {
+  const [, action = "show", dir, ...more] = args._;
+  if ((action !== "show" && action !== "export") || more.length || (action === "show" && dir !== undefined)) {
+    console.error("Usage: ecmanim cfg [show | export [dir]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
+    process.exit(1);
+  }
   const cfg = await import(nodePath("../src/_config.ts"));
   if (args.config) await cfg.loadConfigFile(args.config);
   const resolved = cfg.resolveConfig({
@@ -238,8 +247,9 @@ async function cmdCfg(args: any) {
     format: args.format,
     background: args.bg,
   });
-  if (args.write) {
-    const out = resolve("manim.config.json");
+  if (args.write || action === "export") {
+    const out = resolve(dir ?? ".", "manim.config.json");
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(resolved, null, 2));
     console.log(`Wrote ${out}`);
   } else {
@@ -603,6 +613,18 @@ async function cmdInspect(): Promise<number> {
   return measure.inspectExitCode(report, failOn);
 }
 
+/** Open a file in the program the system has for it. A failure is only a note: the file is written. */
+async function openFile(path: string): Promise<void> {
+  const { spawn } = await import("node:child_process");
+  const program = process.env.ECMANIM_OPENER ?? ({ darwin: "open", win32: "explorer.exe" } as Record<string, string>)[process.platform] ?? "xdg-open";
+  const child = spawn(program, [resolve(path)], { stdio: "ignore", detached: true });
+  child.unref();
+  await new Promise<void>((done) => {
+    child.once("spawn", done);
+    child.once("error", (e) => { console.error(`note: could not open ${path}: ${e.message}`); done(); });
+  });
+}
+
 async function cmdRender(args: any) {
   const file = args._[1];
   if (!file || !existsSync(resolve(file))) {
@@ -662,7 +684,10 @@ async function cmdRender(args: any) {
   const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   const ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
   const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
-  let filled: any, outputDir = "", renderer: string;
+  for (const key of ["media_dir", "zero_pad"]) {
+    if (args[key] === true) { console.error(`render: --${key} needs a value`); process.exit(1); }
+  }
+  let filled: any, outputDir = "", renderer: string, dryRun = false;
   let size: { quality?: string; pixelWidth?: number; pixelHeight?: number; fps?: number };
   try {
     // Only what is not given is read, so a value that is overridden cannot fail.
@@ -674,7 +699,8 @@ async function cmdRender(args: any) {
       fromAnimationNumber: range?.from,
       uptoAnimationNumber: range?.upto,
     });
-    if (ownOutput === undefined) outputDir = configured.output_dir;
+    if (ownOutput === undefined) outputDir = args.media_dir ?? configured.output_dir;
+    dryRun = !!args.dry_run || configured.dry_run;
     renderer = args.renderer ?? configured.renderer;
     // Always one of the two, also without a config file: a scene's own size and
     // frame rate (calculateMetadata) do not apply on the command line.
@@ -696,6 +722,11 @@ async function cmdRender(args: any) {
     : {};
   if (args.max_files_cached === true || ("maxFilesCached" in maxFilesCachedOpt && !Number.isInteger(maxFilesCachedOpt.maxFilesCached))) {
     console.error("render: --max_files_cached needs an integer (use -1 for no limit)");
+    process.exit(1);
+  }
+  const zeroPad = args.zero_pad === undefined ? undefined : Number(args.zero_pad);
+  if (zeroPad !== undefined && !(Number.isInteger(zeroPad) && zeroPad >= 0 && zeroPad <= 20)) {
+    console.error("render: --zero_pad needs a whole number from 0 to 20");
     process.exit(1);
   }
   const saveSections = !!args.save_sections;
@@ -751,7 +782,7 @@ async function cmdRender(args: any) {
       console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
     }
 
-    if (args.flush_cache || args["clear-cache"]) {
+    if ((args.flush_cache || args["clear-cache"]) && !dryRun) {
       try { flushCache(output); console.log(`Flushed cache for ${output}`); } catch { /* ignore */ }
     }
 
@@ -766,7 +797,10 @@ async function cmdRender(args: any) {
     if (workers > 1 && !ranged && saveLastFrame) {
       console.error("note: -s renders sequentially; --workers is ignored for the last frame.");
     }
-    if (workers > 1 && !ranged && !saveLastFrame) {
+    if (workers > 1 && !ranged && !saveLastFrame && dryRun) {
+      console.error("note: --dry_run draws sequentially; --workers is ignored.");
+    }
+    if (workers > 1 && !ranged && !saveLastFrame && !dryRun) {
       const { renderParallel } = await import(nodePath("../src/node-parallel.ts"));
       const res = await renderParallel(resolve(file), exportName, {
         outPath: output,
@@ -787,6 +821,7 @@ async function cmdRender(args: any) {
       console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
       if (res.timeline) console.log(`✓ Timeline -> ${res.timeline}`);
       noteName(res.outPath);
+      if (args.open) await openFile(res.outPath);
       continue;
     }
 
@@ -806,9 +841,16 @@ async function cmdRender(args: any) {
       ...maxFilesCachedOpt,
       ...(saveSections ? { saveSections } : {}),
       ...(args.timeline ? { timeline: true } : {}),
+      ...(dryRun ? { dryRun } : {}),
+      ...(zeroPad !== undefined ? { zeroPad } : {}),
       verbose: !!args.verbose,
     });
+    if (dryRun) {
+      console.log(`✓ ${name === "default" ? file : name}: ${res.frames} frames drawn, nothing written`);
+      continue;
+    }
     noteName(res.output);
+    if (args.open) await openFile(res.output);
   }
 }
 

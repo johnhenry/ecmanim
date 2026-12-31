@@ -50,6 +50,10 @@ export interface ManimConfig {
    * audio placed at `scene.time` stay together). Absent: `"segment"`.
    */
   frame_rounding?: "segment" | "grid";
+  /** Draw every frame, to see that the scene works, and write no file. Absent: false. */
+  dry_run?: boolean;
+  /** Digits of the frame number in the names of a png or svg sequence. Absent: 6. Manim CE has 4. */
+  zero_pad?: number;
   [key: string]: any;
 }
 
@@ -139,6 +143,8 @@ const ALIASES: Record<string, string> = {
   saveSections: "save_sections",
   maxFilesCached: "max_files_cached",
   frameRounding: "frame_rounding",
+  dryRun: "dry_run",
+  zeroPad: "zero_pad",
   bg: "background",
 };
 
@@ -232,6 +238,8 @@ export interface RenderConfig {
   upto_animation_number?: number;
   output_dir: string;
   renderer: string;
+  dry_run: boolean;
+  zero_pad: number;
 }
 
 /**
@@ -264,6 +272,8 @@ export function renderConfig(): RenderConfig {
     },
     get output_dir() { return read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir; },
     get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
+    get dry_run() { return flag("dry_run"); },
+    get zero_pad() { return read("zero_pad", "a whole number from 0 to 20", (v) => Number.isInteger(v) && v >= 0 && v <= 20) ?? 6; },
   };
 }
 

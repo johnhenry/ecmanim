@@ -99,12 +99,16 @@ default export (with a warning, when the name is not its own) → the first expo
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
+|  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file |
+|  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
+|  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
+|  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
 | `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production`, or Manim's letters: `-ql`, `-qm`, `-qh`, `-qk`, `-qp` |
 | `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` or `1920,1080` (overrides quality dims) |
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
 | `-f` | `--format` | fmt | `mp4` | `mp4` \| `webm` \| `gif` \| `mov` \| `png` \| `apng` \| `zip` |
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
-| `-t` | `--transparent` | — | off | Preserve alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). The background stays opaque unless you make it transparent too: `-t --bg "rgba(0,0,0,0)"` |
+| `-t` | `--transparent` | — | off | Transparent background, and keep the alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). A background that you give with `--bg` is kept: `-t --bg black` has an opaque one, as `-t` alone had up to 0.27 |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
 | `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
@@ -153,12 +157,14 @@ ecmanim render scene.ts --flush_cache -q high
 ## `cfg`
 
 ```
-ecmanim cfg [--config <file>] [--quality <q>] [--format <f>] [--bg <color>] [--write]
+ecmanim cfg [show] [--config <file>] [--quality <q>] [--format <f>] [--bg <color>]
+ecmanim cfg export [dir] [the same options]
 ```
 
 Prints the resolved default config as JSON (defaults < loaded config file <
-overrides). `--write` saves it to `manim.config.json` in the current directory
-instead of printing; give it to `render` with `-c manim.config.json`.
+overrides). `export` saves it to `manim.config.json` in `dir`, or in the current
+directory, instead of printing; give it to `render` with `-c manim.config.json`.
+`cfg --write` is the same as `cfg export`. A file that is there is replaced.
 
 ---
 
@@ -341,6 +347,8 @@ explicitly.
   "from_animation_number": null,// alias: fromAnimationNumber
   "upto_animation_number": null,// alias: uptoAnimationNumber; null or -1 = to the end
   "save_sections": false,       // alias: saveSections
+  "dry_run": false,             // alias: dryRun; draw every frame, write nothing
+  "zero_pad": 6,                // alias: zeroPad; digits in the names of a png or svg sequence
   "renderer": "canvas"          // canvas | webgl
 }
 ```
@@ -352,6 +360,10 @@ they do not apply to a given `--format` (`format` in code):
 - `save_last_frame`: `--format gif` writes the gif. To get the picture, give `-s`.
 - `transparent`, for `--format mp4` only, which has no alpha channel: the mp4 is
   opaque. For a transparent `.mov`, give `-t` or `--format mov`.
+
+With `transparent` the `background` of the config file, or that of a `style`,
+keeps its colour and becomes clear. Only a background given to the command or to
+`render()` stays as it is, and one that is partly clear already.
 
 The format does not follow the name in `-o`: with `"format": "gif"` in the file,
 `-o A.mp4` still gets the gif format. A note says so; give `--format` as well.
@@ -417,7 +429,7 @@ resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored und
 JS-encoded. These bypass the partial-movie cache and `--workers` (sequential
 fallback); audio is not applied. See [encoders.md](encoders.md).
 
-With a background that is not opaque (`--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
+With a background that is not opaque (`-t`, or `--bg "rgba(0,0,0,0)"`), `webm`, `mov`, `png`,
 `apng` and `zip` keep the alpha of every pixel. In a `gif` a pixel is either
 transparent or opaque: from an alpha of 50 % up it is opaque, in its own colour.
 An `mp4` has no alpha (without `-t`), so its frames are blended over the colour of

@@ -26,7 +26,7 @@ also has service commands, `serve`, `worker`, `submit` and `jobs`, and
 ecmanim render <file> [scene] [options]   # render to video/PNG (see below)
 ecmanim inspect <file> [scene] [options]  # layout check, no encoding (see below)
 ecmanim plan <file> [scene] [options]     # dry-run: scene structure as JSON, no rendering
-ecmanim cfg [--config <file>] [--write]   # print/save resolved config
+ecmanim cfg [show | export [dir]] [--config <file>]   # print/save resolved config
 ecmanim cache <list|clear> [dir]          # show or empty the partial-movie cache
 ecmanim init [file] [--force]             # scaffold a starter scene file
 ecmanim plugins                           # list registered mobjects/animations/scenes/etc.
@@ -74,7 +74,7 @@ subset:
 | `-o` / `--output` | output path; only honored when a single scene target is rendered, else `media/<Scene>.<ext>` |
 | `-n` / `--from_upto` | render only `play()` indices `a,b` (either side optional) — cheap way to re-check one beat |
 | `-a` / `--write_all` | render every exported `Scene` subclass in the file |
-| `-t` / `--transparent` | preserve alpha |
+| `-t` / `--transparent` | transparent background (`--bg` wins), alpha kept |
 | `--save_sections` | also write per-section videos + a JSON index (needs `scene.nextSection(...)` calls) |
 | `--disable_caching` / `--flush_cache` | see Caching below |
 | `--renderer` | `canvas` (default) \| `webgl` — see Gotchas |
