@@ -209,10 +209,12 @@ number, with no outline per digit. Use them
   outlines do not follow (register the font file with `registerFont` instead);
 - to keep a scene as it looked when `DecimalNumber` was canvas text.
 
-At the same `fontSize`, outlines are 1.4 times the size of canvas text. They
-match `Text`, which canvas numbers did not: `new DecimalNumber(7, { fontSize: 0.5 })`
-is as large as `new Text("7", { fontSize: 0.5 })`. To keep the old size with
-outlines, divide `fontSize` by 1.4.
+At the same `fontSize` both have digits of the same size. They are smaller than
+those of `Text`, as in Manim CE: 5/7 of the height. For a number as large as the
+`Text` beside it, multiply `fontSize` by 1.4, or use `VectorDecimalNumber`, which
+has the size of `Text`. `getWidth()` and `getHeight()` of outlines measure the
+digits, those of canvas text an estimated box, so `nextTo()` puts a neighbour a
+little closer or further away.
 
 ## Style + aspect-ratio presets
 
