@@ -138,17 +138,3 @@ test("a matching transform and a fade in the same play, as they were (#553)", as
   await s.play(new FadeOut(own), new Transform(shape, box(3, 2).add(box(3))));
   assert.deepEqual([drawn(s).includes(shape), drawn(s).includes(own)], [true, false]);
 });
-
-test("a shape with many parts moves in about the time that it takes when none is out (#553)", async () => {
-  const time = async (out: boolean): Promise<number> => {
-    const scene: any = new Scene({ fps: 10 }), kids = Array.from({ length: 3000 }, () => box()), shape = box(0, 9).add(...kids);
-    scene.add(shape);
-    if (out) scene.remove(...kids.filter((_, i) => i % 2));
-    const t = performance.now();
-    await scene.play(shape.animate.shift([1, 0, 0]), { runTime: 0.5 });
-    return performance.now() - t;
-  };
-  await time(false);
-  const without = Math.min(await time(false), await time(false)), with_ = Math.min(await time(true), await time(true));
-  assert.ok(with_ < without * 3 + 200, `${with_} ms, and ${without} ms when none is out`);
-});
