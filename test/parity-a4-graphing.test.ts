@@ -83,8 +83,8 @@ test("Axes tick range: origin tick excluded; with a tip x_max is excluded (CE)",
 test("Axes.addCoordinates() default labels exclude 0 (numbers_to_exclude [0])", () => {
   const ax = new Axes({ tips: false });
   ax.addCoordinates();
-  assert.deepEqual(texts(ax.xAxis.numbers), ["-7", "-6", "-5", "-4", "-3", "-2", "-1", "1", "2", "3", "4", "5", "6", "7"]);
-  assert.deepEqual(texts(ax.yAxis.numbers), ["-4", "-3", "-2", "-1", "1", "2", "3", "4"]);
+  assert.deepEqual(texts(ax.xAxis.numbers), ["−7", "−6", "−5", "−4", "−3", "−2", "−1", "1", "2", "3", "4", "5", "6", "7"]);
+  assert.deepEqual(texts(ax.yAxis.numbers), ["−4", "−3", "−2", "−1", "1", "2", "3", "4"]);
 });
 
 test("Axes.addCoordinates([1,2],[3]) draws exactly those labels (issue B10)", () => {
@@ -135,13 +135,13 @@ test("addCoordinates called twice replaces rather than duplicates", () => {
 test("ComplexPlane.addCoordinates(1, 2, {re:0,im:3}) labels real and imaginary values", () => {
   const pl = new ComplexPlane();
   pl.addCoordinates(1, 2, { re: 0, im: 3 }, [0, -2]);
-  assert.deepEqual(texts(pl.coordinateLabels), ["1", "2", "3i", "-2i"]);
+  assert.deepEqual(texts(pl.coordinateLabels), ["1", "2", "3i", "−2i"]);
 });
 
 test("ComplexPlane.addCoordinates() default: x ticks (no 0) then non-zero imaginary ticks", () => {
   const pl = new ComplexPlane({ xRange: [-2, 2, 1], yRange: [-1, 1, 1] });
   pl.addCoordinates();
-  assert.deepEqual(texts(pl.coordinateLabels), ["-2", "-1", "1", "2", "-1i", "1i"]);
+  assert.deepEqual(texts(pl.coordinateLabels), ["−2", "−1", "1", "2", "−1i", "1i"]);
 });
 
 // --- StreamLines (CE vector_field.py StreamLines) ---------------------------

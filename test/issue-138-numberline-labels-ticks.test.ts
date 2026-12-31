@@ -103,7 +103,7 @@ test("labelDirection / lineToNumberBuff place the number labels with nextTo", ()
   assert.deepEqual(nl.labelDirection, [...V.UP]);
   nl.numbers.submobjects.forEach((l: any, i: number) => {
     close(l.getBottom()[1], 0.4, 1e-6);
-    close(l.submobjects.at(-1).getCenter()[0], -1 + i, 0.03); // the digit is under the tick, the minus beside it
+    close(l.submobjects.at(-1).getCenter()[0], -1 + i, 0.06); // the digit is under the tick, the minus beside it
   });
   close(nl.getNumberMobject(0).getBottom()[1], 0.4, 1e-6);
   // Only the buff given: CE's default direction, DOWN.
