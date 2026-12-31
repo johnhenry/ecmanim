@@ -150,7 +150,7 @@ export class AnimationGroup extends Animation {
       if (stage[i] === "waiting" || waits[i] === null) continue;
       const early = waits[i] && t < start - EPS;
       if (!early && !(stage[i] === "over" && t < end - EPS)) continue;
-      turns[i]!.undo(stage[i] === "over");
+      turns[i]!.undo();
       stage[i] = "waiting";
     }
     this.scaledTimings.forEach(({ anim, start, end }, i) => {
@@ -173,9 +173,7 @@ export class AnimationGroup extends Animation {
     anim._enterScene?.(scene, true); // what it finds now, not when the group began
     if (this._oneByOne) retargetInTurn(anim);
     const turn = turns[i] = new Turn(anim, scene);
-    turn.bring();
-    anim.begin();
-    turn.enter();
+    turn.begin();
     stage[i] = "running";
   }
 
@@ -185,7 +183,7 @@ export class AnimationGroup extends Animation {
     for (let i = this.timings.length - 1; i >= 0; i--) {
       if (all?.stage[i] === "waiting") continue;
       const turn = all?.turns[i];
-      if (turn) turn.undo(all!.stage[i] === "over");
+      if (turn) turn.undo();
       else this.timings[i].anim.interpolate(0);
     }
     this.finished = false;

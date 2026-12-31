@@ -9,6 +9,7 @@
 //
 // Isomorphic: no node-only imports. Importable in Node and the browser.
 
+import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { partialBezier } from "../core/math/bezier.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
@@ -129,7 +130,9 @@ export class SVGRenderer {
   }
 
   // Render the current scene state to a complete standalone SVG document.
-  renderToString(mobjects: any[]): string {
+  renderToString(mobjects: any[]): string { return drawing(mobjects, () => this._renderToString(mobjects)); }
+
+  private _renderToString(mobjects: any[]): string {
     // Sync the viewport to an animatable camera frame (no-op when unset).
     this.camera.preRender?.();
     const { camera } = this;
@@ -172,8 +175,7 @@ export class SVGRenderer {
         const depth = camera3d ? (camera3d as any).projectionDepth(centroid(m.points)) : 0;
         flat.push({ mob: m, z, depth, seq: seq++ });
       }
-      const subs = m.submobjects ?? [];
-      for (const s of subs) collect(s, z);
+      for (const s of partsDrawn(m)) collect(s, z);
     };
     for (const m of mobjects) collect(m, 0);
     flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));

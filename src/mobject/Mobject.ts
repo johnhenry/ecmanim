@@ -1,6 +1,7 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
+import { sameHidden } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
@@ -993,7 +994,9 @@ export class Mobject {
 
   restore(): this {
     if (!this.savedState) throw new Error("Trying to restore without having saved.");
-    return this.become(this.savedState);
+    const saved = this.savedState;
+    sameHidden(this, () => this.become(saved));
+    return this;
   }
 
   // Create and store a copy to be mutated as an animation target.

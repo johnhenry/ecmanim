@@ -3,6 +3,7 @@
 // orientation is placed as one, by its own centre (#482), so what is drawn about
 // a glyph of it has to be placed by the same centre, else it sits beside it (#496).
 
+import { partsDrawn } from "../core/drawn_parts.ts";
 /** By highlight: the mobject it is drawn about. A copy of the highlight does not have it. */
 const targets = new WeakMap<object, any>();
 
@@ -19,7 +20,7 @@ export function highlightPlaces(mobjects: any[]): Map<any, FixedPlace> | null {
   const highlights: any[] = [];
   const find = (m: any): void => {
     if (targets.has(m)) highlights.push(m);
-    for (const s of m.submobjects) find(s);
+    for (const s of partsDrawn(m)) find(s);
   };
   for (const m of mobjects) find(m);
   if (!highlights.length) return null;
@@ -27,7 +28,7 @@ export function highlightPlaces(mobjects: any[]): Map<any, FixedPlace> | null {
   const walk = (m: any, frame: boolean, label: any): void => {
     const f = frame || !!m._fixedInFrame, l = label ?? (m._fixedOrientation ? m : null);
     if (f || l) places.set(m, { frame: f, label: l });
-    for (const s of m.submobjects) walk(s, f, l);
+    for (const s of partsDrawn(m)) walk(s, f, l);
   };
   for (const m of mobjects) walk(m, false, null);
   const out = new Map<any, FixedPlace>();

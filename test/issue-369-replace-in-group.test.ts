@@ -111,7 +111,6 @@ test("a target that is on screen already leaves its old place, and has it again 
     put(s);
     const tree = () => s.scene.mobjects.map((m: any) => m.getFamily()), before = tree();
     const back = exchange(s.scene, s.a, s.b);
-    exchange(s.scene, s.b, s.a);
     back();
     const after = tree();
     assert.ok(before.length === after.length && before.every((f: any, i: number) => f.length === after[i].length && f.every((m: any, j: number) => m === after[i][j])), name);

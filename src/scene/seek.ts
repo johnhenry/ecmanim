@@ -19,6 +19,7 @@ import { Scene } from "./Scene.ts";
 import type { SceneFrameInfo } from "./Scene.ts";
 import { makeScene, runConstruct } from "./orchestrate.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import { dropHidden } from "../core/drawn_parts.ts";
 
 /** One frozen frame of a recorded scene. */
 export interface SceneSnapshot {
@@ -123,7 +124,7 @@ export function snapshotMobjects(mobjects: Mobject[]): Mobject[] {
     o.submobjects.forEach((s, i) => visit(s, c.submobjects[i]));
   };
   mobjects.forEach((m, i) => visit(m, copies[i]));
-  return copies;
+  return dropHidden(mobjects, copies);
 }
 
 /** Binary search: index of the last time <= t (clamped to the valid range). */

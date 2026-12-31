@@ -20,6 +20,7 @@
 // renderer's `strokeScale`), independent of camera zoom, so their world size is
 // pixels times the world size of one pixel of the CURRENT visible frame.
 
+import { partsDrawn } from "../core/drawn_parts.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { AnchorName, CoordinateSpace, FailureCategory, Point, Rect, RectResult, Stamp } from "./geometry.ts";
 import {
@@ -304,7 +305,7 @@ function visit(node: any, w: Walk, fixed: boolean): Acc {
   }
   out.eff.merge(out.stroke);
 
-  for (const child of node.submobjects ?? []) {
+  for (const child of partsDrawn(node)) {
     const c = visit(child, w, requestedFixed);
     out.geometry.merge(c.geometry);
     out.ink.merge(c.ink);
