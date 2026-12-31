@@ -98,7 +98,7 @@ const rests = new WeakMap<object, Rest>();
 /** @internal What a scene remembers of the mobjects that were taken out of it, or taken apart in it. The rule is in core/drawn_parts.ts. */
 export function restOf(scene: any): Rest {
   let rest = rests.get(scene);
-  if (!rest) rests.set(scene, rest = new Rest());
+  if (!rest) rests.set(scene, rest = new Rest(scene));
   return rest;
 }
 
