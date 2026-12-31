@@ -87,7 +87,7 @@ are two ways, set by the Scene option `frameRounding`:
   time `t` it ends at, as anchored plays do. The video is never more than half a
   frame away from `scene.time`.
 - `"segment"`: each play() or wait() rounds its own length, to at least one
-  frame, as every version up to 0.20 did. A 0.37 s animation at 15 fps is 6
+  frame, as every version up to 0.28 did. A 0.37 s animation at 15 fps is 6
   frames, which is 0.4 s of video; after a hundred of them the picture is 3 s
   behind the sound.
 
