@@ -3,12 +3,13 @@
 // Here that is certain and not a matter of time: this "ffmpeg" makes its file only some time after its input has closed.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFfmpegEncoder } from "../src/renderer/ffmpeg.ts";
+import { createFfmpegEncoder, killFfmpeg } from "../src/renderer/ffmpeg.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 
 const skip = process.platform !== "win32" && "a launcher that stays between is a matter of Windows";
@@ -59,6 +60,22 @@ async function realOneRuns(): Promise<void> {
   for (let i = 0; i < 200 && !existsSync(started); i++) await wait(50);
   assert.ok(existsSync(started), "the launcher has started the real ffmpeg");
 }
+
+test("an ffmpeg that has ended is not ended again: its number can belong to another program", async () => {
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  await once(other, "spawn");
+  try {
+    let kills = 0;
+    const kill = () => { kills++; return true; };
+    killFfmpeg({ pid: other.pid, exitCode: 0, signalCode: null, kill });
+    killFfmpeg({ pid: other.pid, exitCode: null, signalCode: "SIGKILL", kill });
+    await wait(300);
+    assert.deepEqual([kills, other.exitCode, other.signalCode], [0, null, null]);
+    // One that runs is.
+    killFfmpeg(other);
+    await once(other, "exit");
+  } finally { other.kill("SIGKILL"); }
+});
 
 test("abort() ends the real ffmpeg behind a launcher too", { skip }, async () => {
   const out = join(dir, "one", "video.mp4");

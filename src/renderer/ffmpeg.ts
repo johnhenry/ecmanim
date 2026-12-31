@@ -135,8 +135,11 @@ export function startFfmpeg(opts: any) {
  * End an ffmpeg at once. On Windows the `ffmpeg` in the PATH is often a small launcher that starts the real one, as
  * Chocolatey installs it. Ending only the launcher leaves the real ffmpeg running: it finds its input closed, and
  * then writes the file that nobody wants, after it has been removed (#549). So there everything that it started ends too.
+ * One that has ended by itself is left alone: another program can have its number by now.
+ * @internal
  */
-function killFfmpeg(ff: ChildProcess): void {
+export function killFfmpeg(ff: Pick<ChildProcess, "pid" | "exitCode" | "signalCode" | "kill">): void {
+  if (ff.exitCode !== null || ff.signalCode !== null) return;
   if (process.platform === "win32" && ff.pid !== undefined) {
     const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
     if (spawnSync(taskkill, ["/pid", String(ff.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).status === 0) return;
