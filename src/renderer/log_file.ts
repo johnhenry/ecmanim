@@ -17,8 +17,12 @@ export async function withLogFile<T>(output: string, run: () => Promise<T>): Pro
   if (!settings.log_to_file || current.getStore()) return run(); // the second: a render inside renderParallel()
   const dir = settings.log_dir ?? join(dirname(resolve(output)), "logs");
   const path = join(dir, basename(output).replace(/\.[^.]+$/, "") + ".log");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(path, "");
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path, "");
+  } catch (err: any) {
+    throw new Error(`cannot write the log file ${path}: ${err.message}`);
+  }
   const write = (levelname: LogLevel, message: string): void =>
     appendFileSync(path, JSON.stringify({ time: new Date().toISOString(), levelname, message }) + "\n");
   logHooks.file = (level, message) => current.getStore()?.(level, message);

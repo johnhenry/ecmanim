@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { createEcmanimMcpServer, skillsDir } from "../../src/mcp/server.ts";
 import { startCoordinator } from "../../src/service/coordinator.ts";
@@ -168,6 +169,16 @@ test("inspect runs a scene when the opt-in is on and reports counts", async () =
   const missing = await call(c, "ecmanim_inspect_scene", { scene: "scenes/tiny.ts", sceneName: "Nope" });
   assert.equal(missing.isError, true);
   assert.match(missing.text, /No scene named Nope/);
+  await c.close();
+});
+
+test("inspect gives the report also when the scene prints, or asks for more messages (#146)", async () => {
+  const p = makeProject(), node = join(REPO, "src", "node.ts");
+  writeFileSync(join(p.root, "scenes", "loud.ts"), tinyScene(node, `import { config } from ${JSON.stringify(pathToFileURL(node).href)}; config.verbosity = "DEBUG"; console.log("loading");`));
+  const c = await connect(await createEcmanimMcpServer({ root: p.root, env: process.env, allowRender: true }));
+  const r = await call(c, "ecmanim_inspect_scene", { scene: "scenes/loud.ts", sceneName: "Tiny" });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(r.data.exit, "clean");
   await c.close();
 });
 

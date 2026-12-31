@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render, renderStill } from "../src/node.ts";
 import { loadConfigFile, renderConfig, resetConfig, withConfig } from "../src/_config.ts";
@@ -59,7 +59,7 @@ test("log_to_file: one JSON object a line, for each render its own file", async 
   await withConfig({ log_to_file: true }, () => printed(() => Promise.all(["a", "b"].map((n) => render(async (s: any) => { await s.wait(0.3); s.logger.info(n); await s.wait(0.3); }, { ...small, output: join(cwd, `${n}.mp4`) })))));
   for (const n of ["a", "b"]) {
     const log = lines(join(cwd, "logs", `${n}.log`));
-    assert.deepEqual(log.map((l) => [l.levelname, l.message.replace(cwd, "").replace(/ \(\d.*/, "")]), [["INFO", n], ["INFO", `✓ Rendered 6 frames @ 10fps -> /${n}.mp4`]]);
+    assert.deepEqual(log.map((l) => [l.levelname, l.message.replace(cwd, "").replace(/ \(\d.*/, "")]), [["INFO", n], ["INFO", `✓ Rendered 6 frames @ 10fps -> ${sep}${n}.mp4`]]);
     assert.ok(!Number.isNaN(Date.parse(log[0].time)));
   }
   // Another directory, less in it, and the error of a scene that fails.
@@ -140,5 +140,24 @@ test("the command line", () => {
     const r = run(...args);
     assert.equal(r.status, 1);
     assert.match(r.stderr, message);
+  }
+  writeFileSync(join(cwd, "taken"), "");
+  const taken = run("--log_to_file", "--log_dir", "taken");
+  assert.deepEqual([taken.status, taken.stderr], [1, "render: log_dir: taken is not a folder\n"]);
+});
+
+test("inspect, plan and cfg: stdout is only the result, whatever the scene prints", () => {
+  const cwd = folder();
+  writeFileSync(join(cwd, "scene.mjs"), `import { config } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
+config.verbosity = "DEBUG";
+console.log("loading");
+export default async (s) => { console.info("here"); s.logger.info("half"); await s.wait(0.4); };`);
+  writeFileSync(join(cwd, "c.mjs"), `console.log("settings"); export default { fps: 12 };`);
+  const run = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", CLI, ...args], { encoding: "utf8", cwd });
+  for (const [args, said] of [[["inspect", "scene.mjs", "--json"], ["loading", "here", "half", "wait: 0.4s"]], [["plan", "scene.mjs"], ["loading", "here", "half"]], [["cfg", "-c", "c.mjs"], ["settings"]]] as string[][][]) {
+    const r = run(...args);
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotThrow(() => JSON.parse(r.stdout), r.stdout);
+    for (const text of said) assert.match(r.stderr, new RegExp(`^${text}`, "m"), args[0]);
   }
 });

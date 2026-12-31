@@ -14,6 +14,7 @@
 //   (b) export default an async function (scene) => { ... }, or
 //   (c) render itself on import (fallback).
 
+import { Console } from "node:console";
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -265,12 +266,22 @@ function parseFromUpto(s: string): { from: number | null; upto: number | null } 
 // subcommands
 // ---------------------------------------------------------------------------
 
+/**
+ * For a command whose stdout is its result: from here on everything that the library, a scene or a config
+ * file prints goes to stderr, also with console.log(). Returns what prints the result.
+ */
+function resultOnStdout(): (text: string) => void {
+  globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
+  return (text) => void process.stdout.write(text + "\n");
+}
+
 async function cmdCfg(args: any) {
   const [, action = "show", dir, ...more] = args._;
   if ((action !== "show" && action !== "export") || more.length || (action === "show" && dir !== undefined)) {
     console.error("Usage: ecmanim cfg [show | export [dir] [--force]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
     process.exit(1);
   }
+  const print = resultOnStdout();
   const cfg = await import(nodePath("../src/_config.ts"));
   if (args.config) await cfg.loadConfigFile(args.config);
   const resolved = cfg.resolveConfig({
@@ -291,9 +302,9 @@ async function cmdCfg(args: any) {
         : `cfg: cannot write ${out}: ${e.message}`);
       process.exit(1);
     }
-    console.log(`Wrote ${out}`);
+    print(`Wrote ${out}`);
   } else {
-    console.log(cfg.configToJSON(resolved));
+    print(cfg.configToJSON(resolved));
   }
 }
 
@@ -499,6 +510,7 @@ async function cmdPlan(args: any) {
   if (!file || !existsSync(resolve(file))) { console.error(`Scene file not found: ${file}`); process.exit(1); }
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const { toPlanIR } = await import(nodePath("../src/authoring.ts"));
+  const print = resultOnStdout();
   const mod: any = await import(pathToFileURL(resolve(file)).href);
   const sceneName = args.scene ?? args._[2];
   const target = (sceneName && mod[sceneName]) || mod.default ||
@@ -512,12 +524,13 @@ async function cmdPlan(args: any) {
   const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }
-  else console.log(json);
+  else print(json);
 }
 
 // `ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--json]` — run a scene with no
 // encoding and report layout problems by object name and file:line (#172).
 async function cmdInspect(): Promise<number> {
+  const print = resultOnStdout();
   // -t means "transparent" to the shared parser; this command reads its own flags.
   const argv = process.argv.slice(3);
   const pos: string[] = [];
@@ -598,7 +611,7 @@ async function cmdInspect(): Promise<number> {
   // The storyboard's extra occurrence lists stay out of the report: it is the same with or without --storyboard.
   const text = flag["json"] ? JSON.stringify({ ...report, problems: report.problems.map(({ all: _all, ...p }: any) => p) }, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
   if (typeof flag["output"] === "string" && flag["output"]) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(flag["output"] as string), text + "\n"); console.error(`Wrote report -> ${flag["output"]}`); }
-  else console.log(text);
+  else print(text);
   if (typeof flag["storyboard"] === "string") {
     // Pictures of the same frames the report describes, six to a sheet (#173).
     const { renderStoryboard, renderStoryboardComparison } = await import(nodePath("../src/node.ts"));
@@ -707,7 +720,8 @@ async function cmdRender(args: any) {
   if (args.log_to_file) nodeMod.config.log_to_file = true;
   try {
     const c = renderConfig();
-    void [c.verbosity, c.progress_bar, c.log_to_file, c.log_dir];
+    void [c.verbosity, c.progress_bar, c.log_to_file];
+    if (c.log_to_file && c.log_dir !== undefined && existsSync(resolve(c.log_dir)) && !statSync(resolve(c.log_dir)).isDirectory()) throw new Error(`log_dir: ${c.log_dir} is not a folder`);
   } catch (e: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);

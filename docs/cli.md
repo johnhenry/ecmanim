@@ -49,6 +49,9 @@ The state after the last statement is always checked too. Exit status is 0 when 
 [measurement.md](measurement.md#ecmanim-inspect) (what each check means) and [placement.md](placement.md#motion-checks) (the temporal checks behind `--every-frame`). `ecmanim plan --sources` adds
 `source` and `animations` to each plan segment.
 
+stdout has only the report. What the scene prints, also with `console.log()`, goes
+to stderr, and so it does for `plan` and `cfg`.
+
 `--storyboard <dir>` also writes pictures of the inspected frames as contact
 sheets, `storyboard-01.png`, `storyboard-02.png` and so on: six 960 by 540 tiles
 to a sheet, each captioned `#idx t=1.50 file:line` (the segment's index in the
