@@ -125,7 +125,7 @@ test("in several workers the segments are those of one render", async (t) => {
   await withConfig({ seed: 7 }, async () => {
     const options = { quality: "low", pixelWidth: 160, pixelHeight: 90, fps: 10, verbose: false } as any, md5 = (path: string) =>
       spawnSync("ffmpeg", ["-v", "error", "-i", path, "-f", "framemd5", "-"], { encoding: "utf8" }).stdout;
-    const many = await renderParallel(file, "A", { ...options, outPath: join(cwd, "p", "a.mp4"), workers: 3 });
+    const many = await renderParallel(file, "A", { ...options, outPath: join(cwd, "p", "a.mp4"), workers: 2 });
     assert.ok(many.workers > 1, "it did run in several workers");
     const one = spawnSync(process.execPath, [CLI, "render", "scene.mjs", "--seed", "7", "-r", "160x90", "--fps", "10", "-o", join(cwd, "q", "a.mp4")], { cwd, encoding: "utf8" });
     assert.equal(one.status, 0, one.stderr);

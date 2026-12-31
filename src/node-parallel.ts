@@ -33,7 +33,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.ts";
 import { inSceneRun } from "./core/noise.ts";
-import { startRandom } from "./core/random.ts";
+import { checkSeed, startRandom, startRandomOfFields } from "./core/random.ts";
 import { config as manimConfig, renderConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
 import { sceneExport } from "./scene/orchestrate.ts";
@@ -167,6 +167,7 @@ function resolveRender(options: RenderParallelOptions, partialDir?: string): Res
 // ---------------------------------------------------------------------------
 async function loadSceneTarget(sceneModulePath: string, sceneExportName: string): Promise<any> {
   const url = pathToFileURL(resolve(sceneModulePath)).href;
+  startRandomOfFields(checkSeed(manimConfig.seed, "config: seed")); // what the file draws at once is the same in every worker
   const mod = await import(url);
   const exp = sceneExport(mod, sceneExportName);
   if (exp == null) {

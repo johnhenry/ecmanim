@@ -24,7 +24,7 @@ export function startRandom(seed: number | null): void {
   if (run) runs.set(run, start(seed));
 }
 
-/** @internal A scene is made: its fields and its constructor draw from the start too, unless it is made inside a run. */
+/** @internal A scene, or a file with scenes, is made: its fields and its constructor draw from the start too, unless it is made inside a run. */
 export function startRandomOfFields(seed: number | null): void {
   if (!currentSceneRun()) outside = start(seed);
 }
@@ -38,10 +38,10 @@ export function startRandomOfFields(seed: number | null): void {
 export function random(): number {
   const run = currentSceneRun();
   let at = run ? runs.get(run) : outside;
-  if (!at) {
+  if (!at || (!run && at.seed === null)) {
     at = start(checkSeed(config.seed, "config: seed"));
     if (run) runs.set(run, at);
-    else if (at.seed !== null) outside = at;
+    else outside = at;
   }
   if (at.seed === null) return Math.random();
   // mulberry32
