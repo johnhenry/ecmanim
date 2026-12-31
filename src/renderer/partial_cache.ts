@@ -119,10 +119,26 @@ export function partialNames(cacheDir: string, config: string, ext: string, outP
   return {
     segment,
     loose,
-    /** The files that make up the output, in order; `hasLoose` leaves out ones of an earlier render. */
-    inOrder(records: Array<{ index: number; hash: string; uncached?: boolean }>, hasLoose: (index: number) => boolean = () => true): string[] {
-      return [...(hasLoose(-1) ? [loose(-1)] : []), ...records.flatMap((r) => [segment(r), ...(hasLoose(r.index) ? [loose(r.index)] : [])])]
-        .filter((file) => existsSync(file));
+    /**
+     * The files that make up the output, in order; `hasLoose` leaves out ones of an earlier render.
+     * A segment that has frames must have its file: without it the video would be shorter (#483).
+     * A file of loose frames can be missing only when nobody said that there is one.
+     */
+    inOrder(records: Array<{ index: number; hash: string; startFrame: number; endFrame: number; uncached?: boolean }>, hasLoose?: (index: number) => boolean): string[] {
+      const files: string[] = [];
+      const add = (file: string, needed: boolean, what: string) => {
+        if (existsSync(file)) files.push(file);
+        else if (needed) throw new Error(`cannot join the video: ${what} is missing (${file}). Something removed it from the cache during the render, such as another render with --flush_cache or --max_files_cached. Render again.`);
+      };
+      const addLoose = (index: number) => {
+        if (hasLoose?.(index) ?? true) add(loose(index), hasLoose !== undefined, index < 0 ? "the part before the first segment" : `the part after segment ${index}`);
+      };
+      addLoose(-1);
+      for (const r of records) {
+        add(segment(r), r.endFrame > r.startFrame, `segment ${r.index}`);
+        addLoose(r.index);
+      }
+      return files;
     },
   };
 }
