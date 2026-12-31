@@ -5,6 +5,9 @@ import { Paragraph } from "../src/mobject/text/paragraph.ts";
 import { BulletedList, Title } from "../src/mobject/text/tex_extras.ts";
 import { Code } from "../src/mobject/text/code.ts";
 import { Variable } from "../src/mobject/text/variable.ts";
+import { Text } from "../src/mobject/text/Text.ts";
+import { MathTex } from "../src/mobject/mathtex.ts";
+import { VGroup } from "../src/mobject/VMobject.ts";
 import { DecimalNumber } from "../src/mobject/value_tracker.ts";
 import { ChangeDecimalToValue, ChangingDecimal } from "../src/animation/numbers.ts";
 
@@ -58,6 +61,19 @@ test("Code highlights tokens with more than one distinct color and has line numb
 test("Code window background variant builds", () => {
   const code = new Code("print(1)", { language: "python", background: "window" });
   assert.ok(code.background);
+});
+
+test("the label of a Variable is TeX, as in CE; a Text stays a Text (#136)", () => {
+  const v: any = new Variable(1.5, "\\theta_1");
+  assert.ok(v.label instanceof MathTex && v._equals instanceof MathTex);
+  assert.equal(v.label.tex, "\\theta_1");
+  const [label, equals, value] = v.submobjects;
+  assert.ok(Math.abs(equals.getLeft()[0] - label.getRight()[0] - 0.25) < 1e-9);
+  assert.ok(Math.abs(value.getLeft()[0] - equals.getRight()[0] - 0.25) < 1e-9);
+  const both = new VGroup(label, equals);
+  assert.ok(Math.abs(value.getCenter()[1] - both.getCenter()[1]) < 1e-9);
+  const plain: any = new Variable(1.5, new Text("speed"));
+  assert.ok(plain.label instanceof Text && plain._equals instanceof Text);
 });
 
 test("Variable tracker.setValue updates the displayed number", () => {

@@ -487,7 +487,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
 | Markup | MarkupText | ✅ `MarkupText` | inline color/style spans |
 | LaTeX | `MathTex`, `Tex` (shells out to LaTeX) | ✅ `MathTex`, `Tex`, `SingleStringMathTex` | **MathJax → SVG → Béziers, no LaTeX binary**; token/part model, text-mode `Tex` |
-| Code / prose | Code, Paragraph, Title, Variable | ✅ same | syntax-highlighted `Code`, `Paragraph`, `Title`, tracked `Variable` |
+| Code / prose | Code, Paragraph, Title, Variable | ✅ same | syntax-highlighted `Code`, `Paragraph`, `Title`, tracked `Variable` (a string label is TeX, as in CE; a `Text` works too) |
 | Lists | `BulletedList` (Tex only) | ✅ `BulletedList` + `TextList` | `TextList` is the plain-`Text` counterpart, with nested sub-lists and depth-aware markers |
 | Coordinates | Axes, NumberPlane, NumberLine, `plot` | ✅ same | `axes.c2p(x,y)`, `axes.plot(fn)`; CE defaults (Axes 12 x 6 over +-7 / +-4 with tips, NumberPlane +-frame radius), `addCoordinates(xLabels, yLabels)` incl. `{value: label}` |
 | Axes helpers | area, Riemann rects, secant/tangent, labels | ✅ same | `get_area`, Riemann rectangles, secant/tangent lines, axis labels |
