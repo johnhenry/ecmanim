@@ -29,6 +29,16 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.29.1 — 2027-01-01
+
+### Fixed
+
+- A part that fades out because the target of its shape does not draw it, as after `Restore` of a state without it, is out of the shape then and can come in again with `FadeIn` or `add()` (#554). Before, it stayed in the shape and was transparent. After a plain `VGroup` has turned into a target with one member out, moving the group brings that member back with its full opacity, as after `FadeOut` of a member.
+- A part that `become()` gave a shape does not fade out in the next `Transform` into a copy, and a part that is out of one shape and drawn in another stays when the other one moves (#553).
+- A shape that lost a part and is used in one scene after another does not keep the other mobjects of those scenes in memory (#554).
+- Windows: when a render ends early, no unfinished file comes after it. An `ffmpeg` that is only a launcher, as Chocolatey installs it, is ended together with the program it started (#549).
+- MCP server: error messages leave out the folders before they are shortened, and say so when one very long line was left out. Cleaning up looks at the output folder before each file (#547).
+
 ## 0.29.0 — 2027-01-01
 
 **This release takes over the defaults of Manim CE. Many scenes look different, and some take another time.** Each line of the tables says what
