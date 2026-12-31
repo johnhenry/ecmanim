@@ -13,6 +13,7 @@ import { Square, Circle, Line } from "../src/mobject/geometry.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
 import { Sphere } from "../src/mobject/surface.ts";
 import * as V from "../src/core/math/vector.ts";
+import { fixWith } from "../src/renderer/fixed_with.ts";
 
 function mockTHREE(): any {
   const V3 = () => ({ set(this: any, x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; return this; } });
@@ -150,6 +151,24 @@ test("fixed-orientation: a group is placed as one, by its own centre (#482)", ()
       assert.ok(Math.abs(px - (ex - fx + cx)) < 1e-6 && Math.abs(py - (ey - fy + cy)) < 1e-6, `vertex ${i}`);
     });
   }
+});
+
+test("a highlight about a part of a fixed label is placed by the centre of the label (#496)", () => {
+  const camera = mkCamera(), r = mkRenderer(camera);
+  const part = () => new Square({ sideLength: 0.5, fillColor: "#00ff00", fillOpacity: 1, strokeWidth: 0 });
+  const glyph = part().shift([2.5, 1.8, 1.5]), label = new VGroup(part().shift([1, 1, 1.5]), glyph);
+  new ThreeDScene().addFixedOrientationMobjects(label);
+  const rect: any = part().shift([2.5, 1.8, 1.5]);
+  r.render([label, rect]);
+  assert.equal(sceneOf(r).length, 1, "a mobject that is about nothing is in the scene");
+  fixWith(rect, glyph);
+  r.render([label, rect]);
+  assert.equal(sceneOf(r).length, 0);
+  // The rectangle is as large as the glyph, so it lies on it.
+  const all = triples(fixedOf(r).flatMap(positions)), n = all.length / 3; // the two glyphs, then the rectangle
+  const last = all.slice(2 * n), before = all.slice(n, 2 * n);
+  assert.ok(n >= 3);
+  last.forEach((p, i) => p.forEach((v, k) => assert.ok(Math.abs(v - before[i][k]) < 1e-9)));
 });
 
 test("the flag is inherited by submobjects, and a line stays a line", () => {

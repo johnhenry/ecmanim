@@ -8,6 +8,7 @@ import { AnimationGroup, Succession } from "./composition.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { Wiggle } from "./extra.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
+import { fixWith } from "../renderer/fixed_with.ts";
 import { strokeFingerprint } from "../scene/stroke_fingerprint.ts";
 import { Circle } from "../mobject/geometry.ts";
 import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.ts";
@@ -353,10 +354,11 @@ export class Blink extends Animation {
   }
 }
 
-/** A path drawn about a fixed-in-frame (or fixed-orientation) mobject is fixed the same way. */
+/** A path drawn about a fixed-in-frame (or fixed-orientation) mobject, or a part of one, is fixed the same way. */
 function matchFixedFlags(path: any, mobject: any): any {
   if (mobject._fixedInFrame) path._fixedInFrame = true;
   if (mobject._fixedOrientation) path._fixedOrientation = true;
+  fixWith(path, mobject);
   return path;
 }
 

@@ -10,6 +10,7 @@
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { collectBuffers } from "./geometry_util.ts";
+import { highlightPlaces } from "./fixed_with.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
 import { loadPostModules, buildComposer } from "./three_post.ts";
@@ -317,9 +318,11 @@ export class ThreeRenderer {
     const entries: { mob: any; fixedInFrame: boolean; label: any }[] = [];
     const skip = new Set<any>();
     // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+    const about = highlightPlaces(mobjects);
     const walk = (m: any, fixedInFrame: boolean, label: any): void => {
-      const fif = fixedInFrame || !!m._fixedInFrame;
-      const fo = label ?? (m._fixedOrientation ? m : null);
+      const place = about?.get(m);
+      const fif = fixedInFrame || !!m._fixedInFrame || !!place?.frame;
+      const fo = label ?? place?.label ?? (m._fixedOrientation ? m : null);
       if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
         entries.push({ mob: m, fixedInFrame: fif, label: fo });
         skip.add(m);

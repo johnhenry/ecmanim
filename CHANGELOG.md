@@ -29,6 +29,48 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.28.0 — 2026-12-31
+
+**Two things look different in existing scenes, see "Changed (breaking)":** `-t` really makes the background transparent now,
+and the tags of `MarkupText` style their own text only. Each line there says how to get the old picture back.
+
+**Pictures that change:**
+
+- Everything rendered with `-t` or `transparent: true` and no background of its own: the background is clear. It was black (#350).
+- `MarkupText` with tags: each tag styles only its own text, and the tags listed under "Added" were ignored before (#137).
+- `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and `ShowCreationThenFadeAround` around a mobject that moves meanwhile: the rectangle moves with it. A mobject that was moved between making the animation and `play()` gets its rectangle at the new place too (#163).
+- A `ReplacementTransform` or `Code.edit()` of a mobject that is part of a group: the source is not drawn beside the target any more, and the target moves with the group from then on (#369). A target that was on screen already is drawn once, not twice (#497).
+- A mobject that moves with `pathArc` to a place at another height along the axis, which only a 3D scene shows: it gets there evenly, not with a jump at the end (#492).
+- `Circumscribe`, `Flash` and other highlights about one glyph of a label with a fixed orientation (#496).
+
+### Changed (breaking)
+
+- `-t` and `transparent: true` make the background transparent, as in Manim CE, unless `--bg` or `background` is given (#350). For the old picture, give `--bg black`, or `background: "#000000"` in code. The `background` of a config file or a style becomes clear too. `-t --bg red -f svg` keeps the red background; it was left out.
+- A tag in `MarkupText` styles only the text inside it, not every equal piece of text (#137). For the old picture, put the tag at each place, or colour every occurrence with the option `t2c`. `&lt;` is shown as `<`; for the old text write `&amp;lt;`. A tag that is not closed does nothing.
+
+### Added
+
+- `Text`: `t2f`, a font for each occurrence of a substring (#137).
+- `MarkupText`: `<u>`, `<s>`, `<sub>`, `<sup>`, `<big>`, `<small>`, `<tt>`, `<color>`, `<gradient>`, font and size in `<span>`, nested tags, and `&lt;` and the like (#137).
+- `Paragraph`: `setAllLinesAlignments()` and `setLineAlignment()` (#137).
+- `ecmanim render --dry_run` (`dryRun`) draws every frame and writes nothing; `--zero_pad` (`zeroPad`) sets the digits in the names of a sequence; `--media_dir` says where the videos go; `--open` opens the result (#146).
+- `ecmanim cfg show`, and `ecmanim cfg export [dir]`, which keeps a file that is there unless `--force` is given (#146).
+- Long flags of two words can have a hyphen: `--save-last-frame` is `--save_last_frame`. Most of them were ignored with a hyphen (#146).
+
+### Changed
+
+- The rectangle of `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and `ShowCreationThenFadeAround` follows the mobject, as in ManimGL (#163). To keep it in its place, give `suspendMobjectUpdating: true`.
+- `pathArc` and `pathAlongArc()` also move along the axis, evenly, when start and end are at different heights (#492). With the default axis nothing changes in a flat scene.
+- `ecmanim cfg` with a word that it does not know is an error (#146).
+
+### Fixed
+
+- `--format gif --encoder js`, `GifEncoder` and `recordGif()` keep transparency: a pixel is clear below 50 % alpha and opaque from there up, as with ffmpeg. The background was black (#350, #498).
+- The target of a `ReplacementTransform` takes the place of the source in its group (#369). It was added beside the group, and the source stayed. A target that was on screen already leaves its old place (#497).
+- The target of a `ReplacementTransform` in a task of `scene.spawn()` comes into the scene (#369).
+- `Circumscribe`, `Flash` and other highlights about one glyph of a label with a fixed orientation, or about a part of a group that is fixed in the frame, are drawn where the glyph is (#496).
+- A sound with more than two channels, such as a 5.1 file, is delayed as a whole (#480). Only its first two channels were.
+
 ## 0.27.0 — 2026-12-30
 
 Mostly fixes, but some of them change what existing scenes look like: read "Changed (breaking)" before you upgrade.
