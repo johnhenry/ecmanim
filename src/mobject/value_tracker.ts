@@ -151,7 +151,9 @@ function outlineBox(glyphs: Mobject[]): { min: number[]; max: number[] } | null 
  * that, when the value changes, keeps its digits' colours and opacities and
  * stays on its baseline. As with canvas text, `setValue()` lays the number out
  * at `fontSize` again, so an earlier `scale()` or `rotate()` is dropped; assign
- * `fontSize` to resize it for good.
+ * `fontSize` to resize it for good. The digits have the size of canvas text, 5/7
+ * of that of `Text` and `VectorDecimalNumber` at the same `fontSize`; in Manim CE
+ * numbers are smaller than `Text` too, by about as much.
  *
  * Without a vector font (a page before `setDefaultFont()`) it is canvas text,
  * as `Text` is. Use {@link RasterDecimalNumber} to ask for canvas text.
@@ -183,6 +185,11 @@ export class DecimalNumber extends VectorDecimalNumber {
     const at = config.point ?? config.at;
     if (at) this.moveTo(at);
     else this.center();
+  }
+
+  /** @internal */
+  protected get _emPerFontSize(): number {
+    return 1;
   }
 
   private _digits(): VMobject[] {
