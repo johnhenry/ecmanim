@@ -1,7 +1,7 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
-import { sameHidden } from "../core/drawn_parts.ts";
+import { joined, sameHidden } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
 import { makeAnimateBuilder } from "../animation/composition.ts";
@@ -318,7 +318,9 @@ export class Mobject {
       }
     });
     for (const m of list) {
-      if (m && !this.submobjects.includes(m)) this.submobjects.push(m);
+      if (!m || this.submobjects.includes(m)) continue;
+      this.submobjects.push(m);
+      joined(this, m);
     }
     return this;
   }

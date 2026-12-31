@@ -7,7 +7,8 @@
 // for a copy, so references the scene code holds, including references to
 // children of a group, stay valid, and updaters stay attached.
 
-import { copyRest } from "../animation/hand_over.ts";
+import { restOf } from "../animation/hand_over.ts";
+import type { Note } from "../core/drawn_parts.ts";
 import { Mobject, preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
 
 interface MobjectEntry {
@@ -47,7 +48,7 @@ export class SceneState {
   /** @internal Fields of the scene itself, such as a running camera rotation. */ readonly _scene: Record<string, unknown>;
   /** @internal */ readonly _order: Mobject[];
   /** @internal */ readonly _foreground: Mobject[];
-  /** @internal What was taken out of its shape or group. */ readonly _rest: ReturnType<typeof copyRest>;
+  /** @internal What was taken out of its shape or group. */ readonly _rest: Note;
   /** @internal */ readonly _entries: MobjectEntry[];
   /** @internal */ readonly _children: Map<Mobject, Mobject[]>;
   /** @internal */ readonly _camera: Record<string, any> | null;
@@ -63,7 +64,7 @@ export class SceneState {
     this._scene = scene._stateFields?.() ?? {};
     this._order = [...scene.mobjects];
     this._foreground = [...foreground];
-    this._rest = copyRest(scene);
+    this._rest = restOf(scene).note();
     this._lengths = {
       playRecords: scene.playRecords.length,
       timeEventRecords: scene.timeEventRecords.length,

@@ -5,6 +5,7 @@ import { numberOptions } from "../core/number_arg.ts";
 import { Animation, _groupOf, _isMobjectLike } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { LaggedStart, AnimationGroup } from "./composition.ts";
+import { copyToShow, likeCopy } from "./hand_over.ts";
 import { Transform } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import { linear, smooth } from "./rate_functions.ts";
@@ -53,14 +54,14 @@ export class Broadcast extends LaggedStart {
     const copies: any[] = [];
     const anims: any[] = [];
     for (let i = 0; i < nMobjects; i++) {
-      const start: any = mobject.copy();
+      const start: any = copyToShow(mobject);
       start.moveTo(focalPoint);
       // Start tiny and (mostly) opaque; end large and faded.
       const w0 = Math.max(1e-3, initialWidth || 1e-3);
       if (start.getWidth() > 0) start.setWidth(w0);
       setRingOpacity(start, initialOpacity);
 
-      const target: any = start.copy();
+      const target: any = likeCopy(start.copy(), start);
       if (target.getWidth() > 0) target.setWidth(Math.max(1e-3, finalWidth));
       target.moveTo(focalPoint);
       setRingOpacity(target, finalOpacity);

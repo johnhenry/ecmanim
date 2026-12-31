@@ -29,7 +29,7 @@ const x = (m: any): number => Math.round(m.getCenter()[0] * 100) / 100;
 const comebacks: Array<[string, (s: any, m: any) => unknown]> = [
   ["FadeOut, FadeIn", async (s, m) => { await s.play(new FadeOut(m)); await s.play(new FadeIn(m)); }],
   ["remove, add", (s, m) => { s.remove(m); s.add(m); }],
-  ["remove, add the shape", (s, m) => { const [top] = s.mobjects; s.remove(m); s.add(top); }],
+  ["remove, remove and add the shape", (s, m) => { const [top] = s.mobjects; s.remove(m); s.remove(top); s.add(top); }],
   ["bringToFront", (s, m) => s.bringToFront(m)],
   ["bringToBack", (s, m) => s.bringToBack(m)],
   ["both in one Succession", (s, m) => s.play(new Succession([new FadeOut(m), new FadeIn(m)]))],
