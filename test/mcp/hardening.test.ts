@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createEcmanimMcpServer } from "../../src/mcp/server.ts";
@@ -49,6 +50,19 @@ test("a dangling symlink planted at the output name is refused, not written thro
   await c.close();
 });
 
+/** The ways in which a folder can be written, in lower case: plain, with slashes, in JSON, as a file URL. */
+const forms = (dir: string): string[] => [...new Set([dir, dir.replaceAll("\\", "/"), JSON.stringify(dir).slice(1, -1), pathToFileURL(dir).href])].map((x) => x.toLowerCase());
+
+test("a path that a long message would cut in two is replaced before the cut", async () => {
+  const p = makeProject(), c = await connect(await createEcmanimMcpServer({ root: p.root, env: {}, allowRender: true }));
+  // Folder names one after the other, so that the cut at 2000 characters is in one of them.
+  writeFileSync(join(p.root, "scenes", "long.ts"), tinyScene(SRC_ENTRY, `import { writeSync } from "node:fs"; writeSync(2, (${JSON.stringify(p.root)} + " ").repeat(60)); process.exit(3);`));
+  const r = await call(c, "ecmanim_render_scene", { scene: "scenes/long.ts", sceneName: "Tiny" });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /^[^\n]*\n(<project> ?)+$/);
+  await c.close();
+});
+
 test("scene errors do not reveal absolute paths of the project, this install or the home directory", async () => {
   const p = makeProject();
   writeFileSync(join(p.root, "scenes", "boom.ts"), tinyScene(SRC_ENTRY, `throw new Error("boom");`));
@@ -56,8 +70,8 @@ test("scene errors do not reveal absolute paths of the project, this install or 
   for (const tool of ["ecmanim_render_scene", "ecmanim_inspect_scene"]) {
     const r = await call(c, tool, { scene: "scenes/boom.ts", sceneName: "Tiny" });
     assert.equal(r.isError, true, tool);
-    assert.ok(!r.text.includes(p.root), `${tool}: project root`);
-    assert.ok(!r.text.includes(REPO), `${tool}: install path`);
+    for (const form of forms(p.root)) assert.ok(!r.text.toLowerCase().includes(form), `${tool}: project root as ${form}`);
+    for (const form of forms(REPO)) assert.ok(!r.text.toLowerCase().includes(form), `${tool}: install path as ${form}`);
   }
   await c.close();
 });

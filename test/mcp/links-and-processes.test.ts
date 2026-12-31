@@ -127,6 +127,18 @@ test("a file that cannot be deleted yet is tried again, and one that never can d
   await removeQuietly([join(base, "never", "was")], 0);
 });
 
+test("the check is asked again before each file, and before each new try", async () => {
+  const { base, dir } = folder(), paths = ["a", "b"].map((n) => join(dir, n));
+  for (const p of paths) writeFileSync(p, "");
+  let asked = 0;
+  await removeQuietly(paths, 0, () => ++asked < 2);
+  assert.deepEqual(paths.map(existsSync), [false, true]);
+  renameSync(dir, join(base, "moved"));
+  link(join(base, "outside"), dir);
+  await removeQuietly([join(dir, "a.png")], 0, () => isStillDir(dir));
+  assert.ok(existsSync(join(base, "outside", "a.png")));
+});
+
 test("folders have a name in a message, also written as a file URL or in JSON", () => {
   const win: Array<[string, string]> = [["D:\\a b\\scenes", "<project>"], ["D:\\a b\\", "<ecmanim>"], ["C:\\Users\\x", "~"]];
   const text = String.raw`at file:///D:/a%20b/scenes/s.ts:3 D:\a b\scenes\s.ts d:/a b/scenes/s.ts "D:\\a b\\scenes\\s.ts" file:///D:/a%20b/src/n.ts C:\Users\x\y`;
@@ -160,6 +172,29 @@ test("the timeout ends a scene process and what it started, and the call returns
   const r = await runCli([], { script: h.script, cwd: tmpdir(), env: process.env, timeoutMs: 10_000 });
   assert.equal(r.timedOut, true);
   await until("both are gone", () => h.pids().every((p) => !alive(p)));
+});
+
+test("the call returns after the time limit when a process in its own session holds the output open", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ecm-own-"))), script = join(dir, "own.mjs"), out = join(dir, "pid");
+  writeFileSync(script, `import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs";
+const c = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit", detached: true });
+writeFileSync(${JSON.stringify(out)}, String(c.pid)); setInterval(() => {}, 1000);
+`);
+  const t0 = Date.now();
+  const r = await runCli([], { script, cwd: dir, env: process.env, timeoutMs: 5000 });
+  const pid = Number(readFileSync(out, "utf8"));
+  try {
+    assert.equal(r.timedOut, true);
+    assert.ok(Date.now() - t0 < 25_000, `${Date.now() - t0} ms`);
+    if (process.platform !== "win32") assert.ok(alive(pid), "it is out of reach, so the output was still open");
+  } finally { if (alive(pid)) process.kill(pid, "SIGKILL"); }
+});
+
+test("a long stderr that is cut begins with a whole line", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ecm-err-"))), script = join(dir, "err.mjs");
+  writeFileSync(script, `for (let i = 0; i < 100; i++) console.error("line " + i + " end");`);
+  const r = await runCli([], { script, cwd: dir, env: process.env, timeoutMs: 30_000, maxStderrBytes: 200 });
+  assert.match(r.stderr, /^line \d+ end\n[^]*line 99 end\n$/);
 });
 
 for (const how of ["ends by itself", "is killed"]) {
