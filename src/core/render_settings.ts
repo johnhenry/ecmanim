@@ -2,6 +2,7 @@
 // options. render() and renderParallel() both use this, so a scene looks the
 // same with and without workers.
 import { config as manimConfig, renderConfig } from "../_config.ts";
+import { backgroundAlpha, backgroundRgb } from "./background.ts";
 import { findQuality, qualityOrMedium } from "./quality.ts";
 
 export interface RenderSettings {
@@ -41,6 +42,11 @@ export function fillFromConfig<T extends Record<string, any>>(options: T, pictur
   };
 }
 
+/**
+ * `options` have been through {@link fillFromConfig}. With `transparent` a
+ * background that the caller did not give keeps its colour and becomes clear,
+ * as in Manim CE (#350), unless it is not opaque already.
+ */
 export async function resolveRenderSettings(sceneOrConstruct: any, options: Record<string, any>): Promise<RenderSettings> {
   // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
   // scene may expose a static `schema` (validates options.params) and/or a
@@ -82,7 +88,10 @@ export async function resolveRenderSettings(sceneOrConstruct: any, options: Reco
   }
   const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
 
-  const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+  let background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+  if (options.transparent && options.background == null && backgroundAlpha(background) === 1) {
+    background = `rgba(${backgroundRgb(background).join(", ")}, 0)`;
+  }
   return { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont: options.vectorFont ?? stylePreset?.font };
 }
 
