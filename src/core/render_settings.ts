@@ -36,6 +36,8 @@ export function fillFromConfig<T extends Record<string, any>>(options: T, pictur
     ...options,
     format: format ?? (picture ? undefined : configured.format),
     transparent: transparent ?? (format === "mp4" ? false : configured.transparent),
+    // Only for the transparency that `config` asks for: `-t` is fully clear, as in Manim CE.
+    ...(transparent === undefined && format !== "mp4" && configured.background_opacity < 1 ? { _backgroundOpacity: configured.background_opacity } : {}),
     saveLastFrame: saveLastFrame ?? (picture || format != null ? false : configured.save_last_frame),
     fromAnimationNumber: ownRange ? from : configured.from_animation_number,
     uptoAnimationNumber: ownRange ? upto : configured.upto_animation_number,
@@ -90,9 +92,7 @@ export async function resolveRenderSettings(sceneOrConstruct: any, options: Reco
 
   let background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
   if (options.transparent && options.background == null && backgroundAlpha(background) === 1) {
-    // How clear, `background_opacity` of the config can say.
-    const opacity = renderConfig().background_opacity;
-    background = `rgba(${backgroundRgb(background).join(", ")}, ${opacity < 1 ? opacity : 0})`;
+    background = `rgba(${backgroundRgb(background).join(", ")}, ${options._backgroundOpacity ?? 0})`;
   }
   return { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont: options.vectorFont ?? stylePreset?.font };
 }

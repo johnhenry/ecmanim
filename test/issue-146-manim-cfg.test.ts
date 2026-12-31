@@ -85,6 +85,8 @@ test("background_opacity: like transparent, with so much of the background", asy
   await withConfig({ backgroundOpacity: 0.25, background: "#102030" }, async () => {
     assert.deepEqual(await background({}), [true, "rgba(16, 32, 48, 0.25)"]);
     assert.deepEqual(await background({ format: "mp4" }), [false, "#102030"]);
+    assert.deepEqual(await background({ transparent: true }), [true, "rgba(16, 32, 48, 0)"]);
+    assert.deepEqual(await background(fillFromConfig({})), [true, "rgba(16, 32, 48, 0.25)"]); // the command line fills twice
     assert.deepEqual(await background({ background: "#ffffff" }), [true, "#ffffff"]);
   });
   await withConfig({ background_opacity: 1 }, async () => assert.deepEqual(await background({}), [false, "#000000"]));
@@ -107,4 +109,20 @@ test("the answer to the question which scenes", () => {
   assert.deepEqual(parseChoice(" 3, One,3 ", names), ["Three", "One"]);
   assert.deepEqual(parseChoice("*", names), names);
   for (const none of ["", " , ", "0", "4", "1, Four", "one", "1.5"]) assert.deepEqual(parseChoice(none, names), [], none);
+});
+
+test("the command line: how clear the background is, and a note when -o is not used", () => {
+  const cwd = folder({ "c.json": JSON.stringify({ background_opacity: 0.5, background: "#ffffff" }), "two.mjs": two });
+  const alpha = (...args: string[]): number => {
+    const r = run(cwd, ["render", "scene.mjs", "-c", "c.json", ...small, "-s", "-o", "a.png", ...args]);
+    assert.equal(r.status, 0, r.stderr);
+    const raw = spawnSync("ffmpeg", ["-v", "error", "-i", join(cwd, "a.png"), "-f", "rawvideo", "-pix_fmt", "rgba", "-"]);
+    return raw.stdout[3];
+  };
+  assert.ok(Math.abs(alpha() - 128) <= 1);
+  assert.equal(alpha("-t"), 0);
+  const r = run(cwd, ["render", "two.mjs", "-a", "-o", "b.mp4", ...small]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /note: -o b\.mp4 is for one scene; the 2 scenes go to media/);
+  assert.equal(existsSync(join(cwd, "b.mp4")), false);
 });
