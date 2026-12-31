@@ -159,18 +159,23 @@ function comingIn(scene: any, anim: any): Mobject[] {
   return coming.filter((m) => !(sources.includes(m) && isPart(scene, m)));
 }
 
-/** The mobjects the animation moves that nothing in it brings in: those of its parts, without what a swap looks after by itself. */
+/** The animations in a group that are looked at when it begins: in a `Succession` the first one, as each of the others has its turn. */
+const firstParts = (a: any): any[] => (a._oneByOne ? a.timings.filter((t: any) => t.start <= 0).map((t: any) => t.anim) : a.animations ?? []);
+
+/** The mobjects that the animation moves and does not bring in: those of its parts, without what a swap looks after by itself. */
 function movedBy(anim: any): Mobject[] {
-  const a = inner(anim);
-  if (!a || activeSwap(a)?.own) return [];
-  if (a.animations) return a.animations.flatMap(movedBy);
+  const a = inner(anim), swap = swapOf(a);
+  if (!a || swap) return !swap || swap.own ? [] : [swap.source];
+  if (a.animations) return firstParts(a).flatMap(movedBy);
   return a.introducer || typeof a.mobject?.getFamily !== "function" ? [] : [a.mobject];
 }
 
-/** What the animation puts in the scene, at its start, in its turn or at its end. */
+/** What the animation puts in the scene, at its start or at its end. */
 function broughtBy(anim: any): Mobject[] {
   const a = inner(anim);
-  return a ? [...(a.getMobjectsToIntroduce?.() ?? []), a.introduced, ...targetsOf(a), ...partsOf(a).flatMap(broughtBy)].filter(Boolean) : [];
+  if (!a) return [];
+  const own = a.animations ? firstParts(a).flatMap(broughtBy) : a.getMobjectsToIntroduce?.() ?? [];
+  return [...own, a.introduced, swapOf(a)?.target].filter(Boolean);
 }
 
 /**
@@ -178,6 +183,8 @@ function broughtBy(anim: any): Mobject[] {
  * `add_mobjects_from_animations()`, it adds the mobjects that they move and that
  * are not there yet (#508). Of a group of which some members are there, only the
  * others come in, so nothing is drawn twice and nothing changes its place.
+ * In a `Succession` it happens at the turn of each animation, so that it draws
+ * what separate plays draw; CE adds everything when the `Succession` begins.
  */
 export function addAnimated(scene: any, anims: any[]): void {
   const moved = [...new Set(anims.flatMap(movedBy))].filter((m) => !scene.mobjects.includes(m));
@@ -190,7 +197,7 @@ export function addAnimated(scene: any, anims: any[]): void {
     if (family(m).some((part) => there.has(part)) && !m.points.length) { m.submobjects.forEach(add); return; }
     // A shape with members of its own cannot come in without them: they leave their places in the scene, as in CE.
     scene.remove(...family(m).filter((part) => part !== m && scene.mobjects.includes(part)));
-    scene.add(m);
+    putIn(scene, [m]);
     for (const part of family(m)) there.add(part);
   };
   moved.forEach(add);
@@ -222,6 +229,8 @@ export class Turn {
   private readonly scene: any;
   private looks: Map<Mobject, Look>;
   private added: Mobject[] = [];
+  /** What was in the scene itself, and is part of something that came in with this. */
+  private left: Mobject[] = [];
   private out: Mobject[] = [];
   /** Of those, the ones that were in the scene itself and not put there by this. */
   private taken: Mobject[] = [];
@@ -237,10 +246,18 @@ export class Turn {
     this.looks = new Map(own ? [] : [...new Set([swap?.source ?? a.mobject, ...anim.getMobjectsToIntroduce()].filter(Boolean))].map((m) => [m, lookOf(m)]));
   }
 
+  /** Before it begins: put in what it moves, as a play() of its own would. */
+  bring(): void {
+    const { scene } = this, before: Mobject[] = [...scene.mobjects];
+    addAnimated(scene, [this.anim]);
+    this.added = scene.mobjects.filter((m: Mobject) => !before.includes(m));
+    this.left = before.filter((m) => !scene.mobjects.includes(m));
+  }
+
   /** Put in what comes in at the start. */
   enter(): void {
     const coming = comingIn(this.scene, this.anim);
-    this.added = coming.filter((m: Mobject) => !this.scene.mobjects.includes(m));
+    this.added.push(...coming.filter((m: Mobject) => !this.scene.mobjects.includes(m)));
     putIn(this.scene, coming);
   }
 
@@ -278,6 +295,7 @@ export class Turn {
     if (anim._rewind) anim._rewind();
     else { anim.interpolate(0); anim.finished = false; }
     takeOut(scene, this.added);
+    putIn(scene, this.left);
     putBack(this.looks);
   }
 

@@ -173,6 +173,7 @@ export class AnimationGroup extends Animation {
     anim._enterScene?.(scene, true); // what it finds now, not when the group began
     if (this._oneByOne) retargetInTurn(anim);
     const turn = turns[i] = new Turn(anim, scene);
+    turn.bring();
     anim.begin();
     turn.enter();
     stage[i] = "running";
