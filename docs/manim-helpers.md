@@ -1423,9 +1423,19 @@ this.getMobjectFamilyMembers();  // every scene mobject and submobject, each onc
 
 `replace()` looks through the scene's mobjects and then their submobjects, and
 throws if the old mobject is not found. It does not move or restyle the new
-mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
-`bringToBack`, act on top-level scene mobjects only: unlike Manim Community
-they do not pull a mobject out of a group that holds it.
+mobject (that is `Mobject.replace`).
+
+`remove()`, and so `bringToFront` and `bringToBack`, take a mobject out of the
+group that holds it, as in Manim Community. The other members take the place of
+the group in `scene.mobjects`. The group object keeps all its members, but the
+scene does not have it any more: its updaters do not run, and what you add to
+it is not drawn, until you add the group again.
+
+A shape with an outline of its own, such as a square with a label added to it,
+stays. The label stays in its `submobjects` and moves with it, and is not drawn
+until it is added again. `getMobjectFamilyMembers()` leaves it out. If you draw
+a scene yourself, give the renderer `scene.mobjects` itself, not a copy of the
+list: the list knows which parts are out.
 
 ## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
 

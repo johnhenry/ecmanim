@@ -7,6 +7,7 @@
 // THREE is injected (not imported) so this module stays out of non-WebGL builds
 // and can be unit-tested with a mock.
 
+import { drawing, familyDrawn, partsDrawn } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { collectBuffers } from "./geometry_util.ts";
@@ -140,7 +141,7 @@ export class ThreeRenderer {
       if (!root) continue;
       // Cheap for the common case: only walk a family that can hold a light.
       if (!root._isLight && !(root.submobjects && root.submobjects.length)) continue;
-      const family = typeof root.getFamily === "function" ? root.getFamily() : [root];
+      const family = familyDrawn(root);
       for (const m of family) if (m && m._isLight) (lights ??= []).push(m);
     }
     if (!this.lit) {
@@ -263,7 +264,9 @@ export class ThreeRenderer {
     threeCamera.updateProjectionMatrix();
   }
 
-  render(mobjects: any[], dt = 1 / 60): void {
+  render(mobjects: any[], dt = 1 / 60): void { drawing(mobjects, () => this._render(mobjects, dt)); }
+
+  private _render(mobjects: any[], dt: number): void {
     this._warnUnsupported(mobjects);
     this._syncLights(mobjects);
     // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
@@ -327,7 +330,7 @@ export class ThreeRenderer {
         entries.push({ mob: m, fixedInFrame: fif, label: fo });
         skip.add(m);
       }
-      for (const s of m.submobjects) walk(s, fif, fo);
+      for (const s of partsDrawn(m)) walk(s, fif, fo);
     };
     for (const m of mobjects) walk(m, false, null);
     return entries.length ? { entries, skip } : null;
@@ -630,7 +633,7 @@ export class ThreeRenderer {
   // (WeakSet-deduped) so it's at least visible instead of silent.
   _warnUnsupported(mobjects: any[]): void {
     for (const root of mobjects) {
-      const family = typeof root?.getFamily === "function" ? root.getFamily() : [root];
+      const family = root ? familyDrawn(root) : [];
       for (const m of family) {
         if (!m) continue;
         // Preset children (Aura/Explosion/...) share one warning, keyed on the preset.

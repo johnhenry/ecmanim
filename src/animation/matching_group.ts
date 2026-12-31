@@ -2,14 +2,14 @@
 
 import { AnimationGroup, sceneOf } from "./composition.ts";
 import type { AnimationConfig } from "./Animation.ts";
-import { exchange, isGone, lookOf, offTop, putBack, takeOut } from "./hand_over.ts";
+import { exchange, lookOf, noted, offTop, putBack, shown } from "./hand_over.ts";
 import type { Look, Swap } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
 // Kept beside the animations, as their fields are part of the cache key.
 const looks = new WeakMap<object, Array<[Mobject, Look]>>();
-/** Puts the target where it was on screen before. */
-const places = new WeakMap<object, () => void>();
+/** Takes back what its end did to the scene. */
+const ends = new WeakMap<object, () => void>();
 
 /**
  * A group of animations that turns the parts of `source` into those of
@@ -53,9 +53,10 @@ export class MatchingGroup extends AnimationGroup {
     this._restoreLooks();
     const scene = sceneOf(this);
     if (scene && this._source !== this._target) {
-      const loose = this._loose();
-      takeOut(scene, loose.filter((m) => m !== this._source));
-      places.set(this, exchange(scene, this._source, this._target));
+      ends.set(this, noted(scene, () => {
+        offTop(scene, this._loose().filter((m) => m !== this._source));
+        exchange(scene, this._source, this._target);
+      }));
     }
     return this;
   }
@@ -79,9 +80,10 @@ export class MatchingGroup extends AnimationGroup {
       super.finish(); // parts of the target that faded in are whole again
       this._restoreLooks();
       if (scene) offTop(scene, this._loose().filter((m) => m !== this._source));
-    } else if (scene && this._source !== this._target) {
-      exchange(scene, this._target, this._source);
-      places.get(this)?.();
+    } else {
+      ends.get(this)?.();
+      ends.delete(this);
+      if (scene) offTop(scene, this._loose().filter((m) => m !== this._source));
     }
     this.finished = false;
   }
@@ -99,7 +101,7 @@ export class MatchingGroup extends AnimationGroup {
   getMobjectsToRemove(): Mobject[] {
     // Not finished: played backwards at the end (Repeat with yoyo).
     if (!this.finished) return this._loose().filter((m) => m !== this._source);
-    const scene = sceneOf(this);
-    return [this._source, ...this._loose()].filter((m) => (scene ? isGone(scene, m) : m !== this._target));
+    const scene = sceneOf(this), there = scene ? shown(scene) : new Set([this._target]);
+    return [this._source, ...this._loose()].filter((m) => !there.has(m));
   }
 }

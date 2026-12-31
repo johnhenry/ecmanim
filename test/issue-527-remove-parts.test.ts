@@ -78,7 +78,7 @@ test("a group that is fixed on the screen, or has an effect, keeps it for the re
   g._fixedInFrame = true;
   s.add(g);
   s.remove(a);
-  assert.deepEqual([s.mobjects, g.submobjects], [[g], [b]]);
+  assert.deepEqual([s.mobjects, s.getMobjectFamilyMembers(), g.submobjects], [[g], [g, b], [a, b]]);
 });
 
 test("time that goes back puts the group back", () => {

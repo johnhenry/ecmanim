@@ -19,8 +19,9 @@ import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { addAnimated, enterScene, leaveScene, rejoin, withdraw } from "../animation/hand_over.ts";
+import { addAnimated, enterScene, hiddenText, keepOut, leaveScene, noteList, rejoin, setList, setRest, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
+import { dropHidden } from "../core/drawn_parts.ts";
 import { config as manimConfig } from "../_config.ts";
 
 /** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
@@ -736,9 +737,13 @@ export class Scene {
     buildNext: () => void | Promise<void>,
     config: AutoMatchingConfig & { type?: string; skipAnimations?: boolean } = {},
   ): Promise<this> {
-    const before = new Group(...this.mobjects.map((m) => m.copy()));
+    noteList(this);
+    const before = new Group(...dropHidden(this.mobjects, this.mobjects.map((m) => m.copy())));
     await buildNext();
-    const after = new Group(...this.mobjects);
+    noteList(this);
+    // A shape without one of its parts comes in as a copy that does not have it.
+    const live = [...this.mobjects], again = keepOut(this);
+    const after = new Group(...dropHidden(this.mobjects, live.map((m) => (shownFamily(this, m).length < m.getFamily().length ? m.copy() : m))));
     // Swap the live "after" mobjects out for the "before" copies: matched/
     // unmatched-source Transforms/FadeOuts built below animate the "before"
     // copies (disposable stand-ins that are actually in `this.mobjects` so
@@ -746,7 +751,7 @@ export class Scene {
     // otherwise snapshot the ALREADY-mutated live state as its own start
     // value and produce no visible motion. Unmatched-target FadeIns
     // introduce the true live (new) mobjects directly.
-    this.remove(...after.submobjects);
+    this.remove(...live);
     this.add(...before.submobjects);
     this.nextSection(name, config.type, config.skipAnimations ?? false);
     await this.play(new TransformMatchingAuto(before, after, config));
@@ -755,7 +760,8 @@ export class Scene {
     // copies, so any later code holding a reference to the originals still
     // affects what's rendered.
     this.remove(after, ...before.submobjects);
-    this.add(...after.submobjects);
+    this.add(...live);
+    again();
     return this;
   }
 
@@ -777,6 +783,8 @@ export class Scene {
     const animated = new Map<any, number>();
     anims.forEach((a: any, i) => { if (a?.mobject && !animated.has(a.mobject)) animated.set(a.mobject, i); });
     parts.push(`scene:${this.mobjects.map((m) => (animated.has(m) ? `a${animated.get(m)}` : print.mobject(m))).join(",")}`);
+    const hidden = hiddenText(this);
+    if (hidden) parts.push(`out:${hidden}`);
     if (this.camera) {
       parts.push(`cam:${print.camera(this.camera)}`);
       // Camera-motion effects change pixels without touching any mobject, by the scene clock.
@@ -838,7 +846,7 @@ export class Scene {
 
   add(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !this.mobjects.includes(m) && !rejoin(this, m)) this.mobjects.push(m);
+      if (m && !rejoin(this, m)) this.mobjects.push(m);
     }
     this._restackForeground();
     return this;
@@ -871,7 +879,7 @@ export class Scene {
   addForegroundMobject(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
       if (m && !this._foreground.includes(m)) this._foreground.push(m);
-      if (m && !this.mobjects.includes(m)) this.mobjects.push(m);
+      if (m && !rejoin(this, m)) this.mobjects.push(m);
     }
     this._restackForeground();
     return this;
@@ -892,7 +900,7 @@ export class Scene {
     if (!this._foreground.length) return;
     const fg = this._foreground.filter((m) => this.mobjects.includes(m));
     if (!fg.length) return;
-    this.mobjects = [...this.mobjects.filter((m) => !fg.includes(m)), ...fg];
+    setList(this, [...this.mobjects.filter((m) => !fg.includes(m)), ...fg]);
   }
 
   /**
@@ -900,8 +908,9 @@ export class Scene {
    * it. When only a part of a group goes, the other members take the place of
    * the group in the scene, and the group object keeps all its members (as in
    * Manim CE); `add()` of the group puts it back whole. A shape with members of
-   * its own, such as a square with a label added to it, stays, and the part is
-   * taken out of its `submobjects`.
+   * its own, such as a square with a label added to it, stays. The part is not
+   * drawn any more, but stays in its `submobjects`: it moves with the shape and
+   * is back in it when it is added again.
    */
   remove(...mobs: (Mobject | Mobject[])[]): this {
     withdraw(this, mobs.flat());
@@ -911,23 +920,30 @@ export class Scene {
   /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
   bringToFront(...mobs: (Mobject | Mobject[])[]): this {
     const list = mobs.flat().filter(Boolean);
+    const again = keepOut(this);
     this.remove(...list);
-    for (const m of list) if (!this.mobjects.includes(m)) this.mobjects.push(m);
+    setList(this, [...this.mobjects, ...new Set(list)]);
+    again();
     return this;
   }
 
   /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
   bringToBack(...mobs: (Mobject | Mobject[])[]): this {
     const list = [...new Set(mobs.flat().filter(Boolean))];
+    const again = keepOut(this);
     this.remove(...list);
-    this.mobjects = [...list, ...this.mobjects];
+    setList(this, [...list, ...this.mobjects]);
+    again();
     return this;
   }
 
   /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
   removeAllExcept(...mobs: (Mobject | Mobject[])[]): this {
-    this.clear();
-    return this.add(...mobs);
+    const again = keepOut(this);
+    this.mobjects = [];
+    this.add(...mobs);
+    again();
+    return this;
   }
 
   /**
@@ -951,17 +967,18 @@ export class Scene {
   /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
   getTopLevelMobjects(): Mobject[] {
     const nested = new Set<Mobject>();
-    for (const m of this.mobjects) for (const f of m.getFamily()) if (f !== m) nested.add(f);
+    for (const m of this.mobjects) for (const f of shownFamily(this, m)) if (f !== m) nested.add(f);
     return this.mobjects.filter((m) => !nested.has(m));
   }
 
   /** Every scene mobject with all its submobjects, depth-first in draw order, each listed once (manim's `get_mobject_family_members`). */
   getMobjectFamilyMembers(): Mobject[] {
-    return [...new Set(this.mobjects.flatMap((m) => m.getFamily()))];
+    return [...shown(this)];
   }
 
   clear(): this {
-    this.mobjects = [];
+    setList(this, []);
+    setRest(this, { hidden: new Map(), split: new Set() });
     return this;
   }
 
@@ -1029,7 +1046,8 @@ export class Scene {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
     st._restoreMobjects();
-    this.mobjects = [...st._order];
+    setRest(this, st._rest);
+    setList(this, [...st._order]);
     this._foreground = [...st._foreground];
     st._restoreCamera(this.camera);
     Object.assign(this, st._scene);
@@ -1140,6 +1158,7 @@ export class Scene {
     // parallel safe). No-op for a camera without effects.
     this.camera?.setEffectTime?.(this.time);
     this._clockTick(false);
+    noteList(this);
     if (repeatPrevious && this.frameHandler.repeat) {
       await this.frameHandler.repeat(this.mobjects, this.frameCount, this.time);
     } else {
