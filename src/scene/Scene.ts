@@ -28,7 +28,7 @@ function warnIfNotStaggered(a: any): void {
   if (!(a.lagRatio > 0) || Array.isArray(a.animations) || a.usesSubmobjectStagger?.() !== false) return;
   if (typeof a.mobject?.getFamily !== "function" || familyWithPoints(a.mobject).length < 2) return;
   const name = a.constructor?.name || "this animation";
-  warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.${name === "Transform" ? " This goes for .animate too, which makes a Transform." : ""}`);
+  warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.`);
 }
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
@@ -1163,11 +1163,12 @@ export class Scene {
    * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
    *
    * `lagRatio` spreads one animation over the submobjects of its mobject; it does
-   * not make the animations given here start one after the other. The ones that
-   * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
-   * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
-   * (with a warning), where CE does not. A group works out its timing when it is built, so it
-   * keeps its own `lagRatio`, as in CE.
+   * not make the animations given here start one after the other. As in CE it
+   * works for `.animate`, `Transform` and what is like it (`FadeIn`, `FadeOut`,
+   * `Rotate`, `Indicate`, the `Grow...` ones), `Create`, `Write`,
+   * `DrawBorderThenFill` and their opposites, `Homotopy`, `ApplyWave` and
+   * `ShowPassingFlash`. An animation that does not use it warns. A group works
+   * out its timing when it is built, so it keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
     return this._step(() => this._play(animations));

@@ -137,11 +137,11 @@ export function alignFamilies(live: VMobject, start: VMobject, target: VMobject)
 }
 
 /** What `interpolate()` leaves out, for families that were aligned: at the end every member has the look of its counterpart. */
-export function blendRest(live: VMobject, start: VMobject, target: VMobject, alpha: number): void {
+export function blendRest(live: VMobject, start: VMobject, target: VMobject, alphaOf: (member: any) => number): void {
   const members = live.getFamily() as any[], from = start.getFamily() as any[], to = target.getFamily() as any[];
   if (members.length !== from.length || from.length !== to.length) return; // members that pair their children themselves
-  const share = Math.max(0, Math.min(1, alpha));
   members.forEach((m, k) => {
+    const share = Math.max(0, Math.min(1, alphaOf(m)));
     const a = from[k], b = to[k];
     for (const key of SMOOTH) m[key] = share === 1 ? b[key] : a[key] + (b[key] - a[key]) * share;
     m.backgroundStrokeColor = Color.lerp(a.backgroundStrokeColor, b.backgroundStrokeColor, share);

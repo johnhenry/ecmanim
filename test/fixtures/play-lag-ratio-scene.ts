@@ -1,5 +1,5 @@
 // The same scene with and without a lagRatio given to play(): test/issue-144-play-lag-ratio.test.ts.
-import { Create, FadeIn, Scene, Square, Transform, VGroup } from "../../src/node.ts";
+import { Animation, Create, FadeIn, Scene, Square, VGroup } from "../../src/node.ts";
 
 class Base extends Scene {
   lagRatio: number | undefined;
@@ -13,12 +13,12 @@ class Base extends Scene {
   }
 }
 // Its own class, so that nothing else in the process has warned about it.
-class Drift extends Transform {}
+class Drift extends Animation {}
 export class Ignored extends Scene {
   async construct() {
     for (let i = 0; i < 4; i++) {
       const pair = new VGroup(new Square(), new Square().shift([2, 0, 0]));
-      await this.play(new Drift(pair, pair.copy().shift([0, 1, 0])), { runTime: 0.3, lagRatio: 0.5 });
+      await this.play(new Drift(pair), { runTime: 0.3, lagRatio: 0.5 });
     }
   }
 }

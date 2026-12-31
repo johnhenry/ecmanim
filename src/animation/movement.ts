@@ -3,7 +3,7 @@
 // animation's alpha, working from the ORIGINAL points captured at begin().
 
 import { numberOptions } from "../core/number_arg.ts";
-import { Animation, endAlpha } from "./Animation.ts";
+import { Animation, alphaOf, endAlpha } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import * as V from "../core/math/vector.ts";
 import { linear } from "./rate_functions.ts";
@@ -44,13 +44,18 @@ export class Homotopy extends Animation {
 
   interpolateMobject(alpha: number): void {
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const a = alphaOf(this, m, alpha);
       for (let j = 0; j < m.points.length; j++) {
         const p = start[j];
-        const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, alpha);
+        const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, a);
         m.points[j] = [out[0], out[1] ?? 0, out[2] ?? 0];
       }
       this.applyToMember(m, i);
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish(): this {

@@ -21,11 +21,21 @@ export interface BroadcastConfig extends AnimationConfig {
   finalWidth?: number;
 }
 
+/** As CE: what has a fill fades fill and stroke, what has none stays without and fades its stroke. */
+function setRingOpacity(mobject: any, opacity: number): void {
+  for (const m of mobject.getFamily()) {
+    if (m.fillOpacity === undefined || m.fillOpacity > 0) m.opacity = opacity;
+    if (m.fillOpacity > 0) m.fillOpacity = opacity;
+    if (m.strokeOpacity !== undefined) m.strokeOpacity = opacity;
+  }
+}
+
 /**
  * Broadcast: concentric copies of `mobject` expand outward from `focalPoint`
  * while fading out, like a ripple. Built as a LaggedStart of Transforms, each
  * growing a small copy into a large faded one, eased with `smooth` as in CE unless
- * `rateFunc` is given. Remover: all temporary copies
+ * `rateFunc` is given. A mobject without a fill, such as a plain `Circle`, makes
+ * rings; one with a fill makes discs. Remover: all temporary copies
  * are removed when the animation finishes.
  */
 export class Broadcast extends LaggedStart {
@@ -48,12 +58,12 @@ export class Broadcast extends LaggedStart {
       // Start tiny and (mostly) opaque; end large and faded.
       const w0 = Math.max(1e-3, initialWidth || 1e-3);
       if (start.getWidth() > 0) start.setWidth(w0);
-      start.setOpacity?.(initialOpacity);
+      setRingOpacity(start, initialOpacity);
 
       const target: any = start.copy();
       if (target.getWidth() > 0) target.setWidth(Math.max(1e-3, finalWidth));
       target.moveTo(focalPoint);
-      target.setOpacity?.(finalOpacity);
+      setRingOpacity(target, finalOpacity);
 
       copies.push(start);
       anims.push(new Transform(start, target, { runTime: config.runTime ?? 3, rateFunc: config.rateFunc ?? smooth }));

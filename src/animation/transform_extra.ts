@@ -230,6 +230,11 @@ export class FadeTransform extends Transform {
 
   setup(): void {}
 
+  /** A cross-fade of two wholes: a `lagRatio` does not spread it. */
+  usesSubmobjectStagger(): boolean {
+    return false;
+  }
+
   private setOpacity(m: any, fill: number, stroke: number): void {
     if (m.fillOpacity != null) m.fillOpacity = fill;
     if (m.strokeOpacity != null) m.strokeOpacity = stroke;
@@ -298,7 +303,8 @@ export class CyclicReplace extends AnimationGroup {
       const centers = mobjects.map((m) => m.getCenter());
       return mobjects.map((m, i) => m.copy().moveTo(centers[(i + 1) % mobjects.length]));
     };
-    const anims: any[] = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...config }));
+    const { lagRatio: _lagRatio, ...each } = config; // that of the group
+    const anims: any[] = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...each }));
     super(anims, config);
     setRetargetAfterHold(this, () => { targets().forEach((t, i) => { anims[i].target = t; }); });
   }

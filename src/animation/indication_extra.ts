@@ -2,7 +2,7 @@
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 
 import { numberOptions } from "../core/number_arg.ts";
-import { Animation, Create, FadeIn, FadeOut, Transform } from "./Animation.ts";
+import { Animation, alphaOf, Create, FadeIn, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup, Succession } from "./composition.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
@@ -59,14 +59,15 @@ export class ShowPassingFlash extends Animation {
     const tw = this.timeWidth;
     // The window's upper edge sweeps from 0 to 1 + tw; its lower edge trails by
     // tw. Clamp both into [0, 1] so only the visible slice is drawn.
-    const upper = alpha * (1 + tw);
-    const lower = upper - tw;
-    const a = Math.max(0, Math.min(1, lower));
-    const b = Math.max(0, Math.min(1, upper));
     this.mobject.getFamily().forEach((m: any) => {
-      m.strokeStart = a;
-      m.strokeEnd = b;
+      const upper = alphaOf(this, m, alpha) * (1 + tw);
+      m.strokeStart = Math.max(0, Math.min(1, upper - tw));
+      m.strokeEnd = Math.max(0, Math.min(1, upper));
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish(): this {
@@ -108,8 +109,8 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
   interpolateMobject(alpha: number): void {
     super.interpolateMobject(alpha);
     // Taper: full width at the sweep's midpoint, thinning toward the ends.
-    const envelope = rf.thereAndBack(alpha);
     this.mobject.getFamily().forEach((m: any, i: number) => {
+      const envelope = rf.thereAndBack(alphaOf(this, m, alpha));
       m.strokeWidth = this.startWidths[i] * (0.05 + 0.95 * envelope);
     });
   }
@@ -216,6 +217,10 @@ export class ApplyWave extends Animation {
     this.axisSpan = max - min || 1;
   }
 
+  usesSubmobjectStagger(): boolean {
+    return true;
+  }
+
   private _propagationAxis(): number[] {
     if (this.waveFunc) return [1, 0, 0]; // CE measures along x whatever the direction
     // Perpendicular (in-plane) to the displacement direction.
@@ -230,8 +235,8 @@ export class ApplyWave extends Animation {
     const propAxis = this._propagationAxis();
     const waveFunc = this.waveFunc;
     if (waveFunc) {
-      const lower = alpha * (1 + this.timeWidth) - this.timeWidth;
       forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+        const lower = alphaOf(this, m, alpha) * (1 + this.timeWidth) - this.timeWidth;
         for (let j = 0; j < m.points.length; j++) {
           const relative = (V.dot(start[j], propAxis) - this.axisMin) / this.axisSpan;
           const nudge = this.amplitude * rippleWave((relative - lower) / this.timeWidth, this.ripples!, waveFunc);
@@ -241,10 +246,10 @@ export class ApplyWave extends Animation {
       return;
     }
     // Envelope so the wave grows in and settles back to zero (restoring shape).
-    const env = rf.thereAndBack(alpha);
-    // The wave crest position sweeps across the mobject as alpha advances.
-    const phaseShift = alpha * V.TAU * this.timeWidth;
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const a = alphaOf(this, m, alpha), env = rf.thereAndBack(a);
+      // The wave crest position sweeps across the mobject as alpha advances.
+      const phaseShift = a * V.TAU * this.timeWidth;
       for (let j = 0; j < m.points.length; j++) {
         const p = start[j];
         const s = (V.dot(p, propAxis) - this.axisMin) / this.axisSpan;

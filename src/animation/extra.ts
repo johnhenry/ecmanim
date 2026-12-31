@@ -4,7 +4,7 @@
 // setup() (which runs after begin() captures this.startState), then rebuild the
 // mobject's points from that recorded state in interpolateMobject(alpha).
 
-import { Animation, endAlpha } from "./Animation.ts";
+import { Animation, alphaOf, endAlpha } from "./Animation.ts";
 import { forEachCopied } from "./copied_points.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
@@ -187,15 +187,20 @@ export class GrowFromPoint extends Animation {
 
   interpolateMobject(alpha: number): void {
     forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
-      // p = point + (final - point) * alpha  (scale about the grow point).
+      // p = point + (final - point) * a  (scale about the grow point).
+      const a = alphaOf(this, m, alpha);
       for (let j = 0; j < m.points.length; j++) {
-        m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), alpha));
+        m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), a));
       }
       const t = this.targetOpacities[i];
-      m.fillOpacity = t.fill * alpha;
-      m.strokeOpacity = t.stroke * alpha;
+      m.fillOpacity = t.fill * a;
+      m.strokeOpacity = t.stroke * a;
       m.opacity = t.op;
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish(): this {
@@ -247,6 +252,13 @@ export class SpinInFromNothing extends GrowFromCenter {
   interpolateMobject(alpha: number): void {
     super.interpolateMobject(alpha);
     // Rotate from -angle*(1-alpha)... i.e. start rotated by spinAngle, unwind.
+    const members = this.mobject.getFamily().map((m: any) => ({ m, a: alphaOf(this, m, alpha) }));
+    if (members.some((x: any) => x.a !== alpha)) { // a lagRatio: each by its own progress
+      for (const { m, a } of members) {
+        m.points = m.points.map((p: number[]) => V.add(this.point, V.rotateVector(V.sub(p, this.point), this.spinAngle * (a - 1), this.spinAxis)));
+      }
+      return;
+    }
     const angle = this.spinAngle * (alpha - 1);
     this.mobject.rotate(angle, { axis: this.spinAxis, aboutPoint: this.point });
   }
@@ -270,8 +282,8 @@ export class ShrinkToCenter extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const s = 1 - alpha; // scale 1 -> 0
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const s = 1 - alphaOf(this, m, alpha); // scale 1 -> 0
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
       }
@@ -279,6 +291,10 @@ export class ShrinkToCenter extends Animation {
       m.fillOpacity = o.fill * s;
       m.strokeOpacity = o.stroke * s;
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish() {
@@ -361,12 +377,16 @@ export class Rotate extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const angle = this.angle * alpha;
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const angle = this.angle * alphaOf(this, m, alpha);
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
       }
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 }
 
@@ -446,12 +466,12 @@ export class Indicate extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    const s = 1 + (this.scaleFactor - 1) * alpha;
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const a = alphaOf(this, m, alpha), s = 1 + (this.scaleFactor - 1) * a;
       for (let j = 0; j < m.points.length; j++) {
         m.points[j] = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
       }
-      if (alpha >= 0.5) {
+      if (a >= 0.5) {
         m.setColor(this.flashColor);
       } else {
         const c = this.startColors[i];
@@ -460,6 +480,10 @@ export class Indicate extends Animation {
         if (m.fillColor != null) m.fillColor = c.fillColor;
       }
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish(): this {
