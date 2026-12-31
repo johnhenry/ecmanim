@@ -369,18 +369,20 @@ const shownParts = (scene: any, m: Mobject): Mobject[] => partsDrawn(m, restOf(s
 const isPart = (scene: any, m: Mobject): boolean =>
   !scene.mobjects.includes(m) && scene.mobjects.some((top: Mobject) => shownFamily(scene, top).includes(m));
 
-/** Put in what an animation brings in. What is drawn already, as part of something, has its place. */
-function bringIn(scene: any, mobjects: Mobject[]): void {
-  if (!mobjects.length) return;
-  const there = shown(scene);
-  for (const m of mobjects) if (scene.mobjects.includes(m) || !there.has(m)) scene.add(m);
-}
-
 /** What comes into the scene when `anim` begins. Not what it replaces when that is there as part of a group: it would be drawn twice (#369). */
 function comingIn(scene: any, anim: any): Mobject[] {
   const coming: Mobject[] = anim.getMobjectsToIntroduce?.() ?? [];
-  const sources = coming.length ? sourcesOf(anim) : [];
+  if (!coming.length) return [];
+  const sources = replacedLater.get(inner(anim)) ?? sourcesOf(anim);
+  noteFirst(anim, sources);
   return coming.filter((m) => !(sources.includes(m) && isPart(scene, m)));
+}
+
+/** By animation that begins with the group it is in: what is replaced anywhere in that group. When time goes back and it begins again, it brings in the same. */
+const replacedLater = new WeakMap<object, Mobject[]>();
+function noteFirst(anim: any, sources: Mobject[]): void {
+  const a = inner(anim);
+  if (a?.animations) for (const part of firstParts(a)) { replacedLater.set(inner(part), sources); noteFirst(part, sources); }
 }
 
 /** The animations in a group that are looked at when it begins: in a `Succession` the first one, as each of the others has its turn. */
@@ -429,7 +431,7 @@ export function addAnimated(scene: any, anims: any[]): void {
 
 /** What a scene does after `begin()` of an animation that it plays. */
 export function enterScene(scene: any, anim: any): void {
-  bringIn(scene, comingIn(scene, anim));
+  for (const m of comingIn(scene, anim)) scene.add(m);
 }
 
 /** What a scene does after `finish()` of an animation that it plays. The target takes the place of the source, also in a group. */
@@ -441,7 +443,7 @@ export function leaveScene(scene: any, anim: any): void {
     exchange(scene, swap.source, swap.target);
     return;
   }
-  bringIn(scene, coming);
+  for (const m of coming) scene.add(m);
   removeAfter(scene, anim, going, [...coming.filter((m) => !going.includes(m)), anim.introduced, ...targetsOf(anim)].filter(Boolean));
   // ReplacementTransform introduces its target explicitly.
   if (anim.introduced && !swap?.own) scene.add(anim.introduced);
@@ -494,7 +496,7 @@ export class Turn {
       this.out = [swap.source, ...loose];
       return;
     }
-    bringIn(scene, coming);
+    for (const m of coming) scene.add(m);
     this.out = going;
     this.take(going, []);
     if (anim.introduced) scene.add(anim.introduced);
