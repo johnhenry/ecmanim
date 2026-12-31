@@ -215,5 +215,29 @@ jobs:
 
       - run: npm test
 
+  windows:
+    # Not the whole suite: many tests write paths that only fit Linux and macOS
+    # (#177). These start the commands, render through ffmpeg and draw text as
+    # outlines (#517).
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - run: choco install ffmpeg --no-progress -y
+
+      - run: npm ci
+
+      - run: >-
+          node --test test/issue-517-command-path.test.ts test/issue-146-cli-options.test.ts
+          test/inspect-cli.test.ts test/text-vector.test.ts test/issue-155-decimal-number.test.ts
+
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
