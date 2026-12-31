@@ -60,7 +60,7 @@ and the tags of `MarkupText` style their own text only. Each line there says how
 ### Changed
 
 - The rectangle of `ShowPassingFlashAround`, `ShowCreationThenDestructionAround` and `ShowCreationThenFadeAround` follows the mobject, as in ManimGL (#163). To keep it in its place, give `suspendMobjectUpdating: true`.
-- `pathArc` and `pathAlongArc()` also move along the axis, evenly, when start and end are at different heights (#492). In a flat scene nothing changes.
+- `pathArc` and `pathAlongArc()` also move along the axis, evenly, when start and end are at different heights (#492). With the default axis nothing changes in a flat scene.
 - `ecmanim cfg` with a word that it does not know is an error (#146).
 
 ### Fixed
