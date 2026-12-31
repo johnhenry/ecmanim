@@ -248,7 +248,7 @@ async function lengthOf(video: any, fps: number): Promise<number> {
     if (!Number.isFinite(video.duration)) return 0;
     return await endsWithStartOfLastFrame(video) ? toEndOfLastFrame(video.duration, fps) : video.duration;
   }
-  const shown = nextShown(video);
+  const shown = nextShown(video, video.currentTime);
   await new Promise<void>((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);
@@ -287,10 +287,9 @@ async function endsWithStartOfLastFrame(video: any): Promise<boolean> {
   if (!(end > INTO_FRAME) || !canSeek(video, end) || typeof video.requestVideoFrameCallback !== "function") return false;
   if (Math.abs(video.currentTime - end) < 1e-4) await seekTo(video, 0); // a frame is only told when it is new
   let start = -1;
-  const id = video.requestVideoFrameCallback((_now: number, frame: any) => { start = frame?.mediaTime ?? -1; });
-  const shown = nextShown(video);
+  // The frame it shows now is not the last one, unless there is only one.
+  const shown = nextShown(video, video.currentTime, (at) => { start = at; });
   if (await seekTo(video, end)) await shown?.();
-  video.cancelVideoFrameCallback?.(id);
   return Math.abs(end - start) < 2e-3;
 }
 
@@ -342,11 +341,25 @@ function canSeek(video: any, t: number): boolean {
   return n === undefined || t <= 0 || (n > 0 && video.seekable.end(n - 1) >= t - Math.min(0.5, t / 2));
 }
 
-/** Listen for the next frame the browser shows, from now on. The result waits for it, and says whether it came. */
-function nextShown(video: any): (() => Promise<boolean>) | null {
+/**
+ * Listen for the next frame the browser shows, from now on. The result waits for
+ * it, and says whether it came. Only one that begins later than `after` counts:
+ * the frame of the seek before can come this late, also after "seeked" (#521).
+ * `seen` is given the start of the frame that counts, in seconds.
+ */
+function nextShown(video: any, after = -Infinity, seen?: (start: number) => void): (() => Promise<boolean>) | null {
   if (typeof video.requestVideoFrameCallback !== "function") return null;
   let id = 0;
-  const frame = new Promise<boolean>((resolve) => { id = video.requestVideoFrameCallback(() => resolve(true)); });
+  const frame = new Promise<boolean>((resolve) => {
+    const listen = () => {
+      id = video.requestVideoFrameCallback((_now: number, shown: any) => {
+        if (shown?.mediaTime <= after) return listen();
+        seen?.(shown?.mediaTime ?? -1);
+        resolve(true);
+      });
+    };
+    listen();
+  });
   return async () => {
     let timer: any;
     const late = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), SHOWN_MS); });
