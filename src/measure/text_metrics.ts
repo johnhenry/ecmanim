@@ -381,7 +381,7 @@ function measureSingle(text: Text | RasterText, opts: MeasureTextOptions): TextM
 
   const px = UNITS_PER_WORLD;
   const lines: TextLineMetrics[] = lineTexts.map((s, i) => {
-    const adv0 = measureGlyphRunWidth(s, { font, px, scaleToWorld: rec.scaleToWorld, ligatures: !t.disableLigatures } as any);
+    const adv0 = rec.advances?.[i] ?? measureGlyphRunWidth(s, { font, px, scaleToWorld: rec.scaleToWorld, ligatures: !t.disableLigatures } as any);
     const baseline = mapY(rec.origin[1] - i * rec.lineHeight);
     const layout: Rect = {
       x: mapX(rec.origin[0]),
