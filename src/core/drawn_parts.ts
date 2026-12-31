@@ -25,6 +25,15 @@
 //    part is out. Such a target has no part of its own there, unless it is
 //    in the scene and draws one. What is put in the place of the shape at the
 //    end, as by ReplacementTransform, always has its own parts.
+//    Whoever keeps an older copy of a shape:
+//    - `saveState()` keeps what the shape shows then. `restore()` and `Restore`
+//      go back to that, whatever came in or went since (#552).
+//    - `copy()` is a shape of its own. A part that was there when it was made is
+//      a part of it, also when the shape has lost its own since.
+//    - `generateTarget()` and `.animate` say how the shape is to change, not
+//      what it shows: a part that is out when the animation begins stays out.
+//    - `become()` gives a shape new parts, and they are all drawn.
+//    - `scene.saveState()` and `checkpoint()` keep the scene: 6.
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
 // 6. Going back in time restores all of this exactly.
@@ -51,6 +60,8 @@ export interface Change<K extends Kind = Kind> { kind: K; key: object; before: F
 export class Rest {
   /** Whether a part was ever out. When not, there is nothing to look for. */
   any = false;
+  /** What the scene draws. */
+  list: readonly any[] = [];
   private readonly facts: { [K in Kind]: WeakMap<object, Facts[K]> } = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
   private readonly parts = new WeakSet<object>();
   private notes: Array<WeakRef<Note>> = [];
@@ -76,6 +87,7 @@ export class Rest {
   wasOut(part: object): boolean { return this.parts.has(part); }
 
   hide(shape: object, part: any): void {
+    savedWithout.delete(part);
     const out = this.out(shape);
     if (out?.has(part)) return;
     this.set("hidden", shape, new Set([...out ?? [], part]));
@@ -86,6 +98,7 @@ export class Rest {
   }
 
   show(shape: object, part: any): void {
+    savedWithout.delete(part);
     const out = this.out(shape);
     if (!out?.has(part)) return;
     const left = [...out].filter((x) => x !== part);
@@ -117,7 +130,7 @@ const hiders = new WeakMap<object, Set<Rest>>();
 let current: Rest | null = null;
 
 /** Say that `list` is what a scene draws, with what it hides. */
-export function belongsTo(list: object, rest: Rest): void { listed.set(list, rest); }
+export function belongsTo(list: readonly any[], rest: Rest): void { listed.set(list, rest); rest.list = list; }
 
 /** Called when `part` was added to `shape` and was not in it: it is not out of it any more. */
 export function joined(shape: object, part: object): void {
@@ -131,6 +144,7 @@ const madeOf = new WeakMap<object, object>();
 export function targetFrom<T extends { copy(): any; getFamily(): any[] }>(m: T): T {
   const copy = m.copy(), from = m.getFamily(), to: any[] = copy.getFamily();
   if (from.length === to.length) to.forEach((x, i) => madeOf.set(x, from[i]));
+  for (const x of to) savedWithout.delete(x);
   return copy;
 }
 export const madeFrom = (part: object): object | undefined => madeOf.get(part);
@@ -139,30 +153,90 @@ export const madeFrom = (part: object): object | undefined => madeOf.get(part);
 export function copied(m: any, copy: any): void {
   const from = madeOf.get(m);
   if (from) madeOf.set(copy, from);
+  const without = savedWithout.get(m);
+  if (without) savedWithout.set(copy, without);
   for (const rest of hiders.get(m) ?? []) for (const part of rest.out(m) ?? []) {
     const like = copy.submobjects[m.submobjects.indexOf(part)];
     if (like && !madeOf.has(like)) madeOf.set(like, part);
   }
 }
 
-/** Run `fn`, which gives `m` other members of the same build, as `restore()` does: what was not drawn is not drawn after it. */
-export function sameHidden(m: any, fn: () => void): void {
-  const at: Array<{ rest: Rest; path: number[] }> = [];
-  const find = (x: any, path: number[]): void => {
-    const rests = hiders.get(x);
-    x.submobjects.forEach((part: any, i: number) => {
-      for (const rest of rests ?? []) if (rest.out(x)?.has(part)) at.push({ rest, path: [...path, i] });
-      find(part, [...path, i]);
+/**
+ * By part of a saved state, and of a copy of it: the scenes that did not show it when it was saved. Not there for a part
+ * of anything else, nor once a scene has taken the part out or brought it in: then what the scene remembers counts.
+ */
+const savedWithout = new WeakMap<object, ReadonlySet<Rest>>();
+/** Whether `part` belongs to a saved state, and if so, whether the scene showed it then. */
+export function savedAs(part: object, rest: Rest): "shown" | "out" | undefined {
+  const without = savedWithout.get(part);
+  return without && (without.has(rest) ? "out" : "shown");
+}
+
+/** `m` comes into a scene, where it is whole: 4 of the rule. */
+export function forgetSaved(m: any): void { for (const x of m.getFamily?.() ?? []) savedWithout.delete(x); }
+
+/** Everything that a scene draws now. */
+const drawnIn = (rest: Rest): Set<any> => new Set(rest.list.flatMap((top) => familyDrawn(top, rest)));
+
+/** Whether `m` shows nothing but its members. */
+const onlyMembers = (m: any): boolean => m.submobjects.length > 0 && !m.points.length && !m.effects?.length && !m._isCompositeGroup;
+
+/**
+ * Every part of `m` that is out of its shape in a scene that draws the shape, with its place. Of a group that is out,
+ * its members. `own`: the scene draws the part itself, somewhere else. That is also told of what is in a part that is out.
+ */
+function partsOut(m: any, visit: (rest: Rest, path: number[], own: boolean) => void): void {
+  const by = new Map<Rest, Set<any>>();
+  for (const x of m.getFamily()) for (const rest of hiders.get(x) ?? []) if (!by.has(rest)) by.set(rest, drawnIn(rest));
+  for (const [rest, drawn] of by) {
+    /** `out`: `x` is a group that is out. `inOut`: it is in a part that is out. */
+    const walk = (x: any, path: number[], out: boolean, inOut: boolean): void => x.submobjects.forEach((part: any, i: number) => {
+      const at = [...path, i], isOut = out || (drawn.has(x) && !!rest.out(x)?.has(part));
+      if ((isOut || inOut) && drawn.has(part)) { visit(rest, at, true); walk(part, at, false, false); return; }
+      const group = isOut && onlyMembers(part);
+      if (isOut && !group) visit(rest, at, false);
+      walk(part, at, group, inOut || (isOut && !group));
     });
-  };
-  find(m, []);
-  fn();
-  for (const { rest, path } of at) {
-    let shape = m;
-    for (const i of path.slice(0, -1)) shape = shape?.submobjects[i];
-    const part = shape?.submobjects[path.at(-1)!];
-    if (part) rest.hide(shape, part);
+    walk(m, [], false, false);
   }
+}
+
+/** The shape at `path` in `m` and the part that ends the path, if there are such. */
+function partAt(m: any, path: number[]): [any, any] | undefined {
+  let shape = m;
+  for (const i of path.slice(0, -1)) shape = shape?.submobjects[i];
+  const part = shape?.submobjects[path.at(-1)!];
+  return part && [shape, part];
+}
+
+/** A copy of `m` that knows what is shown of `m` now: see 4 of the rule. A part that is drawn somewhere else is seen, so it is not out. */
+export function savedFrom<T extends { copy(): any; getFamily(): any[] }>(m: T): T {
+  const copy = m.copy(), out = new Map<object, Set<Rest>>();
+  partsOut(m, (rest, path, own) => {
+    const part = partAt(copy, path)?.[1];
+    if (part && !own) out.set(part, (out.get(part) ?? new Set()).add(rest));
+  });
+  // It does not depend on what becomes of the parts of `m`.
+  for (const part of copy.getFamily()) { madeOf.delete(part); savedWithout.set(part, out.get(part) ?? new Set()); }
+  return copy;
+}
+
+/** Run `fn`, which gives `m` the parts of a saved state. A scene that draws `m` shows of them what it showed when they were saved. */
+export function showAsSaved(m: any, fn: () => void): void {
+  // What is drawn somewhere else stays there, and is not drawn a second time in its shape.
+  const own: Array<[Rest, number[]]> = [];
+  partsOut(m, (rest, path, drawn) => { if (drawn) own.push([rest, path]); });
+  fn();
+  for (const [rest, path] of own) { const at = partAt(m, path); if (at) rest.hide(...at); }
+  const there = new Map<Rest, boolean>();
+  const walk = (x: any): void => x.submobjects.forEach((part: any) => {
+    for (const rest of savedWithout.get(part) ?? []) {
+      if (!there.has(rest)) there.set(rest, drawnIn(rest).has(m));
+      if (there.get(rest)) rest.hide(x, part);
+    }
+    walk(part);
+  });
+  walk(m);
 }
 
 /** Run `fn`, which draws or measures `list` and returns when it is done. A list no scene knows is taken as it is, or as the one around it. */

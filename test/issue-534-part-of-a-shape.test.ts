@@ -117,8 +117,9 @@ test("saveState() and restore() of the shape and of the scene", async () => {
   const without = scene.saveState();
   a.shift([3, 0, 0]);
   a.restore();
-  // restore() gives a shape new parts, as before.
-  assert.deepEqual([x(a), x(a.submobjects[0]), drawn(scene)], [0, 0, [a]]);
+  // restore() gives a shape new parts, as before. The state was saved with the part, so it is drawn (#552).
+  assert.deepEqual([x(a), x(a.submobjects[0])], [0, 0]);
+  assert.ok(a.submobjects[0] !== b && drawn(scene).length === 2 && drawn(scene).includes(a.submobjects[0]));
   scene.restoreState(whole);
   assert.deepEqual(drawn(scene), [a, b]);
   scene.restoreState(without);

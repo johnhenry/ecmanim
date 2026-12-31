@@ -5,7 +5,7 @@
 // comes after it begins only then (see AnimationGroup).
 
 import { counterparts, invisible, isVectorFamily } from "./align_families.ts";
-import { belongsTo, familyDrawn, madeFrom, partsDrawn, Rest } from "../core/drawn_parts.ts";
+import { belongsTo, familyDrawn, madeFrom, partsDrawn, Rest, forgetSaved, savedAs } from "../core/drawn_parts.ts";
 import type { Change } from "../core/drawn_parts.ts";
 import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -142,6 +142,7 @@ const hasOut = (rest: Rest, m: Mobject): boolean => rest.any && familyOf(m).some
 /** `m` comes in, so it is whole: 4 and 5 of the rule. Shapes that are `there`, drawn before anything was moved for it, stay as they are. */
 function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): void {
   const rest = restOf(scene);
+  if (rest.any) forgetSaved(m);
   if (!hasOut(rest, m)) return;
   const drawn = there ?? shown(scene), front: Mobject[] = scene._foreground ?? [];
   const visit = (x: Mobject): void => {
@@ -507,7 +508,9 @@ function comeWithTarget(scene: any, anims: any[]): void {
     /** Whether the target draws `to`, a part of `y`. `gone`: it does not draw `y`. */
     const draws = (y: Mobject, to: Mobject, gone: boolean): boolean => {
       if (gone || (there.has(y) && rest.out(y)?.has(to))) return false;
-      const from = swap || there.has(to) ? undefined : madeFrom(to);
+      if (swap || there.has(to)) return true;
+      const saved = savedAs(to, rest), from = madeFrom(to);
+      if (saved) return saved === "shown";
       return !(from && isOutNow(from));
     };
     /** The parts that the target has and does not draw. */
@@ -526,7 +529,7 @@ function comeWithTarget(scene: any, anims: any[]): void {
       const out = whole || there.has(x) ? rest.out(x) : undefined, came = new Set<Mobject>();
       for (const [part, to] of counterparts(x, y, grow)) {
         // Made from the shape itself, which has lost a member since: their places do not fit any more.
-        const from = to && !swap && !there.has(to) && madeFrom(y) === x ? madeFrom(to) : undefined;
+        const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
         if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes); continue; }
         if (came.has(part)) continue; // the same mobject twice in one shape
