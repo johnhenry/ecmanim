@@ -51,6 +51,14 @@ test("NumberPlane and ComplexPlane: labels down to the right of the axis, the im
   close(left.yAxis.numbers.submobjects[0].getRight()[0], -0.1);
 });
 
+test("the middle of the ranges is at the center, whatever the labels, the ticks and the tips are", () => {
+  for (const axisConfig of [{}, { includeNumbers: true }, { includeTip: false }]) {
+    const axes = new Axes({ xRange: [0, 5, 1], yRange: [0, 3, 1], xLength: 10, yLength: 6, axisConfig });
+    near(axes.coordsToPoint(2.5, 1.5), [0, 0, 0]);
+    near(axes.coordsToPoint(0, 0), [-5, -3, 0]);
+  }
+});
+
 test("plot() is a ParametricFunction, smooth through its samples, with gaps and corners on request", () => {
   const axes = new Axes({ xRange: [-2, 2, 1], yRange: [-2, 2, 1], xLength: 4, yLength: 4, tips: false });
   const rough = axes.plot((x) => x * x - 2, { xRange: [-2, 2, 1] });
@@ -92,13 +100,13 @@ test("the defaults of the Riemann rectangles and of the secant are those of Mani
   const colors = colorGradient([BLUE, GREEN], 20);
   rects.forEach((r, i) => {
     assert.equal(hex(r.fillColor), hex(i < 10 ? invertColor(colors[i]) : colors[i]));
-    assert.equal(hex(r.strokeColor), BLACK);
+    assert.equal(hex(r.strokeColor), hex(BLACK));
     close(r.getWidth(), 0.1001, 1e-6);
   });
   const s = axes.getSecantSlopeGroup(0, line, { dxLabel: "dx", dfLabel: "dy" });
   close(s.dxLine.getWidth(), 0.6);
   close(s.secantLine!.getLength(), 10);
-  assert.deepEqual([s.dxLine, s.dfLine, s.secantLine, s.dxLabel, s.dfLabel].map((m: any) => hex(m.strokeColor ?? m.color)).slice(0, 3), [YELLOW, hex(line.strokeColor), GREEN]);
+  assert.deepEqual([s.dxLine, s.dfLine, s.secantLine, s.dxLabel, s.dfLabel].map((m: any) => hex(m.strokeColor ?? m.color)).slice(0, 3), [hex(YELLOW), hex(line.strokeColor), hex(GREEN)]);
   assert.ok(s.dxLabel!.getWidth() <= 0.8 * 0.6 + 1e-6 && s.dfLabel!.getHeight() <= 0.8 * 0.6 + 1e-6);
   close(s.dxLabel!.getTop()[1], s.dxLine.getCenter()[1] - s.dxLabel!.getHeight() / 2);
 });

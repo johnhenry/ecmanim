@@ -28,7 +28,7 @@ test("getCoordinateLabels returns the labels without adding them", () => {
   const before = shape(plane);
   const labels = plane.getCoordinateLabels(1, { re: 0, im: 2 }, [0, -1]);
   assert.ok(labels instanceof VGroup);
-  assert.deepEqual(labels.submobjects.map((l: any) => l.text), ["1", "2i", "-1i"]);
+  assert.deepEqual(labels.submobjects.map((l: any) => l.text), ["1", "2i", "−1i"]);
   assert.equal(shape(plane), before, "the plane is untouched");
   assert.equal(plane.coordinateLabels, undefined);
   for (const l of labels.submobjects) assert.ok(!plane.getFamily().includes(l));
