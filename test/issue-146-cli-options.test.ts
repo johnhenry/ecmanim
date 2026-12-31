@@ -163,3 +163,17 @@ test("an empty ECMANIM_OPENER is a note", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /note: could not open .*a\.mp4: ECMANIM_OPENER is empty/);
 });
+
+test("--name=value is the same as --name value, and never ignored", () => {
+  const cwd = folder(), size = ["-r=64x36", "--fps=5"];
+  const r = run(cwd, ["render", "scene.mjs", ...size, "--media-dir=m", "--dry-run=false", "--save_last_frame=true"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readdirSync(join(cwd, "m")).filter((f) => /\./.test(f)), ["scene.png"]);
+  assert.match(run(cwd, ["render", "scene.mjs", ...size, "--dry_run=true"]).stdout, /5 frames drawn/);
+  for (const [arg, message] of [["--dry_run=maybe", "--dry_run takes true or false, not maybe\n"], ["--output=", "--output= needs a value\n"]]) {
+    const bad = run(cwd, ["render", "scene.mjs", ...size, arg]);
+    assert.deepEqual([bad.status, bad.stderr], [1, message]);
+  }
+  const report = JSON.parse(run(cwd, ["inspect", "scene.mjs", "--json=true", "--times=0.2,end", "--fps=5"]).stdout);
+  assert.deepEqual([report.fps, report.samples.length], [5, 2]);
+});

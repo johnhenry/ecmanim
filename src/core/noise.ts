@@ -51,7 +51,8 @@ const runStorage: { getStore(): SceneRun | undefined; run<T>(store: SceneRun, fn
 let sharedRunDepth = 0;
 let sharedRun: SceneRun | undefined;
 
-function currentSceneRun(): SceneRun | undefined {
+/** @internal The scene run that is going on, if any. */
+export function currentSceneRun(): SceneRun | undefined {
   return runStorage ? runStorage.getStore() : sharedRun;
 }
 

@@ -48,16 +48,35 @@ const QUALITY_LETTER: Record<string, string> = {
   k: "fourk",
 };
 
+/** `--name=value` in two; the value is undefined without a "=". */
+function splitFlag(a: string): [string, string | undefined] {
+  const at = a.indexOf("=");
+  if (at < 0) return [a.slice(2), undefined];
+  if (at === a.length - 1) { console.error(`${a} needs a value`); process.exit(1); }
+  return [a.slice(2, at), a.slice(at + 1)];
+}
+
+/** The value of a flag that is on or off: --draft, --draft=true or --draft=false. */
+function onOff(name: string, value: string | undefined): true | undefined {
+  if (value === undefined || value === "true") return true;
+  if (value === "false") return undefined;
+  console.error(`--${name} takes true or false, not ${value}`);
+  process.exit(1);
+}
+
 function parseArgs(argv: string[]) {
   const args: any = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--") { args._.push(...argv.slice(i + 1)); break; }
     if (a.startsWith("--")) {
-      const key = TWO_WORDS.get(a.slice(2).replaceAll("-", "_")) ?? a.slice(2);
+      const [name, value] = splitFlag(a);
+      const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? name;
       const next = argv[i + 1];
-      // Value-taking long flags: anything whose next token isn't another flag.
-      if (next !== undefined && !next.startsWith("-") && !BOOL_LONG.has(key)) {
+      // Value-taking long flags: anything whose next token isn't another flag. -3 is a number.
+      if (BOOL_LONG.has(key)) args[key] = onOff(name, value);
+      else if (value !== undefined) args[key] = value;
+      else if (next !== undefined && (!next.startsWith("-") || /^-\.?\d/.test(next))) {
         args[key] = next; i++;
       } else {
         args[key] = true;
@@ -68,7 +87,7 @@ function parseArgs(argv: string[]) {
       for (let c = 0; c < chars.length; c++) {
         const ch = chars[c];
         if (SHORT_VALUE[ch]) {
-          const rest = chars.slice(c + 1).join("");
+          const rest = chars.slice(c + 1).join("").replace(/^=/, "");
           // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
           if (rest && ((ch === "q" && QUALITY_LETTER[rest.toLowerCase()]) || !/^[stavh]+$/.test(rest))) {
             args[SHORT_VALUE[ch]] = rest;
@@ -146,6 +165,7 @@ Render options:
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
+      --seed <n>             Seed of the random numbers, so that each render draws the same
   -c, --config <file>        Load a manim.config.{js,json}, or a manim.cfg of Manim CE
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
@@ -505,10 +525,10 @@ async function cmdInspect(): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
-    const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
+    const [name, value] = a === "-t" ? ["times", undefined] : a.startsWith("--") ? splitFlag(a) : ["", undefined];
     if (VALUE.includes(name)) {
-      flag[name] = argv[++i] ?? "";
-    } else if (a.startsWith("--")) flag[a.slice(2)] = true;
+      flag[name] = value ?? argv[++i] ?? "";
+    } else if (a.startsWith("--")) { if (onOff(name, value)) flag[name] = true; }
     else pos.push(a);
   }
   const fail = (m: string): number => { console.error(m); return 2; };
@@ -688,6 +708,18 @@ async function cmdRender(args: any) {
   try {
     const c = renderConfig();
     void [c.verbosity, c.progress_bar, c.log_to_file, c.log_dir];
+  } catch (e: any) {
+    console.error(`render: ${e.message}`);
+    process.exit(1);
+  }
+  // Before the scene file is loaded: it may draw random colours at once.
+  if (args.seed !== undefined) {
+    const seed = args.seed === true || args.seed === "" ? NaN : Number(args.seed);
+    if (!Number.isSafeInteger(seed)) { console.error("render: --seed needs a whole number"); process.exit(1); }
+    nodeMod.config.seed = seed;
+  }
+  try {
+    (await import(nodePath("../src/core/random.ts"))).checkSeed(nodeMod.config.seed, "config: seed");
   } catch (e: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);

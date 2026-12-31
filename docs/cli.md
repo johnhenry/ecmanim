@@ -102,6 +102,7 @@ the scene, give `-a`, or add `< /dev/null`.
 ### Options
 
 A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
+`--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
@@ -110,6 +111,7 @@ A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 |  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
 |  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
 |  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
+|  | `--seed` | n | — | Seed of the random numbers, a whole number, so that each render draws the same ([below](#config-file-format)). Wins over the config file, not over the option `seed` of a scene |
 | `-q` | `--quality` | preset | `medium` | `low` \| `medium` \| `high` \| `fourk` \| `production`, or Manim's letters: `-ql`, `-qm`, `-qh`, `-qk`, `-qp` |
 | `-r` | `--resolution` | `WxH` | — | Explicit resolution, e.g. `1920x1080` or `1920,1080` (overrides quality dims) |
 |  | `--fps` | n | preset fps | Frames per second (overrides the preset) |
@@ -367,6 +369,7 @@ explicitly.
   "progress_bar": "none",       // alias: progressBar; none | display | leave
   "log_to_file": false,         // alias: logToFile
   "log_dir": null,              // alias: logDir; null = logs, next to the video
+  "seed": null,                 // of the random numbers, see below; null = other ones each time
   "renderer": "canvas"          // canvas | webgl
 }
 ```
@@ -378,8 +381,14 @@ Manim project can keep its own: `ecmanim render scene.js -c manim.cfg`. Of its
 `media_dir` (as `output_dir`; the videos go straight into it), `output_file`,
 `save_last_frame`, `save_sections`, `from_animation_number`,
 `upto_animation_number`, `disable_caching`, `max_files_cached`, `zero_pad`,
-`dry_run`, `verbosity`, `progress_bar`, `log_to_file` and `log_dir` (not with a
+`dry_run`, `seed`, `verbosity`, `progress_bar`, `log_to_file` and `log_dir` (not with a
 name in braces, such as `{media_dir}`). A warning names the others. A key without a value is not set.
+
+With a `seed` (`--seed 7`), `randomColor()`, `randomBrightColor()`,
+`RandomColorGenerator` without a seed of its own, `shuffle()` and `random()` give
+the same numbers each time, also with `--workers`. `random()` is there for scene
+code: `Math.random()` does not follow the seed. The option `seed` of a `Scene`
+wins over the config. The numbers are not those of Python for the same seed.
 
 Only load a config file that you trust. A `.js` file runs as a program when it is
 loaded. A `.json` or `.cfg` file does not, but it says where files are written,

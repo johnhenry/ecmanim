@@ -1006,9 +1006,27 @@ pick.next(); // a Color; the same sequence on every run with the same seed
 ```
 
 Without `sampleColors` it picks from the named palette (`RED`, `BLUE_D`, ...);
-without `seed` it uses `Math.random()`. The picks are not the ones CE makes for
+without `seed` it follows the seed of the scene (below). The picks are not the ones CE makes for
 the same seed, because CE uses Python's `random` and a longer default list.
-`randomColor()` and `randomBrightColor()` are unchanged and unseeded.
+
+A scene can have a seed: `new Scene({ seed: 7 })`, the config key `seed`, or
+`ecmanim render --seed 7`. Then `randomColor()`, `randomBrightColor()`,
+`shuffle()`, `RandomColorGenerator` without a `seed` and `random()` give the same
+numbers each time `construct()` runs. `random()` is a number from 0 to 1 for your
+own code; `Math.random()` does not follow the seed. Without a seed they all are
+different each time. `scene.randomSeed` says which one is used.
+
+```js
+import { Scene, Dot, random, randomColor } from "@johnhenry/ecmanim";
+
+class Stars extends Scene {
+  async construct() {
+    for (let i = 0; i < 50; i++) this.add(new Dot({ color: randomColor() }).moveTo([12 * random() - 6, 7 * random() - 3.5, 0]));
+    await this.wait(1);
+  }
+}
+new Stars({ seed: 7 });
+```
 
 ### Colouring a group
 

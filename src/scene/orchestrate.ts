@@ -6,6 +6,7 @@
 
 import { Scene, runAndDispose } from "./Scene.ts";
 import { inSceneRun } from "../core/noise.ts";
+import { startRandom } from "../core/random.ts";
 
 /**
  * Duck-typed replacement for `instanceof Scene`. A scene file can import
@@ -61,6 +62,7 @@ export async function runConstruct(sceneOrConstruct: any, scene: Scene, props?: 
   // One scene run: seeded generators that outlive it rewind for the next one
   // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
   await inSceneRun(async () => {
+    startRandom(scene.randomSeed);
     if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
       await runAndDispose(scene, async () => { await sceneOrConstruct(scene, props); });
       scene.finalizeSections();

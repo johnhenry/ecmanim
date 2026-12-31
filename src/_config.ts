@@ -68,6 +68,8 @@ export interface ManimConfig {
   log_to_file?: boolean;
   /** Absent: `logs`, next to the output. */
   log_dir?: string | null;
+  /** Seed of the random numbers of a scene that has none of its own, see `random()`. Absent or null: other ones each time. */
+  seed?: number | null;
   [key: string]: any;
 }
 
@@ -214,7 +216,7 @@ const CFG_KEYS: Record<string, string> = {
   background_color: "background", background_opacity: "background_opacity", transparent: "transparent",
   media_dir: "output_dir", output_file: "output_file", save_last_frame: "save_last_frame", save_sections: "save_sections",
   from_animation_number: "from_animation_number", upto_animation_number: "upto_animation_number",
-  disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run",
+  disable_caching: "disable_caching", max_files_cached: "max_files_cached", zero_pad: "zero_pad", dry_run: "dry_run", seed: "seed",
   verbosity: "verbosity", progress_bar: "progress_bar", log_to_file: "log_to_file", log_dir: "log_dir",
 };
 const CFG_TEXT = new Set(["quality", "format", "background_color", "media_dir", "output_file", "verbosity", "progress_bar", "log_dir"]);
