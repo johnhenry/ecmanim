@@ -118,10 +118,11 @@ export interface RenderParallelOptions {
 // use, and the resolved params (undefined when the caller didn't opt in).
 // Deterministic: workers and the concat step must derive the SAME params (and
 // thus the same cache salt) independently.
-async function resolveOptions(target: any, options: RenderParallelOptions): Promise<{ options: RenderParallelOptions; params?: Record<string, any> }> {
+async function resolveOptions(target: any, given: RenderParallelOptions): Promise<{ options: RenderParallelOptions; params?: Record<string, any> }> {
+  const options = fillFromConfig(given);
   const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(target, options);
   return {
-    options: { ...fillFromConfig(options), pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
+    options: { ...options, pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
     params: resolvedParams,
   };
 }

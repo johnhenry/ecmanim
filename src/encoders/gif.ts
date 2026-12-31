@@ -24,6 +24,8 @@ async function loadGifenc(): Promise<any> {
 
 export class GifEncoder {
   private done = false;
+  /** The frame before the next one: how it is taken away depends on whether that one is clear somewhere. */
+  private waiting: { index: Uint8Array; palette: number[][]; clear: number; delay: number } | null = null;
   private n = 0;
   private readonly gif: any;
   private readonly lib: any;
@@ -50,19 +52,51 @@ export class GifEncoder {
     if (this.done) throw new Error("GifEncoder: already finished");
     checkFrame(rgba, this.o.width, this.o.height);
     const data = rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
-    const palette = this.lib.quantize(data, this.o.maxColors);
-    const index = this.lib.applyPalette(data, palette);
-    // gifenc writes the loop extension on the first frame only; `repeat` -1 = no loop.
-    this.gif.writeFrame(index, this.o.width, this.o.height, {
-      palette, delay: delayMs ?? this.o.defaultDelayMs, repeat: this.o.loops === 0 ? 0 : this.o.loops,
-    });
+    const next = { ...this.indexed(data), delay: delayMs ?? this.o.defaultDelayMs };
+    this.write(next.clear >= 0);
+    this.waiting = next;
     this.n++;
+  }
+
+  /** A pixel is opaque from an alpha of 50 % up, in its own colour, or clear, as in ffmpeg. `clear` is the place of the clear entry in the palette, -1 without one. */
+  private indexed(data: Uint8Array): { index: Uint8Array; palette: number[][]; clear: number } {
+    let opaque = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] >= 128) opaque++;
+    if (opaque * 4 === data.length) {
+      const palette = this.lib.quantize(data, this.o.maxColors);
+      return { index: this.lib.applyPalette(data, palette), palette, clear: -1 };
+    }
+    // The colours of the opaque pixels only, and one entry for the clear ones.
+    const seen = new Uint8Array(opaque * 4);
+    for (let i = 0, at = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      seen[at++] = data[i]; seen[at++] = data[i + 1]; seen[at++] = data[i + 2]; seen[at++] = 255;
+    }
+    const colors: number[][] = opaque ? this.lib.quantize(seen, this.o.maxColors - 1) : [];
+    const found: Uint8Array = opaque ? this.lib.applyPalette(seen, colors) : new Uint8Array(0);
+    const clear = colors.length, index = new Uint8Array(data.length / 4).fill(clear);
+    for (let i = 0, at = 0; i < index.length; i++) if (data[i * 4 + 3] >= 128) index[i] = found[at++];
+    return { index, palette: [...colors, [0, 0, 0]], clear };
+  }
+
+  /** Write the frame that waits. It is cleared away when it or the next one is clear somewhere, else it would show through. */
+  private write(nextIsClear: boolean): void {
+    const f = this.waiting;
+    if (!f) return;
+    this.waiting = null;
+    // gifenc writes the loop extension on the first frame only; `repeat` -1 = no loop.
+    this.gif.writeFrame(f.index, this.o.width, this.o.height, {
+      palette: f.palette, delay: f.delay, repeat: this.o.loops === 0 ? 0 : this.o.loops,
+      ...(f.clear >= 0 ? { transparent: true, transparentIndex: f.clear } : {}),
+      ...(f.clear >= 0 || nextIsClear ? { dispose: 2 } : {}),
+    });
   }
 
   finish(): Uint8Array {
     if (this.done) throw new Error("GifEncoder: already finished");
     if (this.n === 0) throw new Error("GifEncoder: no frames added");
     this.done = true;
+    this.write(false);
     this.gif.finish();
     return this.gif.bytes() as Uint8Array;
   }

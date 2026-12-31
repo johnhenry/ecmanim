@@ -74,7 +74,7 @@ subset:
 | `-o` / `--output` | output path; only honored when a single scene target is rendered, else `media/<Scene>.<ext>` |
 | `-n` / `--from_upto` | render only `play()` indices `a,b` (either side optional) — cheap way to re-check one beat |
 | `-a` / `--write_all` | render every exported `Scene` subclass in the file |
-| `-t` / `--transparent` | preserve alpha |
+| `-t` / `--transparent` | transparent background (`--bg` wins), alpha kept |
 | `--save_sections` | also write per-section videos + a JSON index (needs `scene.nextSection(...)` calls) |
 | `--disable_caching` / `--flush_cache` | see Caching below |
 | `--renderer` | `canvas` (default) \| `webgl` — see Gotchas |
