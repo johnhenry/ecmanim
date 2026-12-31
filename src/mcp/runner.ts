@@ -134,8 +134,14 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
       clearTimeout(grace);
       kill();
       if (child.pid !== undefined) live.delete(child.pid); // anything the scene left running in the group goes with it
-      if (errCut) err = err.subarray(err.indexOf("\n") + 1); // it began in the middle of a line
-      resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: err.toString("utf8") });
+      let text = err.toString("utf8");
+      if (errCut) {
+        // It began in the middle of a line. When there is no other line, say so: an empty message helps nobody.
+        const line = err.indexOf("\n");
+        text = line < 0 ? "" : err.subarray(line + 1).toString("utf8");
+        if (!text.trim()) text = `(one line of more than ${maxErr} bytes, left out)\n`;
+      }
+      resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: text });
     });
   });
 }

@@ -195,6 +195,11 @@ test("a long stderr that is cut begins with a whole line", async () => {
   writeFileSync(script, `for (let i = 0; i < 100; i++) console.error("line " + i + " end");`);
   const r = await runCli([], { script, cwd: dir, env: process.env, timeoutMs: 30_000, maxStderrBytes: 200 });
   assert.match(r.stderr, /^line \d+ end\n[^]*line 99 end\n$/);
+  // Nothing is left of one long line, so a note says what is missing. A line that is not cut stays as it is.
+  for (const [end, length, expected] of [["\\n", 500, "(one line of more than 200 bytes, left out)\n"], ["", 500, "(one line of more than 200 bytes, left out)\n"], ["", 200, "x".repeat(200)]] as const) {
+    writeFileSync(script, `process.stderr.write("x".repeat(${length}) + "${end}");`);
+    assert.equal((await runCli([], { script, cwd: dir, env: process.env, timeoutMs: 30_000, maxStderrBytes: 200 })).stderr, expected);
+  }
 });
 
 for (const how of ["ends by itself", "is killed"]) {
