@@ -2,6 +2,7 @@
 // watermark into a finished video via an ffmpeg filter, in place. Node-only.
 
 import { filterNumber, filterValue } from "./ffmpeg_args.ts";
+import { logMessage } from "./log.ts";
 
 export type WatermarkPosition =
   | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "center";
@@ -94,7 +95,7 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
     args = ["-y", ...alpha.input, "-i", videoPath, "-i", config.image, "-filter_complex", filter, ...alpha.output, "-c:a", "copy", tmp];
   } else {
     if (!(await ffmpegHasDrawtext())) {
-      console.warn(
+      logMessage("WARNING",
         "applyWatermark: this ffmpeg build has no `drawtext` filter (needs libfreetype) — " +
         "skipping the text watermark; the video is otherwise unchanged. " +
         "On macOS, `brew install ffmpeg-full` has it; most Linux ffmpeg packages include it by default.",

@@ -14,6 +14,8 @@
 //     return newName(...args);
 //   }
 
+import { logMessage } from "./log.ts";
+
 const warned = new Set<string>();
 
 /**
@@ -27,7 +29,7 @@ const warned = new Set<string>();
 export function deprecate(id: string, message: string): void {
   if (warned.has(id)) return;
   warned.add(id);
-  console.warn(`[ecmanim] "${id}" is deprecated. ${message}`);
+  logMessage("WARNING", `[ecmanim] "${id}" is deprecated. ${message}`);
 }
 
 /** @internal Test-only: forget which ids have warned. Not part of the public API. */

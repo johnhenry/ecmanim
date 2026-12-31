@@ -132,6 +132,10 @@ A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 |  | `--crf` | n | `18` | x264 constant rate factor for `mp4`, an integer 0 to 51 (higher is smaller and lower quality) |
 |  | `--threads` | n | ffmpeg's choice | ffmpeg `-threads` for the frame encode |
 | `-v` | `--verbose` | — | off | Verbose ffmpeg output |
+|  | `--verbosity` | level | `INFO` | The lowest level of the messages that are printed: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` ([below](#messages-progress-and-log-files)) |
+|  | `--progress_bar` | how | `none` | A bar for each `play()` and `wait()` in the terminal: `display` (it goes when it is done), `leave` (it stays) or `none` |
+|  | `--log_to_file` | — | off | Also write the messages to `<log_dir>/<Scene>.log`, one JSON object a line |
+|  | `--log_dir` | dir | `logs`, next to the video | Directory for them |
 | `-h` | `--help` | — | — | Show help |
 
 Notes:
@@ -359,6 +363,10 @@ explicitly.
   "zero_pad": 6,                // alias: zeroPad; digits in the names of a png or svg sequence
   "output_file": null,          // alias: outputFile; what -o says, for the command line
   "background_opacity": 1,      // alias: backgroundOpacity; below 1 is like "transparent", with this much background
+  "verbosity": "INFO",          // DEBUG | INFO | WARNING | ERROR | CRITICAL
+  "progress_bar": "none",       // alias: progressBar; none | display | leave
+  "log_to_file": false,         // alias: logToFile
+  "log_dir": null,              // alias: logDir; null = logs, next to the video
   "renderer": "canvas"          // canvas | webgl
 }
 ```
@@ -369,8 +377,9 @@ Manim project can keep its own: `ecmanim render scene.js -c manim.cfg`. Of its
 `frame_rate`, `format`, `background_color`, `background_opacity`, `transparent`,
 `media_dir` (as `output_dir`; the videos go straight into it), `output_file`,
 `save_last_frame`, `save_sections`, `from_animation_number`,
-`upto_animation_number`, `disable_caching`, `max_files_cached`, `zero_pad` and
-`dry_run`. A warning names the others. A key without a value is not set.
+`upto_animation_number`, `disable_caching`, `max_files_cached`, `zero_pad`,
+`dry_run`, `verbosity`, `progress_bar`, `log_to_file` and `log_dir` (not with a
+name in braces, such as `{media_dir}`). A warning names the others. A key without a value is not set.
 
 Only load a config file that you trust. A `.js` file runs as a program when it is
 loaded. A `.json` or `.cfg` file does not, but it says where files are written,
@@ -435,6 +444,30 @@ resolveConfig({ outputDir: "out" }).output_dir;             // "out" (stored und
 ```
 
 ---
+
+## Messages, progress and log files
+
+`verbosity` says which messages of `render` are printed. `INFO`, the default, is
+all but the details. `WARNING` leaves the results out, `ERROR` the warnings as
+well. An error that stops the command is always printed. `DEBUG` adds each
+`play()` and `wait()`, whether its video came from the cache and why not, and
+what `scene.logger.debug()` and `.info()` say. It is one setting for the process,
+for `render()` in code too: set `config.verbosity`, or use `withConfig()`.
+
+`progress_bar` draws a bar on stderr, and only when that is a terminal. With
+`--workers` it counts the segments that are done instead of the frames. Manim CE
+has `display` as its default; here it is `none`.
+
+With `log_to_file` each render writes `<log_dir>/<name of the output>.log`, new
+each time, one JSON object a line:
+
+```json
+{"time":"2026-12-30T12:00:00.000Z","levelname":"INFO","message":"✓ Rendered 60 frames @ 30fps -> media/A.mp4"}
+```
+
+It has the messages of the render from `verbosity` up, also the results that the
+command line does not print, and the error when the scene fails. What a worker
+of `--workers` says is only printed. A `--dry_run` writes no log file.
 
 ## Output formats
 

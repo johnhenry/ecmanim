@@ -5,6 +5,7 @@
 
 import type { RateFunc } from "../core/types.ts";
 import type { StylePreset } from "../core/presets.ts";
+import { logMessage } from "../core/log.ts";
 
 export type RegistryKind = "mobject" | "animation" | "rateFunction" | "color" | "renderer" | "scene";
 
@@ -84,7 +85,7 @@ export class Registry {
       p.install(this);
     } catch (err: any) {
       const message = `Plugin ${label} failed to install: ${err?.message ?? err}`;
-      console.error(`[ecmanim plugins] ${message}`);
+      logMessage("ERROR", `[ecmanim plugins] ${message}`);
       throw new Error(message, { cause: err });
     }
     this.plugins.push(p);

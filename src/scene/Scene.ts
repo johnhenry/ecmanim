@@ -18,6 +18,8 @@ import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
+import { logMessage } from "../core/log.ts";
+import type { LogLevel } from "../core/log.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
 import { enterScene, leaveScene } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
@@ -182,6 +184,8 @@ export interface SceneSegmentStart {
   time: number;
   /** Segment length in seconds (max runTime for a play, duration for a wait). */
   runTime: number;
+  /** Its number of frames. A wait() with a stop condition can end before the last one. */
+  frames: number;
   /** The animations of a play() segment (empty for a wait). */
   animations: any[];
   /** The trailing play() config object, if one was passed ({} otherwise). */
@@ -678,12 +682,12 @@ export class Scene {
   }
 
   /**
-   * Emit a structured log event through the optional `onLog` hook. A no-op when
-   * `onLog` is unset (default), so this is safe to sprinkle through the engine
-   * without any behavior or performance cost in the common case.
+   * Emit a structured log event through the optional `onLog` hook. With the
+   * config `verbosity: "DEBUG"` it is also printed. Neither is so by default.
    */
   log(level: string, msg: string, data?: any): void {
     this.onLog?.(level, msg, data);
+    logMessage("DEBUG", msg);
   }
 
   /**
@@ -851,17 +855,18 @@ export class Scene {
 
   /** Motion-Canvas-style logger handle (their `useLogger()`): levels route
    *  through the scene's onLog hook (no-op unless wired) AND the console
-   *  for warn/error, so ports keep their shape. */
+   *  for warn/error, so ports keep their shape. The config `verbosity: "DEBUG"`
+   *  prints all of them, and `log_to_file` writes those from info up. */
   get logger(): { debug: (m: any) => void; info: (m: any) => void; warn: (m: any) => void; error: (m: any) => void } {
-    const route = (level: string, consoleToo: boolean) => (msg: any) => {
-      this.log(level, typeof msg === "string" ? msg : JSON.stringify(msg));
-      if (consoleToo) (console as any)[level === "warn" ? "warn" : "error"](msg);
+    const route = (level: string, as: LogLevel, print: boolean) => (msg: any) => {
+      this.onLog?.(level, typeof msg === "string" ? msg : JSON.stringify(msg));
+      logMessage(as, msg, print);
     };
     return {
-      debug: route("debug", false),
-      info: route("info", false),
-      warn: route("warn", true),
-      error: route("error", true),
+      debug: route("debug", "DEBUG", false),
+      info: route("info", "INFO", false),
+      warn: route("warn", "WARNING", true),
+      error: route("error", "ERROR", true),
     };
   }
 
@@ -1254,7 +1259,7 @@ export class Scene {
       index: playIndex, count: anims.length, runTime: totalTime, nFrames, startFrame,
     });
     this._notifySegmentStart({
-      index: playIndex, kind: "play", startFrame, time: this.time, runTime: totalTime,
+      index: playIndex, kind: "play", startFrame, time: this.time, runTime: totalTime, frames: nFrames,
       animations: anims, config, skipped: skip,
     });
 
@@ -1389,7 +1394,7 @@ export class Scene {
     this.log("wait", `wait: ${duration}s`, { index: playIndex, duration, nFrames, startFrame });
     const repeat = !skip && !stopCondition && this.canRepeatWaitFrame();
     this._notifySegmentStart({
-      index: playIndex, kind: "wait", startFrame, time: this.time, runTime: duration,
+      index: playIndex, kind: "wait", startFrame, time: this.time, runTime: duration, frames: nFrames,
       animations: [], config: stopCondition ? { stopCondition: true } : frozen ? { frozenFrame: true } : {}, skipped: skip,
     });
 

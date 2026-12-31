@@ -17,6 +17,7 @@ import { join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { JobRecord, JobProgress } from "./protocol.ts";
 import { artifactExtension } from "./protocol.ts";
+import { logMessage } from "../core/log.ts";
 
 export interface RenderContext {
   /** Absolute, verified scene module path. */
@@ -148,7 +149,7 @@ export class ServiceWorker {
     try {
       const scenePath = this.scenePath(job);
       const outputPath = join(workDir, `out-${job.id}.${artifactExtension(job.spec)}`);
-      if (verbose) console.log(`[worker ${this.workerId}] rendering job ${job.id}: ${job.spec.scene}`);
+      logMessage("INFO", `[worker ${this.workerId}] rendering job ${job.id}: ${job.spec.scene}`, verbose);
       const renderImpl = this.opts.renderImpl ?? defaultRenderImpl;
       const stats = await renderImpl(job, {
         scenePath,
@@ -184,9 +185,9 @@ export class ServiceWorker {
         body: JSON.stringify({ artifactKey }),
       });
       if (complete.status !== 200) throw new Error(`complete failed: HTTP ${complete.status}`);
-      if (verbose) console.log(`[worker ${this.workerId}] job ${job.id} done`);
+      logMessage("INFO", `[worker ${this.workerId}] job ${job.id} done`, verbose);
     } catch (e: any) {
-      if (verbose) console.error(`[worker ${this.workerId}] job ${job.id} failed: ${e?.message}`);
+      logMessage("ERROR", `[worker ${this.workerId}] job ${job.id} failed: ${e?.message}`, verbose);
       await this.api(`/api/v1/worker/jobs/${job.id}/fail`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -208,7 +209,7 @@ export class ServiceWorker {
       try {
         res = await this.api(`/api/v1/worker/claim?wait=${waitSec}`, { method: "POST" });
       } catch (e: any) {
-        if (this.opts.verbose) console.error(`[worker ${this.workerId}] claim error: ${e?.message}`);
+        logMessage("ERROR", `[worker ${this.workerId}] claim error: ${e?.message}`, !!this.opts.verbose);
         if (this.opts.once) return;
         await new Promise((r) => setTimeout(r, 2000));
         continue;

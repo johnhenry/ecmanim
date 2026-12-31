@@ -10,6 +10,7 @@
 // Isomorphic: no node-only imports. Importable in Node and the browser.
 
 import { partialBezier } from "../core/math/bezier.ts";
+import { logMessage } from "../core/log.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
@@ -163,7 +164,7 @@ export class SVGRenderer {
         const type = m.constructor?.name ?? "ShaderMobject";
         if (!this._warnedShaderTypes.has(type)) {
           this._warnedShaderTypes.add(type);
-          console.warn(
+          logMessage("WARNING",
             `[ecmanim] SVGRenderer: ${type} is not supported and will not render ` +
             "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
           );
@@ -186,7 +187,7 @@ export class SVGRenderer {
         const key = mob._presetOwner ?? mob;
         if (!this._warnedParticles.has(key)) {
           this._warnedParticles.add(key);
-          console.warn(
+          logMessage("WARNING",
             `[ecmanim] SVGRenderer: ${key === mob ? "ParticleSystem" : key.constructor?.name ?? "particle preset"} ` +
             "is not supported and will not render (particles, blend modes and soft/star materials are Canvas-2D only; " +
             "see docs/particles.md). Use the Canvas-2D backend.",
