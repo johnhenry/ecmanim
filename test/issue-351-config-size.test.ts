@@ -15,7 +15,7 @@ import { Scene, Square } from ${JSON.stringify(pathToFileURL(join(root, "src/nod
 export class A extends Scene {
   async construct() {
     this.add(new Square());
-    for (let i = 0; i < 4; i++) await this.wait(0.2);
+    for (let i = 0; i < 4; i++) await this.wait(0.4); // three frames or more at 12 fps: joining shorter pieces upsets the frame rate that ffprobe reports
   }
 }
 export class Own extends A {
