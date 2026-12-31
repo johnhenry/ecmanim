@@ -1649,7 +1649,38 @@ What it does and does not do:
 - `new Text("Hi", { font: "Intr", warnMissingFont: true })` warns, once for each
   name, that the name is not registered. In Manim this is on by default; here
   it is off, because a name such as `"sans-serif"` is not registered either.
-- Not done yet (tracked in #137): `t2f`, and the extra `MarkupText` tags.
+- `t2f` gives occurrences of a substring a font of their own, by registered name
+  or as a parsed font: `new Text("let x = 1", { t2f: { x: "Fira Code" } })`. There
+  is no kerning across the change of font.
+
+### `MarkupText` tags
+
+`MarkupText` reads the tags of Manim CE. Each styles the text between it and its
+closing tag only; inside another one the inner one counts.
+
+| Tag | Effect |
+|---|---|
+| `<b>`, `<i>` | bold and italic, both emulated from the one font |
+| `<u>`, `<s>` | a line under or through the text, where the font says |
+| `<sub>`, `<sup>` | 0.7 times the size, lowered or raised |
+| `<big>`, `<small>` | 1.2 times larger or smaller |
+| `<tt>` | the font registered as `monospace`; without one the font around it |
+| `<color col="RED">` | colour |
+| `<gradient from="RED" to="BLUE">` | colours from the first to the last glyph |
+| `<span ...>` | `foreground` (or `color`), `font_family` (or `face`), `font_size` (or `size`), `font_weight`, `font_style`, `underline`, `strikethrough` |
+
+`font_size` takes points (`"24pt"`), 1024ths of a point (`"24576"`), a
+percentage, `larger`, `smaller`, or a name from `xx-small` to `xx-large`, which
+counts from the size of the whole text. Write `&lt;` for `<` and `&amp;` for `&`;
+`&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numbers such as `&#955;` work as well.
+
+The lines of `<u>` and `<s>` come after the glyphs in `submobjects` and are not
+in `chars`. With `width` lines are broken by the sizes of plain text. Without a
+vector font the tags are only left out.
+
+`Paragraph` has `setAllLinesAlignments("right")` and `setLineAlignment("center", 0)`
+(both work with `.animate`), and `paragraph.chars.get(1).get(0)` is the first
+glyph of its second line.
 
 ## `scene.saveState()` and `scene.restoreState()`
 
