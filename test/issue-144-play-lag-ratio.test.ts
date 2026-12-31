@@ -148,7 +148,8 @@ test("the timeline names the easing unless the parts run at different times", as
   const move = (g: any) => g.animate.shift([1, 0, 0]), parts = (g: any) => g.submobjects.map((m: any) => new FadeIn(m, { rateFunc: linear }));
   assert.equal(await names(move), true);
   assert.equal(await names(move, { lagRatio: 0.5 }), false);
-  assert.equal(await names((g) => new Rotating(g), { lagRatio: 0.5 }), true);
+  class Whole extends Animation { interpolateMobject(alpha: number): void { this.mobject.moveTo([alpha, 0, 0]); } }
+  assert.equal(await names((g) => new Whole(g), { lagRatio: 0.5 }), true);
   assert.equal(await names((g) => new FadeIn(g), { lagRatio: 0.5 }), false);
   assert.equal(await names((g) => new FadeIn(g)), true);
   assert.equal(await names((g) => new AnimationGroup(parts(g)), { lagRatio: 0.5 }), true);

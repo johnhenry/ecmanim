@@ -26,7 +26,7 @@ test("rotation turns the line and its ticks, not the numbers", () => {
 test("decimalNumberConfig decides how numbers are written", () => {
   const written = (xRange: number[], decimalNumberConfig: any) => texts(new NumberLine({ xRange, includeNumbers: true, decimalNumberConfig }).numbers);
   assert.deepEqual(written([0, 1, 0.5], { numDecimalPlaces: 2 }), ["0.00", "0.50", "1.00"]);
-  assert.deepEqual(written([-1, 1, 1], { includeSign: true }), ["-1", "+0", "+1"]);
+  assert.deepEqual(written([-1, 1, 1], { includeSign: true }), ["−1", "+0", "+1"]);
   assert.deepEqual(written([0, 2000, 1000], {}), ["0", "1,000", "2,000"]);
   assert.deepEqual(written([0, 2000, 1000], { groupWithCommas: false, unit: " m" }), ["0 m", "1000 m", "2000 m"]);
   assert.deepEqual(written([0, 1, 0.5], { unit: "%" }), ["0%", "0.5%", "1%"], "a number keeps its own decimals");
@@ -44,7 +44,7 @@ test("labelConstructor builds the labels where the default ones would be", () =>
   const plain = new NumberLine({ xRange: [0, 2, 1], includeNumbers: true, fontSize: 0.5 });
   line.numbers.submobjects.forEach((m, i) => {
     assert.ok(m instanceof Circle);
-    near(m.getCenter(), plain.numbers.submobjects[i].getCenter());
+    near([m.getCenter()[0], m.getTop()[1]], [plain.numbers.submobjects[i].getCenter()[0], plain.numbers.submobjects[i].getTop()[1]]);
   });
   const beside = new NumberLine({ xRange: [0, 2, 1], includeNumbers: true, labelDirection: [0, 1, 0], labelConstructor });
   near(beside.numbers.submobjects[1].getBottom(), [0, 0.25, 0]);

@@ -776,10 +776,12 @@ export class ThreeDAxes extends VGroup {
   /**
    * CE `plot(function, x_range)`: the graph y = `fn(x)`, in the xy-plane of
    * these axes. `xRange` is `[min, max, step]`; by default the x range in 200
-   * steps. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
+   * steps, joined to a smooth curve; `useSmoothing: false` joins them with
+   * straight lines. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
    */
-  plot(fn: (x: number) => number, { xRange = this.xRange.slice(0, 2), color }: { xRange?: number[]; color?: ColorLike } = {}): VMobject {
+  plot(fn: (x: number) => number, { xRange = this.xRange.slice(0, 2), color, useSmoothing = true }: { xRange?: number[]; color?: ColorLike; useSmoothing?: boolean } = {}): VMobject {
     const graph: any = this.plotParametricCurve((x) => [x, fn(x), 0], { tRange: xRange, color });
+    if (useSmoothing && graph.points.length) graph.setPointsSmoothly(graph.getAnchors());
     delete graph.underlyingParametric;
     // What `plot` of the 2D `Axes` leaves on its curve.
     graph.underlyingFunction = fn;
