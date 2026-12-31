@@ -127,6 +127,29 @@ test("a label that is out of the target fades out, and one that only the target 
   }
 });
 
+test("a label stays out when its box has lost another part since the target was made (#548)", async () => {
+  for (const group of [VGroup, Group]) {
+    const scene: any = new Scene({ fps: 4 }), a = box(-0.5, 0.5), b = box(0.5, 0.5).add(box(0.5, 0.2)), crate = box(0, 2).add(new VGroup(a, b)), line = box(3), tip = box(3, 0.5);
+    scene.add(crate, line.add(tip));
+    scene.remove(tip, b);
+    const move = new group(crate).animate.shift([1, 0, 0]).build();
+    await scene.play(new ReplacementTransform(tip, a));
+    await scene.play(move);
+    assert.ok(!drawn(scene).includes(b));
+    assert.equal(paths(scene), 3);
+  }
+});
+
+test("a part that is in its shape twice comes in when one of its places has one in the target (#548)", async () => {
+  for (const alone of [false, true]) for (const target of [[box()], [box(), box()]]) {
+    const { scene, shape, label } = await setting();
+    shape.submobjects = [label, label];
+    if (alone) scene.bringToBack(label);
+    await scene.play(new Transform(shape, box(0, 2).add(...target)));
+    assert.ok(drawn(scene).includes(label));
+  }
+});
+
 test("going back before the label came in shows it as it was (#548)", async () => {
   const { scene, shape, label } = await setting(), look = [label.fillOpacity, label.getCenter()[0]];
   const both: any = new Succession([new FadeOut(box(5)), new Transform(shape, box(3, 2).add(box(3)))]);
@@ -294,6 +317,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
     if (pool.some((m) => m.getFamily().includes(to) && from.getFamily().includes(m))) return null;
     if (from.getFamily().some((m: any) => m !== from && scene.mobjects.includes(m))) return null;
     if (from.getFamily().some((m: any) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))))) return null;
+    if (!model.on.has(from) && from.getFamily().some((m: any) => model.on.has(m))) return null;
     const every = scene.mobjects.flatMap((m: any) => shownFamily(scene, m));
     return every.length === new Set(every).size ? [from, to] : null;
   };
@@ -374,8 +398,12 @@ function randomRun(seed: number, steps: number): Promise<number> {
         const looks = model.become(m, t, gone, (x, p) => !!restOf(scene).out(x)?.has(p));
         await scene.play(one, { runTime: 0.25 });
         // What the target has more: a part that was made for it.
-        const made = (x: any): void => x.submobjects.forEach((p: any) => { if (had.has(p) ? p.points.length && !model.on.has(p) : false) return; if (p.points.length) model.on.add(p); made(p); });
-        made(m);
+        const made = (x: any, shown: boolean): void => x.submobjects.forEach((p: any) => {
+          if (!p.points.length) { made(p, shown); return; }
+          if (!had.has(p) && shown) model.on.add(p);
+          made(p, model.on.has(p));
+        });
+        made(m, true);
         const all = (x: any): any[] => [x, ...x.submobjects.flatMap(all)];
         if (all(m).length === new Set(all(m)).size) for (const [p, opacity] of looks) assert.equal(p.fillOpacity, opacity, `seed ${seed}:\n${log.join("\n")}\n${how} of ${names.get(m)} to ${is}: ${names.get(p) ?? "?"}`);
         scene.remove(t);
