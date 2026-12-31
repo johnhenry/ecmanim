@@ -22,13 +22,18 @@ proto.requestFrame = function () {
   drawn.push(performance.now());
   return requestFrame.call(this);
 };
+// While the recorder stands still, so does the file: that time is not missing at its end (#518).
+let still = 0, stoodAt = 0;
+const { pause, resume } = MediaRecorder.prototype;
+MediaRecorder.prototype.pause = function () { stoodAt = performance.now(); return pause.call(this); };
+MediaRecorder.prototype.resume = function () { still += performance.now() - stoodAt; return resume.call(this); };
 // A tab in the background gets no animation frames.
 const frameOf = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (f) => (performance.now() < hiddenUntil ? setTimeout(() => frameOf(f), hiddenUntil - performance.now()) : frameOf(f));
 window.run = async (audio, how, length = 1.5) => {
   seconds = length; once = how === "one slow frame" ? 1300 : 0;
   if (how === "hidden") setTimeout(() => { hiddenUntil = performance.now() + 3000; }, 1500);
-  drawn = []; slow = how === "slow to draw" ? 100 : how === "every frame very slow" ? 1200 : 0; noise = how === "slow to encode";
+  drawn = []; still = 0; slow = how === "slow to draw" ? 100 : how === "every frame very slow" ? 1200 : 0; noise = how === "slow to encode";
   const from = performance.now();
   const blob = await E.record(S, { audio, fps: 20, pixelWidth: noise ? 1920 : 320, pixelHeight: noise ? 1080 : 180 });
   const took = performance.now() - from;
@@ -45,7 +50,7 @@ window.run = async (audio, how, length = 1.5) => {
     px = [...c.getImageData(v.videoWidth / 2, v.videoHeight / 2, 1, 1).data];
   }
   const seen = px.slice(0, 3).map((x) => (x > 200 ? 255 : x < 60 ? 0 : x));
-  return { took, seen, drawn: drawn.length, span: (drawn.at(-1) - drawn[0]) / 1000, frames: file.frames, lastFrame: file.lastFrame / 1000, last: file.last / 1000, duration, sought: Math.abs(v.currentTime - middle) < 0.1 };
+  return { took, seen, drawn: drawn.length, span: (drawn.at(-1) - drawn[0] - still) / 1000, still: still / 1000, frames: file.frames, lastFrame: file.lastFrame / 1000, last: file.last / 1000, duration, sought: Math.abs(v.currentTime - middle) < 0.1 };
 };
 window.ready = true;
 </script>`;
