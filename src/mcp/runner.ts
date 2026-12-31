@@ -103,6 +103,7 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
     let out = Buffer.alloc(0);
     let outTruncated = false;
     let err = Buffer.alloc(0);
+    let errCut = false;
     let timedOut = false;
     child.stdout!.on("data", (d: Buffer) => {
       if (out.length >= maxOut) { outTruncated = true; return; }
@@ -111,7 +112,7 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
     });
     child.stderr!.on("data", (d: Buffer) => {
       err = Buffer.concat([err, d]);
-      if (err.length > maxErr) err = err.subarray(err.length - maxErr);
+      if (err.length > maxErr) { err = err.subarray(err.length - maxErr); errCut = true; }
     });
     let ended = false;
     const kill = (): void => {
@@ -122,14 +123,25 @@ export function runCli(argv: string[], opts: RunOptions & { script?: string }): 
     const letGo = (): void => { child.stdout!.destroy(); child.stderr!.destroy(); };
     let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => { timedOut = true; kill(); grace = setTimeout(letGo, 2000); }, opts.timeoutMs);
-    child.on("exit", () => { ended = true; });
+    child.on("exit", () => {
+      ended = true;
+      // Its number is free again, also while something holds the output open. On POSIX it still names the group.
+      if (WINDOWS && child.pid !== undefined) live.delete(child.pid);
+    });
     child.on("error", (e) => { clearTimeout(timer); if (child.pid !== undefined) live.delete(child.pid); reject(e); });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       clearTimeout(grace);
       kill();
       if (child.pid !== undefined) live.delete(child.pid); // anything the scene left running in the group goes with it
-      resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: err.toString("utf8") });
+      let text = err.toString("utf8");
+      if (errCut) {
+        // It began in the middle of a line. When there is no other line, say so: an empty message helps nobody.
+        const line = err.indexOf("\n");
+        text = line < 0 ? "" : err.subarray(line + 1).toString("utf8");
+        if (!text.trim()) text = `(one line of more than ${maxErr} bytes, left out)\n`;
+      }
+      resolveRun({ code, signal, timedOut, stdout: out.toString("utf8"), stdoutTruncated: outTruncated, stderr: text });
     });
   });
 }
