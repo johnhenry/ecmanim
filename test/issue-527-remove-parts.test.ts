@@ -3,7 +3,7 @@
 // opacity back at its end, so what stayed in the scene was drawn again.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadNapiCanvas } from "../src/renderer/napi_canvas.ts";
+import { loadNapiCanvas } from "./_snapshot_util.ts";
 import { CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import {
   AnimationGroup, Camera, Circle, FadeIn, FadeOut, LaggedStart, MathTex, ReplacementTransform, Scene, Square, Succession, Transform, VGroup,
