@@ -56,7 +56,7 @@ it was, what it is now, and how to get the old picture back.
 | `Wiggle`, `ApplyWave`, `FocusOn` (#143) | 1 second; `ApplyWave` a sine | 2 seconds; one ripple | `runTime: 1`; `wavelength: 1` |
 | `play()`, `wait()` (#183) | each rounds its own number of frames | they end on the frame grid of the scene clock, so sound and picture stay together | `frameRounding: "segment"` |
 | `play()` of something that is not in the scene (#508) | not drawn | added, and it stays unless the animation removes it | none; do not animate it, or give it an opacity of 0 |
-| `scene.remove()`, also at the end of a fade or a `ReplacementTransform` (#527) | took out only what was added by itself. Members of a group, and what a new group was put around, came back at full strength after a fade | takes out the members of a group too, and a part out of its group; the rest stays in its place | none; remove or fade only what is to go |
+| `scene.remove()`, also at the end of a fade or a `ReplacementTransform` (#527) | took out only what was added by itself. Members of a group, and what a new group was put around, came back at full strength after a fade | takes out the members of a group too, and a part out of its group; the rest stays in its place. More below | none; remove or fade only what is to go |
 | `scale()`, `setWidth()` and the like of a group with a `DotCloud` (#484) | only the centers moved | the radii are scaled too | `scale(factor, { scaleRadii: false })`; none for `setWidth()` |
 | `Cone`, `Cylinder` of which only a part is built (#269) | caps at full height | caps at the ends of the part, which sits where it is on the whole | none |
 
@@ -93,6 +93,9 @@ it was, what it is now, and how to get the old picture back.
 - `plotImplicitCurve()` returns one path, not a group of lines; there is no way back (#139).
 - The last of the `points` of an arrow is the base of its tip; `getStart()` and `getEnd()` give the ends with the tips (#127).
 - `getSubAlpha()` takes the time before easing and returns the eased value. An animation class of your own that calls it must not ease the time itself (#144).
+- When a part is taken out of a group, the other members take the place of the group in `scene.mobjects`. The group object keeps all its members, but its updaters do not run any more, and what you add to it is not drawn, until you add the group again (#527).
+- Three things of `scene.remove()` are not as in CE (#527). A shape with an outline of its own stays when something that was added to it is removed; CE takes the shape out too. The part stays in its `submobjects`, moves with it, and is drawn again when it is added. A group that is added again is whole and in its old place. `scene.remove(new VGroup(a, b))` takes out `a` and `b` when they are in the scene on their own; CE leaves them.
+- If you draw a scene yourself, give the renderer `scene.mobjects` itself, not a copy: the list knows which parts of a shape are out (#527).
 
 ### Added
 
@@ -111,6 +114,7 @@ it was, what it is now, and how to get the old picture back.
 - `ecmanim` and `ecmanim-py2ts` start on Windows, and from a folder with a space or another special character in its name; text as outlines finds a font on Windows (#517).
 - A render whose cached segments are removed by another process while it runs ends with an error that names the missing segment. It used to give a shorter video without a word (#483).
 - `loadVideo()` could leave out the last frame of a file that does not say how long it is (#521).
+- After a yoyo `Repeat` over a `Succession` with a `ReplacementTransform`, the source is still there. It showed until the last frame of the way back and was gone then (#536).
 
 ## 0.28.0 — 2026-12-31
 
