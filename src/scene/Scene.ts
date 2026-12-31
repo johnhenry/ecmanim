@@ -19,7 +19,7 @@ import { work } from "../core/work.ts";
 import { running } from "../animation/rate_functions.ts";
 import { warnOnce } from "../core/warn_once.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { addAnimated, enterScene, leaveScene } from "../animation/hand_over.ts";
+import { addAnimated, enterScene, leaveScene, rejoin, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { config as manimConfig } from "../_config.ts";
 
@@ -838,7 +838,7 @@ export class Scene {
 
   add(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !this.mobjects.includes(m)) this.mobjects.push(m);
+      if (m && !this.mobjects.includes(m) && !rejoin(this, m)) this.mobjects.push(m);
     }
     this._restackForeground();
     return this;
@@ -895,9 +895,16 @@ export class Scene {
     this.mobjects = [...this.mobjects.filter((m) => !fg.includes(m)), ...fg];
   }
 
+  /**
+   * Take mobjects out of the scene with all their members, wherever they are in
+   * it. When only a part of a group goes, the other members take the place of
+   * the group in the scene, and the group object keeps all its members (as in
+   * Manim CE); `add()` of the group puts it back whole. A shape with members of
+   * its own, such as a square with a label added to it, stays, and the part is
+   * taken out of its `submobjects`.
+   */
   remove(...mobs: (Mobject | Mobject[])[]): this {
-    const set = new Set(mobs.flat());
-    this.mobjects = this.mobjects.filter((m) => !set.has(m));
+    withdraw(this, mobs.flat());
     return this;
   }
 

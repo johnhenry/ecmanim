@@ -2,7 +2,7 @@
 
 import { AnimationGroup, sceneOf } from "./composition.ts";
 import type { AnimationConfig } from "./Animation.ts";
-import { exchange, isGone, lookOf, putBack, takeOut } from "./hand_over.ts";
+import { exchange, isGone, lookOf, offTop, putBack, takeOut } from "./hand_over.ts";
 import type { Look, Swap } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -78,7 +78,7 @@ export class MatchingGroup extends AnimationGroup {
     if (!wasOver) {
       super.finish(); // parts of the target that faded in are whole again
       this._restoreLooks();
-      scene?.remove(...this._loose().filter((m) => m !== this._source));
+      if (scene) offTop(scene, this._loose().filter((m) => m !== this._source));
     } else if (scene && this._source !== this._target) {
       exchange(scene, this._target, this._source);
       places.get(this)?.();

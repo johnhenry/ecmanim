@@ -99,14 +99,111 @@ function goneFrom(scene: object): WeakSet<Mobject> {
 
 export const isGone = (scene: object, m: Mobject): boolean => goneFrom(scene).has(m);
 
+const familyOf = (m: any): Mobject[] => m.getFamily?.() ?? [m];
+
+/** Take mobjects out where they are in the scene themselves. Where they are part of a group they stay, unlike with `scene.remove()`. */
+export function offTop(scene: any, mobjects: Mobject[]): void {
+  if (mobjects.length) scene.mobjects = scene.mobjects.filter((m: Mobject) => !mobjects.includes(m));
+}
+
 export function takeOut(scene: any, mobjects: Mobject[]): void {
-  scene.remove(...mobjects);
+  offTop(scene, mobjects);
   for (const m of mobjects) goneFrom(scene).add(m);
 }
 
 export function putIn(scene: any, mobjects: Mobject[]): void {
   scene.add(...mobjects);
-  for (const m of mobjects) goneFrom(scene).delete(m);
+  for (const m of mobjects) for (const part of familyOf(m)) goneFrom(scene).delete(part);
+}
+
+/** By scene: the groups that were split because a part of them left, while the rest stays on its own. */
+const split = new WeakMap<object, WeakSet<Mobject>>();
+
+/** Whether the mobject shows something besides its members, or changes how they are drawn. Such a one is not split. */
+const isMoreThanItsMembers = (m: any): boolean =>
+  !!(m.points?.length || m.effects?.length || m._isCompositeGroup || m._fixedInFrame || m._fixedOrientation || m._isZoomedDisplay);
+
+/**
+ * Take mobjects out of the scene, wherever they are in it (#527). With a group its
+ * members go too, also when they are in the scene on their own. When only a part
+ * of a group goes, the others take the place of the group in the scene, and the
+ * group itself keeps all its members: CE's `restructure_mobjects()`. A shape with
+ * members of its own stays, without the part; CE drops the shape as well.
+ * What is in `keep` stays, unless it was asked for by name.
+ * Returns what puts everything back.
+ */
+export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): () => void {
+  const named = mobjects.filter(Boolean), going = new Set<Mobject>(named);
+  for (const m of named) for (const part of familyOf(m)) if (!keep?.has(part)) going.add(part);
+  const undo: Array<() => void> = [];
+  const without = (m: Mobject): Mobject[] => {
+    if (going.has(m)) return [];
+    if (!m.submobjects?.length || !familyOf(m).some((part) => going.has(part))) return [m];
+    const rest = m.submobjects.flatMap(without);
+    if (isMoreThanItsMembers(m)) {
+      const before = m.submobjects;
+      m.submobjects = rest;
+      undo.push(() => { m.submobjects = before; });
+      return [m];
+    }
+    let groups = split.get(scene);
+    if (!groups) split.set(scene, groups = new WeakSet());
+    groups.add(m);
+    return rest;
+  };
+  const list: Mobject[] = scene.mobjects, next: Mobject[] = [];
+  list.forEach((m, at) => {
+    const rest = without(m);
+    if (rest.length === 1 && rest[0] === m) { next.push(m); return; }
+    const moved = rest.filter((part) => !list.includes(part) && !next.includes(part));
+    next.push(...moved);
+    const front: Mobject[] = scene._foreground ?? [], place = front.indexOf(m);
+    if (moved.length && place >= 0) scene._foreground = [...front.slice(0, place), ...moved, ...front.slice(place + 1)];
+    undo.push(() => {
+      const now: Mobject[] = scene.mobjects, first = now.findIndex((x) => moved.includes(x));
+      const others = now.filter((x) => x !== m && !moved.includes(x));
+      others.splice(first < 0 ? at : now.slice(0, first).filter((x) => x !== m).length, 0, m);
+      scene.mobjects = others;
+      if (moved.length && place >= 0) scene._foreground = front;
+      split.get(scene)?.delete(m);
+    });
+  });
+  if (undo.length) scene.mobjects = next;
+  return () => { for (const back of undo.splice(0)) back(); };
+}
+
+/** Put a group that was split back together, where the first of its members is. Returns whether it is in the scene now. */
+export function rejoin(scene: any, m: Mobject): boolean {
+  const groups = split.get(scene);
+  if (!groups?.has(m)) return false;
+  groups.delete(m);
+  const parts = new Set(familyOf(m));
+  const join = (list: Mobject[]): Mobject[] => {
+    const at = list.findIndex((x) => parts.has(x));
+    return at < 0 ? list : list.flatMap((x, i) => (i === at ? [m] : parts.has(x) ? [] : [x]));
+  };
+  scene.mobjects = join(scene.mobjects);
+  if (scene._foreground) scene._foreground = join(scene._foreground);
+  return scene.mobjects.includes(m);
+}
+
+/** What an animation with a swap takes out besides its source: tokens and glyphs that are parts of the source, which stays whole. */
+function looseIn(anim: any): Set<Mobject> {
+  return new Set(swapsIn(anim).flatMap(({ anim: a, swap }) => (a.getMobjectsToRemove?.() ?? []).filter((m: Mobject) => m !== swap.source)));
+}
+
+/** Take out what an animation removes at its end, but not what it brings in. Returns what puts it back. */
+function removeAfter(scene: any, anim: any, going: Mobject[], coming: Mobject[]): () => void {
+  if (!going.length) return () => {};
+  const loose = looseIn(anim), alone = going.filter((m) => loose.has(m) && scene.mobjects.includes(m));
+  offTop(scene, alone);
+  const back = withdraw(scene, going.filter((m) => !loose.has(m)), new Set(coming.flatMap(familyOf)));
+  for (const m of going) goneFrom(scene).add(m);
+  return () => {
+    back();
+    putIn(scene, alone);
+    for (const m of going) goneFrom(scene).delete(m);
+  };
 }
 
 /**
@@ -136,13 +233,16 @@ export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
   goneFrom(scene).add(old);
   goneFrom(scene).delete(next);
   const top = scene.mobjects.includes(old);
-  if (top) scene.remove(old);
+  // A group that is not in the scene itself, while members of it are: they go with it.
+  const back = found || top ? null : withdraw(scene, [old], new Set(next.getFamily()));
+  if (top) offTop(scene, [old]);
   if (top || !found) scene.add(next);
-  else if (topAt >= 0 && old !== next && !next.getFamily().includes(old)) scene.remove(next); // it is in the group now
+  else if (topAt >= 0 && old !== next && !next.getFamily().includes(old)) offTop(scene, [next]); // it is in the group now
   if (!found) places.length = 0;
   for (const { group } of places) if (!took.has(group)) group.submobjects = group.submobjects.filter((m) => m !== next);
   const again = (list: Mobject[], at: number) => (list.includes(next) ? list : [...list.slice(0, at), next, ...list.slice(at)]);
   return () => {
+    if (back) { offTop(scene, [old]); back(); }
     for (const { group, at } of places) group.submobjects = again(group.submobjects, at);
     if (topAt >= 0) scene.mobjects = again(scene.mobjects, topAt);
   };
@@ -194,9 +294,10 @@ export function addAnimated(scene: any, anims: any[]): void {
   const frame = scene.camera?.frame;
   const add = (m: Mobject): void => {
     if (there.has(m) || m === frame || (m as any)._holdsOnlyAValue) return;
+    if (rejoin(scene, m)) { putIn(scene, [m]); for (const part of family(m)) there.add(part); return; }
     if (family(m).some((part) => there.has(part)) && !m.points.length) { m.submobjects.forEach(add); return; }
     // A shape with members of its own cannot come in without them: they leave their places in the scene, as in CE.
-    scene.remove(...family(m).filter((part) => part !== m && scene.mobjects.includes(part)));
+    offTop(scene, family(m).filter((part) => part !== m));
     putIn(scene, [m]);
     for (const part of family(m)) there.add(part);
   };
@@ -218,7 +319,7 @@ export function leaveScene(scene: any, anim: any): void {
     return;
   }
   for (const m of coming) scene.add(m);
-  for (const m of going) scene.remove(m);
+  removeAfter(scene, anim, going, [...coming.filter((m) => !going.includes(m)), anim.introduced, ...targetsOf(anim)].filter(Boolean));
   // ReplacementTransform introduces its target explicitly.
   if (anim.introduced && !swap?.own) scene.add(anim.introduced);
 }
@@ -232,8 +333,8 @@ export class Turn {
   /** What was in the scene itself, and is part of something that came in with this. */
   private left: Mobject[] = [];
   private out: Mobject[] = [];
-  /** Of those, the ones that were in the scene itself and not put there by this. */
-  private taken: Mobject[] = [];
+  /** Puts those back that were there and were not put there by this. */
+  private back: (() => void) | null = null;
   /** After a swap: puts the target where it was on screen before. */
   private swapped: (() => void) | null = null;
 
@@ -271,7 +372,7 @@ export class Turn {
       const loose = [...coming, ...going].filter((m) => m !== swap.source && m !== swap.target);
       this.take(loose, coming);
       // It came in by itself; in a group it is there already, and the target takes that place alone.
-      if (coming.includes(swap.source)) scene.remove(swap.source);
+      if (coming.includes(swap.source)) offTop(scene, [swap.source]);
       this.swapped = exchange(scene, swap.source, swap.target);
       if (swap.restore) putBack(this.looks);
       this.out = [swap.source, ...loose];
@@ -283,15 +384,15 @@ export class Turn {
   }
 
   private take(going: Mobject[], coming: Mobject[]): void {
-    this.taken = going.filter((m) => this.scene.mobjects.includes(m) && !coming.includes(m));
-    takeOut(this.scene, going);
+    takeOut(this.scene, going.filter((m) => coming.includes(m)));
+    this.back = removeAfter(this.scene, this.anim, going.filter((m) => !coming.includes(m)), coming.filter((m) => !going.includes(m)));
   }
 
   /** Everything as before it began. */
   undo(over: boolean): void {
     const { anim, scene } = this, swap = activeSwap(anim);
     if (over && this.swapped) { exchange(scene, swap!.target, swap!.source); this.swapped(); }
-    if (over) putIn(scene, this.taken);
+    if (over) this.back?.();
     if (anim._rewind) anim._rewind();
     else { anim.interpolate(0); anim.finished = false; }
     takeOut(scene, this.added);
