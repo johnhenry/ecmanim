@@ -58,7 +58,7 @@ test("lit scene without light mobjects keeps exactly the default pair", () => {
   const r = renderer(true);
   r.render([new Circle({ radius: 1, fillOpacity: 1 })]);
   const l = active(r);
-  assert.deepEqual(l.map((x) => [x.kind, x.intensity]), [["directional", 1.0], ["ambient", 0.35]]);
+  assert.deepEqual(l.map((x) => [x.kind, x.intensity]), [["directional", 0.74 * Math.PI], ["ambient", 0.26 * Math.PI]]);
   assert.equal(r.scene.children.filter((c: any) => c.kind).length, 2);
   assert.equal(r._lightGroup, null, "nothing extra is added to the scene");
 });

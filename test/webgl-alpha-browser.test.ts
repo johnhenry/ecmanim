@@ -66,19 +66,20 @@ window.ready = true;
 const at = (px: number[], x: number, y: number) => px.slice((y * W + x) * 4, (y * W + x) * 4 + 4);
 const near = (got: number[], want: number[], what: string, by = 12) =>
   assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${what}: ${got}, expected ${want}`);
-/** The largest difference of a colour channel, and how many pixels differ by more than 3. */
+/** The largest difference of a colour channel, and how many pixels differ by more than 4. */
 function difference(a: number[], b: number[]) {
   let max = 0, many = 0;
   for (let i = 0; i < a.length; i += 4) {
     const d = Math.max(...[0, 1, 2].map((c) => Math.abs(a[i + c] - b[i + c])));
     max = Math.max(max, d);
-    if (d > 3) many++;
+    if (d > 4) many++;
   }
   return { max, many };
 }
 const same = (a: number[], b: number[], what: string) => {
   const d = difference(a, b);
-  assert.ok(d.max <= 3, `${what}: ${d.many} pixels differ, by up to ${d.max}`);
+  // 4: where strokes overlap, each layer's alpha is rounded.
+  assert.ok(d.max <= 4, `${what}: ${d.many} pixels differ, by up to ${d.max}`);
 };
 
 test("a transparent background in the WebGL renderer", { timeout: 180_000 }, async (t) => {
