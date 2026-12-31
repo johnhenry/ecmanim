@@ -414,6 +414,20 @@ begins (or a rate function like `thereAndBack`).
   children are copied too, so playing the copy leaves the original's mobject alone.
   Functions are shared, so a callback that closes over the original mobject still points
   at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
+- `lagRatio` on one animation gives each member of its mobject (each with points, so a
+  group itself takes no turn) its own share of the run time, as in CE: 0 is all together, 1
+  is one after the other. The time is shared out first and the rate function goes over each
+  share, so every member starts and ends slowly. It works for `.animate`, `Transform` and
+  what is like it (`FadeIn`, `FadeOut`, `Rotate`, `Indicate`, `GrowFromPoint`), `Create`,
+  `Write`, `DrawBorderThenFill` and their opposites, `Homotopy`, `ApplyWave` and
+  `ShowPassingFlash`. An animation class of your own uses it when it overrides
+  `interpolateSubmobject(member, alpha, index)`.
+- `Uncreate` takes the first member away first, `Unwrite` the last one, or with
+  `reverse: false` the first. Both as in CE.
+- `AddTextLetterByLetter` has a linear rate, and a letter shows from the start of its share
+  of the time. `intFunc: Math.floor` shows it at the end of it.
+- `Broadcast` makes rings of a mobject without a fill, such as a plain `Circle`, and discs of
+  one with a fill.
 - `reverseRateFunc: true` plays an animation backwards. `Uncreate`, `Unwrite`,
   `RemoveTextLetterByLetter` and `UntypeWithCursor` have it built in, and keep it with a rate
   function that is set later: by `setRateFunc()`, by `scene.play(anim, { rateFunc })` or by a
