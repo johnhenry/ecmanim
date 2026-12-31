@@ -7,6 +7,9 @@ import * as V from "../core/math/vector.ts";
 import { Line, DashedLine, Arrow, Dot, Circle, Polygon, Rectangle } from "./geometry.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
+import { getDefaultFont } from "./vectorized_text.ts";
+import { ParametricFunction } from "./functions.ts";
+import { joinSegments } from "./join_segments.ts";
 import { MathTex } from "./mathtex.ts";
 import { RasterDecimalNumber } from "./value_tracker.ts";
 import type { Mobject } from "./Mobject.ts";
@@ -14,7 +17,7 @@ import { LinearBase } from "./graphing_scale.ts";
 import type { _ScaleBase } from "./graphing_scale.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 import { rangeArg } from "../core/number_arg.ts";
-import { Color, colorGradient, invertColor } from "../core/color.ts";
+import { BLACK, BLUE, Color, colorGradient, GREEN, invertColor, YELLOW } from "../core/color.ts";
 import { FRAME_X_RADIUS, FRAME_Y_RADIUS } from "../core/constants.ts";
 
 /** A "graph" is a VMobject that carries the function that generated it. */
@@ -46,18 +49,19 @@ export interface NumberLineConfig {
   /** CE `unit_size`: world units per unit of the range, used when `length` is not given. Default 1. */
   unitSize?: number;
   /**
-   * CE `label_direction`: the side of the line number labels (and `addLabels`
-   * labels) go on, placed with `nextTo`. Unset, number labels keep this
-   * library's own placement (centred `tickSize + fontSize` below the point).
+   * CE `label_direction`: the side of the line that number labels (and `addLabels`
+   * labels) go on, placed with `nextTo`. Default DOWN; LEFT for the y-axis of
+   * `Axes`, and down to the right for both axes of a `NumberPlane`.
    */
   labelDirection?: number[];
-  /** CE `line_to_number_buff`: the gap between the line and a label placed with `labelDirection`. Default 0.25 once either is set. */
+  /** CE `line_to_number_buff`: the gap between the line and a label. Default 0.25, and 0.1 on a `NumberPlane`. */
   lineToNumberBuff?: number;
   /** CE `rotation`: turn the line by this angle in radians around its middle, before the numbers are added, so they stay upright. Not read by the axes classes, which turn their own lines. */
   rotation?: number;
   /**
    * CE `label_constructor`: builds the label of a number (and of an
-   * `addLabels` value that is not a mobject) from its text, e.g.
+   * `addLabels` value that is not a mobject) from its text, in which a minus is
+   * the "-" of the keyboard, e.g.
    * `(text, { color }) => new MathTex(text, { color })`. `style` is what the
    * default label, a `Text`, gets. CE takes a class; this is a function.
    */
@@ -195,6 +199,20 @@ export function ceTickRange(
   return ticks;
 }
 
+/** Number labels have a real minus sign, "−". A font without it keeps the hyphen. */
+function realMinus(text: string): string {
+  if (!text.startsWith("-")) return text;
+  const font = getDefaultFont();
+  return !font || font.charToGlyph("\u2212")?.index ? "\u2212" + text.slice(1) : text;
+}
+
+/** The width of the sign in front of a number label: that of its first glyph. 0 when the label has only one shape. */
+function signWidth(label: Mobject): number {
+  if ((label as any)._isText) return label.getWidth() / Math.max(1, (label as any).text?.length ?? 1);
+  const glyphs = label.getFamily().filter((m) => m.points.length > 0);
+  return glyphs.length > 1 ? glyphs[0].getWidth() : 0;
+}
+
 export class NumberLine extends VGroup {
   xMin: number;
   xMax: number;
@@ -216,10 +234,10 @@ export class NumberLine extends VGroup {
   includeTicks: boolean;
   /** CE `longer_tick_multiple`. */
   longerTickMultiple: number;
-  /** CE `label_direction`; null keeps the default number placement. */
-  labelDirection: number[] | null;
-  /** CE `line_to_number_buff`; null means 0.25 where a direction is used. */
-  lineToNumberBuff: number | null;
+  /** CE `label_direction`. */
+  labelDirection: number[];
+  /** CE `line_to_number_buff`. */
+  lineToNumberBuff: number;
   /** CE `label_constructor`; null builds a `Text`. */
   labelConstructor: NumberLabelConstructor | null;
   /** CE `decimal_number_config`; null writes numbers as short as they are. */
@@ -256,8 +274,8 @@ export class NumberLine extends VGroup {
     this.excludeOriginTick = config.excludeOriginTick ?? false;
     this.includeTicks = config.includeTicks ?? true;
     this.longerTickMultiple = config.longerTickMultiple ?? 2;
-    this.labelDirection = config.labelDirection ?? null;
-    this.lineToNumberBuff = config.lineToNumberBuff ?? null;
+    this.labelDirection = config.labelDirection ?? [...V.DOWN];
+    this.lineToNumberBuff = config.lineToNumberBuff ?? 0.25;
     this.labelConstructor = config.labelConstructor ?? null;
     this.decimalNumberConfig = config.decimalNumberConfig ?? null;
     // numbersToInclude implies numbers on (manim behavior).
@@ -302,10 +320,17 @@ export class NumberLine extends VGroup {
     if (this.includeNumbers) this._addNumbers();
   }
 
-  /** @internal The label for `text`: a `Text`, or what `labelConstructor` builds, centred on `point`. */
-  _label(text: string, { point, ...style }: { fontSize: number; color: any; point: number[] }): Text {
-    if (!this.labelConstructor) return new Text(text, { ...style, point });
-    return this.labelConstructor(text, style).moveTo(point) as Text;
+  /**
+   * @internal CE `get_number_mobject`: the label of the number `x` beside its
+   * point on the line as it is now. `unit` is written after the number.
+   */
+  _numberLabel(x: number, { fontSize = this.fontSize, color = this.color as any, direction = this.labelDirection, buff = this.lineToNumberBuff, unit = "" }: { fontSize?: number; color?: any; direction?: number[]; buff?: number; unit?: string } = {}): Text {
+    const text = this._formatNumber(x) + unit, style = { fontSize, color };
+    const label = (this.labelConstructor ? this.labelConstructor(text, style) : new Text(realMinus(text), style)) as Text;
+    this._placeLabel(label, x, direction, buff);
+    // As in CE the digits, not the minus, are under the tick.
+    if (x < 0 && direction[0] === 0) label.shift([-signWidth(label) / 2, 0, 0]);
+    return label;
   }
 
   /** Each tick's value and half-length: the tick range plus any off-grid elongated values. */
@@ -338,9 +363,9 @@ export class NumberLine extends VGroup {
     return this;
   }
 
-  /** Put a label beside the point for `x` (CE label_direction / line_to_number_buff). */
-  private _placeLabel(label: any, x: number, direction: number[] | null | undefined, buff: number | null | undefined): void {
-    label.nextTo(this.numberToPoint(x), direction ?? V.DOWN, buff ?? 0.25);
+  /** @internal Put a label beside the point for `x` (CE label_direction / line_to_number_buff). */
+  _placeLabel(label: any, x: number, direction: number[] = this.labelDirection, buff: number = this.lineToNumberBuff): void {
+    label.nextTo(this.numberToPoint(x), direction, buff);
   }
 
   /**
@@ -351,7 +376,7 @@ export class NumberLine extends VGroup {
    * is already a mobject is used as it is; otherwise `labelConstructor(label)`
    * (or else the line's own `labelConstructor`) builds it, which by default makes a string a `MathTex` and a number a
    * `Text` in this line's number format. `direction` defaults to
-   * `labelDirection` or DOWN, `buff` to `lineToNumberBuff` or 0.25.
+   * `labelDirection`, `buff` to `lineToNumberBuff`.
    * `fontSize` applies to the labels built here, not to mobjects passed in.
    */
   addLabels(
@@ -400,16 +425,7 @@ export class NumberLine extends VGroup {
     const values = explicit ?? this.numbersToInclude ?? this.getTickRange();
     for (const x of values) {
       if (this.numbersToExclude.some((e) => Math.abs(e - x) < 1e-9)) continue;
-      const p = this.numberToPoint(x);
-      const label = this._label(this._formatNumber(x), {
-        fontSize: this.fontSize,
-        color: this.color,
-        point: [p[0], p[1] - this.tickSize - this.fontSize, 0],
-      });
-      if (this.labelDirection != null || this.lineToNumberBuff != null) {
-        this._placeLabel(label, x, this.labelDirection, this.lineToNumberBuff);
-      }
-      this.numbers.add(label);
+      this.numbers.add(this._numberLabel(x));
     }
     this.add(this.numbers);
   }
@@ -436,23 +452,12 @@ export class NumberLine extends VGroup {
 
   /**
    * CE `get_number_mobject(x)`: the label for `x`, built and placed exactly as
-   * `includeNumbers` does. Not added to the line. With `direction` or `buff`
-   * (or the line's `labelDirection` / `lineToNumberBuff`) it is placed beside
-   * the point with `nextTo` instead: `direction` defaults to DOWN, `buff` to
-   * 0.25, as in CE.
+   * `includeNumbers` does. Not added to the line. `direction` defaults to the
+   * line's `labelDirection`, `buff` to its `lineToNumberBuff`. The label of a
+   * number below 0 has a real minus sign, and its digits are under the tick.
    */
   getNumberMobject(x: number, opts: { fontSize?: number; color?: ColorLike; direction?: number[]; buff?: number } = {}): Text {
-    const fontSize = opts.fontSize ?? this.fontSize;
-    const p = this.numberToPoint(x);
-    const label = this._label(this._formatNumber(x), {
-      fontSize,
-      color: opts.color ?? this.color,
-      point: [p[0], p[1] - this.tickSize - fontSize, 0],
-    });
-    const direction = opts.direction ?? this.labelDirection;
-    const buff = opts.buff ?? this.lineToNumberBuff;
-    if (direction != null || buff != null) this._placeLabel(label, x, direction, buff);
-    return label;
+    return this._numberLabel(x, opts);
   }
 
   /** GL `get_number_mobjects(*numbers)`: labels for the given values (default: the tick range minus `numbersToExclude`). Not added. */
@@ -593,7 +598,7 @@ export class Axes extends VGroup {
     // False for non-linear scalings (value 0 is not the lowest tick there).
     const isLinear = (c: NumberLineConfig | undefined) => c?.scaling == null || c.scaling instanceof LinearBase;
     const xCfg = { ...axisConfig, ...(config.xAxisConfig ?? {}) };
-    const yCfg = { ...axisConfig, ...(config.yAxisConfig ?? {}) };
+    const yCfg = { ...axisConfig, labelDirection: [...V.LEFT], ...(config.yAxisConfig ?? {}) };
 
     this.xAxis = new NumberLine({
       xRange: this.xRange,
@@ -626,15 +631,8 @@ export class Axes extends VGroup {
 
     this.add(this.xAxis, this.yAxis);
 
-    // The y-axis NumberLine's OWN _addNumbers() (triggered inside its
-    // constructor above if includeNumbers was set via yAxisConfig/
-    // axisConfig) ran BEFORE the rotate() call: it positions each label at a
-    // LOCAL offset assuming a horizontal line ("below the tick"). After the
-    // 90° rotation that offset lands sideways -- INSIDE the plot area
-    // instead of to the axis's left (the bug addCoordinates() already works
-    // around for its own call path, below). Discard those mispositioned
-    // labels here; they get rebuilt correctly (post-rotation, world-space)
-    // after centering, same as addCoordinates().
+    // The labels the y-axis built in its constructor turned with it. They are
+    // built again below, upright, on the line as it is then.
     if (this.yAxis.includeNumbers && this.yAxis.numbers) {
       this.yAxis.remove(this.yAxis.numbers);
       this.yAxis.numbers = undefined as any;
@@ -648,31 +646,8 @@ export class Axes extends VGroup {
     this.center();
 
     if (this.yAxis.includeNumbers && !this.yAxis.numbers) {
-      this._buildYNumbers();
+      this.yAxis._addNumbers();
     }
-  }
-
-  /** Build y-axis number labels in WORLD space via coordsToPoint (correct
-   *  regardless of the y-axis's post-construction rotation) -- shared by the
-   *  constructor (when yAxisConfig.includeNumbers is set) and
-   *  addCoordinates(). */
-  private _buildYNumbers(explicit?: number[]): VGroup {
-    if (this.yAxis.numbers) this.yAxis.remove(this.yAxis.numbers);
-    const numbers = new VGroup();
-    const values = explicit ?? this.yAxis.numbersToInclude ?? this.yAxis.getTickRange();
-    for (const y of values) {
-      if (this.yAxis.numbersToExclude.some((e) => Math.abs(e - y) < 1e-9)) continue;
-      const p = this.coordsToPoint(0, y);
-      const t = this.yAxis._label(this.yAxis._formatNumber(y), {
-        fontSize: this.yAxis.fontSize,
-        color: this.yAxis.color,
-        point: [p[0] - 0.3, p[1], 0],
-      });
-      numbers.add(t);
-    }
-    this.yAxis.numbers = numbers;
-    this.yAxis.add(numbers);
-    return numbers;
   }
 
   // Data value used as each axis's crossing reference: 0 when it's actually
@@ -721,8 +696,14 @@ export class Axes extends VGroup {
   }
   p2c(p: number[]): number[] { return this.pointToCoords(p); }
 
-  // Sample y=fn(x) across the x range, both ends included, and build a poly-line curve.
-  plot(fn: (x: number) => number, config: PlotConfig = {}): VMobject {
+  /**
+   * CE `plot(function, x_range, use_smoothing, discontinuities)`: the graph
+   * y = `fn(x)`, a smooth curve through samples over `xRange`, both ends
+   * included. `useSmoothing: false` joins the samples with straight lines, for a
+   * function with corners or jumps; `discontinuities` leaves a gap at these x.
+   * The other options are those of a mobject, such as `strokeWidth`.
+   */
+  plot(fn: (x: number) => number, config: PlotConfig = {}): ParametricFunction {
     const range = config.xRange ?? this.xRange;
     if (config.xRange) rangeArg("plot(): xRange", range, range[2] ?? 1); // without a step, one is computed below
     const color = config.color ?? "#FFFF00";
@@ -733,18 +714,15 @@ export class Axes extends VGroup {
     // own xRange step is a TICK step, not a sampling step -- using it made
     // plot(sin) a jagged 1-unit polyline (found porting SinAndCosFunctionPlot).
     const step = config.xRange?.[2] ?? ((stop - start) / 200 || 1);
-    const corners: number[][] = [];
     const domainSamples: Array<[number, number]> = [];
-    for (const x of samplesOf(start, stop, step)) {
+    let building = true;
+    const { xRange: _range, ...rest } = config;
+    const graph = new ParametricFunction((x) => {
       const y = fn(x);
-      if (Number.isFinite(y)) {
-        corners.push(this.coordsToPoint(x, y));
-        domainSamples.push([x, y]);
-      }
-    }
-    const graph = new VMobject({ strokeColor: color, color });
-    graph.setPointsAsCorners(corners);
-    graph.fillOpacity = 0;
+      if (building && Number.isFinite(y)) domainSamples.push([x, y]);
+      return this.coordsToPoint(x, y);
+    }, { strokeColor: color, fillOpacity: 0, ...rest, color, tRange: [start, stop, step] });
+    building = false;
     (graph as any).underlyingFunction = fn;
     // manim parity: plots carry their domain bounds (FollowingGraphCamera
     // does `axes.i2gp(graph.t_min, graph)`).
@@ -1021,8 +999,7 @@ export class Axes extends VGroup {
   addCoordinates(...axesNumbers: any[]): this {
     const group = new VGroup();
     const args = axesNumbers.length ? axesNumbers : [null, null];
-    const axes: Array<[NumberLine, boolean]> = [[this.xAxis, true], [this.yAxis, false]];
-    axes.forEach(([axis, isX], i) => {
+    [this.xAxis, this.yAxis].forEach((axis, i) => {
       if (i >= args.length) return;
       const values = args[i];
       if (axis.labels) { axis.remove(axis.labels); axis.labels = undefined; }
@@ -1030,9 +1007,8 @@ export class Axes extends VGroup {
         const labels = new VGroup();
         for (const [k, label] of Object.entries(values)) {
           const v = Number(k);
-          const p = isX ? this.coordsToPoint(v, 0) : this.coordsToPoint(0, v);
           const lbl = this._mkLabel(label);
-          lbl.nextTo(p, isX ? V.DOWN : V.LEFT, 0.25);
+          axis._placeLabel(lbl, v);
           labels.add(lbl);
         }
         axis.labels = labels;
@@ -1042,10 +1018,7 @@ export class Axes extends VGroup {
       }
       const list = values == null ? undefined : (values as number[]);
       axis.includeNumbers = true;
-      // The y-axis was rotated, so its own _addNumbers would place labels
-      // wrong; build them in world space (see _buildYNumbers()).
-      if (isX) axis._addNumbers(list);
-      else this._buildYNumbers(list);
+      axis._addNumbers(list);
       group.add(axis.numbers);
     });
     this.coordinateLabels = group;
@@ -1094,31 +1067,39 @@ export class Axes extends VGroup {
   getRiemannRectangles(
     graph: any,
     opts: {
+      /** Default: the range of the graph, or of the x-axis for a function. */
       xRange?: number[];
+      /** The width of a rectangle, in units of the x-axis. Default 0.1. */
       dx?: number;
       inputSampleType?: "left" | "right" | "center";
       stroke?: number;
       strokeWidth?: number;
       fillOpacity?: number;
+      /** Default: from blue to green. */
       color?: ColorLike | ColorLike[];
-      /** Invert the color of rectangles that go down. Default false (CE: true). */
+      /** Invert the color of rectangles that go down. Default true. */
       showSignedArea?: boolean;
-      /** Spread the colors of an array evenly over the rectangles, as CE does, instead of taking turns. */
+      /** Spread the colors of an array evenly over the rectangles. With false they take turns. Default true. */
       gradient?: boolean;
-      /** The color of the borders. Default: that of the rectangle. */
+      /** The color of the borders. Default black. */
       strokeColor?: ColorLike;
       /** Borders in the color of the rectangle, whatever `strokeColor` says. */
       blend?: boolean;
       /** Measure from this graph (or function) instead of the x-axis: the area between two curves. */
       boundedGraph?: any;
-      /** Make each rectangle this much wider, to the right. CE's 1.001 hides the gaps between them. Default 1. */
+      /** Make each rectangle this much wider, to the right. Default 1.001, which hides the gaps between them. */
       widthScaleFactor?: number;
     } = {}
   ): VGroup {
     const f = this._funcOf(graph);
-    const xr = opts.xRange ?? [this.xRange[0], this.xRange[1]];
-    const dx = opts.dx ?? this.xRange[2] ?? 0.1;
-    if (!(dx > 0)) throw new RangeError(`getRiemannRectangles(): dx must be above 0, got ${dx}${opts.dx == null ? ", the step of the x-axis" : ""}.`);
+    const bounded = opts.boundedGraph;
+    // Both graphs have to be there.
+    const xr = opts.xRange ?? [
+      Math.max(graph.tMin ?? this.xRange[0], bounded?.tMin ?? -Infinity),
+      Math.min(graph.tMax ?? this.xRange[1], bounded?.tMax ?? Infinity),
+    ];
+    const dx = opts.dx ?? 0.1;
+    if (!(dx > 0)) throw new RangeError(`getRiemannRectangles(): dx must be above 0, got ${dx}.`);
     rangeArg("getRiemannRectangles(): xRange", xr, dx);
     const sample = opts.inputSampleType ?? "left";
     const strokeWidth = opts.strokeWidth ?? opts.stroke ?? 1;
@@ -1126,14 +1107,15 @@ export class Axes extends VGroup {
     const eps = 1e-9;
     let colors: ColorLike[] = Array.isArray(opts.color)
       ? (opts.color as ColorLike[])
-      : [(opts.color as ColorLike) ?? "#58C4DD"];
-    if (opts.gradient) {
+      : opts.color != null ? [opts.color as ColorLike] : [BLUE, GREEN];
+    if (opts.gradient ?? true) {
       let count = 0;
       for (let x = xr[0]; x < xr[1] - eps; x += dx) count++;
       colors = colorGradient(colors, count);
     }
-    const bound = opts.boundedGraph == null ? null : this._funcOf(opts.boundedGraph);
-    const widen = opts.widthScaleFactor ?? 1;
+    const bound = bounded == null ? null : this._funcOf(bounded);
+    const widen = opts.widthScaleFactor ?? 1.001;
+    const signed = opts.showSignedArea ?? true, border = opts.strokeColor ?? BLACK;
     const group = new VGroup();
     let i = 0;
     for (let x = xr[0]; x < xr[1] - eps; x += dx, i++) {
@@ -1147,9 +1129,9 @@ export class Axes extends VGroup {
       const h = Math.abs(p1[1] - p0[1]);
       if (w === 0 || h === 0) continue;
       let color = colors[i % colors.length];
-      if (opts.showSignedArea && y < base) color = invertColor(color);
+      if (signed && y < base) color = invertColor(color);
       const rect = new Rectangle({ width: w, height: h, color, fillColor: color, strokeWidth });
-      if (opts.strokeColor != null && !opts.blend) rect.setStroke(opts.strokeColor);
+      if (!opts.blend) rect.setStroke(border);
       rect.fillOpacity = fillOpacity;
       rect.moveTo([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, 0]);
       group.add(rect);
@@ -1167,10 +1149,15 @@ export class Axes extends VGroup {
     x: number,
     graph: any,
     opts: {
+      /** Default: a tenth of the x-axis. */
       dx?: number;
+      /** Default 10. */
       secantLineLength?: number;
+      /** Default green. */
       secantLineColor?: ColorLike;
+      /** Default yellow. */
       dxLineColor?: ColorLike;
+      /** Default: the color of the graph. */
       dfLineColor?: ColorLike;
       /** CE's name for `dfLineColor`. */
       dyLineColor?: ColorLike;
@@ -1183,22 +1170,24 @@ export class Axes extends VGroup {
     } = {}
   ): VGroup & SecantSlopeParts {
     const f = this._funcOf(graph);
-    const dx = opts.dx ?? 0.1;
-    const secantColor = opts.secantLineColor ?? "#83C167";
+    const dx = opts.dx || (this.xRange[1] - this.xRange[0]) / 10;
+    const secantColor = opts.secantLineColor ?? GREEN;
+    const dxColor = opts.dxLineColor ?? YELLOW;
+    const dfColor = opts.dfLineColor ?? opts.dyLineColor ?? graph.strokeColor ?? YELLOW;
     const p1 = this.coordsToPoint(x, f(x));
     const p2 = this.coordsToPoint(x + dx, f(x + dx));
     const group = new VGroup() as VGroup & SecantSlopeParts;
 
     // dx segment (horizontal) and df segment (vertical) forming the triangle.
     const corner = [p2[0], p1[1], 0];
-    const dxLine = new Line(p1, corner, { color: opts.dxLineColor ?? "#8888ff" });
-    const dfLine = new Line(corner, p2, { color: opts.dfLineColor ?? opts.dyLineColor ?? "#8888ff" });
+    const dxLine = new Line(p1, corner, { color: dxColor });
+    const dfLine = new Line(corner, p2, { color: dfColor });
     group.add(dxLine, dfLine);
     group.dxLine = dxLine;
     group.dfLine = dfLine;
 
     // Extend the secant to the requested length.
-    const len = opts.secantLineLength ?? 3;
+    const len = opts.secantLineLength ?? 10;
     const dir = V.normalize(V.sub(p2, p1));
     const mid = V.midpoint(p1, p2);
     const a = V.sub(mid, V.scale(dir, len / 2));
@@ -1209,18 +1198,20 @@ export class Axes extends VGroup {
       group.secantLine = secant;
     }
 
-    if (opts.dxLabel != null) {
-      const lbl = this._mkLabel(opts.dxLabel);
-      lbl.nextTo(dxLine, V.DOWN, 0.1);
-      group.add(lbl);
-      group.dxLabel = lbl;
-    }
-    const dfLabel = opts.dfLabel ?? opts.dyLabel;
-    if (dfLabel != null) {
-      const lbl = this._mkLabel(dfLabel);
-      lbl.nextTo(dfLine, V.RIGHT, 0.1);
-      group.add(lbl);
-      group.dfLabel = lbl;
+    const dfText = opts.dfLabel ?? opts.dyLabel, labels = new VGroup();
+    if (opts.dxLabel != null) labels.add((group.dxLabel = this._mkLabel(opts.dxLabel, dxColor)));
+    if (dfText != null) labels.add((group.dfLabel = this._mkLabel(dfText, dfColor)));
+    if (labels.submobjects.length) {
+      // They fit beside their lines: the widest is at most 0.8 of the one, the highest 0.8 of the other.
+      const width = 0.8 * dxLine.getWidth(), height = 0.8 * dfLine.getHeight();
+      const widest = Math.max(...labels.submobjects.map((m) => m.getWidth()));
+      if (width > 0 && widest > width) for (const m of labels.submobjects) m.scale(width / widest);
+      const highest = Math.max(...labels.submobjects.map((m) => m.getHeight()));
+      if (height > 0 && highest > height) for (const m of labels.submobjects) m.scale(height / highest);
+      const side = Math.sign(dx);
+      group.dxLabel?.nextTo(dxLine, V.scale(V.DOWN, side), group.dxLabel.getHeight() / 2);
+      group.dfLabel?.nextTo(dfLine, V.scale(V.RIGHT, side), group.dfLabel.getHeight() / 2);
+      group.add(...labels.submobjects);
     }
     return group;
   }
@@ -1339,17 +1330,17 @@ export class Axes extends VGroup {
 
   plotImplicitCurve(
     fn: (x: number, y: number) => number,
-    opts: { color?: ColorLike; n?: number } = {}
-  ): VGroup {
-    // Marching squares over the plane: emit a short segment in every grid cell
-    // that the zero contour of fn crosses.
+    opts: { color?: ColorLike; n?: number; useSmoothing?: boolean; strokeWidth?: number } = {}
+  ): VMobject {
+    // Marching squares over the plane: a short segment in every grid cell that
+    // the zero contour of fn crosses, joined to one path with a part for each branch.
     const n = opts.n ?? 60;
     const [xa, xb] = [this.xRange[0], this.xRange[1]];
     const [ya, yb] = [this.yRange[0], this.yRange[1]];
     const dx = (xb - xa) / n;
     const dy = (yb - ya) / n;
     const color = opts.color ?? "#FFFF00";
-    const group = new VGroup();
+    const segments: number[][][] = [];
     const interp = (xA: number, yA: number, vA: number, xB: number, yB: number, vB: number): number[] => {
       const t = vA === vB ? 0.5 : vA / (vA - vB);
       return this.coordsToPoint(xA + (xB - xA) * t, yA + (yB - yA) * t);
@@ -1364,13 +1355,13 @@ export class Axes extends VGroup {
         if ((v10 > 0) !== (v11 > 0)) edges.push(interp(x1, y0, v10, x1, y1, v11));
         if ((v11 > 0) !== (v01 > 0)) edges.push(interp(x1, y1, v11, x0, y1, v01));
         if ((v01 > 0) !== (v00 > 0)) edges.push(interp(x0, y1, v01, x0, y0, v00));
-        if (edges.length >= 2) {
-          const seg = new Line(edges[0], edges[1], { color, strokeColor: color });
-          group.add(seg);
-        }
+        if (edges.length === 2) segments.push(edges);
+        // Two branches in one cell: each goes around one of the corners above 0.
+        if (edges.length === 4) segments.push(...(v00 > 0 ? [[edges[3], edges[0]], [edges[1], edges[2]]] : [[edges[0], edges[1]], [edges[2], edges[3]]]));
       }
     }
-    return group;
+    const { n: _n, useSmoothing = false, ...style } = opts;
+    return joinSegments(new VMobject({ strokeColor: color, fillOpacity: 0, ...style, color }), segments, useSmoothing);
   }
 
   plotLineGraph(
@@ -1425,7 +1416,8 @@ export class NumberPlane extends Axes {
     super({
       tips: false,
       ...config,
-      axisConfig: { includeTicks: false, ...(config.axisConfig ?? {}) },
+      axisConfig: { includeTicks: false, labelDirection: [...V.DR], lineToNumberBuff: 0.1, ...(config.axisConfig ?? {}) },
+      yAxisConfig: { labelDirection: [...(config.axisConfig?.labelDirection ?? V.DR)], ...(config.yAxisConfig ?? {}) },
       xRange,
       yRange,
       xLength: config.xLength ?? xRange[1] - xRange[0],
@@ -1558,12 +1550,15 @@ function fraction(x: number, limit: number): [number, number] {
 
 /** Config for PolarPlane. */
 export interface PolarPlaneConfig {
+  /** The width of the plane. Default: twice `radiusMax`, so that radius 1 is 1 unit long. */
   size?: number;
+  /** Default 4, half the height of the frame. */
   radiusMax?: number;
   radius_max?: number;
   radiusStep?: number;
   azimuthUnits?: "PI radians" | "TAU radians" | "degrees" | "gradians" | null;
   azimuth_units?: "PI radians" | "TAU radians" | "degrees" | "gradians" | null;
+  /** Lines in a full turn: 20 with radians, 36 with degrees, 40 with gradians, 1 without units. Need not be whole: with 2.5 there is a line at 0, 0.4 and 0.8 of the turn. */
   azimuthStep?: number;
   azimuth_step?: number;
   color?: ColorLike;
@@ -1614,13 +1609,15 @@ export class PolarPlane extends VGroup {
 
   constructor(config: PolarPlaneConfig = {}) {
     super();
-    this.size = config.size ?? 6;
-    this.radiusMax = config.radiusMax ?? config.radius_max ?? this.size / 2;
+    this.radiusMax = config.radiusMax ?? config.radius_max ?? FRAME_Y_RADIUS;
+    this.size = config.size ?? 2 * this.radiusMax;
     this.radiusStep = config.radiusStep ?? 1;
     if (!(this.radiusMax < Infinity && this.radiusStep > 0)) throw new RangeError(`PolarPlane: radiusMax must be finite and radiusStep above 0, got ${this.radiusMax} and ${this.radiusStep}.`);
-    this.azimuthUnits = config.azimuthUnits ?? config.azimuth_units ?? "PI radians";
-    this.azimuthStep =
-      config.azimuthStep ?? config.azimuth_step ?? (this.azimuthUnits === "degrees" ? 12 : 20);
+    const units = config.azimuthUnits !== undefined ? config.azimuthUnits : config.azimuth_units; // null: no units
+    this.azimuthUnits = units === undefined ? "PI radians" : units;
+    this.azimuthStep = config.azimuthStep ?? config.azimuth_step
+      ?? (this.azimuthUnits === null ? 1 : ({ degrees: 36, gradians: 40 } as Record<string, number>)[this.azimuthUnits] ?? 20);
+    if (!(this.azimuthStep > 0 && this.azimuthStep < Infinity)) throw new RangeError(`PolarPlane: azimuthStep must be a number above 0, got ${this.azimuthStep}.`);
     this.lineColor = (config.color ?? "#FFFFFF") as any;
     this.faintColor = (config.faintColor ?? "#888888") as any;
     this.fontSize = config.fontSize ?? 0.3;
@@ -1690,10 +1687,10 @@ export class PolarPlane extends VGroup {
     const way = (end: number[], radius: number): Vec3 => V.scale(V.sub(end, o), 1 / radius) as Vec3;
     let a = way(lines[0].getEnd(), this.radiusMax), b: Vec3, from = this.azimuthOffset, angle = Math.PI / 2;
     const circles = this.circles.submobjects as Circle[];
-    if (n > 2) {
-      const k = Math.round(n / 4) || 1;
+    const k = Math.round(this.azimuthStep / 4) || 1, turn = (2 * Math.PI * k) / this.azimuthStep;
+    if (n > 2 && Math.abs(Math.sin(turn)) > 0.3) {
       b = way(lines[k].getEnd(), this.radiusMax);
-      angle = (2 * Math.PI * k) / n;
+      angle = turn;
     } else if (circles.length) {
       // One or two lines show one direction only; a circle starts at azimuth 0.
       const radius = circles.length * this.radiusStep, circle = circles[circles.length - 1];
@@ -1734,8 +1731,8 @@ export class PolarPlane extends VGroup {
 
     // Radial spokes.
     this.radialLines = new VGroup();
-    const n = Math.max(1, Math.round(this.azimuthStep));
-    for (let i = 0; i < n; i++) {
+    const n = this.azimuthStep, count = Math.ceil(n - 1e-9);
+    for (let i = 0; i < count; i++) {
       const theta = (2 * Math.PI * i) / n;
       this.radialLines.add(
         new Line(V.ORIGIN, this._builtPoint(this.radiusMax, theta + this.azimuthOffset), {
@@ -1749,7 +1746,7 @@ export class PolarPlane extends VGroup {
     // Azimuth labels.
     this.azimuthLabels = new VGroup();
     if (includeLabels) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < count; i++) {
         const theta = (2 * Math.PI * i) / n;
         const p = this._builtPoint(this.radiusMax + 0.5, this._labelAngle(theta));
         const label = new Text(this._azimuthLabel(theta, n, i), {
@@ -1863,6 +1860,7 @@ export class PolarPlane extends VGroup {
   _azimuthLabel(theta: number, n: number, i: number): string {
     if (this.azimuthUnits === "degrees") return `${Math.round((theta * 180) / Math.PI)}`;
     if (this.azimuthUnits === "gradians") return `${Math.round((theta * 200) / Math.PI)}`;
+    if (this.azimuthUnits === null) return short(i / n);
     if (this.azimuthUnits === "TAU radians") return `${(i / n).toFixed(2)}`;
     // PI radians (default).
     return `${(theta / Math.PI).toFixed(2)}π`;
@@ -1947,20 +1945,9 @@ export class ComplexPlane extends NumberPlane {
     const xs = new VGroup();
     const ys = new VGroup();
     for (const [axis, v] of order) {
-      if (axis === "x") {
-        const p = this.xAxis.numberToPoint(v);
-        const t = this.xAxis._label(this.xAxis._formatNumber(v), {
-          fontSize: this.xAxis.fontSize, color: this.xAxis.color,
-          point: [p[0], p[1] - this.xAxis.tickSize - this.xAxis.fontSize, 0],
-        });
-        xs.add(t); group.add(t);
-      } else {
-        const p = this.coordsToPoint(0, v);
-        const t = this.yAxis._label(`${this.yAxis._formatNumber(v)}i`, {
-          fontSize: this.yAxis.fontSize, color: this.yAxis.color, point: [p[0] - 0.3, p[1], 0],
-        });
-        ys.add(t); group.add(t);
-      }
+      const t = axis === "x" ? this.xAxis._numberLabel(v) : this.yAxis._numberLabel(v, { unit: "i" });
+      (axis === "x" ? xs : ys).add(t);
+      group.add(t);
     }
     return { group, xs, ys };
   }

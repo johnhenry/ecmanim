@@ -638,8 +638,8 @@ export class ThreeDAxes extends VGroup {
     // line's data value 0 sits at its center; we shift so the origin crosses at
     // the world origin.
     this.xAxis = new NumberLine({ ...axisConfig, xRange: this.xRange, length: this.xLength, color: colors[0], ...(config.xAxisConfig ?? {}), rotation: 0 });
-    this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], ...(config.yAxisConfig ?? {}), rotation: 0 });
-    this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], ...(config.zAxisConfig ?? {}), rotation: 0 });
+    this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], labelDirection: [...V.LEFT], ...(config.yAxisConfig ?? {}), rotation: 0 });
+    this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], labelDirection: [...V.LEFT], ...(config.zAxisConfig ?? {}), rotation: 0 });
 
     this._xUnit = this.xAxis.getUnitSize();
     this._yUnit = this.yAxis.getUnitSize();
@@ -685,40 +685,21 @@ export class ThreeDAxes extends VGroup {
     this.add(this.xAxis, this.yAxis, this.zAxis);
 
     if (this.yAxis.includeNumbers && !this.yAxis.numbers) {
-      this._buildAxisNumbers(this.yAxis, this.yRange, 1, [-0.3, 0, 0]);
+      this._buildAxisNumbers(this.yAxis, this.yRange);
     }
     if (this.zAxis.includeNumbers && !this.zAxis.numbers) {
-      this._buildAxisNumbers(this.zAxis, this.zRange, 2, [-0.3, 0, 0]);
+      this._buildAxisNumbers(this.zAxis, this.zRange);
     }
   }
 
   /**
-   * Build one axis's number labels in WORLD space via coordsToPoint --
-   * correct regardless of that axis's post-construction rotation (mirrors
-   * 2D Axes's `_buildYNumbers()`). `coordIndex` selects which of
-   * coordsToPoint's (x, y, z) arguments `axis`'s own range varies;
-   * `worldOffset` nudges the label beside its tick rather than on top of
-   * the axis line, in WORLD space (unlike the buggy pre-rotation local
-   * offset this replaces).
+   * The number labels of an axis that was turned after it was built: upright,
+   * beside the line as it is now. 0 has none, or each axis would write its own
+   * at the origin.
    */
-  private _buildAxisNumbers(axis: NumberLine, range: number[], coordIndex: 0 | 1 | 2, worldOffset: number[]): VGroup {
+  private _buildAxisNumbers(axis: NumberLine, range: number[]): VGroup {
     const numbers = new VGroup();
-    for (const v of makeTickRange(range)) {
-      // Skip the origin crossing -- it's already labeled (or deliberately
-      // unlabeled) by whichever axis owns 0 on its own line; every axis
-      // recomputing its own 0 label would stack multiple labels at the
-      // shared origin. Mirrors 2D Axes's `_buildYNumbers()`.
-      if (Math.abs(v) < 1e-9) continue;
-      const coords: number[] = [0, 0, 0];
-      coords[coordIndex] = v;
-      const p = this.coordsToPoint(coords[0], coords[1], coords[2]);
-      const label = axis._label(axis._formatNumber(v), {
-        fontSize: axis.fontSize,
-        color: axis.color,
-        point: [p[0] + worldOffset[0], p[1] + worldOffset[1], p[2] + worldOffset[2]],
-      });
-      numbers.add(label);
-    }
+    for (const v of makeTickRange(range)) if (Math.abs(v) >= 1e-9) numbers.add(axis._numberLabel(v));
     axis.numbers = numbers;
     axis.add(numbers);
     return numbers;
