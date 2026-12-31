@@ -55,7 +55,12 @@ exec "${real}" "$@"
     let text = "";
     child.stderr.setEncoding("utf8").on("data", (s) => { text += s; });
     const ended = new Promise<[number | null, string | null]>((done) => child.once("exit", (code, signal) => done([code, signal])));
-    const list = () => [...(existsSync(out) ? readdirSync(out, { recursive: true }) as string[] : []), ...readdirSync(temp, { recursive: true }) as string[]];
+    const list = (): string[] => {
+      try { return [...(existsSync(out) ? readdirSync(out, { recursive: true }) as string[] : []), ...readdirSync(temp, { recursive: true }) as string[]]; } catch (e: any) {
+        if (e.code === "ENOENT") return list(); // a folder in it was deleted while it was read: look again
+        throw e;
+      }
+    };
     const unfinished = () => list().filter((f) => /\.tmp-|ecmanim-partial-|\.concat\.txt|\.withaudio/.test(f) && !/other/.test(f));
     return { child, out, ended, unfinished, list, text: () => text };
   };
