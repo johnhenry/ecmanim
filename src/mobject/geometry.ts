@@ -251,6 +251,7 @@ export class Line extends TipableVMobject {
     this.points = [];
     this.subpathStarts = [];
     this.appendBezierPoints(arcBezierPoints(1, 0, angle));
+    this._straightPath = false; // it may have been a straight one
     // Bend the shaft only: a line that is bent later can have tips or labels.
     const { submobjects } = this;
     this.submobjects = [];
@@ -361,6 +362,7 @@ export class Line extends TipableVMobject {
     const from = this.points[0], to = this.points[this.points.length - 1];
     const chord = V.sub(to, from), target = V.sub(end, start);
     const flat = V.length(chord) < 1e-9;
+    if (!flat && !this._straightPath && samePoint(from, start) && samePoint(to, end)) return;
     if (V.length(target) >= 1e-9 && this.pathArc && flat) this._bend(start, end, this.pathArc); // it had no length, so no curve
     else if (V.length(target) < 1e-9 || flat || this._straightPath) this.setPointsAsCorners([start, end]);
     else if (Math.abs(chord[2] ?? 0) > 1e-9 || Math.abs(target[2] ?? 0) > 1e-9) super._setShaftEnds(start, end);
@@ -515,7 +517,7 @@ export class Arrow extends Line {
   maxTipLengthToLengthRatio: number;
   maxStrokeWidthToLengthRatio: number;
   _hasTip: boolean;
-  tip!: VMobject; // built in _addTip() during construction
+  declare tip: VMobject; // built in _addTip() during construction
   _origStart: number[];
   _origEnd: number[];
 
