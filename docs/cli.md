@@ -106,6 +106,7 @@ the scene, give `-a`, or add `< /dev/null`.
 
 A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 `--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
+A number, size or range that cannot be used, such as `--fps 0`, `-r 1920` or `-n a,b`, ends the command with exit code 1 before the scene is loaded.
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|

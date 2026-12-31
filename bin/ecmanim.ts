@@ -250,16 +250,32 @@ function nodePath(rel: string): string {
   return new URL(resolved, import.meta.url).href;
 }
 
-function parseResolution(s: string): [number, number] | undefined {
-  const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
-  return m ? [Number(m[1]), Number(m[2])] : undefined;
+/** Ends the command: the value of `--key` cannot be used. */
+function wrongValue(command: string, args: any, key: string, needed: string): never {
+  console.error(`${command}: --${key} needs ${needed}${typeof args[key] === "string" ? `, got ${JSON.stringify(args[key])}` : ""}`);
+  process.exit(1);
 }
 
-function parseFromUpto(s: string): { from: number | null; upto: number | null } {
-  const parts = String(s).split(",").map((x) => x.trim());
-  const from = parts[0] !== "" && parts[0] !== undefined ? Number(parts[0]) : null;
-  const upto = parts[1] !== "" && parts[1] !== undefined ? Number(parts[1]) : null;
-  return { from: Number.isFinite(from as number) ? from : null, upto: Number.isFinite(upto as number) ? upto : null };
+/** The number given with `--key`; undefined when the flag is not there. Any other value ends the command. */
+function numberFlag(command: string, args: any, key: string, needed: string, ok: (n: number) => boolean): number | undefined {
+  if (!(key in args)) return undefined;
+  const n = typeof args[key] === "string" && args[key].trim() !== "" ? Number(args[key]) : NaN;
+  return Number.isFinite(n) && ok(n) ? n : wrongValue(command, args, key, needed);
+}
+const fpsFlag = (command: string, args: any) => numberFlag(command, args, "fps", "a number above 0", (n) => n > 0);
+
+function resolutionFlag(command: string, args: any): [number, number] | undefined {
+  if (!("resolution" in args)) return undefined;
+  const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(args.resolution).trim());
+  const size = m && [Number(m[1]), Number(m[2])] as [number, number];
+  return size && size[0] > 0 && size[1] > 0 ? size : wrongValue(command, args, "resolution", "a size in pixels, such as 1920x1080");
+}
+
+function fromUptoFlag(command: string, args: any): { from: number | null; upto: number | null } | undefined {
+  if (!("from_upto" in args)) return undefined;
+  const m = typeof args.from_upto === "string" && args.from_upto.trim() !== "" && /^\s*(\d*)\s*(?:,\s*(\d*)\s*)?$/.exec(args.from_upto);
+  if (!m) return wrongValue(command, args, "from_upto", "the numbers of the first and the last play(), such as 2,5 or 2, for all from 2");
+  return { from: m[1] ? Number(m[1]) : null, upto: m[2] ? Number(m[2]) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -508,6 +524,7 @@ async function cmdCheckhealth() {
 async function cmdPlan(args: any) {
   const file = args._[1];
   if (!file || !existsSync(resolve(file))) { console.error(`Scene file not found: ${file}`); process.exit(1); }
+  const fps = fpsFlag("plan", args) ?? 30;
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
   const { toPlanIR } = await import(nodePath("../src/authoring.ts"));
   const print = resultOnStdout();
@@ -521,7 +538,7 @@ async function cmdPlan(args: any) {
     console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
       `; planning ${mod.default ? "the default export" : found[0]} instead`);
   }
-  const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
+  const plan = await toPlanIR(target, { fps, promise: args.promise, name: sceneName, sources: !!args.sources });
   const json = JSON.stringify(plan, null, 2);
   if (args.output) { const { writeFileSync } = await import("node:fs"); writeFileSync(resolve(args.output), json); console.error(`Wrote plan -> ${args.output}`); }
   else print(json);
@@ -705,6 +722,9 @@ async function cmdRender(args: any) {
     console.error(`Scene file not found: ${file}`);
     process.exit(1);
   }
+  // Before anything is loaded or written.
+  const fps = fpsFlag("render", args), resolution = resolutionFlag("render", args), range = fromUptoFlag("render", args);
+  const workers = numberFlag("render", args, "workers", "a whole number from 0", (n) => Number.isInteger(n) && n >= 0) ?? 0;
   const nodeMod: any = await import(nodePath("../src/node.ts"));
   const { render, flushCache } = nodeMod;
   const { isSceneLike } = await import(nodePath("../src/scene/orchestrate.ts"));
@@ -779,9 +799,7 @@ async function cmdRender(args: any) {
   // Resolve common options.
   // What the command line leaves out comes from the config file.
   const { fillFromConfig } = await import(nodePath("../src/core/render_settings.ts"));
-  const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
   let ownOutput: string | undefined = targets.length === 1 && args.output ? args.output : undefined;
-  const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
   for (const key of ["media_dir", "zero_pad"]) {
     if (args[key] === true) { console.error(`render: --${key} needs a value`); process.exit(1); }
   }
@@ -806,9 +824,9 @@ async function cmdRender(args: any) {
     // frame rate (calculateMetadata) do not apply on the command line.
     size = args.quality ? { quality: args.quality } : {
       ...(resolution ? {} : { pixelWidth: configured.pixelWidth, pixelHeight: configured.pixelHeight }),
-      ...(args.fps ? {} : { fps: configured.fps }),
+      ...(fps !== undefined ? {} : { fps: configured.fps }),
     };
-    if (args.fps) size.fps = Number(args.fps);
+    if (fps !== undefined) size.fps = fps;
   } catch (e: any) {
     console.error(`render: ${e.message}`);
     process.exit(1);
@@ -861,8 +879,6 @@ async function cmdRender(args: any) {
     logMessage("INFO", "Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
       "The Node CLI renders with the canvas renderer.");
   }
-
-  const workers = args.workers ? Number(args.workers) : 0;
 
   /** Say when the file has another name than the one given with -o. */
   const noteName = (written: string) => {
@@ -1001,12 +1017,13 @@ function apiHeaders(): Record<string, string> {
 
 async function cmdServe(args: any) {
   if (!args.project) { console.error("serve: --project <dir> is required"); process.exit(1); }
+  const port = numberFlag("serve", args, "port", "a whole number from 0 to 65535", (n) => Number.isInteger(n) && n >= 0 && n <= 65535);
   const { startCoordinator } = await import(nodePath("../src/service/coordinator.ts"));
   const c = await startCoordinator({
     projectDir: String(args.project),
     ...(args.data ? { dataDir: String(args.data) } : {}),
     ...(args.host ? { host: String(args.host) } : {}),
-    ...(args.port ? { port: Number(args.port) } : {}),
+    ...(port !== undefined ? { port } : {}),
     verbose: true,
   });
   console.log(`ecmanim render service: ${c.url}`);
@@ -1031,6 +1048,8 @@ async function cmdWorker(args: any) {
 async function cmdSubmit(args: any) {
   const scene = args._[1];
   if (!scene) { console.error("submit: scene path (relative to the deployed project) is required"); process.exit(1); }
+  const fps = fpsFlag("submit", args), resolution = resolutionFlag("submit", args);
+  const priority = numberFlag("submit", args, "priority", "a number", () => true);
   const base = coordinatorUrl(args);
   let params: any;
   if (args.params_file ?? args["params-file"]) {
@@ -1042,8 +1061,8 @@ async function cmdSubmit(args: any) {
   const renderOpts: Record<string, any> = {};
   if (args.quality) renderOpts.quality = args.quality;
   if (args.format) renderOpts.format = args.format;
-  if (args.fps) renderOpts.fps = Number(args.fps);
-  if (args.resolution) renderOpts.resolution = parseResolution(args.resolution);
+  if (fps !== undefined) renderOpts.fps = fps;
+  if (resolution) renderOpts.resolution = resolution;
   if (args.bg) renderOpts.background = args.bg;
   const body: any = {
     scene: String(scene),
@@ -1051,7 +1070,7 @@ async function cmdSubmit(args: any) {
     ...(params !== undefined ? { params } : {}),
     ...(Object.keys(renderOpts).length ? { render: renderOpts } : {}),
     ...(args.webhook ? { webhook: { url: String(args.webhook), ...(args.webhook_secret ? { secret: String(args.webhook_secret) } : {}) } } : {}),
-    ...(args.priority ? { priority: Number(args.priority) } : {}),
+    ...(priority !== undefined ? { priority } : {}),
   };
   const res = await fetch(`${base}/api/v1/jobs`, {
     method: "POST",

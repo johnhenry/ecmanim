@@ -33,6 +33,7 @@ import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs"
 import { resolve, join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { backgroundAlpha } from "./core/background.ts";
+import { videoNumbers } from "./core/number_arg.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.ts";
 import { connectCDP, probeCDP } from "./renderer/cdp.ts";
@@ -127,6 +128,7 @@ export function resolveGLDims(opts: RenderGLOptions): {
   const pixelWidth = opts.pixelWidth ?? q.pixelWidth;
   const pixelHeight = opts.pixelHeight ?? q.pixelHeight;
   const fps = opts.fps ?? q.fps;
+  videoNumbers({ fps, pixelWidth, pixelHeight });
   const cdpUrl = opts.cdpUrl ?? process.env.MANIM_CDP_URL ?? DEFAULT_CDP_URL;
   const output = opts.output ?? "output.mp4";
   let format = opts.format;
