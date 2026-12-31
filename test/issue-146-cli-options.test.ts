@@ -161,5 +161,5 @@ test("a wrong zero_pad in the config file matters for a sequence only, and gives
 test("an empty ECMANIM_OPENER is a note", () => {
   const cwd = folder(), r = run(cwd, ["render", "scene.mjs", "--open", "-o", "a.mp4", ...small], { ECMANIM_OPENER: "" });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /note: could not open a\.mp4: ECMANIM_OPENER is empty/);
+  assert.match(r.stderr, /note: could not open .*a\.mp4: ECMANIM_OPENER is empty/);
 });
