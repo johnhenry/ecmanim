@@ -6,7 +6,6 @@
   ],
   "undocumented": {
     ".": [
-      "AddTextLetterByLetter",
       "AddTextWordByWord",
       "AnnotationDot",
       "ArrowCircleFilledTip",
@@ -210,7 +209,6 @@
       "zoomInTransition"
     ],
     "./browser": [
-      "AddTextLetterByLetter",
       "AddTextWordByWord",
       "AnnotationDot",
       "ArrowCircleFilledTip",
@@ -414,7 +412,6 @@
       "zoomInTransition"
     ],
     "./browser-three": [
-      "AddTextLetterByLetter",
       "AddTextWordByWord",
       "AnnotationDot",
       "ArrowCircleFilledTip",
@@ -618,7 +615,6 @@
       "zoomInTransition"
     ],
     "./node": [
-      "AddTextLetterByLetter",
       "AddTextWordByWord",
       "AnnotationDot",
       "ArrowCircleFilledTip",
