@@ -204,7 +204,7 @@ test("a long stderr that is cut begins with a whole line", async () => {
 
 for (const how of ["ends by itself", "is killed"]) {
   // On POSIX nothing runs in a process that gets SIGKILL, so its scene is left to its own.
-  test(`when the server ${how}, the scene process and what it started end too`, { skip: how === "is killed" && process.platform !== "win32" }, async () => {
+  test(`when the server ${how}, the scene process and what it started end too`, { skip: how === "is killed" && process.platform !== "win32" && "on POSIX nothing runs in a process that gets SIGKILL" }, async () => {
     const h = hanging();
     const code = `import { runCli } from ${JSON.stringify(pathToFileURL(join(REPO, "src", "mcp", "runner.ts")).href)};
 void runCli([], { script: ${JSON.stringify(h.script)}, cwd: ${JSON.stringify(tmpdir())}, env: process.env, timeoutMs: 300000 });

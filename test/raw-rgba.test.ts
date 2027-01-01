@@ -10,6 +10,7 @@ import { encodeFrames, probeVideo, parseFfmpegVersion, versionHasFpsMode, passth
 import { render, Circle } from "../src/node.ts";
 import { renderParallel, renderSegmentRange } from "../src/node-parallel.ts";
 import { rgbaScene, noPngScene } from "./fixtures/raw-rgba-scene.ts";
+import { commandLines } from "./_processes.ts";
 
 // `-fps_mode` before ffmpeg 5.1 was `-vsync`; pick whichever this ffmpeg takes.
 let syncArgs: string[] | undefined;
@@ -56,11 +57,6 @@ for (const format of ["mp4", "webm", "mov", "gif"]) {
 }
 
 const options = { pixelWidth: 96, pixelHeight: 64, fps: 8, verbose: false };
-/** How every process on this computer was started. */
-const commandLines = (): string => (process.platform === "win32"
-  ? execFileSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine"])
-  : execFileSync("ps", ["-A", "-o", "command"])).toString();
-
 const scenePath = fileURLToPath(new URL("./fixtures/raw-rgba-scene.ts", import.meta.url));
 
 test("raw readback bounds native memory across pooled composite frames", { timeout: 30_000 }, () => {

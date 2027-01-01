@@ -15,10 +15,11 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync, execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { commandLines } from "./_processes.ts";
 
 function hasBin(bin: string): boolean {
   try {
@@ -63,8 +64,7 @@ test(
       // process is still referencing this render's temp directory (i.e. no
       // orphaned ffmpeg left hanging on stdin).
       await new Promise((r) => setTimeout(r, 300));
-      const ps = process.platform === "win32" ? "" : execFileSync("ps", ["-A", "-o", "command"]).toString();
-      assert.ok(!ps.includes(dir), "no orphaned ffmpeg process should remain referencing the render's temp directory");
+      assert.ok(!commandLines().includes(dir), "no orphaned ffmpeg process should remain referencing the render's temp directory");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

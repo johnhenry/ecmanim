@@ -43,7 +43,7 @@ if (bin === "ffprobe") console.log("1.5");
 /** Strings that create `marker` if a shell ever parses them, bare or inside double quotes. */
 const hostile = (marker: string) => [`x"; : > "${marker}"; echo "`, `$(: > "${marker}")`, `\`: > "${marker}"\``, `x; : > ${marker}`];
 
-const posix = { skip: process.platform === "win32" };
+const posix = { skip: process.platform === "win32" && "the speech programs here are POSIX shell scripts" };
 
 test("system provider (say): a hostile voice name is one argument and runs nothing", posix, async () => {
   let voices: string[] = [];

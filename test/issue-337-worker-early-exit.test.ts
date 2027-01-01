@@ -14,10 +14,6 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const scenes = join(root, "test/fixtures/workers-exit-scene.ts");
 const cli = (...args: string[]) => spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), ...args], { encoding: "utf8", timeout: 60_000 });
 
-/** How many ffmpeg processes of this one are running. Windows has no `ps`; there an unfinished file that is gone shows it. */
-const encoders = () => process.platform === "win32" ? 0 : spawnSync("ps", ["-A", "-o", "ppid=,stat=,args="], { encoding: "utf8" }).stdout.split("\n")
-  .filter((line) => { const [ppid, stat, command] = line.trim().split(/\s+/); return Number(ppid) === process.pid && !stat.startsWith("Z") && /ffmpeg$/.test(command); }).length;
-
 for (const name of ["Exits", "Waits"]) {
   test(`a worker that ends early with exit code 0 (${name})`, { timeout: 120_000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "ecm-337-"));
@@ -29,8 +25,9 @@ for (const name of ["Exits", "Waits"]) {
         );
         // The encoder it had open is stopped, and only finished segments are left.
         const deadline = Date.now() + 10_000;
-        while (encoders() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-        assert.equal(encoders(), 0);
+        let running: number;
+        while ((running = ownFfmpegs()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+        assert.equal(running, 0);
         for (const f of readdirSync(join(dir, "partial"))) assert.doesNotMatch(f, /tmp/);
       }
       const res = cli("render", scenes, name, "-r", "160x90", "--fps", "10", "--workers", "2", "-o", join(dir, "v.mp4"));
@@ -57,6 +54,7 @@ test("a render without workers goes on after a timer with .unref()", { timeout: 
       const out = join(dir, `api${disableCaching}`, "v.mp4");
       const code = `import { render } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
 import { UnrefTimer } from ${JSON.stringify(new URL("./fixtures/unref-timer-scene.ts", import.meta.url).href)};
+import { ownFfmpegs } from "./_processes.ts";
 render(UnrefTimer, { pixelWidth: 160, pixelHeight: 90, fps: 10, verbose: false, disableCaching: ${disableCaching}, output: ${JSON.stringify(out)} }).then(() => console.log("rendered"));`;
       const res = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 60_000 });
       assert.equal(res.stdout.trim().split("\n").at(-1), "rendered", res.stderr);
