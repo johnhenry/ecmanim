@@ -41,6 +41,7 @@ import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
+import { notANumber } from "./core/number_arg.ts";
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.ts";
@@ -412,6 +413,7 @@ async function renderSegments(
 ): Promise<RenderParallelResult> {
   const target = await loadSceneTarget(sceneModulePath, sceneExportName);
   const { options, params } = await resolveOptions(target, given);
+  if (options.workers != null && Number.isNaN(Number(options.workers))) throw notANumber("workers", options.workers);
   const verbose = options.verbose ?? false;
   const r = resolveRender(options, partialDir);
   const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
