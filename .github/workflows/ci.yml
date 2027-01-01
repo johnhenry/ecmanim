@@ -11,7 +11,7 @@ jobs:
   test:
     uses: johnhenry/workflows/.github/workflows/ci.yml@v1
     with:
-      node-versions: '["24"]'
+      node-versions: '["26"]'
       os: '["ubuntu-latest"]'
       # ffmpeg is a system dependency the JS test/build suite needs; folded
       # into install-command since the reusable workflow's install step is
@@ -70,7 +70,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
 
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
@@ -130,7 +130,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
 
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
@@ -173,7 +173,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
 
       - run: npm ci
 
@@ -206,7 +206,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Install ffmpeg and DejaVu Sans
         run: brew install --quiet ffmpeg && brew install --quiet --cask font-dejavu
@@ -228,7 +228,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
 
       - run: choco install ffmpeg --no-progress -y
 

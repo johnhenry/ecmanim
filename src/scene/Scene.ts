@@ -22,8 +22,9 @@ import { warnOnce } from "../core/warn_once.ts";
 import { logMessage } from "../core/log.ts";
 import type { LogLevel } from "../core/log.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { enterScene, leaveScene } from "../animation/hand_over.ts";
+import { addAnimated, bringTo, comeIn, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
+import { dropHidden } from "../core/drawn_parts.ts";
 import { config as manimConfig } from "../_config.ts";
 
 /** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
@@ -31,7 +32,7 @@ function warnIfNotStaggered(a: any): void {
   if (!(a.lagRatio > 0) || Array.isArray(a.animations) || a.usesSubmobjectStagger?.() !== false) return;
   if (typeof a.mobject?.getFamily !== "function" || familyWithPoints(a.mobject).length < 2) return;
   const name = a.constructor?.name || "this animation";
-  warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.${name === "Transform" ? " This goes for .animate too, which makes a Transform." : ""}`);
+  warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.`);
 }
 
 /** A frame callback invoked once per frame with the top-level mobjects. */
@@ -98,19 +99,20 @@ export interface WaitOptions {
 /**
  * How play()/wait() turn a length in seconds into a number of frames.
  *
+ * - `"grid"` (the default): every segment ends on frame `round(t * fps)` for
+ *   the scene time `t` it ends at, so the video never is more than half a
+ *   frame away from `scene.time`, where sounds and voiceovers are placed. A
+ *   segment too short to reach the next frame draws none.
  * - `"segment"`: every segment rounds its own length (at least one frame), so
  *   the rounding errors of a scene add up and the video drifts from
- *   `scene.time`, where sounds and voiceovers are placed.
- * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
- *   `t` it ends at, so the video never is more than half a frame away from
- *   `scene.time`. A segment too short to reach the next frame draws none.
+ *   `scene.time`.
  */
 export type FrameRounding = "segment" | "grid";
 
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
   fps?: number;
-  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+  /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"grid"`. */
   frameRounding?: FrameRounding;
   /** Seed of the random numbers of this scene, see `random()`. Default: the config key `seed`, else none. */
   seed?: number | null;
@@ -380,7 +382,7 @@ export class Scene {
     this.frameHandler = config.frameHandler ?? (async () => {});
     this.time = 0;
     this.frameCount = 0;
-    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "segment";
+    this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "grid";
     if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
       throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
     }
@@ -746,9 +748,13 @@ export class Scene {
     buildNext: () => void | Promise<void>,
     config: AutoMatchingConfig & { type?: string; skipAnimations?: boolean } = {},
   ): Promise<this> {
-    const before = new Group(...this.mobjects.map((m) => m.copy()));
+    noteList(this);
+    const before = new Group(...dropHidden(this.mobjects, this.mobjects.map((m) => m.copy())));
     await buildNext();
-    const after = new Group(...this.mobjects);
+    noteList(this);
+    // A shape without one of its parts comes in as a copy that does not have it.
+    const live = [...this.mobjects];
+    const after = new Group(...dropHidden(this.mobjects, live.map((m) => (shownFamily(this, m).length < m.getFamily().length ? m.copy() : m))));
     // Swap the live "after" mobjects out for the "before" copies: matched/
     // unmatched-source Transforms/FadeOuts built below animate the "before"
     // copies (disposable stand-ins that are actually in `this.mobjects` so
@@ -756,7 +762,7 @@ export class Scene {
     // otherwise snapshot the ALREADY-mutated live state as its own start
     // value and produce no visible motion. Unmatched-target FadeIns
     // introduce the true live (new) mobjects directly.
-    this.remove(...after.submobjects);
+    const back = noted(this, () => { this.remove(...live); });
     this.add(...before.submobjects);
     this.nextSection(name, config.type, config.skipAnimations ?? false);
     await this.play(new TransformMatchingAuto(before, after, config));
@@ -765,7 +771,7 @@ export class Scene {
     // copies, so any later code holding a reference to the originals still
     // affects what's rendered.
     this.remove(after, ...before.submobjects);
-    this.add(...after.submobjects);
+    back();
     return this;
   }
 
@@ -787,6 +793,8 @@ export class Scene {
     const animated = new Map<any, number>();
     anims.forEach((a: any, i) => { if (a?.mobject && !animated.has(a.mobject)) animated.set(a.mobject, i); });
     parts.push(`scene:${this.mobjects.map((m) => (animated.has(m) ? `a${animated.get(m)}` : print.mobject(m))).join(",")}`);
+    const hidden = hiddenText(this);
+    if (hidden) parts.push(`out:${hidden}`);
     if (this.camera) {
       parts.push(`cam:${print.camera(this.camera)}`);
       // Camera-motion effects change pixels without touching any mobject, by the scene clock.
@@ -848,7 +856,7 @@ export class Scene {
 
   add(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !this.mobjects.includes(m)) this.mobjects.push(m);
+      if (m) comeIn(this, m);
     }
     this._restackForeground();
     return this;
@@ -881,8 +889,11 @@ export class Scene {
    *  everything later add()s introduce. */
   addForegroundMobject(...mobs: (Mobject | Mobject[])[]): this {
     for (const m of mobs.flat()) {
-      if (m && !this._foreground.includes(m)) this._foreground.push(m);
-      if (m && !this.mobjects.includes(m)) this.mobjects.push(m);
+      if (!m) continue;
+      if (!this._foreground.includes(m)) this._foreground.push(m);
+      // One that was taken out of its shape comes in front, not in the shape.
+      if (shown(this).has(m)) comeIn(this, m);
+      else bringTo(this, "front", [m]);
     }
     this._restackForeground();
     return this;
@@ -899,39 +910,45 @@ export class Scene {
   }
 
   private _foreground: Mobject[] = [];
-  private _restackForeground(): void {
+  /** @internal */
+  _restackForeground(): void {
     if (!this._foreground.length) return;
     const fg = this._foreground.filter((m) => this.mobjects.includes(m));
     if (!fg.length) return;
-    this.mobjects = [...this.mobjects.filter((m) => !fg.includes(m)), ...fg];
+    setList(this, [...this.mobjects.filter((m) => !fg.includes(m)), ...fg]);
   }
 
+  /**
+   * Take mobjects out of the scene with all their members, wherever they are in
+   * it. When only a part of a group goes, the other members take the place of
+   * the group in the scene, and the group object keeps all its members (as in
+   * Manim CE); `add()` of the group puts it back whole. A shape with members of
+   * its own, such as a square with a label added to it, stays. The part is not
+   * drawn any more, but stays in its `submobjects`: it moves with the shape and
+   * is back in it when it is added again.
+   */
   remove(...mobs: (Mobject | Mobject[])[]): this {
-    const set = new Set(mobs.flat());
-    this.mobjects = this.mobjects.filter((m) => !set.has(m));
+    withdraw(this, mobs.flat());
     return this;
   }
 
   /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
   bringToFront(...mobs: (Mobject | Mobject[])[]): this {
-    const list = mobs.flat().filter(Boolean);
-    this.remove(...list);
-    for (const m of list) if (!this.mobjects.includes(m)) this.mobjects.push(m);
+    bringTo(this, "front", mobs.flat());
     return this;
   }
 
   /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
   bringToBack(...mobs: (Mobject | Mobject[])[]): this {
-    const list = [...new Set(mobs.flat().filter(Boolean))];
-    this.remove(...list);
-    this.mobjects = [...list, ...this.mobjects];
+    bringTo(this, "back", mobs.flat());
     return this;
   }
 
   /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
   removeAllExcept(...mobs: (Mobject | Mobject[])[]): this {
-    this.clear();
-    return this.add(...mobs);
+    bringTo(this, "alone", mobs.flat());
+    this._restackForeground();
+    return this;
   }
 
   /**
@@ -941,12 +958,7 @@ export class Scene {
    * `oldMobject` is not in the scene. Neither mobject is moved or restyled.
    */
   replace(oldMobject: Mobject, newMobject: Mobject): this {
-    const swap = (list: Mobject[]): boolean => {
-      const i = list.indexOf(oldMobject);
-      if (i >= 0) { list[i] = newMobject; return true; }
-      return list.some((m) => swap(m.submobjects));
-    };
-    if (!swap(this.mobjects)) throw new Error("replace(): the mobject to replace is not in the scene");
+    if (!putInPlace(this, oldMobject, newMobject)) throw new Error("replace(): the mobject to replace is not in the scene");
     const fg = this._foreground.indexOf(oldMobject);
     if (fg >= 0) this._foreground[fg] = newMobject;
     return this;
@@ -955,17 +967,17 @@ export class Scene {
   /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
   getTopLevelMobjects(): Mobject[] {
     const nested = new Set<Mobject>();
-    for (const m of this.mobjects) for (const f of m.getFamily()) if (f !== m) nested.add(f);
+    for (const m of this.mobjects) for (const f of shownFamily(this, m)) if (f !== m) nested.add(f);
     return this.mobjects.filter((m) => !nested.has(m));
   }
 
   /** Every scene mobject with all its submobjects, depth-first in draw order, each listed once (manim's `get_mobject_family_members`). */
   getMobjectFamilyMembers(): Mobject[] {
-    return [...new Set(this.mobjects.flatMap((m) => m.getFamily()))];
+    return [...shown(this)];
   }
 
   clear(): this {
-    this.mobjects = [];
+    setList(this, []);
     return this;
   }
 
@@ -1033,7 +1045,8 @@ export class Scene {
     if (!st) throw new Error("restoreState(): no saved state; call scene.saveState() first");
     if (!(st instanceof SceneState)) throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
     st._restoreMobjects();
-    this.mobjects = [...st._order];
+    restOf(this).recall(st._rest);
+    setList(this, [...st._order]);
     this._foreground = [...st._foreground];
     st._restoreCamera(this.camera);
     Object.assign(this, st._scene);
@@ -1144,6 +1157,7 @@ export class Scene {
     // parallel safe). No-op for a camera without effects.
     this.camera?.setEffectTime?.(this.time);
     this._clockTick(false);
+    noteList(this);
     if (repeatPrevious && this.frameHandler.repeat) {
       await this.frameHandler.repeat(this.mobjects, this.frameCount, this.time);
     } else {
@@ -1162,7 +1176,9 @@ export class Scene {
   }
 
   /**
-   * Play one or more animations in parallel for max(runTime). A plain object as
+   * Play one or more animations in parallel for max(runTime). As in CE, a mobject
+   * that they animate and that is not in the scene is added first, and stays,
+   * unless the animation removes it (`FadeOut`). A plain object as
    * the last argument sets options for this play: `runTime`, `rateFunc` (a
    * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
    * and `until`.
@@ -1174,11 +1190,12 @@ export class Scene {
    * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
    *
    * `lagRatio` spreads one animation over the submobjects of its mobject; it does
-   * not make the animations given here start one after the other. The ones that
-   * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
-   * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
-   * (with a warning), where CE does not. A group works out its timing when it is built, so it
-   * keeps its own `lagRatio`, as in CE.
+   * not make the animations given here start one after the other. As in CE it
+   * works for `.animate`, `Transform` and what is like it (`FadeIn`, `FadeOut`,
+   * `Rotate`, `Indicate`, the `Grow...` ones), `Create`, `Write`,
+   * `DrawBorderThenFill` and their opposites, `Homotopy`, `ApplyWave` and
+   * `ShowPassingFlash`. An animation that does not use it warns. A group works
+   * out its timing when it is built, so it keeps its own `lagRatio`, as in CE.
    */
   async play(...animations: any[]): Promise<this> {
     return this._step(() => this._play(animations));
@@ -1228,6 +1245,7 @@ export class Scene {
 
     const playIndex = this.playCount++;
 
+    addAnimated(this, anims);
     for (const a of anims) a._enterScene?.(this);
     for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
@@ -1588,12 +1606,14 @@ export class Scene {
               task.current = { runTime: Math.max(0, step), elapsed: 0 };
             } else if (step && typeof step.begin === "function") {
               const anim = step._isAnimateBuilder ? step.build() : step;
+              addAnimated(this, [anim]);
               anim._enterScene?.(this);
               anim.begin();
               enterScene(this, anim);
               task.current = { anim, runTime: Math.max(anim.runTime ?? 0, 0), elapsed: 0 };
             } else if (step && step._isAnimateBuilder) {
               const anim = step.build();
+              addAnimated(this, [anim]);
               anim._enterScene?.(this);
               anim.begin();
               enterScene(this, anim);

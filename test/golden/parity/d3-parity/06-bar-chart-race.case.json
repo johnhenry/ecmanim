@@ -1,7 +1,7 @@
 {
   "source": {
     "file": "examples/d3-parity/06-bar-chart-race.ts",
-    "sha256": "d3634ab33a81c66fb4b8959cf866d598ce42cdf42cf4bae98049ab9cf5e98e4b"
+    "sha256": "99abf4b5a411b9c263fc6d6d3b583d7fdaaab3c6fe6465ad0bd5068329f49868"
   },
   "golden": {
     "sha256": "b4a4dd722a21229950e99f686db9766965c07ce6ee4611c3d9b8a783e8e4d3f9",

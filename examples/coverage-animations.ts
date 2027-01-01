@@ -115,7 +115,8 @@ class CoverageAnimations extends Scene {
     await this.play(new Create(path), { _playConfig: true, runTime: 0.4 });
     await this.play(new ShowPassingFlashWithThinningStrokeWidth(path, { timeWidth: 0.25, nSegments: 12, runTime: 1.2 }));
     await this.wait(0.3);
-    await this.play(new FadeOut(t), new FadeOut(path), { _playConfig: true, runTime: 0.4 });
+    // The flash took `path` out of the scene.
+    await this.play(new FadeOut(t), { _playConfig: true, runTime: 0.4 });
 
     // 7. Text typing family: TypeWithCursor / Untype / UntypeWithCursor,
     //    AddTextWordByWord / RemoveTextLetterByLetter.

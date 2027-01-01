@@ -1,7 +1,7 @@
 // VectorDecimalNumber: a live number rendered as crisp vector glyph OUTLINES
-// (one VMobject per character), so it scales cleanly and exports to SVG — unlike
-// the raster-backed DecimalNumber. Reuses the VText/opentype glyph pipeline and
-// mirrors DecimalNumber's formatting + edge-fix-on-change behavior.
+// (one VMobject per character), so it scales cleanly and exports to SVG.
+// DecimalNumber (value_tracker.ts) is built on it; RasterDecimalNumber is the
+// canvas-text one. Reuses the VText/opentype glyph pipeline.
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
@@ -122,6 +122,11 @@ export class VectorDecimalNumber extends VGroup {
     return this._format(this.value);
   }
 
+  /** @internal The em of the font at `fontSize` 1, in scene units: that of `Text`. */
+  protected get _emPerFontSize(): number {
+    return 1.4;
+  }
+
   /** Mirror DecimalNumber._format. */
   _format(value: number): string {
     const neg = value < 0;
@@ -133,6 +138,11 @@ export class VectorDecimalNumber extends VGroup {
     }
     const sign = neg ? "-" : this.includeSign ? "+" : "";
     return sign + s + (this.showEllipsis ? "…" : "") + this.unit;
+  }
+
+  /** The sign as it is drawn: a real minus, "−", where the font has one. `getTex()` keeps the "-" of TeX. */
+  private _drawn(text: string): string {
+    return text.startsWith("-") && this._font.charToGlyph("\u2212")?.index ? "\u2212" + text.slice(1) : text;
   }
 
   // Build one glyph VMobject per character and arrange left→right (reuses the
@@ -148,10 +158,10 @@ export class VectorDecimalNumber extends VGroup {
     }
     const cfg = this._cfg;
     const px = UNITS_PER_WORLD;
-    const scaleToWorld = (this.fontSize / px) * 1.4;
+    const scaleToWorld = (this.fontSize / px) * this._emPerFontSize;
     const scaleFactor = px / font.unitsPerEm;
     let x = 0;
-    for (const ch of Array.from(text)) {
+    for (const ch of Array.from(this._drawn(text))) {
       const glyph = glyphAt(font, ch, x, px);
       const mob = new VMobject();
       if (glyph.subpaths.length) {

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { initMathTex, MathTex } from "../src/mobject/mathtex.ts";
 import { Matrix, DecimalMatrix, TexMatrix, matrixToTexString } from "../src/mobject/matrix.ts";
 import { Table, MathTable, TableCreation } from "../src/mobject/table.ts";
+import { RasterDecimalNumber } from "../src/mobject/value_tracker.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
 import { BackgroundRectangle } from "../src/mobject/shape_matchers.ts";
 import { Create, Write, FadeIn, Animation, Transform } from "../src/animation/Animation.ts";
@@ -278,7 +279,9 @@ test("Matrix.addBackgroundToEntries: vector entries hold the rectangle, raster o
     assert.equal(e.submobjects[0], e.backgroundRectangle);
     assert.equal(e.backgroundRectangle.fillOpacity, 0.75);
   }
-  const d = new DecimalMatrix([[1.5, 2.5]]);
+  const v = new DecimalMatrix([[1.5, 2.5]]).addBackgroundToEntries();
+  for (const e of v.getEntries().submobjects as any[]) assert.equal(e.submobjects[0], e.backgroundRectangle, "DecimalNumber entries are outlines");
+  const d = new Matrix([[1.5, 2.5]], { elementToMobject: (x: any) => new RasterDecimalNumber(Number(x)) });
   const dn = d.submobjects.length;
   d.addBackgroundToEntries("#112233", 1);
   assert.equal(d.submobjects.length, dn + 2, "raster numbers: rectangles go to the back of the matrix");

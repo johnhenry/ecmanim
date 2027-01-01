@@ -20,6 +20,7 @@
 // renderer's `strokeScale`), independent of camera zoom, so their world size is
 // pixels times the world size of one pixel of the CURRENT visible frame.
 
+import { partsDrawn } from "../core/drawn_parts.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { AnchorName, CoordinateSpace, FailureCategory, Point, Rect, RectResult, Stamp } from "./geometry.ts";
 import {
@@ -304,7 +305,7 @@ function visit(node: any, w: Walk, fixed: boolean): Acc {
   }
   out.eff.merge(out.stroke);
 
-  for (const child of node.submobjects ?? []) {
+  for (const child of partsDrawn(node)) {
     const c = visit(child, w, requestedFixed);
     out.geometry.merge(c.geometry);
     out.ink.merge(c.ink);
@@ -518,7 +519,8 @@ export function measureAnchors(mob: Mobject, opts: AnchorOptions = {}): AnchorRe
     seen.add(m);
     if ((m.points?.length ?? 0) > 0 && typeof m.getSubpaths === "function" && !m._isImage && !m._isText) pathMembers.push(m);
   }
-  const firstPt = pathMembers.length ? pathMembers[0].points[0] : null;
+  // A DoubleArrow's first path is its shaft, which starts at the base of the start tip.
+  const firstPt = pathMembers.length ? (pathMembers[0].tipStart ? pathMembers[0].getStart() : pathMembers[0].points[0]) : null;
   const lastMember = pathMembers.length ? pathMembers[pathMembers.length - 1] : null;
   const lastPt = lastMember ? lastMember.points[lastMember.points.length - 1] : null;
   if (firstPt && lastPt) {

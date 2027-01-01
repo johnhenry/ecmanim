@@ -2,9 +2,11 @@
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 
 import { numberOptions } from "../core/number_arg.ts";
-import { Animation, Create, FadeIn, FadeOut, Transform } from "./Animation.ts";
+import { Animation, alphaOf, Create, FadeIn, FadeOut, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup, Succession } from "./composition.ts";
+import { copyToShow } from "./hand_over.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { setRetargetAfterHold } from "./retarget.ts";
 import { Wiggle } from "./extra.ts";
 import { functionFingerprint } from "../scene/fingerprint.ts";
@@ -60,14 +62,15 @@ export class ShowPassingFlash extends Animation {
     const tw = this.timeWidth;
     // The window's upper edge sweeps from 0 to 1 + tw; its lower edge trails by
     // tw. Clamp both into [0, 1] so only the visible slice is drawn.
-    const upper = alpha * (1 + tw);
-    const lower = upper - tw;
-    const a = Math.max(0, Math.min(1, lower));
-    const b = Math.max(0, Math.min(1, upper));
     this.mobject.getFamily().forEach((m: any) => {
-      m.strokeStart = a;
-      m.strokeEnd = b;
+      const upper = alphaOf(this, m, alpha) * (1 + tw);
+      m.strokeStart = Math.max(0, Math.min(1, upper - tw));
+      m.strokeEnd = Math.max(0, Math.min(1, upper));
     });
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 
   finish(): this {
@@ -109,8 +112,8 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
   interpolateMobject(alpha: number): void {
     super.interpolateMobject(alpha);
     // Taper: full width at the sweep's midpoint, thinning toward the ends.
-    const envelope = rf.thereAndBack(alpha);
     this.mobject.getFamily().forEach((m: any, i: number) => {
+      const envelope = rf.thereAndBack(alphaOf(this, m, alpha));
       m.strokeWidth = this.startWidths[i] * (0.05 + 0.95 * envelope);
     });
   }
@@ -128,13 +131,14 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
 export interface ApplyWaveConfig extends AnimationConfig {
   direction?: Vec3 | number[];
   amplitude?: number;
+  /** Selects the sine wave, of this wavelength, unless `waveFunc` or `ripples` is given too. */
   wavelength?: number;
   timeWidth?: number;
   /** The shape of one flank of a wave, a function from [0, 1] to [0, 1] (CE
-   *  `wave_func`). Giving this or `ripples` selects CE's wave. Default `smooth`. */
+   *  `wave_func`). Default `smooth`. */
   waveFunc?: (t: number) => number;
   /** How many ripples the wave has, alternately along and against `direction`
-   *  (CE `ripples`). Giving this or `waveFunc` selects CE's wave. Default 1. */
+   *  (CE `ripples`). Default 1. */
   ripples?: number;
 }
 
@@ -152,14 +156,15 @@ function rippleWave(t: number, ripples: number, waveFunc: (t: number) => number)
 }
 
 /**
- * ApplyWave: a transverse wave passes through the mobject. Each point is
- * displaced along `direction` by a sine whose phase depends on the point's
- * position along the perpendicular axis and the (there-and-back) alpha, so the
- * mobject returns to its original shape at alpha=1.
+ * ApplyWave: a transverse wave passes through the mobject, which returns to its
+ * original shape at alpha=1. As in CE, `ripples` ripples whose flanks have the
+ * shape `waveFunc` (default `smooth`), `timeWidth` mobject widths long
+ * altogether, run through it from left to right and displace it along
+ * `direction`.
  *
- * With `waveFunc` or `ripples` it is CE's wave instead: `ripples` ripples of
- * that shape, `timeWidth` mobject widths long, run through the mobject from
- * left to right. `wavelength` is not used then.
+ * With `wavelength`, and neither `waveFunc` nor `ripples`, each point is instead
+ * displaced by a sine whose phase depends on its position along the axis
+ * perpendicular to `direction` and on the there-and-back alpha.
  */
 export class ApplyWave extends Animation {
   direction: number[];
@@ -174,15 +179,15 @@ export class ApplyWave extends Animation {
 
   constructor(mobject: Mobject, config: ApplyWaveConfig = {}) {
     super(mobject, {
-      runTime: config.runTime ?? 1,
       ...config,
+      runTime: config.runTime ?? 2,
     });
     numberOptions(this.constructor.name, config, "amplitude", "wavelength", "timeWidth", "ripples");
     this.direction = config.direction ?? V.UP;
     this.amplitude = config.amplitude ?? 0.2;
     this.wavelength = config.wavelength ?? 1;
     this.timeWidth = config.timeWidth ?? 1;
-    const ceWave = config.waveFunc != null || config.ripples != null;
+    const ceWave = config.waveFunc != null || config.ripples != null || config.wavelength == null;
     this.waveFunc = ceWave ? config.waveFunc ?? rf.smooth : null;
     this.ripples = ceWave ? Math.max(1, Math.round(config.ripples ?? 1)) : null;
     this.startPoints = [];
@@ -215,6 +220,10 @@ export class ApplyWave extends Animation {
     this.axisSpan = max - min || 1;
   }
 
+  usesSubmobjectStagger(): boolean {
+    return true;
+  }
+
   private _propagationAxis(): number[] {
     if (this.waveFunc) return [1, 0, 0]; // CE measures along x whatever the direction
     // Perpendicular (in-plane) to the displacement direction.
@@ -229,8 +238,8 @@ export class ApplyWave extends Animation {
     const propAxis = this._propagationAxis();
     const waveFunc = this.waveFunc;
     if (waveFunc) {
-      const lower = alpha * (1 + this.timeWidth) - this.timeWidth;
       forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+        const lower = alphaOf(this, m, alpha) * (1 + this.timeWidth) - this.timeWidth;
         for (let j = 0; j < m.points.length; j++) {
           const relative = (V.dot(start[j], propAxis) - this.axisMin) / this.axisSpan;
           const nudge = this.amplitude * rippleWave((relative - lower) / this.timeWidth, this.ripples!, waveFunc);
@@ -240,10 +249,10 @@ export class ApplyWave extends Animation {
       return;
     }
     // Envelope so the wave grows in and settles back to zero (restoring shape).
-    const env = rf.thereAndBack(alpha);
-    // The wave crest position sweeps across the mobject as alpha advances.
-    const phaseShift = alpha * V.TAU * this.timeWidth;
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+      const a = alphaOf(this, m, alpha), env = rf.thereAndBack(a);
+      // The wave crest position sweeps across the mobject as alpha advances.
+      const phaseShift = a * V.TAU * this.timeWidth;
       for (let j = 0; j < m.points.length; j++) {
         const p = start[j];
         const s = (V.dot(p, propAxis) - this.axisMin) / this.axisSpan;
@@ -525,7 +534,7 @@ export const WiggleOutThenIn = Wiggle;
 export class TurnInsideOut extends Transform {
   constructor(mobject: Mobject, config: AnimationConfig = {}) {
     const target = (): any => {
-      const t: any = mobject.copy();
+      const t: any = targetFrom(mobject);
       for (const m of t.getFamily()) m.reversePoints?.();
       return t;
     };
@@ -559,7 +568,7 @@ export class FlashyFadeIn extends AnimationGroup {
     numberOptions("FlashyFadeIn", config, "strokeWidth", "fadeLag", "timeWidth");
     const { strokeWidth = 2, fadeLag = 0, timeWidth = 1, rateFunc: rate = rf.smooth, ...rest } = config;
     if (!(fadeLag >= 0 && fadeLag < 1)) throw new RangeError(`FlashyFadeIn: fadeLag must be at least 0 and less than 1 (got ${fadeLag})`);
-    const outline: any = vmobject.copy();
+    const outline: any = copyToShow(vmobject);
     for (const m of outline.getFamily()) {
       m.fillOpacity = 0;
       if (m.setStroke) { m.strokeWidth = strokeWidth; m.strokeOpacity = 1; }

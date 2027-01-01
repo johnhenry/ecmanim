@@ -143,9 +143,11 @@ test("a range that is a multiple of the step keeps exactly the samples it had (#
   for (const range of [[-3, 3, 0.03], [-1, 1, 0.1], [0, 1, 0.25], [0, 0, 1], [-3, 3]]) {
     const step = range[2] ?? (range[1] - range[0]) / 200, before: number[] = [];
     for (let x = range[0]; x <= range[1] + 1e-6 * step; x += step) before.push(x);
-    const graph: any = ax.plot((x) => 1 / x, { xRange: range });
-    assert.deepEqual(graph._domainSamples, before.map((x) => [x, 1 / x]).filter(([, y]) => Number.isFinite(y)));
+    const graph: any = ax.plot((x) => x * x, { xRange: range });
+    assert.equal(graph._domainSamples.length, before.length);
+    graph._domainSamples.forEach(([x, y]: number[], i: number) => assert.ok(Math.abs(x - before[i]) < 1e-9 && y === x * x));
   }
+  assert.deepEqual((ax.plot((x) => 1 / x, { xRange: [-1, 1, 0.5] }) as any)._domainSamples, [[-1, -1], [-0.5, -2], [0.5, 2], [1, 1]], "a value without a point is left out");
   assert.equal(ax.plot((x) => x, { xRange: [1, 0, 0.5] }).points.length, 0, "a range the wrong way round is empty, as before");
 });
 
@@ -183,9 +185,9 @@ test("c2p places coordinates on the rendered axis line for an asymmetric xRange 
   // its zero-reference — producing a constant horizontal offset for any
   // range whose reference isn't the midpoint.
   const ax = new Axes({ xRange: [0, 70, 10], yRange: [0, 1, 0.5] });
-  const linePoints = ax.xAxis.axisLine.points;
-  const lineStartX = linePoints[0][0];
-  const lineEndX = linePoints[linePoints.length - 1][0];
+  // From the start to the tip's point; the shaft itself stops at the tip's base (#127).
+  const lineStartX = ax.xAxis.axisLine.getStart()[0];
+  const lineEndX = ax.xAxis.axisLine.getEnd()[0];
   assert.ok(Math.abs(ax.c2p(0, 0)[0] - lineStartX) < 1e-9);
   assert.ok(Math.abs(ax.c2p(70, 0)[0] - lineEndX) < 1e-9);
 
@@ -246,8 +248,8 @@ test("c2p reflects a shift() applied after construction (issue #2)", () => {
 
   // The shifted c2p() output must still land exactly on the shifted,
   // rendered axis line.
-  const lineStartX = ax.xAxis.axisLine.points[0][0];
-  const lineEndX = ax.xAxis.axisLine.points[ax.xAxis.axisLine.points.length - 1][0];
+  const lineStartX = ax.xAxis.axisLine.getStart()[0];
+  const lineEndX = ax.xAxis.axisLine.getEnd()[0];
   assert.ok(Math.abs(ax.c2p(-4, 0)[0] - lineStartX) < 1e-9);
   assert.ok(Math.abs(ax.c2p(4, 0)[0] - lineEndX) < 1e-9);
 
@@ -260,9 +262,9 @@ test("c2p reflects a shift() applied after construction (issue #2)", () => {
   // construction shift (issue #2) must compose correctly.
   const ax2 = new Axes({ xRange: [0, 70, 10], yRange: [0, 1, 0.5] });
   ax2.shift([3, -2, 0]);
-  const l2 = ax2.xAxis.axisLine.points;
-  assert.ok(Math.abs(ax2.c2p(0, 0)[0] - l2[0][0]) < 1e-9);
-  assert.ok(Math.abs(ax2.c2p(70, 0)[0] - l2[l2.length - 1][0]) < 1e-9);
+  const l2 = ax2.xAxis.axisLine;
+  assert.ok(Math.abs(ax2.c2p(0, 0)[0] - l2.getStart()[0]) < 1e-9);
+  assert.ok(Math.abs(ax2.c2p(70, 0)[0] - l2.getEnd()[0]) < 1e-9);
 });
 
 test("NumberPlane with LogBase scaling maps 100 correctly", () => {

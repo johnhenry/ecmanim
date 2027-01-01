@@ -10,6 +10,7 @@
 // windows), so scene transitions and in-scene transitions stay consistent.
 
 import { Scene } from "./Scene.ts";
+import { withdraw } from "../animation/hand_over.ts";
 import { Mobject, Group } from "../mobject/Mobject.ts";
 import { Transform, FadeOut } from "../animation/Animation.ts";
 import { crossFade, slide } from "../animation/transitions.ts";
@@ -79,7 +80,8 @@ async function runTransition(
   const outGroup = new Group(...outgoingMobs.filter((m) => !inMobs.includes(m)));
   const inGroup = new Group(...inMobs);
   await scene.play(build(outGroup, inGroup));
-  for (const m of outGroup.submobjects) scene.remove(m);
+  // A part of the old content that the new content uses again stays (#535).
+  withdraw(scene, outGroup.submobjects, new Set(inGroup.getFamily()));
 }
 
 /**

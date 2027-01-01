@@ -1040,9 +1040,17 @@ export class VMobject extends Mobject {
     return this;
   }
 
-  // Fill/stroke with a gradient across the mobject; stored for the renderer.
+  /**
+   * On a shape: fill and stroke with one smooth gradient across it. On a group
+   * (submobjects and no points of its own): colour the family members in
+   * sequence along the gradient, one flat colour each, as CE does (see
+   * {@link setSubmobjectColorsByGradient}).
+   */
   setColorByGradient(...colors: ColorLike[]): this {
     if (this.gradientShape) this.gradientShape = undefined;
+    if (colors.length > 0 && this.points.length === 0 && this.submobjects.length > 0) {
+      return this.setSubmobjectColorsByGradient(...colors);
+    }
     this.gradientColors = colors.map((c) => Color.parse(c));
     if (colors.length > 0) {
       this.fillColor = Color.parse(colors[0]);
@@ -1082,8 +1090,8 @@ export class VMobject extends Mobject {
 
   // Scale, optionally scaling the stroke width alongside the geometry.
   scale(
-    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean },
-    opts: { aboutPoint?: number[]; scaleStroke?: boolean } = {},
+    factor: number | { scaleFactor: number; aboutPoint?: number[]; scaleStroke?: boolean; scaleRadii?: boolean },
+    opts: { aboutPoint?: number[]; scaleStroke?: boolean; scaleRadii?: boolean } = {},
   ): this {
     if (isNamed(factor) && factor.scaleFactor !== undefined) return this.scale(factor.scaleFactor, { ...factor, ...opts });
     super.scale(factor, opts);

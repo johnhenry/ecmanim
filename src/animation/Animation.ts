@@ -1,13 +1,14 @@
 // Animation base class plus the core concrete animations. An Animation mutates
 // its target mobject each frame given interpolated alpha in [0,1].
 
-import { alignFamilies, blendRest } from "./align_families.ts";
+import { alignFamilies, blendRest, invisible } from "./align_families.ts";
 import { smooth, linear, running } from "./rate_functions.ts";
 import { Color } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import { pathAlongArc, straightPath, type PathFunc } from "../core/math/paths.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { RateFunc } from "../core/types.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { atLeast, forEachCopied } from "./copied_points.ts";
 import { numberOptions } from "../core/number_arg.ts";
 
@@ -148,10 +149,19 @@ function cloneForCopy(v: any, memo: Map<any, any>): any {
 
 // The function each reversed one was made from, for getRateFunc().
 const reversedFrom = new WeakMap<RateFunc, RateFunc>();
-function reversed(base: RateFunc): RateFunc {
-  const rate = (t: number) => base(1 - t);
-  reversedFrom.set(rate, base);
-  return rate;
+
+// How far each member is in the frame that is being drawn, while a `lagRatio`
+// spreads the animation over them.
+const memberAlphas = new WeakMap<Animation, Map<any, number>>();
+
+/**
+ * The eased progress of one member of the family in this frame: its own while a
+ * `lagRatio` spreads the animation over the members, else `alpha`, that of the
+ * whole animation.
+ * @internal
+ */
+export function alphaOf(anim: Animation, member: any, alpha: number): number {
+  return memberAlphas.get(anim)?.get(member) ?? alpha;
 }
 
 /**
@@ -164,6 +174,42 @@ export function endAlpha(anim: { rateFunc: RateFunc }): number {
   return Math.abs(end - 1) < 1e-9 ? 1 : Math.abs(end) < 1e-9 ? 0 : end;
 }
 
+// Animations keep what they need of each family member (points, opacities) in
+// lists by position, taken when they begin. A DecimalNumber that something else
+// counts meanwhile changes its family: 9 becomes 10, a digit more. So around
+// every step of an animation such a number shows the digits it began with, and
+// then goes back to its current ones, which take over place, size and style.
+// Only touches animations whose mobject holds a DecimalNumber when they begin.
+const holding = new WeakSet<Animation>();
+const held = new WeakMap<Animation, Array<{ m: any; text: string }>>();
+function holdLiveNumbers(anim: Animation): void {
+  const family: any[] = typeof anim.mobject?.getFamily === "function" ? anim.mobject.getFamily() : [];
+  const numbers = family.filter((m) => typeof m._show === "function" && !m._isText).map((m) => ({ m, text: m.text as string }));
+  held.set(anim, numbers);
+  if (!numbers.length || holding.has(anim)) return;
+  holding.add(anim);
+  for (const step of ["interpolate", "finish"] as const) {
+    const inner = anim[step] as (...args: any[]) => any;
+    Object.defineProperty(anim, step, {
+      configurable: true, writable: true, enumerable: false,
+      value: (...args: any[]) => {
+        const list = held.get(anim)!;
+        const current = list.map(({ m, text }) => {
+          const live: string = m.text;
+          if (live !== text) m._show(text, true);
+          return { live, layouts: m._layouts as number };
+        });
+        const result = inner.apply(anim, args);
+        list.forEach((entry, i) => {
+          // The animation set the number itself (ChangeDecimalToValue): that stands.
+          if (entry.m._layouts !== current[i].layouts) entry.text = entry.m.text;
+          else if (current[i].live !== entry.text) entry.m._show(current[i].live, true);
+        });
+        return result;
+      },
+    });
+  }
+}
 export class Animation {
   // Typed `any` because animations reach into VMobject-specific fields
   // (alignPointsWith, strokeEnd, fillOpacity, _isText, ...) heterogeneously.
@@ -198,7 +244,7 @@ export class Animation {
     // Kept, because it also goes for a rate function set later.
     if (config.reverseRateFunc) this.reverseRateFunc = true;
     this.rateFunc = running(config.rateFunc ?? smooth);
-    if (this.reverseRateFunc) this.rateFunc = reversed(this.rateFunc);
+    if (this.reverseRateFunc) this._reverse(this.rateFunc);
     this.remover = config.remover ?? false; // remove mobject from scene when done
     this.introducer = config.introducer ?? false; // add mobject to scene at start
     this.lagRatio = config.lagRatio ?? 0;
@@ -226,16 +272,18 @@ export class Animation {
     });
   }
 
-  // manim's Animation.get_sub_alpha. With lag L and n submobjects the total
-  // "length" of the staggered window is (n-1)*L + 1; each submobject i occupies
-  // a unit-width slice starting at i*L. Returns the local alpha for submobject
-  // `index` given the global `alpha`.
+  /**
+   * CE `get_sub_alpha()`: the eased progress of submobject `index` when the
+   * whole animation is at `alpha` of its time. With lag L and n submobjects the
+   * run time is divided into (n-1)*L + 1 parts, and submobject i has the one
+   * that starts at i*L. The time is shared out first, then the rate function
+   * goes over each part, so each submobject is eased by itself.
+   */
   getSubAlpha(alpha: number, index: number, numSubmobjects: number): number {
+    if (alpha >= 1) return this.rateFunc(1); // also where rounding misses it
     const lag = this.lagRatio;
     const fullLength = (numSubmobjects - 1) * lag + 1;
-    const value = alpha * fullLength;
-    const lower = index * lag;
-    return Math.max(0, Math.min(1, value - lower));
+    return this.rateFunc(Math.max(0, Math.min(1, alpha * fullLength - index * lag)));
   }
 
   // Called once when the animation starts playing.
@@ -243,6 +291,7 @@ export class Animation {
     this.started = true;
     this.startState = this.mobject.copy();
     this.setup();
+    holdLiveNumbers(this);
     this.interpolate(0);
     return this;
   }
@@ -256,25 +305,37 @@ export class Animation {
   }
 
   // alpha is raw progress in [0,1]; subclasses override interpolateMobject.
-  // When lagRatio > 0 and the animation opts into staggering (interpolateSubmobject
-  // is overridden), walk the mobject family applying a per-member sub-alpha.
+  // When lagRatio > 0 and the animation staggers, each member of the family that
+  // has points gets a turn, as in CE (family_members_with_points). The rest (an
+  // empty group, or something drawn without points) goes by the whole.
   interpolate(alpha: number): void {
-    const eased = this.rateFunc(Math.max(0, Math.min(1, alpha)));
-    if (this.lagRatio > 0 && this.usesSubmobjectStagger()) {
-      const fam = this.mobject.getFamily();
-      const n = fam.length;
-      for (let i = 0; i < n; i++) {
-        this.interpolateSubmobject(fam[i], this.getSubAlpha(eased, i, n), i);
-      }
+    const time = Math.max(0, Math.min(1, alpha));
+    const eased = this.rateFunc(time);
+    if (!(this.lagRatio > 0) || !this.usesSubmobjectStagger()) {
+      this.interpolateMobject(eased);
       return;
     }
-    this.interpolateMobject(eased);
+    const members = this.staggerOrder(familyWithPoints(this.mobject));
+    const alphas = new Map<any, number>(members.map((m, i) => [m, this.getSubAlpha(time, i, members.length)]));
+    if (this.interpolateSubmobject !== Animation.prototype.interpolateSubmobject) {
+      this.mobject.getFamily().forEach((m: any, i: number) => this.interpolateSubmobject(m, alphas.get(m) ?? eased, i));
+      return;
+    }
+    memberAlphas.set(this, alphas);
+    try { this.interpolateMobject(eased); } finally { memberAlphas.delete(this); }
   }
 
   // Subclasses that stagger override this; the default (returns false) keeps the
-  // global single-alpha path so lagRatio has no effect unless opted in.
+  // global single-alpha path so lagRatio has no effect unless opted in. They
+  // either override interpolateSubmobject as well, or ask for the progress of
+  // each member in interpolateMobject (`alphaOf`).
   usesSubmobjectStagger(): boolean {
     return false;
+  }
+
+  /** The members in the order of their turns. */
+  protected staggerOrder(members: any[]): any[] {
+    return members;
   }
 
   // Per-family-member hook used only on the staggered path. `subAlpha` is the
@@ -316,8 +377,19 @@ export class Animation {
    */
   setRateFunc(rateFunc: RateFunc | string): this {
     const rate = running(rateFunc);
-    this.rateFunc = this.reverseRateFunc ? reversed(rate) : rate;
+    if (this.reverseRateFunc) this._reverse(rate);
+    else this.rateFunc = rate;
     return this;
+  }
+
+  private _reverse(base: RateFunc): void {
+    this.rateFunc = this._backwards(base);
+    reversedFrom.set(this.rateFunc, base);
+  }
+
+  /** @internal `base` played backwards, for `reverseRateFunc`. */
+  protected _backwards(base: RateFunc): RateFunc {
+    return (t: number) => base(1 - t);
   }
 
   /** CE `is_remover()`: whether the mobject leaves the scene when the animation ends. */
@@ -362,12 +434,31 @@ export class Animation {
 
 // --- transform-style animations -------------------------------------------
 
+/** Blend the mobject of `anim` from `start` to `target`: as a whole, or each member at its own progress while a `lagRatio` spreads them. */
+function blendFamily(anim: Animation, start: any, target: any, alpha: number): void {
+  if (!memberAlphas.has(anim)) {
+    anim.mobject.interpolate(start, target, alpha);
+    return;
+  }
+  // Each blends its children along, which then get their own turn.
+  const visit = (m: any, a: any, b: any): void => {
+    // A number sets its own digits, so it is one thing: it goes with its first digit.
+    const whole = !!m._pairsOwnChildren;
+    m.interpolate(a, b, alphaOf(anim, whole ? familyWithPoints(m)[0] : m, alpha));
+    if (whole) return;
+    const n = Math.min(m.submobjects.length, a.submobjects.length, b.submobjects.length);
+    for (let i = 0; i < n; i++) visit(m.submobjects[i], a.submobjects[i], b.submobjects[i]);
+  };
+  visit(anim.mobject, start, target);
+}
+
 // `matchStarts`: by place in the family, the points of the source and the target as they are without it.
 // Kept beside the animations, as their fields are part of the cache key.
 const ownStarts = new WeakMap<object, Map<number, [number[][], number[][]]>>();
 
 /** Put the points of `mobject` where `path` has them at `alpha`, between those of `start` and `target`. */
-function movePoints(mobject: any, start: any, target: any, path: PathFunc, alpha: number): void {
+function movePoints(anim: Animation, start: any, target: any, path: PathFunc, alpha: number): void {
+  const mobject = anim.mobject;
   const live = mobject.getFamily(), starts = start.getFamily(), targets = target.getFamily();
   const nm = Math.min(live.length, starts.length, targets.length);
   for (let k = 0; k < nm; k++) {
@@ -376,10 +467,48 @@ function movePoints(mobject: any, start: any, target: any, path: PathFunc, alpha
     const tp = targets[k].points;
     const n = Math.min(lp.length, sp.length, tp.length);
     if (n === 0) continue;
-    const moved = path(sp.slice(0, n), tp.slice(0, n), alpha);
+    const moved = path(sp.slice(0, n), tp.slice(0, n), alphaOf(anim, live[k], alpha));
     for (let i = 0; i < n; i++) lp[i] = moved[i] as number[];
   }
 }
+
+/** @internal For hand_over.ts. `change` is called when parts come in or go; `away` are those that the target does not draw. */
+export interface Becomes { target: any; aligned?: boolean; change?: (away: Set<any>) => void }
+/** By animation that is about to begin: the parts of its target that fade out. */
+const fading = new WeakMap<object, Set<any>>();
+function fadeAway(anim: object, target: any, copy: any): void {
+  const away = fading.get(anim), members = away && copy.getFamily();
+  fading.delete(anim);
+  gone.delete(anim);
+  if (!members) return;
+  const looks = new Map<any, any>();
+  target.getFamily().forEach((m: any, i: number) => {
+    if (!members[i] || !away!.has(m)) return;
+    looks.set(members[i], Object.fromEntries(OPACITIES.filter((key) => key in m).map((key) => [key, m[key]])));
+    invisible(members[i]);
+  });
+  gone.set(anim, looks);
+}
+const OPACITIES = ["opacity", "fillOpacity", "strokeOpacity", "backgroundStrokeOpacity"];
+/** By animation: the members of `targetCopy` that were made invisible, and how opaque they were. */
+const gone = new WeakMap<object, Map<any, any>>();
+/** @internal A part that has faded out as the target does not draw it, and the opacities of the target there. */
+export type Faded = { part: Mobject; look: Record<string, unknown> };
+function fadedParts(anim: any): Faded[] {
+  const looks = gone.get(anim), found: Faded[] = [];
+  const visit = (m: any, t: any): void => m.submobjects.forEach((part: any, i: number) => {
+    const to = t.submobjects[i];
+    if (!to) return;
+    // A rate function that ends at the start, as thereAndBack, leaves it as it was.
+    if (looks!.has(to) && OPACITIES.every((key) => !(key in to) || to[key] !== 0 || Math.abs(part[key]) < 1e-9)) found.push({ part, look: looks!.get(to) });
+    visit(part, to);
+  });
+  if (looks?.size) visit(anim.mobject, anim.targetCopy);
+  gone.delete(anim); // once: in a Succession another animation can have moved them when the whole is over
+  return found;
+}
+/** The targets that an ApplyMethod has made for hand_over.ts just before it begins. */
+const made = new WeakMap<object, any>();
 
 export class Transform extends Animation {
   target: any;
@@ -404,10 +533,16 @@ export class Transform extends Animation {
     if (config.matchStarts) this.matchStarts = true;
   }
 
+  /** @internal What the mobject turns into, before `begin()`. */
+  _becomes(): Becomes { return { target: this.target, aligned: true, change: (away) => { this._aligned = true; fading.set(this, away); } }; }
+  /** @internal */
+  _takeFaded(): Faded[] { return fadedParts(this); }
+
   setup(): void {
     // Align point counts so interpolation is well defined.
     if (this.mobject.alignPointsWith && this.target.alignPointsWith) {
       this.targetCopy = this.target.copy();
+      fadeAway(this, this.target, this.targetCopy);
       this.startCopy = this.startState.copy();
       if (alignFamilies(this.mobject, this.startCopy, this.targetCopy)) this._aligned = true;
       const own = new Map<number, [number[][], number[][]]>();
@@ -447,18 +582,24 @@ export class Transform extends Animation {
 
   interpolateMobject(alpha: number): void {
     // Interpolate color/opacity/etc. via the mobject's own blend...
-    this.mobject.interpolate(this.startState, this.targetCopy, alpha);
-    if (this._aligned) blendRest(this.mobject, this.startState, this.targetCopy, alpha);
+    blendFamily(this, this.startState, this.targetCopy, alpha);
+    if (this._aligned) blendRest(this.mobject, this.startState, this.targetCopy, (m) => alphaOf(this, m, alpha));
     // ...then, when a curved path is active, override the point positions so
     // each point travels along the path function rather than a straight line.
-    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
+    if (this.pathFunc) movePoints(this, this.startState, this.targetCopy, this.pathFunc, alpha);
     // At either end the outlines are the source's or the target's own again, for
     // what comes next: a stroke, a Create. Also when a there-and-back ends here.
-    const own = this.matchStarts && ownStarts.get(this), end = Math.abs(alpha) < 1e-9 ? 0 : Math.abs(alpha - 1) < 1e-9 ? 1 : null;
-    if (own && end !== null) {
-      const live = this.mobject.getFamily();
-      for (const [i, points] of own) if (live[i]?.points.length === points[end].length) live[i].points = points[end].map((p) => [...p]);
+    const own = this.matchStarts && ownStarts.get(this);
+    if (!own) return;
+    const live = this.mobject.getFamily();
+    for (const [i, points] of own) {
+      const a = alphaOf(this, live[i], alpha), end = Math.abs(a) < 1e-9 ? 0 : Math.abs(a - 1) < 1e-9 ? 1 : null;
+      if (end !== null && live[i]?.points.length === points[end].length) live[i].points = points[end].map((p) => [...p]);
     }
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 }
 
@@ -536,24 +677,6 @@ export class Create extends Animation {
 
   interpolateSubmobject(submob: any, subAlpha: number, index: number): void {
     this.drawMember(submob, index, subAlpha);
-  }
-
-  /** Draw order for the staggered timeline (Write(reverse) flips it). */
-  protected staggerOrder(members: any[]): any[] {
-    return members;
-  }
-
-  // Staggered path: only members with points take a slot (CE
-  // get_all_families_zipped -> family_members_with_points).
-  interpolate(alpha: number): void {
-    if (!(this.lagRatio > 0)) return super.interpolate(alpha);
-    const eased = this.rateFunc(Math.max(0, Math.min(1, alpha)));
-    const fam = this.mobject.getFamily();
-    const members = this.staggerOrder(familyWithPoints(this.mobject));
-    const n = members.length;
-    for (let j = 0; j < n; j++) {
-      this.drawMember(members[j], fam.indexOf(members[j]), this.getSubAlpha(eased, j, n));
-    }
   }
 
   interpolateMobject(alpha: number): void {
@@ -648,6 +771,7 @@ export class Write extends Create {
   }
 }
 
+/** Create, backwards. With a `lagRatio` (default 1) the first member goes first, as in CE. */
 export class Uncreate extends Create {
   constructor(mobject: Mobject, config: AnimationConfig = {}) {
     // reverse_rate_function turns the 0->1 Create draw into a 1->0 erase.
@@ -788,18 +912,6 @@ export class FadeIn extends Animation {
     this.fadeMember(submob, index, subAlpha);
   }
 
-  // Staggered path: only members with points take a slot, as for Create. The
-  // rest (an empty group, or something drawn without points) goes by the whole.
-  interpolate(alpha: number): void {
-    if (!(this.lagRatio > 0)) return super.interpolate(alpha);
-    const eased = this.rateFunc(Math.max(0, Math.min(1, alpha)));
-    const slots = new Map<any, number>(familyWithPoints(this.mobject).map((m, j) => [m, j]));
-    this.mobject.getFamily().forEach((m: any, i: number) => {
-      const j = slots.get(m);
-      this.interpolateSubmobject(m, j === undefined ? eased : this.getSubAlpha(eased, j, slots.size), i);
-    });
-  }
-
   interpolateMobject(alpha: number): void {
     const fam = this.mobject.getFamily();
     fam.forEach((m: any, i: number) => this.fadeMember(m, i, alpha));
@@ -870,13 +982,17 @@ export class FadeOut extends Animation {
     return this.fadeMobjects.length > 1 && this.remover ? [...this.fadeMobjects] : super.getMobjectsToRemove();
   }
 
+  usesSubmobjectStagger(): boolean {
+    return true;
+  }
+
   interpolateMobject(alpha: number): void {
     forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
-      const s = this.startOpacities[i];
-      m.fillOpacity = s.fill * (1 - alpha);
-      m.strokeOpacity = s.stroke * (1 - alpha);
+      const s = this.startOpacities[i], a = alphaOf(this, m, alpha);
+      m.fillOpacity = s.fill * (1 - a);
+      m.strokeOpacity = s.stroke * (1 - a);
       const end = atLeast(this.endPoints[i], m.points.length)!;
-      for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], end[j], alpha);
+      for (let j = 0; j < m.points.length; j++) m.points[j] = V.lerp(start[j], end[j], a);
     });
   }
 
@@ -922,10 +1038,29 @@ export class ApplyMethod extends Animation {
     else if (config.pathArc) this.pathFunc = pathAlongArc(config.pathArc);
   }
 
+  /** Only there when a part comes in or goes, so that other cache keys stay as they are. */
+  private declare _changes?: true;
+
+  private _make(): any {
+    const target: any = targetFrom(this.mobject);
+    const fn = typeof this.method === "string" ? target[this.method] : this.method;
+    fn.apply(target, this.args);
+    return target;
+  }
+
+  /** @internal */
+  _becomes(): Becomes {
+    const target = this._make();
+    made.set(this, target);
+    return { target, change: (away) => { this._changes = true; fading.set(this, away); } };
+  }
+  /** @internal */
+  _takeFaded(): Faded[] { return fadedParts(this); }
+
   setup(): void {
-    this.targetCopy = this.mobject.copy();
-    const fn = typeof this.method === "string" ? this.targetCopy[this.method] : this.method;
-    fn.apply(this.targetCopy, this.args);
+    this.targetCopy = made.get(this) ?? this._make();
+    made.delete(this);
+    fadeAway(this, this.targetCopy, this.targetCopy);
     if (this.mobject.alignPointsWith) {
       this.startState._alignBoth(this.targetCopy);
       this.mobject.points = this.startState.points.map((p: number[]) => [...p]);
@@ -934,8 +1069,13 @@ export class ApplyMethod extends Animation {
   }
 
   interpolateMobject(alpha: number): void {
-    this.mobject.interpolate(this.startState, this.targetCopy, alpha);
-    if (this.pathFunc) movePoints(this.mobject, this.startState, this.targetCopy, this.pathFunc, alpha);
+    blendFamily(this, this.startState, this.targetCopy, alpha);
+    if (this._changes) blendRest(this.mobject, this.startState, this.targetCopy, (m) => alphaOf(this, m, alpha));
+    if (this.pathFunc) movePoints(this, this.startState, this.targetCopy, this.pathFunc, alpha);
+  }
+
+  usesSubmobjectStagger(): boolean {
+    return true;
   }
 }
 

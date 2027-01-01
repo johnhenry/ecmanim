@@ -18,6 +18,7 @@
 // here, so those are `unavailable` and the result is provisional).
 
 import { Text, RasterText, estimateTextSize } from "../mobject/text/Text.ts";
+import { DecimalNumber } from "../mobject/value_tracker.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { getDefaultFont } from "../mobject/vectorized_text.ts";
 import { getTextShapingBackend, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../mobject/text_shaping.ts";
@@ -160,7 +161,7 @@ export function getFontReadiness(font: any = getDefaultFont()): FontReadiness {
 }
 
 function textOf(m: any): m is Text | RasterText {
-  return m instanceof Text || m instanceof RasterText;
+  return m instanceof Text || m instanceof RasterText || m instanceof DecimalNumber;
 }
 
 type CompositeKind = "paragraph" | "code" | "math";

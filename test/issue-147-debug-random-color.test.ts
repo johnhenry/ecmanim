@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   indexLabels, familyTree, printFamily, RandomColorGenerator,
-  VGroup, Circle, Square, Dot, Text, Integer, Color, RED, GREEN, BLUE,
+  VGroup, Circle, Square, Dot, Text, RasterInteger, Color, RED, GREEN, BLUE,
 } from "../src/index.ts";
 import { loadVectorFont } from "../src/node.ts";
 
@@ -63,13 +63,13 @@ test("indexLabels: the glyphs of a Text are labelled one by one", async () => {
   assert.ok(Math.abs(two.getHeight() - 0.15) < 1e-9);
 });
 
-test("indexLabels: raster: true builds Integer labels with the same count, size and centres", () => {
+test("indexLabels: raster: true builds RasterInteger labels with the same count, size and centres", () => {
   const group = mkGroup();
   const labels = indexLabels(group, { raster: true });
   assert.equal(labels.submobjects.length, 3);
   labels.submobjects.forEach((label, i) => {
-    assert.ok(label instanceof Integer);
-    assert.equal((label as unknown as Integer).value, i);
+    assert.ok(label instanceof RasterInteger);
+    assert.equal((label as unknown as RasterInteger).value, i);
     assert.ok(near(label.getCenter(), group.submobjects[i].getCenter()));
     assert.ok(Math.abs(label.getHeight() - 0.15) < 1e-9);
   });

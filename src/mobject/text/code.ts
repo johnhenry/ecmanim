@@ -740,24 +740,11 @@ export class Code extends VGroup {
    * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
    * in the scene, and the last one is there at the end.
    *
-   * FadeOut-vs-nested-token bug (found via extracted golden-parity frames,
-   * showcase-parity/01-hackreels -- was mistaken at first glance for a pure
-   * positioning issue, since it also happened to coincide with a real
-   * positioning bug fixed above): `FadeOut.finish()` (Animation.ts)
-   * deliberately RESTORES a faded mobject's original opacity once its
-   * animation completes, on the documented assumption that "the mobject has
-   * left the scene, so this is invisible" -- true for a top-level
-   * `scene.play(new FadeOut(mob))`, where `Scene.remove()` actually strips
-   * `mob` from the scene. It's FALSE here: `buildMatchingFromKeyed()` (used
-   * by `TransformMatchingAuto` above) `FadeOut`s individual TOKENS nested
-   * inside `this.codeTokens`, but only the whole `Code` (`this`) is ever a
-   * top-level scene member -- `Scene.remove(token)` on a non-top-level
-   * mobject is a no-op. So right as the diff's animation completes,
-   * `finish()` silently un-fades every unmatched token back to full
-   * opacity, and it STAYS that way (not just during the crossfade) for as
-   * long as `this` remains in the scene -- old and new content stay
-   * permanently double-exposed. Undone below by re-zeroing those specific
-   * tokens' opacity after the group's own `finish()` runs.
+   * The tokens of `this` that fade out are parts of it. `FadeOut` gives a mobject
+   * its opacity back at its end, as it leaves the scene then. These do not leave:
+   * what a swap fades piece by piece stays in the source, which is there as a
+   * whole (`looseIn()` in hand_over.ts). So they are hidden again below, else the
+   * old tokens would show through the new ones for as long as `this` is there.
    */
   diffTo(other: Code, config: AutoMatchingConfig = {}): AnimationGroup {
     // Anchor `other` to `this`'s top-left corner before matching -- same
@@ -787,10 +774,7 @@ export class Code extends VGroup {
     const bg = new Transform(this.background, other.background);
     const group = new AnimationGroup([...tokenAnims, bg]);
 
-    // See the FadeOut-vs-nested-token bug in this method's doc comment
-    // above: force the unmatched-source tokens back to invisible once the
-    // group is done, undoing FadeOut.finish()'s scene-level "it was removed"
-    // assumption, which doesn't hold for these nested tokens.
+    // The old tokens that fade out stay hidden after the group, see above.
     const fadeOutTokens = tokenAnims.filter((a: any) => a instanceof FadeOut).map((a: any) => a.mobject);
     const baseFinish = group.finish.bind(group), baseRemove = group.getMobjectsToRemove.bind(group), baseRewind = group._rewind.bind(group);
     let loose: Mobject[] = []; // the new tokens of `other`, which come in one by one and leave at the end

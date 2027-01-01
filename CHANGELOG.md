@@ -29,6 +29,116 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.30.0 — 2027-01-01
+
+### Changed (breaking)
+
+- Needs Node 26 or newer.
+
+## 0.29.1 — 2027-01-01
+
+### Fixed
+
+- A part that fades out because the target of its shape does not draw it, as after `Restore` of a state without it, is out of the shape then and can come in again with `FadeIn` or `add()` (#554). Before, it stayed in the shape and was transparent. After a plain `VGroup` has turned into a target with one member out, moving the group brings that member back with its full opacity, as after `FadeOut` of a member.
+- A part that `become()` gave a shape does not fade out in the next `Transform` into a copy, and a part that is out of one shape and drawn in another stays when the other one moves (#553).
+- A shape that lost a part and is used in one scene after another does not keep the other mobjects of those scenes in memory (#554).
+- Windows: when a render ends early, no unfinished file comes after it. An `ffmpeg` that is only a launcher, as Chocolatey installs it, is ended together with the program it started (#549).
+- MCP server: error messages leave out the folders before they are shortened, and say so when one very long line was left out. Cleaning up looks at the output folder before each file (#547).
+
+## 0.29.0 — 2027-01-01
+
+**This release takes over the defaults of Manim CE. Many scenes look different, and some take another time.** Each line of the tables says what
+it was, what it is now, and how to get the old picture back.
+
+### Changed (breaking)
+
+**What moves things, or changes when they happen**
+
+| | Before | Now | Way back |
+|---|---|---|---|
+| `Axes` (#138) | centered with labels, ticks and tips | the middle of the two ranges is at the center | `shift()`; what is placed with `c2p()` moves along |
+| Numbers of a `NumberLine` and of axes (#138) | at a fixed place below; those of a y-axis on the axis | 0.25 from the line, those of a y-axis on its left, those of a `NumberPlane` 0.1 away, down to the right | `lineToNumberBuff` and `labelDirection`, on the line or in `yAxisConfig`; not exactly the old places |
+| `NumberLine` without a range (#128) | -5 to 5 | -7 to 7 | `xRange: [-5, 5, 1]` |
+| `PolarPlane` (#140) | radius of 3 on a width of 6; 20 lines for radians, 12 for degrees | radius of 4; 20 lines for radians, 36 for degrees | `{ size: 6, radiusMax: 3 }`, for degrees also `azimuthStep: 12` |
+| `arrangeInGrid()` (#134) | equal cells; too few cells were ignored | each column and row has the size of its own members; too few cells are an error | `uniformCells: true` |
+| `DecimalNumber`, `Integer` (#155) | canvas text | outlines of the same size, in the font of `Text`. Their boxes are those of the digits, so a neighbour moves a little, and a `DecimalMatrix` or `DecimalTable` is smaller | `RasterDecimalNumber`, `RasterInteger` |
+| `DoubleArrow` (#127) | from end to end | a `buff` of 0.25 | `buff: 0` |
+| `Brace` and the like (#151) | a stroked line, 0.32 deep | filled, 0.27 deep | `glyph: "stroke"`, on `BraceLabel` in `braceConfig` |
+| `Create`, `Uncreate` of a group (#320) | the rate function goes over the whole time | each member has its share of the time and is eased by itself | none; start and end look as before |
+| `Uncreate` of a group (#320) | the last member goes first | the first one | reverse the group |
+| `lagRatio` on `.animate`, `Transform`, the fades, `Rotate`, `Indicate`, `Homotopy`, `ShowPassingFlash` (#144) | no effect | staggers the members | leave it out |
+| `AddTextLetterByLetter`, `RemoveTextLetterByLetter` (#324) | eased; a letter shows at the end of its share | linear; at the start of its share | `rateFunc: smooth, intFunc: Math.floor` |
+| `Broadcast` (#424) | eased as a whole; a mobject without a fill got one | rings eased one by one, without a fill | none |
+| `Wiggle`, `ApplyWave`, `FocusOn` (#143) | 1 second; `ApplyWave` a sine | 2 seconds; one ripple | `runTime: 1`; `wavelength: 1` |
+| `play()`, `wait()` (#183) | each rounds its own number of frames | they end on the frame grid of the scene clock, so sound and picture stay together | `frameRounding: "segment"` |
+| `play()` of something that is not in the scene (#508) | not drawn | added, and it stays unless the animation removes it | none; do not animate it, or give it an opacity of 0 |
+| `scene.remove()`, also at the end of a fade or a `ReplacementTransform` (#527) | took out only what was added by itself. Members of a group, and what a new group was put around, came back at full strength after a fade | takes out the members of a group too, and a part out of its group; the rest stays in its place. More below | none; remove or fade only what is to go |
+| `scale()`, `setWidth()` and the like of a group with a `DotCloud` (#484) | only the centers moved | the radii are scaled too | `scale(factor, { scaleRadii: false })`; none for `setWidth()` |
+| `Cone`, `Cylinder` of which only a part is built (#269) | caps at full height | caps at the ends of the part, which sits where it is on the whole | none |
+
+**What looks different**
+
+| | Before | Now | Way back |
+|---|---|---|---|
+| `NumberPlane` (#128) | grid lines 1 wide, ticks on the axes | 2 wide, no ticks | `backgroundLineStyle: { strokeWidth: 1 }, axisConfig: { includeTicks: true }` |
+| `DashedLine` (#132) | 15 dashes | dashes of 0.05, so more on a longer line | `numDashes: 15` |
+| `Arrow`, `DoubleArrow`, tips of axes (#127) | the shaft goes to the point of the tip | it stops at the base of the tip | none |
+| `Arrow` with `pathArc` (#133) | straight with the default `buff` | curved, and the tips point along the curve, also those of `DoubleArrow` | leave `pathArc` out; none for the tips |
+| `Line`, `Arrow` with `pathArc` after `putStartAndEndOn()` (#133) | straight | keeps its curve | `setPointsByEnds(start, end)` |
+| `Star` without `innerRadius` (#267) | almost a polygon | as sharp as in CE | `innerRadius`: 0.8507 of the outer radius for 5 points, 0.8660 for 6, 0.924 for 7 |
+| `Union`, `Intersection`, `Difference`, `Exclusion` (#150) | polygons | smooth curves | `{ curves: false }` |
+| Rounded corners, boxes of diagrams too (#149) | a bevel | arcs | none |
+| Negative numbers, on axes and of `DecimalNumber` (#138, #155) | a hyphen | a real minus, which is wider; on axes the digits are under the tick | `labelConstructor`; `RasterDecimalNumber` |
+| `plot()` (#139) | straight pieces, or a curve made of them | a `ParametricFunction`, smooth through its samples; a corner or a jump swings past | `useSmoothing: false`, or `discontinuities: [x]` |
+| `plot()`, `plotImplicitCurve()` (#139) | `strokeWidth`, `fillOpacity` and so on had no effect | they are used | leave them out |
+| `getRiemannRectangles()` (#139) | one blue, `dx` of 1 | `dx: 0.1`, blue to green, black borders, areas below the axis in the inverted color | `{ dx: 1, color: "#58C4DD", blend: true, showSignedArea: false, widthScaleFactor: 1 }`; with an array of colors also `gradient: false`; for a graph on a part of the axis also `xRange` |
+| `getSecantSlopeGroup()` (#139) | a fixed `dx` | a tenth of the axis, and the length, the colors and the size of the labels of CE | `dx`, the length and the colors; one alone does not do it |
+| `Variable` with a string (#136) | label and "=" are plain text | TeX, as large as the digits. Several words lose their spaces, `_ % #` have their meaning in TeX | `new Variable(1, new Text("x"))` |
+| `Flash` (#143) | white, further out | yellow, closer, thinner, a flash along each ray | `{ color: "#FFFFFF", flashRadius: 0.3, lineStrokeWidth: 4, timeWidth: null }` |
+| `Circumscribe` (#143) | drawn, then faded | a flash runs around | `fadeOut: true` |
+| `BackgroundRectangle` (#157) | black | the color of `config.background` | `color: BLACK` |
+| `setColorByGradient()` of a group (#134) | drew nothing | the members in sequence | none needed |
+| Colors of the WebGL renderer (#360) | lighter than those of the Canvas renderer | the same | `threeRenderer.renderer.outputColorSpace = THREE.SRGBColorSpace`; it does not restore the strength of the two default lights, which was 1.0 and 0.35 |
+| WebGL scenes with light mobjects of their own (#360) | | darker | give the lights more intensity |
+
+**What matters to some code**
+
+- `Sphere` and `Cylinder` have the u and v of CE (#156). Swap `uRange` with `vRange` and the two numbers of `resolution`; on a sphere, an old polar range `[a, b]` becomes `vRange: [Math.PI - b, Math.PI - a]`. On a sphere with an even number of rows the two checkerboard colors change places. `Line3D` with a `[u, v]` resolution follows `Cylinder`.
+- `DecimalNumber` and `Integer` are no `RasterText` any more. `weight`, `slant` and the names of system fonts have no effect; register the font file, or use the raster classes. They cost more per frame, which matters from some hundred changing numbers on. `indexLabels({ raster: true })` builds `RasterInteger`. Without a vector font they still are canvas text (#155).
+- `Variable` with a string needs `await initMathTex()` first in the browser and in a script without a scene (#136).
+- `plotImplicitCurve()` returns one path, not a group of lines; there is no way back (#139).
+- The last of the `points` of an arrow is the base of its tip; `getStart()` and `getEnd()` give the ends with the tips (#127).
+- `getSubAlpha()` takes the time before easing and returns the eased value. An animation class of your own that calls it must not ease the time itself (#144).
+- When a part is taken out of a group, the other members take the place of the group in `scene.mobjects`. The group object keeps all its members, but its updaters do not run any more, and what you add to it is not drawn, until you add the group again (#527).
+- Three things of `scene.remove()` are not as in CE (#527). A shape with an outline of its own stays when something that was added to it is removed; CE takes the shape out too. The part stays in its `submobjects`, moves with it, and is drawn again when it is added itself, or when the shape comes in again after it was gone. Moving, grouping or adding a shape that is there does not bring it back (#541). A shape that turns into another one turns into what that one draws (#548): a label that is out fades in when the target of `Transform`, `MoveToTarget` or `ReplacementTransform` has one there, and a label that is out of the target fades out. With `.animate.shift()`, `generateTarget()` or a copy of the shape made while it is out, it stays out. `restore()` and `Restore` go back to what the shape showed at `saveState()` (#552): a label that was there comes back, and one that was out then goes, also when it has come in since. `scene.replace(label, other)` is an error when the label was taken out of the scene, as for anything that is not there; 0.28.0 replaced it. A group that is added again is whole and in its old place. `scene.remove(new VGroup(a, b))` takes out `a` and `b` when they are in the scene on their own; CE leaves them.
+- If you draw a scene yourself, give the renderer `scene.mobjects` itself, not a copy: the list knows which parts of a shape are out (#527).
+
+### Added
+
+- `Unwrite`: `reverse: false` lets the first glyph go first (#144).
+- `addTip()`, `addBothTips()`, `hasTip()`, `getTip()`, `getTips()`, `popTips()` and `resetEndpointsBasedOnTip()` on every `Line` and `Arc`, through the class `TipableVMobject` (#133).
+- `-c` takes a `manim.cfg` of Manim CE, and the config has `output_file` and `background_opacity` (#146).
+- `ecmanim render` of a file with several scenes asks in a terminal which ones to render; elsewhere a note says which one it is (#146).
+- A seed for the random numbers of a scene: `new Scene({ seed })`, `--seed`, the config key `seed`. `randomColor()`, `randomBrightColor()`, `shuffle()`, `RandomColorGenerator` and the new `random()` follow it, also with `--workers`. `Math.random()` does not (#146).
+- `verbosity`, `progress_bar`, `log_to_file` and `log_dir` in the config and as options of `ecmanim render`: levels for the messages, a bar in the terminal, and a log file with one JSON object a line. The defaults print what was printed before (#146).
+
+### Changed
+
+- `--name=value` works for every flag of `ecmanim`. It was ignored, so a script with `--format=gif`, `--write_all=true` or `--fps=-5` now does something else: the first two are used, the last is an error (#146).
+- `-t` and `transparent: true` give a fully clear background also when the config has a `background_opacity`, as in Manim CE (#146).
+- `ecmanim render` says so when `-o` is not used because several scenes are rendered (#146).
+
+### Fixed
+
+- `ecmanim` and `ecmanim-py2ts` start on Windows, and from a folder with a space or another special character in its name; text as outlines finds a font on Windows (#517).
+- A render whose cached segments are removed by another process while it runs ends with an error that names the missing segment. It used to give a shorter video without a word (#483).
+- `loadVideo()` could leave out the last frame of a file that does not say how long it is (#521).
+- After a yoyo `Repeat` over a `Succession` with a `ReplacementTransform`, the source is still there. It showed until the last frame of the way back and was gone then (#536).
+- `ecmanim inspect --json`, `plan` and `cfg` give clean JSON when the scene prints something with `console.log()`; that goes to stderr now (#146).
+- A video whose first `play()` or `wait()` has one or two frames says its right length. It was two frames too short, with a wrong frame rate; all frames were there (#500).
+- Windows: a render that fails reports the error of the scene, not that its unfinished file is still locked (#528).
+- MCP server: a run ends with everything it started on Windows too, at the time limit and when the client goes away. Links and junctions in place of the output file or folder are refused on every system, and messages do not show local paths in file URLs (#544).
+
 ## 0.28.0 — 2026-12-31
 
 **Two things look different in existing scenes, see "Changed (breaking)":** `-t` really makes the background transparent now,

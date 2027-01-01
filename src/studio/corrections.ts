@@ -23,6 +23,7 @@ import { preserveMobjectIds } from "../mobject/Mobject.ts";
 import { VGroup } from "../mobject/VMobject.ts";
 import { Arrow } from "../mobject/geometry.ts";
 import { Text } from "../mobject/text/Text.ts";
+import { DecimalNumber } from "../mobject/value_tracker.ts";
 import {
   applyPlacement, categoryOf, inspectFrame, measureAnchors, mobjectId, planPlacement, rectCenter, textMeasurementKey,
 } from "../measure/index.ts";
@@ -198,7 +199,7 @@ const samePoints = (a: ReadonlyArray<ReadonlyArray<number>> | undefined, b: Read
   for (let i = 0; i < x.length; i++) for (let k = 0; k < 3; k++) if ((x[i][k] || 0) !== (y[i][k] || 0)) return false;
   return true;
 };
-const isText = (m: any): boolean => !!m && (m._isText === true || m instanceof Text);
+const isText = (m: any): boolean => !!m && (m._isText === true || m instanceof Text || m instanceof DecimalNumber);
 
 const RESERVED = new Set("break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await async implements interface package private protected public arguments eval undefined NaN Infinity".split(" "));
 

@@ -183,8 +183,8 @@ function applyStyleConfig(target: VMobject, style: Record<string, any> | null): 
 export interface BooleanOpConfig {
   /**
    * Keep curves as curves: the outline is made of exact pieces of the inputs'
-   * own curves, as in Manim CE, instead of a polygon with 6 sides per curve.
-   * Default false.
+   * own curves, as in Manim CE. With false it is a polygon with 6 sides per
+   * curve. Default true.
    */
   curves?: boolean;
   color?: any;
@@ -203,7 +203,7 @@ export class Union extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for a Union.");
     }
-    this._build("union", vmobjects, style?.curves === true);
+    this._build("union", vmobjects, style?.curves !== false);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }
@@ -217,7 +217,7 @@ export class Intersection extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for an Intersection.");
     }
-    this._build("intersection", vmobjects, style?.curves === true);
+    this._build("intersection", vmobjects, style?.curves !== false);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }
@@ -231,7 +231,7 @@ export class Difference extends _BooleanOps {
     if (clips.length < 1) {
       throw new Error("At least 2 mobjects are needed for a Difference.");
     }
-    this._build("difference", [subject, ...clips], style?.curves === true);
+    this._build("difference", [subject, ...clips], style?.curves !== false);
     copyStyle(this, subject);
     applyStyleConfig(this, style);
   }
@@ -245,7 +245,7 @@ export class Exclusion extends _BooleanOps {
     if (vmobjects.length < 2) {
       throw new Error("At least 2 mobjects are needed for an Exclusion.");
     }
-    this._build("xor", vmobjects, style?.curves === true);
+    this._build("xor", vmobjects, style?.curves !== false);
     copyStyle(this, vmobjects[0]);
     applyStyleConfig(this, style);
   }

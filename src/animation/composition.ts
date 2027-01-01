@@ -6,6 +6,7 @@ import { Animation, Transform } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { running, smooth, linear } from "./rate_functions.ts";
 import { retargetInTurn, retargetKeys, setRetargetAfterHold } from "./retarget.ts";
+import { targetFrom } from "../core/drawn_parts.ts";
 import { Turn, activeSwap, noteChains, sourcesOf, targetsOf, touches } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 
@@ -150,7 +151,7 @@ export class AnimationGroup extends Animation {
       if (stage[i] === "waiting" || waits[i] === null) continue;
       const early = waits[i] && t < start - EPS;
       if (!early && !(stage[i] === "over" && t < end - EPS)) continue;
-      turns[i]!.undo(stage[i] === "over");
+      turns[i]!.undo();
       stage[i] = "waiting";
     }
     this.scaledTimings.forEach(({ anim, start, end }, i) => {
@@ -173,8 +174,7 @@ export class AnimationGroup extends Animation {
     anim._enterScene?.(scene, true); // what it finds now, not when the group began
     if (this._oneByOne) retargetInTurn(anim);
     const turn = turns[i] = new Turn(anim, scene);
-    anim.begin();
-    turn.enter();
+    turn.begin();
     stage[i] = "running";
   }
 
@@ -184,7 +184,7 @@ export class AnimationGroup extends Animation {
     for (let i = this.timings.length - 1; i >= 0; i--) {
       if (all?.stage[i] === "waiting") continue;
       const turn = all?.turns[i];
-      if (turn) turn.undo(all!.stage[i] === "over");
+      if (turn) turn.undo();
       else this.timings[i].anim.interpolate(0);
     }
     this.finished = false;
@@ -300,7 +300,7 @@ export function animateOf<M extends { animate: any }>(mob: M, options?: AnimateO
 }
 
 export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any {
-  let target = mob.copy();
+  let target = targetFrom<any>(mob);
   let cannotPassArgs = false;
   // Every edit applied to the target, so _retarget() can redo them on a
   // fresh copy (used by an anchored play(), which holds before it starts).
@@ -325,7 +325,7 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
     // recorded edits (a play() anchored with at/offset calls this after its
     // hold, so the target reflects updaters that ran meanwhile).
     _retarget() {
-      target = mob.copy();
+      target = targetFrom<any>(mob);
       state._target = target;
       for (const edit of edits) edit(target);
     },

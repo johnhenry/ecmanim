@@ -162,12 +162,15 @@ export function isStillDir(dir: string): boolean {
   }
 }
 
-/** Delete files, and folders with what is in them. A file that is still in use, as Windows has it, is tried again for `ms`; what stays is left. Never throws. */
-export async function removeQuietly(paths: string[], ms = 3000): Promise<void> {
+/** Delete files, and folders with what is in them. A file that is still in use, as Windows has it, is tried again for `ms`; what stays is left. `may` is asked before each file. Never throws. */
+export async function removeQuietly(paths: string[], ms = 3000, may: () => boolean = () => true): Promise<void> {
   const end = Date.now() + ms;
   for (let left = paths; ;) {
     const failed: string[] = [];
-    for (const p of left) await rm(p, { force: true, recursive: true }).catch(() => { failed.push(p); });
+    for (const p of left) {
+      if (!may()) return;
+      await rm(p, { force: true, recursive: true }).catch(() => { failed.push(p); });
+    }
     if (!failed.length || Date.now() >= end) return;
     left = failed;
     await new Promise((r) => setTimeout(r, 100));

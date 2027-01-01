@@ -3,6 +3,7 @@
 // CPU CanvasRenderer rasterizes these; the WebGL ThreeRenderer uploads them.
 // Positions are world [x,y,z]; the camera projection happens downstream.
 
+import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { bezier } from "../core/math/bezier.ts";
 
 interface VertexBuffer {
@@ -53,6 +54,10 @@ const avg = (pts: number[][]): number[] => {
 // `skip`: mobjects whose own geometry the caller draws some other way (their
 // submobjects are still visited). Omitted, every mobject is collected.
 export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
+  return drawing(mobjects, () => buffersOf(mobjects, skip));
+}
+
+function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
   const opaque: VertexBuffer = { positions: [], colors: [] };
   const tBuckets = new Map<number, TransparentBuffer>(); // alpha(rounded) -> {alpha, positions, colors}
   const lines: VertexBuffer = { positions: [], colors: [] };
@@ -131,7 +136,7 @@ export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean })
         }
       }
     }
-    for (const s of m.submobjects) walk(s);
+    for (const s of partsDrawn(m)) walk(s);
   };
 
   for (const m of mobjects) walk(m);

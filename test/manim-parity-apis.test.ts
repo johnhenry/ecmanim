@@ -100,7 +100,7 @@ test("NumberLine numbersToInclude + numbersWithElongatedTicks", () => {
     numbersToInclude: [-8, -4, 4, 8],
     numbersWithElongatedTicks: [-8, 8],
   });
-  assert.deepEqual(nl.numbers.submobjects.map((t: any) => t.text), ["-8", "-4", "4", "8"]);
+  assert.deepEqual(nl.numbers.submobjects.map((t: any) => t.text), ["−8", "−4", "4", "8"]);
   const tall = nl.ticks.submobjects.filter((t: any) => t.getHeight() > nl.tickSize * 3);
   assert.equal(tall.length, 2, "two elongated ticks");
 });

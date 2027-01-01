@@ -379,6 +379,10 @@ export interface SphereConfig extends SurfaceConfig {
   center?: number[];
 }
 
+/**
+ * A sphere. As in Manim CE, u is the angle around the z axis (0 to 2 pi) and v
+ * the angle from the bottom (0) to the top (pi).
+ */
 export class Sphere extends Surface {
   radius: number;
   private _middle: number[] | null;
@@ -386,14 +390,14 @@ export class Sphere extends Surface {
   constructor(config: SphereConfig = {}) {
     const r = config.radius ?? 1;
     const func: SurfaceFunc = (u, v) => [
-      r * Math.sin(u) * Math.cos(v),
+      r * Math.cos(u) * Math.sin(v),
       r * Math.sin(u) * Math.sin(v),
-      r * Math.cos(u),
+      -r * Math.cos(v),
     ];
     super(func, {
-      uRange: [0, Math.PI],
-      vRange: [0, 2 * Math.PI],
-      resolution: config.resolution ?? [18, 36],
+      uRange: [0, 2 * Math.PI],
+      vRange: [0, Math.PI],
+      resolution: config.resolution ?? [36, 18],
       fillColor: config.fillColor ?? config.color ?? "#58C4DD",
       ...config,
     });
@@ -440,20 +444,22 @@ function discFace(r: number, z: number, color: ColorLike, segments: number, face
 
 /**
  * The point a cylinder or cone is turned about: the middle of the whole
- * shape, so that a part of it (`vRange`) lands where it sits on the whole.
- * With all of v shown, that is the middle of what was built.
+ * shape, so that a part of it (a range of `along`, the parameter that runs
+ * along the axis) lands where it sits on the whole. With all of it shown, that
+ * is the middle of what was built.
  */
-function fullCenter(surface: Surface, [v0, v1]: [number, number], capped: boolean): number[] {
-  const [a, b] = surface.vRange;
-  if (Math.min(a, b) === v0 && Math.max(a, b) === v1) return surface.getCenter();
-  const { func, uRange: [u0, u1], resolution: [nu] } = surface;
+function fullCenter(surface: Surface, along: "u" | "v", [lo, hi]: [number, number], capped: boolean): number[] {
+  const { func, uRange, vRange, resolution: [nu, nv] } = surface;
+  const [[a, b], [a0, a1], n] = along === "u" ? [uRange, vRange, nv] : [vRange, uRange, nu];
+  if (Math.min(a, b) === lo && Math.max(a, b) === hi) return surface.getCenter();
+  const at = (angle: number, t: number) => (along === "u" ? func(t, angle) : func(angle, t));
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const include = (p: number[]) => {
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
   };
-  for (let i = 0; i <= nu; i++) {
-    for (const v of [v0, v1]) include(func(u0 + (u1 - u0) * (i / nu), v));
-    if (capped) include(func((2 * Math.PI * i) / nu, v1)); // a cap is a whole disc, whatever the range of u
+  for (let i = 0; i <= n; i++) {
+    for (const t of [lo, hi]) include(at(a0 + (a1 - a0) * (i / n), t));
+    if (capped) include(at((2 * Math.PI * i) / n, hi)); // a cap is a whole disc, whatever the range of the angle
   }
   return V.midpoint(min, max);
 }
@@ -463,6 +469,10 @@ export interface CylinderConfig extends SurfaceConfig {
   direction?: number[];
 }
 
+/**
+ * A cylinder. As in Manim CE, u is the height along the axis (-height / 2 to
+ * height / 2) and v the angle around it (0 to 2 pi).
+ */
 export class Cylinder extends Surface {
   radius: number;
   cylHeight!: number;
@@ -470,24 +480,24 @@ export class Cylinder extends Surface {
   axisDirection: number[];
   /** Halfway between the two ends, along the axis before it is turned. */
   private _endsMiddle!: number;
-  /** The range of v of the whole cylinder, from the `height` given. */
-  private _fullV: [number, number];
+  /** The range of u of the whole cylinder, from the `height` given. */
+  private _fullU: [number, number];
 
   constructor(config: CylinderConfig = {}) {
     const r = config.radius ?? 1;
     const h = config.height ?? 2;
-    const func: SurfaceFunc = (u, v) => [r * Math.cos(u), r * Math.sin(u), v];
+    const func: SurfaceFunc = (u, v) => [r * Math.cos(v), r * Math.sin(v), u];
     super(func, {
-      uRange: [0, 2 * Math.PI],
-      vRange: [-h / 2, h / 2],
-      resolution: config.resolution ?? [36, 8],
+      uRange: [-h / 2, h / 2],
+      vRange: [0, 2 * Math.PI],
+      resolution: config.resolution ?? [8, 36],
       fillColor: config.fillColor ?? config.color ?? "#83C167",
       ...config,
       point: undefined, // placed below, together with the caps
     });
     this._placedAt = config.point ? [...config.point] : null;
     this.radius = r;
-    this._fullV = [-h / 2, h / 2];
+    this._fullU = [-h / 2, h / 2];
     this._readEnds();
     this.showEnds = config.showEnds ?? true;
     this.axisDirection = V.OUT;
@@ -497,9 +507,9 @@ export class Cylinder extends Surface {
     this._placeAlong(V.equals(V.normalize(dir), V.OUT) ? null : dir);
   }
 
-  // The caps close the part shown, whichever of the constructor and setVRange() chose it.
+  // The caps close the part shown, whichever of the constructor and setURange() chose it.
   private _readEnds(): void {
-    const [a, b] = this.vRange;
+    const [a, b] = this.uRange;
     this.cylHeight = Math.abs(b - a);
     this._endsMiddle = (a + b) / 2;
   }
@@ -508,7 +518,7 @@ export class Cylinder extends Surface {
     if (this._placedAt) this.moveTo(this._placedAt);
     if (!direction) return this;
     if (this._placedAt) return this.setDirection(direction);
-    return this._turnTo(direction, fullCenter(this, this._fullV, this.showEnds));
+    return this._turnTo(direction, fullCenter(this, "u", this._fullU, this.showEnds));
   }
 
   protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {
@@ -519,10 +529,10 @@ export class Cylinder extends Surface {
   }
 
   // Two disc caps at the top (+h/2) and bottom (-h/2) of the lateral surface,
-  // or at the ends of the `vRange` given.
+  // or at the ends of the `uRange` given.
   addBases(): this {
     const capColor = this.baseFill;
-    const segments = this.resolution[0];
+    const segments = this.resolution[1];
     const faceCfg: VMobjectConfig = { ...this._faceConfig };
     const top = discFace(this.radius, this._endsMiddle + this.cylHeight / 2, capColor, segments, faceCfg);
     const bottom = discFace(this.radius, this._endsMiddle - this.cylHeight / 2, capColor, segments, faceCfg);
@@ -613,7 +623,7 @@ export class Cone extends Surface {
     if (this._placedAt) this.moveTo(this._placedAt);
     if (!direction) return this;
     if (this._placedAt) return this.setDirection(direction);
-    return this._turnTo(direction, fullCenter(this, this._fullV, this.showBase));
+    return this._turnTo(direction, fullCenter(this, "v", this._fullV, this.showBase));
   }
 
   protected _setRanges(ranges: { uRange?: [number, number]; vRange?: [number, number] }): this {

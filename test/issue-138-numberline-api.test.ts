@@ -68,11 +68,11 @@ test("getNumberMobject(s) build the same labels includeNumbers does, without add
 test("addNumbers adds labels, honours xValues and excluding, and replaces earlier ones", () => {
   const nl = new NumberLine({ xRange: [-2, 2, 1] }) as any;
   assert.equal(nl.addNumbers(), nl);
-  assert.deepEqual(nl.numbers.submobjects.map((l: any) => l.text), ["-2", "-1", "0", "1", "2"]);
+  assert.deepEqual(nl.numbers.submobjects.map((l: any) => l.text), ["−2", "−1", "0", "1", "2"]);
   assert.ok(nl.submobjects.includes(nl.numbers));
   const first = nl.numbers;
   nl.addNumbers([-1, 0, 1], { excluding: [0] });
-  assert.deepEqual(nl.numbers.submobjects.map((l: any) => l.text), ["-1", "1"]);
+  assert.deepEqual(nl.numbers.submobjects.map((l: any) => l.text), ["−1", "1"]);
   assert.ok(!nl.submobjects.includes(first), "the earlier labels were replaced");
   assert.deepEqual(nl.numbersToExclude, [], "excluding applies to this call only");
 });

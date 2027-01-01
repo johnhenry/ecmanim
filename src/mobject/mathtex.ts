@@ -732,6 +732,15 @@ function countGlyphs(texString: string, config: MathTexConfig): number {
 /** What the `...ByTex` part selectors accept: a substring, a RegExp, or an array of either. */
 export type TexSelector = string | RegExp | ReadonlyArray<string | RegExp>;
 
+// How high a formula is before it is scaled to `fontSize`, in the units of the TeX
+// font. Beside the formulas, as their fields are part of the cache key.
+const naturalHeights = new WeakMap<object, number>();
+
+/** @internal The height of a formula as TeX set it. Two formulas whose `fontSize` is in this proportion have letters of one size. */
+export function _naturalHeight(formula: MathTex): number {
+  return naturalHeights.get(formula) ?? 0;
+}
+
 export class MathTex extends VGroup {
   tex: string;
   texStrings: string[];
@@ -863,8 +872,9 @@ export class MathTex extends VGroup {
     this.strokeOpacity = config.strokeOpacity ?? (this.strokeWidth ? 1 : 0);
 
     // 5. Scale + position (was previously done inside texToVGroup).
-    const fontSize = config.fontSize ?? 0.7;
-    if (this.getHeight() > 1e-9) this.setHeight(fontSize);
+    const fontSize = config.fontSize ?? 0.7, natural = this.getHeight();
+    naturalHeights.set(this, natural);
+    if (natural > 1e-9) this.setHeight(fontSize);
     this._fontSizeValue = fontSize;
     if (config.point) this.moveTo(config.point);
     else this.center();

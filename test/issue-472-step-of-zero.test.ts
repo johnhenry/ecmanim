@@ -28,12 +28,12 @@ for (const [name, build] of Object.entries(make)) {
   });
 }
 
-test("getRiemannRectangles() refuses such a dx, also the step of an axis without ticks", () => {
+test("getRiemannRectangles() refuses such a dx, and does not take the step of the axis", () => {
   const a = axes(), g = a.plot((x) => x);
   for (const dx of [0, -1, NaN]) assert.throws(() => a.getRiemannRectangles(g, { dx }), new RegExp(`dx must be above 0, got ${dx}\\.`));
   assert.throws(() => a.getRiemannRectangles(g, { xRange: [0, Infinity] }), /xRange must be/);
   const plain = new Axes({ xRange: [0, 4, 0], yRange: [0, 4, 1] });
-  assert.throws(() => plain.getRiemannRectangles(plain.plot((x) => x)), /dx must be above 0, got 0, the step of the x-axis\./);
+  assert.equal(plain.getRiemannRectangles(plain.plot((x) => x + 1), { inputSampleType: "center" }).submobjects.length, 40);
   assert.equal(plain.getRiemannRectangles(plain.plot((x) => x + 1), { dx: 1 }).submobjects.length, 4);
 });
 
