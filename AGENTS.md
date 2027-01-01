@@ -15,7 +15,7 @@ canvas/ffmpeg detail) does not belong in `src/`.
 ## The verification loop (before every push)
 
 1. `npm run type-check` — `tsc --noEmit`.
-2. `npm test` — `node --test 'test/**/*.test.ts'`, the full suite. Includes
+2. `npm test` — `node --test "test/**/*.test.ts"`, the full suite. Includes
    `test/golden/` (6 synthetic golden-frame checks, tight tolerance) —
    these must show **0 skipped**, not just 0 failed.
 3. `npm run test:golden-parity` — the looser, font-aware golden-frame suite

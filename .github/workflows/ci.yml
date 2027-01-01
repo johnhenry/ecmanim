@@ -216,8 +216,7 @@ jobs:
       - run: npm test
 
   windows:
-    # Every test file but those of test/not-on-windows.json, which do not pass
-    # there yet, each with its reason. That list only gets shorter (#177).
+    # As the macos job, on Windows: backslashes in paths, other fonts, no POSIX tools.
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 45
@@ -225,6 +224,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # a test looks for a commit in the history
 
       - uses: actions/setup-node@v4
         with:
@@ -232,9 +233,16 @@ jobs:
 
       - run: choco install ffmpeg --no-progress -y
 
+      - name: DejaVu Sans, for the pictures of the ASS tests
+        run: |
+          curl.exe -sSfL -o "$env:RUNNER_TEMP/dejavu.zip" https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.zip
+          if ((Get-FileHash "$env:RUNNER_TEMP/dejavu.zip").Hash -ne "7576310b219e04159d35ff61dd4a4ec4cdba4f35c00e002a136f00e96a908b0a") { throw "not the file that was expected" }
+          Expand-Archive "$env:RUNNER_TEMP/dejavu.zip" "$env:RUNNER_TEMP/dejavu"
+          "ECMANIM_PINNED_FONT=$env:RUNNER_TEMP\dejavu\dejavu-fonts-ttf-2.37\ttf\DejaVuSans.ttf" >> $env:GITHUB_ENV
+
       - run: npm ci
 
-      - run: node test/_windows.mjs
+      - run: npm test
 
   workflow-lint:
     uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
