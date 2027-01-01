@@ -1,1 +1,1 @@
-node --no-warnings prof.mjs
+node --no-warnings prof.mjs; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- src; node --no-warnings prof.mjs; git checkout -q HEAD -- src; npm test > dbg-all.txt 2>&1; grep -A100000 'failing tests' dbg-all.txt | grep -vE '^ +at .*node:' | head -80; grep -E '^. (tests|pass|fail)' dbg-all.txt

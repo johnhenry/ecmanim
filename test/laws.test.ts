@@ -16,6 +16,9 @@ import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { createRgbaFrameHandler } from "../src/renderer/raw_frames.ts";
 import { Circle, Square } from "../src/mobject/geometry.ts";
 import { VGroup, VMobject } from "../src/mobject/VMobject.ts";
+import { Text } from "../src/mobject/text/Text.ts";
+import { clearTextMemo } from "../src/mobject/text_shaping.ts";
+import { loadVectorFont } from "../src/node.ts";
 import { work, startWorkCount, stopWorkCount, countWork } from "../src/core/work.ts";
 import type { WorkCounters } from "../src/core/work.ts";
 
@@ -58,7 +61,7 @@ test("work counting is off unless a test turns it on, and is off again afterward
   assert.equal(work, null);
   const live = startWorkCount();
   assert.equal(work, live);
-  assert.deepEqual(live, { mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 });
+  assert.deepEqual(live, { mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, outlinesRead: 0, framesRasterized: 0 });
   new Square().shift([1, 0, 0]);
   assert.ok(live.pointsComputed > 0, "a transform counts its points");
   const final = stopWorkCount();
@@ -274,4 +277,15 @@ test("the growth check itself fails on quadratic work", () => {
   assertGrowth("quadratic, declared as p = 2", quadratic, ["mobjectUpdates"], 2);
   const flat = SIZES.map(() => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 }));
   assert.throws(() => assertGrowth("uncounted", flat, ["mobjectUpdates"]), /is counted at size 8/);
+});
+
+test("sharing law: the outlines of a text are read once, however often it is there", async () => {
+  await loadVectorFont();
+  clearTextMemo();
+  const make = (n: number): Promise<WorkCounters> => countWork(() => { for (let i = 0; i < n; i++) new Text("shared words", { color: i % 2 ? "#ff0000" : "#00ff00", fontSize: 0.4 + i / 100 }); });
+  const once = await make(1);
+  assert.equal(once.outlinesRead, "shared words".length);
+  assert.equal((await make(50)).outlinesRead, 0);
+  const text = new Text("other words"), copies = await countWork(() => { for (let i = 0; i < 50; i++) text.copy(); });
+  assert.equal(copies.outlinesRead, 0);
 });
