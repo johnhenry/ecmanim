@@ -688,24 +688,25 @@ export function addAnimated(scene: any, anims: any[]): void {
   const frame = scene.camera?.frame;
   // What is drawn now, also when it leaves its place for something that holds it.
   const rest = restOf(scene), before = new Set<Mobject>();
-  const add = (m: Mobject): void => {
+  /** `whole`: the group that it is a member of had a part that was out, and has been made whole. */
+  const add = (m: Mobject, whole = false): void => {
     // A group that is there can have a part that is out.
     if ((there.has(m) && isMoreThanItsMembers(m)) || m === frame || (m as any)._holdsOnlyAValue) return;
-    if (there.has(m)) { if (makeWhole(scene, m)) onlyIn(scene, m); return; }
+    if (there.has(m)) { if (makeWhole(scene, m) || whole) onlyIn(scene, m); return; }
     const any = hasOut(rest, m);
     if (any) for (const part of shown(scene)) before.add(part);
     if (comeBack(scene, m, before)) { for (const part of shownFamily(scene, m)) there.add(part); return; }
     // One of its members can have left its place to go with it.
     const now = any ? shown(scene) : there;
     for (const part of familyOf(m)) if (!now.has(part) && !brought.has(part)) there.delete(part);
-    if (familyOf(m).some((part) => there.has(part)) && !m.points.length) { m.submobjects.forEach(add); return; }
+    if (familyOf(m).some((part) => there.has(part)) && !m.points.length) { for (const part of m.submobjects) add(part, whole || any); return; }
     // A shape with members of its own cannot come in without them: they leave their places in the scene, as in CE.
     offTop(scene, shownFamily(scene, m).filter((part) => part !== m));
     comeIn(scene, m, before);
     scene._restackForeground();
     for (const part of shownFamily(scene, m)) there.add(part);
   };
-  moved.forEach(add);
+  for (const m of moved) add(m);
 }
 
 /** What a scene does after `begin()` of an animation that it plays. */
