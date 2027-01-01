@@ -76,7 +76,7 @@ test("getTopLevelMobjects leaves out mobjects nested in another scene mobject", 
   const scene = new Scene();
   const x = new Dot(), y = new Dot(), z = new Circle();
   const group = new VGroup(x, y);
-  scene.add(group, x, z);
+  scene.mobjects = [group, x, z]; // not with add(), which takes `x` out of the group (#540)
   assert.deepEqual(scene.getTopLevelMobjects(), [group, z]);
 });
 
@@ -84,7 +84,7 @@ test("getMobjectFamilyMembers flattens families once each, in draw order", () =>
   const scene = new Scene();
   const x = new Dot(), y = new Dot(), z = new Circle();
   const group = new VGroup(x, y);
-  scene.add(group, x, z);
+  scene.mobjects = [group, x, z]; // not with add(), which takes `x` out of the group (#540)
   const fam = scene.getMobjectFamilyMembers();
   for (const m of [group, x, y, z]) assert.equal(fam.filter((f) => f === m).length, 1);
   assert.equal(fam[0], group);
