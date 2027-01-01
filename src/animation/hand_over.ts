@@ -319,7 +319,8 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   if (!drawsSome(scene, next) || familyOf(next).includes(old)) return !!swap(old, next, scene.mobjects);
   // It is drawn somewhere else, and goes from there: 7 of the rule. Something keeps the place for it, as its group can be taken apart.
   const place: any = { submobjects: [], getFamily: () => [place] }, list = swap(old, place, scene.mobjects);
-  withdraw(scene, [next]);
+  const own = new Set(shownFamily(scene, next));
+  withdraw(scene, [next], new Set([...shown(scene)].filter((m) => !own.has(m))));
   swap(place, next, scene.mobjects);
   const i = list?.indexOf(place) ?? -1;
   if (i >= 0) list![i] = next;
