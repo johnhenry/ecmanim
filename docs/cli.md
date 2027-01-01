@@ -108,7 +108,9 @@ A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 `--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
 A number, size or range that cannot be used, such as `--fps 0`, `-r 1920` or `-n a,b`, ends the command with exit code 1 before the scene is loaded. So does an option
 that the command does not have, such as `--ouput`, and one that misses its value. This holds for
-every command (`inspect` and `mcp` exit with 2).
+every command (`inspect` and `mcp` exit with 2). An empty value, such as `--scene ""` from a shell
+variable that is not set, is a missing one. Options that a scene reads itself from `process.argv` go after
+`--`: `ecmanim render scene.ts Intro -- --myopt`.
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
@@ -314,13 +316,14 @@ ecmanim jobs   [--coordinator <url>] [--status <state>] [--watch]
 
 - **`serve`** starts the coordinator and prints its URL. `--project` is required (exit 1
   without it). Defaults: port 5990, host `127.0.0.1`; queue database and artifacts live in
-  `--data` (default `<project>/.ecmanim-service`). It runs until killed.
+  `--data` (default `<project>/.ecmanim-service`), readable by their owner only. It runs until killed.
 - **`worker`** polls the coordinator for jobs, renders them from `--project` and uploads the result.
   `--project` is required. Stop it with Ctrl+C.
 - **`submit`** posts a job for `<scene>` (a path relative to the deployed project) and prints
   `job <id> queued`. `--export` picks a scene export, `--params` / `--params-file` pass JSON
-  parameters, `--webhook` registers a callback URL (signed with `--webhook-secret` when
-  given), `--priority` orders the queue, and the render flags set the job's render options.
+  parameters, `--webhook` registers a callback URL (signed with `--webhook-secret`, or with
+  `ECMANIM_WEBHOOK_SECRET` from the environment, which other users of the machine cannot see in the
+  list of processes), `--priority` orders the queue, and the render flags set the job's render options.
   `--wait` polls once a second, printing the state and segment progress, and exits 1 if the
   job ends `failed` or `canceled`; `--download <path>` implies `--wait` and saves the finished
   artifact there. Without either it returns right after queueing. A rejected job exits 1.

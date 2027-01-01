@@ -6,6 +6,7 @@
 // sweepExpiredLeases() requeues jobs whose worker went dark — up to
 // maxAttempts, after which the job fails for good.
 
+import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { JobRecord, JobSpec, JobState, JobProgress } from "./protocol.ts";
 
@@ -286,6 +287,14 @@ function rowToDelivery(row: any): WebhookDelivery {
   };
 }
 
+/** The database has the webhook secrets, so only its owner can read it. SQLite gives the files beside it the same mode. */
+function ownerOnly(path: string): void {
+  closeSync(openSync(path, "a", 0o600));
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    try { if (existsSync(file)) chmodSync(file, 0o600); } catch (e: any) { console.error(`warning: ${file} can be read by others: ${e.message}`); }
+  }
+}
+
 export class SqliteJobStore implements JobStore {
   private db: any;
 
@@ -293,6 +302,7 @@ export class SqliteJobStore implements JobStore {
     // Dynamic require keeps node:sqlite out of the import graph for tooling
     // that walks imports without running (the module IS node-only anyway).
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as any;
+    if (path !== ":memory:" && path !== "") ownerOnly(path);
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec(SCHEMA);
