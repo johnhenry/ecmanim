@@ -23,7 +23,8 @@ export function demoOut(metaUrl: string, suffix = ""): string {
   return new URL(`./out/${name}${suffix}.mp4`, import.meta.url).pathname;
 }
 
-export async function demoRender(
+export async function demoRender(S: any, ...rest: any[]) { const { discoverSegments } = await import('../../src/scene/render_frame.ts'); const t = performance.now(); const r = await discoverSegments(async () => S, undefined, { fps: 30 }); const d = performance.now() - t; const u = performance.now(); await demoRender0(S, ...(rest as [any])); console.log('T', String(rest[0]).split('/').slice(-2).join('/'), 'steps', r.length, 'seconds', ((r.at(-1)?.endFrame ?? 0) / 30).toFixed(1), 'run ms', Math.round(d), 'render ms', Math.round(performance.now() - u)); }
+async function demoRender0(
   sceneOrConstruct: any,
   metaUrl: string,
   options: RenderOptions = {},
@@ -45,3 +46,4 @@ export async function demoRender(
   });
   console.log(`✓ ${basename(output)} (${((Date.now() - t0) / 1000).toFixed(1)}s @ ${(options as any).quality ?? DEMO_QUALITY})`);
 }
+

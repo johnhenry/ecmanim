@@ -1,1 +1,1 @@
-node --test t183.test.ts 2>&1 | grep -E '^(R|V) |rror|pass|fail' | head -40
+export ECMANIM_DEMO_QUALITY=low; for f in examples/showcase-parity/0[1-9]*.ts examples/threeb1b-parity/0*.ts examples/manim-parity/0[1-4]*.ts examples/d3-parity/1[1-6]*.ts; do timeout 200 node --no-warnings $f 2>&1 | grep -E '^T |rror' | head -3; done
