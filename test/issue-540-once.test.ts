@@ -93,6 +93,16 @@ test("what took the place of a part stays in the shape when the shape moves next
   }
 });
 
+test("a part that is out stays out when its shape takes a place and is moved there by a target from before", async () => {
+  const scene: any = new Scene({ fps: 8 }), note = box(), card = box(1).add(note), shape = box(3).add(card), tip = box(), line = box(1).add(tip);
+  scene.add(shape, line);
+  scene.remove(tip);
+  await scene.play(new Succession([new ReplacementTransform(card, line), shape.animate.shift([1, 0, 0]).build()]));
+  const drawn = scene.getMobjectFamilyMembers();
+  assert.deepEqual([shape, card, note, line, tip].map((m) => drawn.includes(m)), [true, false, false, true, false]);
+  assert.ok(shape.submobjects.includes(line));
+});
+
 test("of two in the foreground, one takes the place of the other and is there once", () => {
   const { scene, a, b, order } = setting(false);
   scene.addForegroundMobject(a, b);

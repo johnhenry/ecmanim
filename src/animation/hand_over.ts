@@ -664,10 +664,9 @@ function comeWithTarget(scene: any, anims: any[]): void {
         const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
         if (!whole && !out?.has(part)) {
-          // It has the place of the one that the target was made with, so it is what the target shows there.
-          const instead = !!from && from !== part && tookPlaceOf(part, from as Mobject);
-          if (instead) for (const m of familyOf(to)) away.delete(m);
-          if (to) pair(part, to, false, !comes && !instead);
+          // It has the place of the one that the target was made with. The target knows nothing of it, so its parts stay as they are.
+          if (to && from && from !== part && tookPlaceOf(part, from as Mobject)) for (const m of familyOf(to)) away.delete(m);
+          else if (to) pair(part, to, false, !comes);
           continue;
         }
         if (came.has(part)) continue; // the same mobject twice in one shape
