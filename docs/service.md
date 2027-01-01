@@ -39,7 +39,7 @@ await coordinator.close();
 | option | default | meaning |
 |---|---|---|
 | `projectDir` | required | the deployed project; jobs may only name scene files under it |
-| `dataDir` | `<projectDir>/.ecmanim-service` | holds `queue.db` and `artifacts/` |
+| `dataDir` | `<projectDir>/.ecmanim-service` | holds `queue.db` and `artifacts/`. `queue.db` has the webhook secrets: only its owner can read it, and the folder when the service makes it |
 | `host`, `port` | `127.0.0.1`, `5990` | where to listen |
 | `apiToken` | `ECMANIM_API_TOKEN` | bearer token clients must send |
 | `workerToken` | `ECMANIM_WORKER_TOKEN` | bearer token workers must send |

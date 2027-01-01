@@ -50,11 +50,14 @@ const QUALITY_LETTER: Record<string, string> = {
   k: "fourk",
 };
 
+/** The exit code for a wrong command line: 2 for `inspect`, whose 1 means that it found problems, and for `mcp`. */
+const USAGE = ["inspect", "mcp"].includes(process.argv[2]) ? 2 : 1;
+
 /** `--name=value` in two; the value is undefined without a "=". */
 function splitFlag(a: string): [string, string | undefined] {
   const at = a.indexOf("=");
   if (at < 0) return [a.slice(2), undefined];
-  if (at === a.length - 1) { console.error(`${a} needs a value`); process.exit(1); }
+  if (at === a.length - 1) { console.error(`${a} needs a value`); process.exit(USAGE); }
   return [a.slice(2, at), a.slice(at + 1)];
 }
 
@@ -63,7 +66,7 @@ function onOff(name: string, value: string | undefined): true | undefined {
   if (value === undefined || value === "true") return true;
   if (value === "false") return undefined;
   console.error(`--${name} takes true or false, not ${value}`);
-  process.exit(1);
+  process.exit(USAGE);
 }
 
 /** Every option that was given, by the name that it has in `args`, and as it was written. */
@@ -129,6 +132,9 @@ const TWO_WORDS = new Map([
   "media_dir", "params_file", "progress_bar", "save_last_frame", "save_sections", "webhook_secret", "write_all", "zero_pad",
 ].map((key) => [key.replace("-", "_"), key]));
 
+// The options of `inspect` that are on or off.
+const SWITCHES = ["every-frame", "no-marks", "json"];
+
 // The options of each command. Those after the "|" need a value, and nothing else checks that they have one.
 const OPTIONS: Record<string, string> = Object.fromEntries(Object.entries({
   render: `open dry_run save_last_frame transparent write_all disable_caching flush_cache clear-cache save_sections timeline draft verbose
@@ -145,7 +151,11 @@ const OPTIONS: Record<string, string> = Object.fromEntries(Object.entries({
   plugins: "", checkhealth: "", "validate-timeline": "",
 }));
 /** What a name of Manim CE, or a likely one, is here. */
-const OTHER_NAMES: Record<string, string> = { frame_rate: "fps", background_color: "bg", background: "bg", out: "output", save_as_gif: "format gif", i: "format gif" };
+const OTHER_NAMES: Record<string, string> = {
+  frame_rate: "fps", background_color: "bg", background: "bg", out: "output", save_as_gif: "format gif", i: "format gif",
+  save_pngs: "format png", g: "format png", config_file: "config",
+  low_quality: "quality low", medium_quality: "quality medium", high_quality: "quality high", fourk_quality: "quality fourk", production_quality: "quality production",
+};
 
 /** How many letters differ. */
 function distance(a: string, b: string): number {
@@ -158,6 +168,10 @@ function distance(a: string, b: string): number {
 function closest(name: string, known: string[]): string {
   const key = name.replaceAll("-", "_"), other = Object.hasOwn(OTHER_NAMES, key) && OTHER_NAMES[key];
   if (other && known.includes(other.split(" ")[0])) return ` (here it is --${other})`;
+  if (["write_to_movie", "w"].includes(key) && known.includes("save_last_frame")) return " (a video is written anyway)";
+  // Never the opposite of what was meant.
+  const off = key.startsWith("no_") && known.find((one) => one.replaceAll("-", "_") === key.slice(3));
+  if (off) return BOOL_LONG.has(off) || SWITCHES.includes(off) ? ` (here it is --${off}=false)` : "";
   const [best] = known.map((one) => ({ one, d: distance(key, one.replaceAll("-", "_")) })).sort((a, b) => a.d - b.d);
   return name.length > 1 && best && best.d <= Math.ceil(name.length / 3) ? ` (did you mean --${best.one}?)` : "";
 }
@@ -598,11 +612,12 @@ async function cmdInspect(): Promise<number> {
   const flag: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === "--") { pos.push(...argv.slice(i + 1)); break; }
     const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
-    const SWITCHES = ["every-frame", "no-marks", "json"];
     const [name, value] = a === "-t" ? ["times", undefined] : a.startsWith("--") ? splitFlag(a) : ["", undefined];
     if (VALUE.includes(name)) {
-      flag[name] = value ?? argv[++i] ?? "";
+      // Another option is not the value of this one.
+      flag[name] = value ?? (/^--?[a-z]/i.test(argv[i + 1] ?? "-x") ? "" : argv[++i]);
     } else if (SWITCHES.includes(name)) { if (onOff(name, value)) flag[name] = true; }
     else if (/^-./.test(a)) { console.error(`inspect: there is no option ${a}${closest(a.replace(/^-+|=.*/g, ""), [...VALUE, ...SWITCHES])}`); return 2; }
     else pos.push(a);
@@ -610,6 +625,8 @@ async function cmdInspect(): Promise<number> {
   const fail = (m: string): number => { console.error(m); return 2; };
   const file = pos[0];
   if (!file || !existsSync(resolve(file))) return fail(`Scene file not found: ${file}`);
+  // The others have a message of their own.
+  for (const k of ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"]) if (flag[k] === "") return fail(`inspect: ${k === "times" ? "-t" : `--${k}`} needs a value`);
   const num = (k: string, d?: number): number | undefined => {
     if (flag[k] === undefined) return d;
     const n = Number(flag[k]);
@@ -805,12 +822,14 @@ async function cmdRender(args: any) {
     process.exit(1);
   }
   // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
-  if (args._.length > 3) logMessage("WARNING", `warning: not used: ${args._.slice(3).join(" ")}`);
+  // After "--" there can be options of the scene's own, which it reads from process.argv.
+  const words: string[] = args._.slice(2), own = words.findIndex((word) => word.startsWith("-"));
+  const [positionalScene, ...unused] = own < 0 ? words : words.slice(0, own);
+  if (unused.length) logMessage("WARNING", `warning: not used: ${unused.join(" ")}`);
 
   const mod = await import(pathToFileURL(resolve(file)).href);
 
   // Which scene(s) to render.
-  const positionalScene = args._[2]; // `render file Scene`
   const sceneName = args.scene ?? positionalScene;
 
   const isScene = isSceneLike;
@@ -1096,6 +1115,8 @@ async function cmdSubmit(args: any) {
   if (!scene) { console.error("submit: scene path (relative to the deployed project) is required"); process.exit(1); }
   const fps = fpsFlag("submit", args), resolution = resolutionFlag("submit", args);
   const priority = numberFlag("submit", args, "priority", "a number", () => true);
+  if (args.webhook_secret && !args.webhook) { console.error("submit: --webhook-secret needs --webhook <url>"); process.exit(1); }
+  const secret = args.webhook_secret ?? process.env.ECMANIM_WEBHOOK_SECRET;
   const base = coordinatorUrl(args);
   let params: any;
   if (args.params_file) {
@@ -1115,7 +1136,7 @@ async function cmdSubmit(args: any) {
     ...(args.export ? { exportName: String(args.export) } : {}),
     ...(params !== undefined ? { params } : {}),
     ...(Object.keys(renderOpts).length ? { render: renderOpts } : {}),
-    ...(args.webhook ? { webhook: { url: String(args.webhook), ...(args.webhook_secret ? { secret: String(args.webhook_secret) } : {}) } } : {}),
+    ...(args.webhook ? { webhook: { url: String(args.webhook), ...(secret ? { secret: String(secret) } : {}) } } : {}),
     ...(priority !== undefined ? { priority } : {}),
   };
   const res = await fetch(`${base}/api/v1/jobs`, {
