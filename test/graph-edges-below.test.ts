@@ -23,7 +23,7 @@ for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: edges below ve
 test("the tip of an arrow is on the outline of the vertex, also of a large one that moves", () => {
   const all = [1, 2, 3, 4, 5], pairs = [[1, 2], [2, 3], [3, 4], [4, 5], [5, 1], [1, 3]];
   for (const radius of [0.08, 0.45]) for (const buff of [undefined, 0.1]) {
-    const g: any = new DiGraph(all, pairs as any, { layout: "circular", layout_scale: 2.5, labels: true, vertex_config: { radius }, edge_config: buff === undefined ? {} : { buff } });
+    const g: any = new DiGraph(all, pairs as any, { layout: "circular", layout_scale: 2.5, labels: radius > 0.3, vertex_config: { radius }, edge_config: buff === undefined ? {} : { buff } });
     const check = (): void => {
       for (const edge of g.getEdgeMobjects()) {
         const [from, to] = edge._graphEndpoints.map((k: string) => g.vertices.get(k).getCenter()), way = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -47,7 +47,7 @@ test("the tip of an arrow is on the outline of the vertex, also of a large one t
 });
 
 test("arrows between squares and between vertices that cover each other", () => {
-  const g: any = new DiGraph([1, 2], [[1, 2]], { layout: { 1: [0, 0, 0], 2: [3, 0, 0] }, vertex_type: Square, vertex_config: { sideLength: 1 } });
+  const g: any = new DiGraph([1, 2], [[1, 2]], { layout: { 1: [0, 0, 0], 2: [3, 0, 0] }, layout_scale: 1, vertex_type: Square, vertex_config: { sideLength: 1 } });
   const edge = g.getEdge(1, 2), ends = (): number[] => [edge.getStart(), edge.getEnd()].flatMap((p) => p.map((x: number) => Math.round(x * 1e6) / 1e6 + 0));
   assert.deepEqual(ends(), [0.5, 0, 0, 2.5, 0, 0]);
   g.getVertex(2).moveTo([0.4, 0, 0]);

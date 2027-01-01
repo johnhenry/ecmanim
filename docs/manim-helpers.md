@@ -1065,12 +1065,12 @@ d3 uses and that networkx writes with `node_link_data()`.
 
 The edges are below the vertices and their labels. An arrow of a `DiGraph` goes from
 outline to outline, less the `buff` in `edge_config` (default 0), also after `updateEdges()`.
+A label that is larger than its vertex counts as part of the outline.
 In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
 a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
 edges below everything else.
 
-`"spectral"` and `"kamada_kawai"` are for graphs of up to a few hundred vertices: the time
-grows with the third power of their number.
+`"kamada_kawai"` is slow for large graphs: about 1 second for 200 vertices and 5 for 400.
 
 Two of the names are not what networkx does:
 

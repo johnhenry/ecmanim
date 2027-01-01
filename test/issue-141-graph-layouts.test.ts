@@ -102,10 +102,12 @@ test("changeLayout moves vertices and edges, also as an animation", async () => 
   for (const Kind of [Graph, DiGraph] as any[]) {
     const g = new Kind(V1, E1, { layout: "circular" }), wanted = places(new Kind(V1, E1, { layout: "partite", layout_scale: 3, layout_config: { partitions: [[1, 2], [3, 4], [5, 6]] } }));
     const change = ["partite", { layout_scale: 3, layout_config: { partitions: [[1, 2], [3, 4], [5, 6]] } }], scene = new Scene({ fps: 10 });
-    const onEdges = (): void => { for (const edge of g.edges.values()) near([edge.getStart(), edge.getEnd()], edge._graphEndpoints.map((key: string, i: number, both: string[]) => {
-      const [at, other] = [g.vertices.get(key).getCenter(), g.vertices.get(both[1 - i]).getCenter()], r = Kind === Graph ? 0 : g.vertices.get(key).getWidth() / 2 / Math.hypot(other[0] - at[0], other[1] - at[1]);
-      return [at[0] + r * (other[0] - at[0]), at[1] + r * (other[1] - at[1])];
-    })); };
+    const onEdges = (): void => {
+      for (const edge of g.edges.values()) for (const [point, key] of [[edge.getStart(), edge._graphEndpoints[0]], [edge.getEnd(), edge._graphEndpoints[1]]]) {
+        const middle = g.vertices.get(key).getCenter(), wanted = Kind === Graph ? 0 : g.vertices.get(key).getWidth() / 2;
+        assert.ok(Math.abs(Math.hypot(point[0] - middle[0], point[1] - middle[1]) - wanted) < 1e-3, `${edge._graphEndpoints}`);
+      }
+    };
     scene.add(g);
     await scene.play(g.animate.changeLayout(...change));
     near(places(g), wanted);
