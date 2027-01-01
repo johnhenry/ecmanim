@@ -56,7 +56,7 @@ function walk(dir: string, root: string, out: string[]): void {
     if (st.isDirectory()) {
       walk(full, root, out);
     } else if (entry.endsWith(".ts")) {
-      out.push(relative(root, full));
+      out.push(relative(root, full).replaceAll("\\", "/"));
     }
   }
 }

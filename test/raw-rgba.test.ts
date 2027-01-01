@@ -10,6 +10,7 @@ import { encodeFrames, probeVideo, parseFfmpegVersion, versionHasFpsMode, passth
 import { render, Circle } from "../src/node.ts";
 import { renderParallel, renderSegmentRange } from "../src/node-parallel.ts";
 import { rgbaScene, noPngScene } from "./fixtures/raw-rgba-scene.ts";
+import { commandLines } from "./_processes.ts";
 
 // `-fps_mode` before ffmpeg 5.1 was `-vsync`; pick whichever this ffmpeg takes.
 let syncArgs: string[] | undefined;
@@ -143,7 +144,7 @@ test("raw encoder failures reject pending writes, reap ffmpeg and preserve exist
     }));
     assert.equal(readFileSync(outPath, "utf8"), "previous output");
     assert.deepEqual(readdirSync(dir), ["out.unknown"]);
-    assert.ok(!execFileSync("ps", ["-A", "-o", "command"]).toString().includes(dir), "no encoder remains after rejection");
+    assert.ok(!commandLines().includes(dir), "no encoder remains after rejection");
 
     await assert.rejects(encodeFrames([Buffer.alloc(3)], {
       ...options, outPath: join(dir, "malformed.mp4"), inputFormat: "rgba",

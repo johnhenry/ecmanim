@@ -12,7 +12,7 @@ const until = async (done: () => boolean, what: () => string, seconds = 30) => {
   for (const end = Date.now() + seconds * 1000; !done(); await new Promise((r) => setTimeout(r, 50))) assert.ok(Date.now() < end, what());
 };
 
-test("a signal during ecmanim render", { timeout: 400_000, skip: process.platform === "win32" }, async (t) => {
+test("a signal during ecmanim render", { timeout: 400_000, skip: process.platform === "win32" && "Windows has no such signals: kill() ends a process at once" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ecm-370 it's "));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // Eight animations; after the fourth it says so and hangs.
