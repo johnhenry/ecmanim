@@ -141,10 +141,10 @@ const isMoreThanItsMembers = (m: any): boolean =>
 const hasOut = (rest: Rest, m: Mobject): boolean => rest.any && familyOf(m).some((x) => rest.out(x));
 
 /** `m` comes in, so it is whole: 4 and 5 of the rule. Shapes that are `there`, drawn before anything was moved for it, stay as they are. */
-function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): void {
+function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): boolean {
   const rest = restOf(scene);
   if (rest.any) forgetSaved(m);
-  if (!hasOut(rest, m)) return;
+  if (!hasOut(rest, m)) return false;
   const drawn = there ?? shown(scene), front: Mobject[] = scene._foreground ?? [];
   const visit = (x: Mobject): void => {
     if (drawn.has(x) && isMoreThanItsMembers(x)) return;
@@ -159,7 +159,11 @@ function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): void {
     }
   };
   visit(m);
+  return true;
 }
+
+/** What `m` shows is not drawn anywhere else: 7 of the rule. */
+function onlyIn(scene: any, m: Mobject): void { withdraw(scene, shownFamily(scene, m).filter((part) => part !== m), undefined, m); }
 
 /** Put `m` back into the shapes in the scene that it is out of: 3 of the rule. Returns whether there are any. */
 function backInShape(scene: any, m: Mobject): boolean {
@@ -191,10 +195,12 @@ function rejoin(scene: any, m: Mobject): void {
 /** Bring `m` in where the scene knows a place for it. Returns whether it is in the scene now. */
 function comeBack(scene: any, m: Mobject, there?: Set<Mobject>): boolean {
   const top = (): boolean => scene.mobjects.includes(m);
-  makeWhole(scene, m, there);
-  if (top() || backInShape(scene, m) || (restOf(scene).get("back", m) && isPart(scene, m))) return true;
-  rejoin(scene, m);
-  return top();
+  const whole = makeWhole(scene, m, there);
+  if (top() && !whole) return true;
+  let is = top() || backInShape(scene, m) || !!(restOf(scene).get("back", m) && isPart(scene, m));
+  if (!is) { rejoin(scene, m); is = top(); }
+  if (is) onlyIn(scene, m);
+  return is;
 }
 
 /** Whether the scene draws `m` or something in it. */
@@ -243,7 +249,7 @@ function comeWith(scene: any, coming: Mobject[], together: Mobject[] = []): void
   comeInAll(scene, coming.filter((m) => together.includes(m)));
   const there = shown(scene);
   for (const m of coming) {
-    if (there.has(m)) makeWhole(scene, m);
+    if (there.has(m)) { if (makeWhole(scene, m)) onlyIn(scene, m); }
     else comeIn(scene, m);
     for (const x of shownFamily(scene, m)) there.add(x);
   }
@@ -334,21 +340,24 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
  * of a group goes, the others take the place of the group in the scene, and the
  * group itself keeps all its members: CE's `restructure_mobjects()`. A shape with
  * members of its own stays and keeps the part, which is not drawn any more: 1 and 2 of
- * the rule in core/drawn_parts.ts. CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name.
+ * the rule in core/drawn_parts.ts. CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name,
+ * and so does what is in `except`.
  */
-export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): void {
+export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>, except?: Mobject): void {
   const going = new Set<Mobject>(mobjects.filter(Boolean));
-  for (const m of [...going]) for (const part of familyOf(m)) if (!keep?.has(part)) going.add(part);
+  if (!except) for (const m of [...going]) for (const part of familyOf(m)) if (!keep?.has(part)) going.add(part);
   if (!going.size) return;
   const rest = restOf(scene);
   const loses = (m: Mobject): boolean => familyOf(m).some((part) => going.has(part));
   const hideIn = (shape: Mobject): void => {
     for (const part of shape.submobjects) {
+      if (part === except) continue;
       if (going.has(part)) rest.hide(shape, part);
       else if (loses(part)) hideIn(part);
     }
   };
   const without = (m: Mobject): Mobject[] => {
+    if (m === except) return [m];
     if (going.has(m)) return [];
     if (!m.submobjects?.length || !loses(m)) return [m];
     if (isMoreThanItsMembers(m)) { hideIn(m); return [m]; }
