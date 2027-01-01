@@ -38,13 +38,17 @@ export class B extends Two {}
     });
   }
   await t.test("an argument that is not used gives a warning", () => {
-    for (const [line, unused, file, size] of [["-s s.ts B -qp low", "low", "media/B.png", "2560x1440"], ["-s s.ts B -r64x36 -op x.png", "x.png", "p.png", "64x36"], ["-s s.ts B -rq 64x36 low", "64x36 low", "media/B.png", "1280x720"]]) {
+    for (const [line, unused, file, size] of [["-s s.ts B -qp low", "low", "media/B.png", "2560x1440"], ["-s s.ts B -r64x36 -op x.png", "x.png", "p.png", "64x36"]]) {
       const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", ...line.split(" ")], { cwd: dir, encoding: "utf8" });
       assert.equal(res.status, 0, res.stderr);
       assert.ok(res.stderr.includes(`warning: not used: ${unused}\n`), res.stderr);
       const png = readFileSync(join(dir, file));
       assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, size, line);
     }
+    // -r takes what follows at once, and "q" is no size (#546).
+    const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", ..."-s s.ts B -rq 64x36 low".split(" ")], { cwd: dir, encoding: "utf8" });
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /--resolution needs a size in pixels, such as 1920x1080, got "q"/);
   });
   await t.test("-h is still the help", () => {
     const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", "-h"], { encoding: "utf8" });
