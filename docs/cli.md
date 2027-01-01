@@ -106,12 +106,15 @@ the scene, give `-a`, or add `< /dev/null`.
 
 A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 `--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
+A number, size or range that cannot be used, such as `--fps 0`, `-r 1920` or `-n a,b`, ends the command with exit code 1 before the scene is loaded. So does an option
+that the command does not have, such as `--ouput`, and one that misses its value. This holds for
+every command (`inspect` and `mcp` exit with 2).
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
 |  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file. `cache` does not know it: name the directory there too, as in `ecmanim cache clear <dir>` |
-|  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
+| `-p` | `--open` | — | off | Open each result in the default program when it is done. `--preview`, its name in Manim, is the same (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
 |  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
 |  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
 |  | `--seed` | n | — | Seed of the random numbers, a whole number, so that each render draws the same ([below](#config-file-format)). Wins over the config file, not over the option `seed` of a scene |
@@ -122,7 +125,7 @@ A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
 | `-t` | `--transparent` | — | off | Transparent background, and keep the alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). A background that you give with `--bg` is kept: `-t --bg black` has an opaque one, as `-t` alone had up to 0.27 |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
-| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty). Renders sequentially: `--workers` is ignored with `-n` |
+| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty; an end of `-1` is the last one). Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering. `--clear-cache` is the same |
 |  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |
@@ -200,9 +203,8 @@ the least recently used first, each with its time and its size in bytes.
 Only files with the names that a render gives its partials are listed and
 deleted, in a directory named `partial`. Any other file stays, also in there, and
 so do files that a render is writing and partials of a version before 0.21
-(`--flush_cache` deletes the whole directory). An option that `cache` does not
-have, and a config file that is not there, are an error. Do not
-clear a cache while a render uses it: the render still needs its partials at
+(`--flush_cache` deletes the whole directory). A config file that is not there
+is an error. Do not clear a cache while a render uses it: the render still needs its partials at
 the end.
 
 ---
