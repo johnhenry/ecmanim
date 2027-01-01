@@ -957,8 +957,7 @@ export class Scene {
    */
   replace(oldMobject: Mobject, newMobject: Mobject): this {
     if (!putInPlace(this, oldMobject, newMobject)) throw new Error("replace(): the mobject to replace is not in the scene");
-    const fg = this._foreground.indexOf(oldMobject);
-    if (fg >= 0) this._foreground = [...new Set(this._foreground.with(fg, newMobject))];
+    this._foreground = [...new Set(this._foreground.map((m) => (m === oldMobject ? newMobject : m)))];
     return this;
   }
 
