@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   Scene, ThreeDScene, Dot, Square, ValueTracker, SimpleEngine, Pendulum,
   withConfig, render, renderParallel, recordScene, createFrameSeeker, snapshotSceneAt,
@@ -133,7 +134,7 @@ test("segments of one picture and length but another frame count do not share a 
 
 const videoFrames = (path: string) => Number(execFileSync("ffprobe",
   ["-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path]).toString().trim());
-const SCENE_MODULE = new URL("./fixtures/frame-rounding-scene.ts", import.meta.url).pathname;
+const SCENE_MODULE = fileURLToPath(new URL("./fixtures/frame-rounding-scene.ts", import.meta.url));
 const frameFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWith(".png")).sort().map((f) => readFileSync(join(dir, f)));
 
 test("grid: render, a cached render, the recorder and the seeker give the same frames", { timeout: 60_000 }, async () => {
