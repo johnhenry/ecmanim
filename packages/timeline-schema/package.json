@@ -11,7 +11,7 @@
   },
   "bin": { "timeline-validate": "./cli.mjs" },
   "files": ["index.mjs", "index.d.mts", "cli.mjs", "timeline.schema.json", "README.md"],
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=26.0.0" },
   "keywords": ["timeline", "json-schema", "motion-graphics", "keyframes", "ecmanim"],
   "repository": { "type": "git", "url": "git+https://github.com/johnhenry/ecmanim.git", "directory": "packages/timeline-schema" }
 }

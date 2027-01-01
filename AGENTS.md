@@ -2,7 +2,7 @@
 
 `@johnhenry/ecmanim` — a TypeScript port of manim rendering the same `Scene`
 code in Node (via `@napi-rs/canvas` + ffmpeg) and the browser (Canvas-2D or
-optional WebGL/Three.js). Single package, Node >= 24 (type-stripping runs
+optional WebGL/Three.js). Single package, Node >= 26 (type-stripping runs
 `.ts` sources directly in dev; `tsc` emits `dist/` + `.d.ts` for publishing
 and browser bundlers via the `exports` map). Most changes touch either the
 isomorphic core (`src/`, runs in both Node and browser) or one backend's
