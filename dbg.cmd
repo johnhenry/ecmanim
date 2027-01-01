@@ -1,1 +1,1 @@
-mkdir -p dbg-out; node --no-warnings zz-pic.mjs; find . -name 'pic*' -not -path './node_modules/*'
+pip install -q networkx numpy scipy 2>&1 | tail -1; python3 nx.py > nx.txt; cat nx.txt; sed -i "s/^const NETWORKX = .*/const NETWORKX = $(sed 's/^NX [^ ]* //' nx.txt) as any;/" test/issue-141-graph-layouts.test.ts; node --test test/issue-141-graph*.test.ts test/graph.test.ts test/parity-a4*.test.ts 2>&1 | grep -E '^✖|^. (pass|fail)|^  [+-] |rror|  at .*issue-141-graph-l' | head -60

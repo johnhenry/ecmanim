@@ -991,45 +991,6 @@ numbers are given: the real axis's ticks, then the imaginary axis's non-zero tic
 number of values is unchanged, so references to the bars stay valid and
 `chart.animate.changeBarValues(values)` interpolates the heights. `updateColors`
 re-applies `barColors`. A different number of values rebuilds the bar group.
-`updateColors()` does only that.
-
-```js
-import { BarChart } from "@johnhenry/ecmanim";
-
-const chart = new BarChart([5, -2, 3], {
-  yRange: [-4, 6, 2],
-  barNames: ["one", "two", "three"],
-  includeBarNames: true,                    // write them at the x axis, as Manim does
-  barWidth: 0.8,                            // Manim's name for barWidthRatio
-  yAxisConfig: { includeNumbers: true },    // Manim has the numbers unless told otherwise
-});
-scene.add(chart, chart.getBarValueLabels());
-```
-
-The names stand below the axis, and above it for a negative bar. `getBarValueLabels()`
-is Manim's `get_bar_labels()`: the value of each bar, in the colour of the bar.
-`getBarLabels()` is something else here: the names, as a group of its own.
-`labelConstructor: (text) => new MathTex(text)` makes the labels in another way.
-
-## SampleSpace
-
-```js
-import { SampleSpace, initMathTex } from "@johnhenry/ecmanim";
-
-await initMathTex();
-const space = new SampleSpace();
-space.divideHorizontally(space.completePList(0.3));          // 0.3 and the rest, 0.7
-space.getSideBracesAndLabels(["P(A)", "P(\\bar A)"]);
-space.addBracesAndLabels();
-scene.add(space);
-```
-
-`getSideBracesAndLabels(labels, direction = LEFT)` is for the parts of
-`divideHorizontally()`, `getTopBracesAndLabels(labels)` and `getBottomBracesAndLabels(labels)`
-for those of `divideVertically()`. Each returns a group of the braces and the labels, and
-`addBracesAndLabels()` adds what was made last for each of the two. A label is a string, set
-as a formula, or a mobject. Unlike in Manim, a list of probabilities is not completed by
-itself: without `completePList()` its parts fill the whole space.
 
 ## Graph layouts
 
