@@ -1,6 +1,6 @@
 {
   "name": "@johnhenry/ecmanim",
-  "version": "0.29.1",
+  "version": "0.30.0",
   "description": "A JavaScript port of manim (Mathematical Animation Engine). Runs in Node (renders to MP4 via ffmpeg) and in the browser (live canvas + WebM export).",
   "type": "module",
   "repository": {
@@ -121,7 +121,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "optionalDependencies": {
     "@dimforge/rapier2d-compat": "^0.19.3",

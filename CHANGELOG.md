@@ -29,6 +29,12 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.30.0 — 2027-01-01
+
+### Changed (breaking)
+
+- Needs Node 26 or newer.
+
 ## 0.29.1 — 2027-01-01
 
 ### Fixed

@@ -51,7 +51,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 
 ## What makes it different
 
-- **TypeScript, build-free in dev.** Node 24 or newer (the version CI runs) runs the `.ts` sources directly via
+- **TypeScript, build-free in dev.** Node 26 or newer (the version CI runs) runs the `.ts` sources directly via
   type-stripping — no compile step to iterate. `tsc` emits `dist/` + `.d.ts` for
   publishing and browser bundlers. See `npm run build` / `type-check` / `test`.
 - **Three render targets, one Scene.** The *exact same* mobject/animation/scene
@@ -636,11 +636,11 @@ npm run test:coverage          # the same suite with Node's built-in coverage ta
 ### What the tests need
 
 `npm install` does not provide any of these. CI (`.github/workflows/ci.yml`)
-runs on `ubuntu-latest` with Node 24 and installs `ffmpeg` before `npm ci`.
+runs on `ubuntu-latest` with Node 26 and installs `ffmpeg` before `npm ci`.
 
 | Need | Required? | Used by | When missing |
 |------|-----------|---------|--------------|
-| Node 24 or newer, and npm | required | everything (`engines.node`); the `.ts` sources run directly | — |
+| Node 26 or newer, and npm | required | everything (`engines.node`); the `.ts` sources run directly | — |
 | `ffmpeg` and `ffprobe` on `PATH` | required for `npm test` | every render-to-file test | some files skip (`video-node.test.ts`, `ffmpeg-single-stream-crash.test.ts`), but `raw-rgba.test.ts`, `hold-render.test.ts`, `media.test.ts` and `render-config-cache.test.ts` call them directly and fail with `spawnSync ffmpeg ENOENT` |
 | `git`, `ps`, `mkfifo` | required for `npm test` | `docs.test.ts` and `measure-compare-fixtures.test.ts` (`git`), `raw-rgba.test.ts` and `ffmpeg-single-stream-crash.test.ts` (`ps`), `mcp/render-image.test.ts` (`mkfifo`) | the `ps` and `mkfifo` tests fail with `ENOENT`; the changelog-hash check skips in a shallow clone |
 | A sans-serif `.ttf` or `.otf` font | optional | vector text (`Text`, `VText`, `MathTex`). Found with `fc-match` (fontconfig) when it is installed, otherwise by scanning the system font directories for DejaVu Sans, Liberation Sans, Noto Sans or Arial (`src/renderer/fonts-node.ts`) | `text-whitespace-box.test.ts` and `measure-text-metrics.test.ts` skip with "no vector font available" |
@@ -659,7 +659,7 @@ npm run type-check   # tsc --noEmit (strict-ish; see tsconfig.json)
 npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundlers
 ```
 
-Node 24 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
+Node 26 or newer runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
 and browser bundlers via the package `exports` map, which has 14 entry points: `.`, `./node`,
 `./service`, `./browser`, `./browser-three`, `./encoders`, `./measure`,
