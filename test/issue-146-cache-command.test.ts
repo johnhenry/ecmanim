@@ -77,7 +77,7 @@ test("an option that cache does not have, and a config file that is not there, s
     for (const action of ["clear", "list"]) {
       const r = run(cwd, "cache", action, ...args);
       assert.equal(r.status, 1, `${action} ${args}: ${r.stdout}`);
-      assert.match(r.stderr, /unknown option|config file|No such directory/, `${args}`);
+      assert.match(r.stderr, /there is no option|needs a value|config file|No such directory/, `${args}`);
       assert.equal(r.stdout, "");
     }
   }

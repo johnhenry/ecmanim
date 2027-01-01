@@ -106,13 +106,17 @@ the scene, give `-a`, or add `< /dev/null`.
 
 A name of two words can have a hyphen as well: `--dry-run` is `--dry_run`.
 `--fps=30` is the same as `--fps 30`, and `--draft=false` the same as no `--draft`.
-A number, size or range that cannot be used, such as `--fps 0`, `-r 1920` or `-n a,b`, ends the command with exit code 1 before the scene is loaded.
+A number, size or range that cannot be used, such as `--fps 0`, `-r 1920` or `-n a,b`, ends the command with exit code 1 before the scene is loaded. So does an option
+that the command does not have, such as `--ouput`, and one that misses its value. This holds for
+every command (`inspect` and `mcp` exit with 2). An empty value, such as `--scene ""` from a shell
+variable that is not set, is a missing one. Options that a scene reads itself from `process.argv` go after
+`--`: `ecmanim render scene.ts Intro -- --myopt`.
 
 | Flag | Long | Arg | Default | Meaning |
 |------|------|-----|---------|---------|
 | `-o` | `--output` | path | `media/<Scene>.<ext>` | Output file (only applied when rendering a single target) |
 |  | `--media_dir` | dir | `media` | Directory for the videos when `-o` is not given. Wins over `output_dir` of the config file. `cache` does not know it: name the directory there too, as in `ecmanim cache clear <dir>` |
-|  | `--open` | — | off | Open each result in the default program when it is done (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
+| `-p` | `--open` | — | off | Open each result in the default program when it is done. `--preview`, its name in Manim, is the same (`ECMANIM_OPENER` names another program). When that fails there is a note, and the command still succeeds |
 |  | `--dry_run` | — | off | Draw every frame and write nothing, to see that the scene works. Prints how many frames there are. `--workers`, `--flush_cache`, `--timeline` and `--open` do nothing with it |
 |  | `--zero_pad` | n | `6` | Digits of the frame number in the file names of a png or svg sequence, 0 to 20. Manim CE has 4 |
 |  | `--seed` | n | — | Seed of the random numbers, a whole number, so that each render draws the same ([below](#config-file-format)). Wins over the config file, not over the option `seed` of a scene |
@@ -201,9 +205,8 @@ the least recently used first, each with its time and its size in bytes.
 Only files with the names that a render gives its partials are listed and
 deleted, in a directory named `partial`. Any other file stays, also in there, and
 so do files that a render is writing and partials of a version before 0.21
-(`--flush_cache` deletes the whole directory). An option that `cache` does not
-have, and a config file that is not there, are an error. Do not
-clear a cache while a render uses it: the render still needs its partials at
+(`--flush_cache` deletes the whole directory). A config file that is not there
+is an error. Do not clear a cache while a render uses it: the render still needs its partials at
 the end.
 
 ---
@@ -313,13 +316,14 @@ ecmanim jobs   [--coordinator <url>] [--status <state>] [--watch]
 
 - **`serve`** starts the coordinator and prints its URL. `--project` is required (exit 1
   without it). Defaults: port 5990, host `127.0.0.1`; queue database and artifacts live in
-  `--data` (default `<project>/.ecmanim-service`). It runs until killed.
+  `--data` (default `<project>/.ecmanim-service`), readable by their owner only. It runs until killed.
 - **`worker`** polls the coordinator for jobs, renders them from `--project` and uploads the result.
   `--project` is required. Stop it with Ctrl+C.
 - **`submit`** posts a job for `<scene>` (a path relative to the deployed project) and prints
   `job <id> queued`. `--export` picks a scene export, `--params` / `--params-file` pass JSON
-  parameters, `--webhook` registers a callback URL (signed with `--webhook-secret` when
-  given), `--priority` orders the queue, and the render flags set the job's render options.
+  parameters, `--webhook` registers a callback URL (signed with `--webhook-secret`, or with
+  `ECMANIM_WEBHOOK_SECRET` from the environment, which other users of the machine cannot see in the
+  list of processes), `--priority` orders the queue, and the render flags set the job's render options.
   `--wait` polls once a second, printing the state and segment progress, and exits 1 if the
   job ends `failed` or `canceled`; `--download <path>` implies `--wait` and saves the finished
   artifact there. Without either it returns right after queueing. A rejected job exits 1.

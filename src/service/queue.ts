@@ -6,6 +6,7 @@
 // sweepExpiredLeases() requeues jobs whose worker went dark — up to
 // maxAttempts, after which the job fails for good.
 
+import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { JobRecord, JobSpec, JobState, JobProgress } from "./protocol.ts";
 
@@ -286,6 +287,18 @@ function rowToDelivery(row: any): WebhookDelivery {
   };
 }
 
+/** Take away what others may do with a file or a folder. Only a warning when that fails, as with one that belongs to another user: the service can work with it all the same. */
+export function ownerOnly(path: string, mode: number): void {
+  try { chmodSync(path, mode); } catch (e: any) { console.error(`warning: other users may be able to read ${path}: ${e.message}`); }
+}
+
+/** The database has the webhook secrets, so only its owner can read it. SQLite gives the files beside it the same mode. */
+function makeOwnerOnly(path: string): void {
+  // SQLite itself says what is wrong when it cannot be made.
+  if (!existsSync(path)) try { closeSync(openSync(path, "a", 0o600)); } catch { return; }
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) if (existsSync(file)) ownerOnly(file, 0o600);
+}
+
 export class SqliteJobStore implements JobStore {
   private db: any;
 
@@ -293,6 +306,7 @@ export class SqliteJobStore implements JobStore {
     // Dynamic require keeps node:sqlite out of the import graph for tooling
     // that walks imports without running (the module IS node-only anyway).
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as any;
+    if (path !== ":memory:" && path !== "") makeOwnerOnly(path);
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec(SCHEMA);
