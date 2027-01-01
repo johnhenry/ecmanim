@@ -691,7 +691,7 @@ export function addAnimated(scene: any, anims: any[]): void {
   const add = (m: Mobject): void => {
     // A group that is there can have a part that is out.
     if ((there.has(m) && isMoreThanItsMembers(m)) || m === frame || (m as any)._holdsOnlyAValue) return;
-    if (there.has(m)) { makeWhole(scene, m); return; }
+    if (there.has(m)) { if (makeWhole(scene, m)) onlyIn(scene, m); return; }
     const any = hasOut(rest, m);
     if (any) for (const part of shown(scene)) before.add(part);
     if (comeBack(scene, m, before)) { for (const part of shownFamily(scene, m)) there.add(part); return; }
