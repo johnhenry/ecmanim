@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { validateJobSpec, artifactExtension } from "./protocol.ts";
 import type { JobRecord } from "./protocol.ts";
-import { SqliteJobStore } from "./queue.ts";
+import { ownerOnly, SqliteJobStore } from "./queue.ts";
 import type { JobStore } from "./queue.ts";
 import { FsStorage } from "./storage.ts";
 import type { StorageDriver } from "./storage.ts";
