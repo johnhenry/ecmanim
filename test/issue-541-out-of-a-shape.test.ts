@@ -559,6 +559,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
   const elsewhere = (): boolean => pool.some((m) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))));
   const anim = (before: Array<{ what: string }> = []): { a: any; then: () => void; what: string } => {
     const m = rnd(2) ? pick(pool) : new Group(...some()), it = names.get(m) ?? `Group(${text(m.submobjects)})`, two = before.every((p) => p.what.startsWith("FadeOut")) ? twoApart() : null;
+    double ||= twice(m);
     switch (rnd(two ? 8 : 7)) {
       case 0: return { a: new FadeIn(m), then: () => model.in(m), what: `FadeIn ${it}` };
       case 1: case 2: return { a: new FadeOut(m), then: () => model.out(m), what: `FadeOut ${it}` };
@@ -587,7 +588,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
     switch (rnd(21)) {
       case 0: case 1: scene.add(...list); list.forEach((m) => model.in(m)); return check(`add ${all}`);
       case 2: case 3: scene.remove(...list); list.forEach((m) => model.out(m)); return check(`remove ${all}`);
-      case 4: { const g = new Group(...list); scene.add(g); model.in(g); return check(`add Group(${all})`); }
+      case 4: { const g = new Group(...list); double ||= twice(g); scene.add(g); model.in(g); return check(`add Group(${all})`); }
       case 5: scene.bringToFront(...list); list.forEach((m) => model.in(m)); return check(`front ${all}`);
       case 6: scene.bringToBack(...list); list.forEach((m) => model.in(m)); return check(`back ${all}`);
       case 7: scene.addForegroundMobject(...list); list.forEach((m) => model.in(m)); check(`foreground ${all}`); scene.removeForegroundMobject(...list); return;
