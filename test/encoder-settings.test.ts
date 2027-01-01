@@ -207,7 +207,7 @@ test("render(): a bad encoder setting is refused before anything is written", as
   }
 });
 
-const srcUrl = (p: string) => JSON.stringify(fileURLToPath(new URL(p, import.meta.url)));
+const srcUrl = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);
 function writeSceneFile(dir: string): string {
   const scene = join(dir, "s.ts");
   writeFileSync(scene, `import { Scene } from ${srcUrl("../src/scene/Scene.ts")};

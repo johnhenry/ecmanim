@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 test("a value directly after a short flag", { timeout: 300_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ecm-371-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "s.ts"), `import { Scene, Square } from ${JSON.stringify(join(root, "src/node.ts"))};
+  writeFileSync(join(dir, "s.ts"), `import { Scene, Square } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
 class Two extends Scene { async construct() { this.add(new Square()); await this.wait(0.2); } }
 export class A extends Two {}
 export class B extends Two {}

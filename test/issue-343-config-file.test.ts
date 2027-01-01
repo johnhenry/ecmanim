@@ -39,7 +39,7 @@ function attempt(config: Record<string, any> | null, ...args: string[]) {
   mkdirSync(cwd);
   if (config) writeFileSync(join(cwd, "c.json"), JSON.stringify(config));
   const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", sceneFile, "A", "-r", "64x36", "--fps", "10", ...(config ? ["-c", "c.json"] : []), ...args], { cwd, encoding: "utf8" });
-  const files = (readdirSync(cwd, { recursive: true }) as string[]).filter((f) => /\.\w+$/.test(f) && !/partial|c\.json/.test(f)).sort();
+  const files = (readdirSync(cwd, { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/")).filter((f) => /\.\w+$/.test(f) && !/partial|c\.json/.test(f)).sort();
   return { files, path: (file: string) => join(cwd, file), text: res.stdout + res.stderr, status: res.status };
 }
 function cli(config: Record<string, any> | null, ...args: string[]) {

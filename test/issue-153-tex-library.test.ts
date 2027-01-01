@@ -72,7 +72,7 @@ test("mathTex: the renderer", async () => {
 });
 
 // Stand-ins for the programs: a compiler writes its own name and arguments, dvisvgm draws a square.
-test("the LaTeX renderer runs the compiler of the template", { skip: process.platform === "win32" }, async () => {
+test("the LaTeX renderer runs the compiler of the template", { skip: process.platform === "win32" && "the compilers here are POSIX shell scripts" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ecm-tex-")), log = join(dir, "log");
   const old = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR };
   const program = (name: string, script: string) => { writeFileSync(join(dir, name), "#!/bin/sh\n" + script); chmodSync(join(dir, name), 0o755); };
