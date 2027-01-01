@@ -52,6 +52,7 @@ test("exports-map: every target is in the npm tarball (npm pack --dry-run)", { s
     cwd: ROOT,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
+    shell: process.platform === "win32", // npm is a script there
   });
   const packed = new Set<string>(JSON.parse(raw)[0].files.map((f: { path: string }) => f.path));
   const missing = targets()

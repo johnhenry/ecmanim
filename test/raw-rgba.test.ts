@@ -56,6 +56,11 @@ for (const format of ["mp4", "webm", "mov", "gif"]) {
 }
 
 const options = { pixelWidth: 96, pixelHeight: 64, fps: 8, verbose: false };
+/** How every process on this computer was started. */
+const commandLines = (): string => (process.platform === "win32"
+  ? execFileSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine"])
+  : execFileSync("ps", ["-A", "-o", "command"])).toString();
+
 const scenePath = fileURLToPath(new URL("./fixtures/raw-rgba-scene.ts", import.meta.url));
 
 test("raw readback bounds native memory across pooled composite frames", { timeout: 30_000 }, () => {
@@ -143,7 +148,7 @@ test("raw encoder failures reject pending writes, reap ffmpeg and preserve exist
     }));
     assert.equal(readFileSync(outPath, "utf8"), "previous output");
     assert.deepEqual(readdirSync(dir), ["out.unknown"]);
-    assert.ok(!execFileSync("ps", ["-A", "-o", "command"]).toString().includes(dir), "no encoder remains after rejection");
+    assert.ok(!commandLines().includes(dir), "no encoder remains after rejection");
 
     await assert.rejects(encodeFrames([Buffer.alloc(3)], {
       ...options, outPath: join(dir, "malformed.mp4"), inputFormat: "rgba",

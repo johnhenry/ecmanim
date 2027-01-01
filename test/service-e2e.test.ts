@@ -23,7 +23,7 @@ const skip = !canvasAvailable ? "@napi-rs/canvas not available"
   : !ffmpegAvailable ? "ffmpeg not available" : false;
 
 const SCENE_SOURCE = `
-import { Circle, Square, FadeIn } from "${join(import.meta.dirname, "..", "src", "index.ts")}";
+import { Circle, Square, FadeIn } from "${new URL("../src/index.ts", import.meta.url).href}";
 export default async (scene, params) => {
   const c = new Circle({ radius: 1, color: params?.color ?? "#58C4DD" });
   await scene.play(new FadeIn(c), { runTime: 0.3 });

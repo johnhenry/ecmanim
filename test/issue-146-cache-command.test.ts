@@ -60,7 +60,8 @@ test("cache clear leaves the movies of a directory that has no cache", () => {
 test("cache takes output_dir from the config file, and refuses what it does not know", () => {
   const { cwd, partial } = project("out");
   writeFileSync(join(cwd, "c.json"), JSON.stringify({ output_dir: "out" }));
-  assert.match(run(cwd, "cache", "list", "-c", "c.json").stdout, new RegExp(`2 files, 1.5 MB in ${partial}`));
+  const list = run(cwd, "cache", "list", "-c", "c.json").stdout;
+  assert.ok(list.includes(`2 files, 1.5 MB in ${partial}`), list);
   for (const args of [[], ["purge"], ["clear", "out", "media"], ["clear", "nowhere"]]) {
     const r = run(cwd, "cache", ...args);
     assert.equal(r.status, 1, `${args}`);

@@ -1,6 +1,7 @@
 // Native versus constrained comparison fixtures (#209, epic #200).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 import { adaptTopLeftSolver, toTopLeftYDown, planPlacement } from "../src/measure/index.ts";
 import type { TopLeftProblem, TopLeftSolver } from "../src/measure/index.ts";
 import { Text } from "../src/mobject/text/Text.ts";
@@ -192,7 +193,7 @@ test("ECMANIM_CONSTRAIN_SOLVER accepts package specifiers, file URLs and Windows
   assert.deepEqual(parseSolverSpec("file:///tmp/solver.js"), { module: "file:///tmp/solver.js" }, "a URL scheme is not an export");
   assert.deepEqual(parseSolverSpec("file:///tmp/solver.js:solve"), { module: "file:///tmp/solver.js", export: "solve" });
   assert.equal(resolveSolverModule("file:///tmp/s.js", "/x"), "file:///tmp/s.js");
-  assert.equal(resolveSolverModule("./s.js", "/x/y"), "file:///x/y/s.js");
+  assert.equal(resolveSolverModule("./s.js", "/x/y"), pathToFileURL("/x/y/s.js").href);
   assert.match(resolveSolverModule("opentype.js", "/x"), /^file:.*opentype/, "a package specifier resolves through the module system");
   // end to end through the env var, by file URL
   const url = new URL("../examples/measure-compare/fake-constrain-solver.ts", import.meta.url).href;
