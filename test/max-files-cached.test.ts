@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync, statSync, utimesSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { render, withConfig, config, prunePartialCache } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { resolveMaxFilesCached } from "../src/renderer/partial_cache.ts";
@@ -132,7 +131,7 @@ test("the config key (withConfig) drives pruning, and a bad value fails before r
   }
 });
 
-const srcUrl = (p: string) => JSON.stringify(fileURLToPath(new URL(p, import.meta.url)));
+const srcUrl = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);
 function writeSceneFile(dir: string, name: string, cls: string, n: number): string {
   const scene = join(dir, name);
   writeFileSync(scene, `import { Scene } from ${srcUrl("../src/scene/Scene.ts")};

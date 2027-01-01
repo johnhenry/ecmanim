@@ -93,7 +93,7 @@ test("--media_dir: where the videos go without -o; it wins over the config file"
   assert.match(r.stderr, /--media_dir needs a value/);
 });
 
-test("--open gives the file to the program, and a program that is missing is only a note", { skip: process.platform === "win32" }, async () => {
+test("--open gives the file to the program, and a program that is missing is only a note", { skip: process.platform === "win32" && "the opener here is a POSIX shell script" }, async () => {
   const cwd = folder(), opener = join(cwd, "opener.sh"), said = join(cwd, "said.txt");
   writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${said}.tmp" && mv "${said}.tmp" "${said}"\n`);
   chmodSync(opener, 0o755);
