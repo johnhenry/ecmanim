@@ -169,7 +169,10 @@ function takeOut(scene: any, m: Mobject): void {
 }
 
 /** What `m` shows is not drawn anywhere else: 7 of the rule. */
-function onlyIn(scene: any, m: Mobject): void { withdraw(scene, shownFamily(scene, m).filter((part) => part !== m), undefined, m); }
+function onlyIn(scene: any, m: Mobject): void {
+  const parts = shownFamily(scene, m).filter((part) => part !== m);
+  if (parts.length && shown(scene).has(m)) withdraw(scene, parts, undefined, m);
+}
 
 /** Put `m` back into the shape in the scene that it is out of, the one on top when there are more: 3 of the rule. Returns whether there is any. */
 function backInShape(scene: any, m: Mobject): boolean {
@@ -701,7 +704,11 @@ export function addAnimated(scene: any, anims: any[]): void {
   const add = (m: Mobject, whole = false): void => {
     // A group that is there can have a part that is out.
     if ((there.has(m) && isMoreThanItsMembers(m)) || m === frame || (m as any)._holdsOnlyAValue) return;
-    if (there.has(m)) { if (makeWhole(scene, m) || whole) onlyIn(scene, m); return; }
+    if (there.has(m)) {
+      // Another group can lose a part to it, and is not there any more.
+      if (makeWhole(scene, m) || whole) { onlyIn(scene, m); there = new Set([...shown(scene), ...brought]); }
+      return;
+    }
     const any = hasOut(rest, m);
     if (any) for (const part of shown(scene)) before.add(part);
     if (comeBack(scene, m, before)) { there = new Set([...shown(scene), ...brought]); return; }
