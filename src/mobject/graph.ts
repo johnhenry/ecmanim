@@ -22,23 +22,43 @@ const DEFAULT_LAYOUT_SEED = 0x5eed;
 export type VertexId = any;
 export type EdgeTuple = [VertexId, VertexId];
 
-export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell";
+export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell" | "spiral" | "partite" | "tree" | "spectral" | "kamada_kawai";
+
+/** A layout of your own. It returns where each vertex goes, by its id, with `scale` applied already. */
+export type LayoutFunction = (
+  vertices: VertexId[],
+  edges: EdgeTuple[],
+  scale: number | number[],
+  config: Record<string, any>,
+) => Record<string, number[]> | Map<VertexId, number[]>;
+
+/** What `Graph.from()` reads: the form that d3 and the node-link form of networkx have. */
+export interface GraphData {
+  nodes: Array<{ id: VertexId } | string | number>;
+  edges?: Array<EdgeTuple | { source: VertexId; target: VertexId }>;
+  /** d3's name for `edges`. */
+  links?: Array<EdgeTuple | { source: VertexId; target: VertexId }>;
+}
 
 export interface GraphConfig {
   /**
-   * Layout algorithm name, or an explicit { id: [x, y, z] } position dict.
+   * Layout algorithm name, an explicit { id: [x, y, z] } position dict, or a function.
    * `"planar"` is an alias of `"spring"` (no planar embedding is computed) and
    * `"shell"` without `layout_config.nlist` is `"circular"`.
    */
-  layout?: LayoutName | Record<string, number[]>;
-  /** Uniform scale applied to the computed layout. Default 2. */
-  layout_scale?: number;
+  layout?: LayoutName | Record<string, number[]> | LayoutFunction;
+  /** Scale applied to the computed layout, one number or one for each axis. Default 2. */
+  layout_scale?: number | number[];
   /**
    * Extra parameters forwarded to the layout function: `seed` (spring, random),
    * `iterations` and `k` (spring), and for `"shell"` `nlist` (an array of
    * arrays of vertex ids, one per ring, innermost first) with an optional
    * `rotate` (radians each ring is turned from the one inside it; default
    * pi / number of rings). Without `nlist`, `"shell"` is the circular layout.
+   * `"tree"`: `root_vertex`, `vertex_spacing` ([x, y], in place of the scale) and
+   * `orientation` ("down" or "up"). `"partite"`: `partitions` and `align`
+   * ("vertical" or "horizontal"). `"spiral"`: `resolution` and `equidistant`.
+   * `"kamada_kawai"`: `dist`, the wanted distances, as { u: { v: number } }.
    */
   layout_config?: Record<string, any>;
   /** Constructor used for each vertex mobject. Default Dot. */
@@ -204,7 +224,186 @@ function springLayout(
   return pos;
 }
 
+/** As networkx' `rescale_layout()`: around the origin, and the largest coordinate is 1. */
+function rescaled(keys: string[], points: number[][]): Record<string, number[]> {
+  const mid = [0, 1].map((axis) => points.reduce((sum, p) => sum + p[axis], 0) / (points.length || 1));
+  const at = points.map((p) => [p[0] - mid[0], p[1] - mid[1]]), most = Math.max(0, ...at.flat().map(Math.abs)) || 1;
+  return Object.fromEntries(keys.map((key, i) => [key, [at[i][0] / most, at[i][1] / most, 0]]));
+}
+
+/** networkx `spiral_layout()`. */
+function spiralLayout(keys: string[], config: Record<string, any>): Record<string, number[]> {
+  const resolution = config.resolution ?? 0.35, step = 0.5;
+  let theta = resolution + 1 / (step * resolution);
+  return rescaled(keys, keys.map((_, i) => {
+    const r = config.equidistant ? step * theta : i, angle = config.equidistant ? (theta += 1 / r) : resolution * i;
+    return [r * Math.cos(angle), r * Math.sin(angle)];
+  }));
+}
+
+/** Each partition is a column, or a row with `align: "horizontal"`. Vertices that are in none are the last one. */
+function partiteLayout(keys: string[], config: Record<string, any>): Record<string, number[]> {
+  const given = config.partitions;
+  if (!Array.isArray(given) || !given.length || given.some((part) => !Array.isArray(part))) {
+    throw new Error('Graph: the "partite" layout needs layout_config.partitions, an array of arrays of vertex ids');
+  }
+  const parts: string[][] = given.map((part: VertexId[]) => part.map(String)), placed = new Set<string>();
+  for (const key of parts.flat()) {
+    if (!keys.includes(key)) throw new Error(`Graph: layout_config.partitions names vertex ${key}, which is not in the graph`);
+    if (placed.has(key)) throw new Error(`Graph: layout_config.partitions names vertex ${key} more than once`);
+    placed.add(key);
+  }
+  const others = keys.filter((key) => !placed.has(key));
+  if (others.length) parts.push(others);
+  const across = config.align === "horizontal";
+  return rescaled(parts.flat(), parts.flatMap((part, i) => part.map((_, j) => {
+    const x = i - (parts.length - 1) / 2, y = j - (part.length - 1) / 2;
+    return across ? [y, x] : [x, y];
+  })));
+}
+
+function neighborsOf(keys: string[], edges: EdgeTuple[]): Map<string, string[]> {
+  const near = new Map<string, string[]>(keys.map((key) => [key, []]));
+  for (const [u, v] of edges) {
+    near.get(String(u))?.push(String(v));
+    near.get(String(v))?.push(String(u));
+  }
+  return near;
+}
+
+/** A parent is in the middle above its children, and subtrees stand as close together as they can. In steps of 1, around the origin. */
+function treeLayout(keys: string[], edges: EdgeTuple[], config: Record<string, any>): number[][] {
+  if (config.root_vertex == null) throw new Error('Graph: the "tree" layout needs layout_config.root_vertex');
+  const root = String(config.root_vertex), near = neighborsOf(keys, edges);
+  if (!near.has(root)) throw new Error(`Graph: layout_config.root_vertex ${root} is not in the graph`);
+  // From the root down; an array and not recursion, as a tree can be one long chain.
+  const order = [root], depth = new Map([[root, 0]]), children = new Map<string, string[]>();
+  for (const key of order) {
+    const own = near.get(key)!.filter((other) => !depth.has(other));
+    for (const child of own) depth.set(child, depth.get(key)! + 1);
+    children.set(key, own);
+    order.push(...own);
+  }
+  if (order.length !== keys.length || edges.length !== keys.length - 1) throw new Error('Graph: the "tree" layout is only for trees: all vertices connected, and no cycles');
+  // `x` is where a vertex is from its parent. `ends` has the leftmost and rightmost place at each level of a subtree, from its own vertex.
+  const x = new Map<string, number>(), ends = new Map<string, number[][]>();
+  for (const key of [...order].reverse()) {
+    const own = children.get(key)!, all: number[][] = [], at: number[] = [];
+    for (const child of own) {
+      const levels = ends.get(child)!;
+      const move = all.length ? Math.max(...levels.slice(0, all.length).map(([left], i) => all[i][1] + 1 - left)) : 0;
+      at.push(move);
+      levels.forEach(([left, right], i) => { all[i] = [all[i]?.[0] ?? left + move, right + move]; });
+      ends.delete(child);
+    }
+    const mid = at.reduce((sum, value) => sum + value, 0) / (own.length || 1);
+    own.forEach((child, i) => x.set(child, at[i] - mid));
+    ends.set(key, [[0, 0], ...all.map(([left, right]) => [left - mid, right - mid])]);
+  }
+  const up = config.orientation === "up" ? 1 : -1, places = new Map<string, number[]>([[root, [0, 0, 0]]]);
+  for (const key of order) for (const child of children.get(key)!) places.set(child, [places.get(key)![0] + x.get(child)!, up * depth.get(child)!, 0]);
+  const points = keys.map((key) => places.get(key)!);
+  const mid = [0, 1].map((axis) => (Math.min(...points.map((p) => p[axis])) + Math.max(...points.map((p) => p[axis]))) / 2);
+  return points.map((p) => [p[0] - mid[0], p[1] - mid[1], 0]);
+}
+
+function treePlaces(keys: string[], edges: EdgeTuple[], config: Record<string, any>, scale: number | number[]): Record<string, number[]> {
+  const points = treeLayout(keys, edges, config), size = [0, 1].map((axis) => 2 * Math.max(0, ...points.map((p) => p[axis])));
+  const by: number[] = config.vertex_spacing
+    ?? (Array.isArray(scale) ? scale.map((s, axis) => (size[axis] > 0 ? (2 * s) / size[axis] : 1)) : [0, 1].map(() => (2 * scale) / (Math.max(...size) || 1)));
+  return Object.fromEntries(keys.map((key, i) => [key, [points[i][0] * by[0], points[i][1] * by[1], 0]]));
+}
+
+/** networkx `spectral_layout()`: the eigenvectors of the second and third smallest eigenvalue of the graph's Laplacian. */
+function spectralLayout(keys: string[], edges: EdgeTuple[]): Record<string, number[]> {
+  const n = keys.length, at = new Map(keys.map((key, i) => [key, i]));
+  if (n < 3) return rescaled(keys, keys.map((_, i) => [i, 0]));
+  const A = keys.map(() => new Array<number>(n).fill(0)), vectors = keys.map((_, i) => keys.map((_, j) => +(i === j)));
+  for (const [u, v] of edges) {
+    const i = at.get(String(u)), j = at.get(String(v));
+    if (i === undefined || j === undefined || i === j) continue;
+    A[i][j] = A[j][i] = -1;
+  }
+  A.forEach((row, i) => { row[i] = -row.reduce((sum, value) => sum + value, 0); });
+  // Jacobi: turn two axes at a time until the matrix is diagonal.
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(A[p][q]) < 1e-14) continue;
+      off += A[p][q] ** 2;
+      const theta = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (theta < 0 ? -1 : 1) / (Math.abs(theta) + Math.hypot(theta, 1)), c = 1 / Math.hypot(t, 1), s = t * c;
+      for (let k = 0; k < n; k++) [A[k][p], A[k][q]] = [c * A[k][p] - s * A[k][q], s * A[k][p] + c * A[k][q]];
+      for (let k = 0; k < n; k++) [A[p][k], A[q][k]] = [c * A[p][k] - s * A[q][k], s * A[p][k] + c * A[q][k]];
+      for (let k = 0; k < n; k++) [vectors[k][p], vectors[k][q]] = [c * vectors[k][p] - s * vectors[k][q], s * vectors[k][p] + c * vectors[k][q]];
+    }
+    if (off < 1e-20) break;
+  }
+  const [, x, y] = keys.map((_, i) => i).sort((i, j) => A[i][i] - A[j][j]);
+  return rescaled(keys, vectors.map((row) => [row[x], row[y]]));
+}
+
+/** Kamada and Kawai: the distance of two vertices is as near as it can be to the one that is wanted, by default the number of edges between them. */
+function kamadaKawaiLayout(keys: string[], edges: EdgeTuple[], config: Record<string, any>): Record<string, number[]> {
+  const n = keys.length, at = new Map(keys.map((key, i) => [key, i])), far = keys.map((_, i) => keys.map((_, j) => (i === j ? 0 : Infinity)));
+  const set = (u: unknown, v: unknown, d: number): void => {
+    const i = at.get(String(u)), j = at.get(String(v));
+    if (i !== undefined && j !== undefined && i !== j) far[i][j] = far[j][i] = Math.min(far[i][j], d);
+  };
+  const entries = (o: any): Array<[unknown, any]> => (o instanceof Map ? [...o] : Object.entries(o));
+  if (config.dist) {
+    for (const [u, row] of entries(config.dist)) for (const [v, d] of entries(row)) {
+      if (!(u === v || d > 0)) throw new Error(`Graph: layout_config.dist has to be greater than 0, not ${d} (from ${u} to ${v})`);
+      set(u, v, d);
+    }
+  } else for (const [u, v] of edges) set(u, v, 1);
+  // A distance that was not given is the shortest way there.
+  for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) far[i][j] = Math.min(far[i][j], far[i][k] + far[k][j]);
+  const most = Math.max(1, ...far.flat().filter(Number.isFinite));
+  for (const row of far) row.forEach((d, j) => { if (d === Infinity) row[j] = most + 1; });
+  // Each vertex in turn goes to where the others want it on average, a near one counting more (stress majorization).
+  const start = circularLayout(keys), points = keys.map((key) => [start[key][0] * most / 2, start[key][1] * most / 2]);
+  for (let round = 0; round < 1000; round++) {
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      let x = 0, y = 0, sum = 0;
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const w = 1 / far[i][j] ** 2, dx = points[i][0] - points[j][0], dy = points[i][1] - points[j][1], ratio = far[i][j] / (Math.hypot(dx, dy) || 1e-9);
+        x += w * (points[j][0] + dx * ratio); y += w * (points[j][1] + dy * ratio); sum += w;
+      }
+      if (!sum) continue;
+      moved = Math.max(moved, Math.hypot(x / sum - points[i][0], y / sum - points[i][1]));
+      points[i] = [x / sum, y / sum];
+    }
+    if (moved < 1e-7 * most) break;
+  }
+  return rescaled(keys, points);
+}
+
 function computeLayout(
+  vertices: VertexId[],
+  edges: EdgeTuple[],
+  layout: NonNullable<GraphConfig["layout"]>,
+  layoutConfig: Record<string, any>,
+  scale: number | number[],
+): Record<string, number[]> {
+  const keys = vertices.map(String);
+  if (typeof layout === "function") {
+    const places = layout([...vertices], edges.map((e) => [...e] as EdgeTuple), scale, layoutConfig);
+    const at = new Map([...(places instanceof Map ? places : Object.entries(places))].map(([id, p]) => [String(id), p as number[]]));
+    return Object.fromEntries(keys.map((key) => {
+      const p = at.get(key);
+      if (!p) throw new Error(`Graph: the layout function gives no place for vertex ${key}`);
+      return [key, [p[0], p[1], p[2] ?? 0]];
+    }));
+  }
+  if (layout === "tree") return treePlaces(keys, edges, layoutConfig, scale);
+  const unit = unitLayout(vertices, edges, layout, layoutConfig);
+  for (const key of Object.keys(unit)) unit[key] = Array.isArray(scale) ? unit[key].map((x, axis) => x * (scale[axis] ?? 1)) : V.scale(unit[key], scale);
+  return unit;
+}
+
+function unitLayout(
   vertices: VertexId[],
   edges: EdgeTuple[],
   layout: LayoutName | Record<string, number[]>,
@@ -229,6 +428,14 @@ function computeLayout(
       return circularLayout(vertices);
     case "random":
       return randomLayout(vertices, layoutConfig);
+    case "spiral":
+      return spiralLayout(vertices.map(String), layoutConfig);
+    case "partite":
+      return partiteLayout(vertices.map(String), layoutConfig);
+    case "spectral":
+      return spectralLayout(vertices.map(String), edges);
+    case "kamada_kawai":
+      return kamadaKawaiLayout(vertices.map(String), edges, layoutConfig);
     // "planar" is an alias of "spring": there is no planar embedding, so the
     // result may have crossing edges even for a planar graph (README, "Honest
     // divergences").
@@ -252,7 +459,7 @@ export class GenericGraph extends VMobject {
   _vertexIds: VertexId[];
   _edgeTuples: EdgeTuple[];
   _layout: Record<string, number[]>;
-  _layoutScale: number;
+  _layoutScale: number | number[];
   _config: GraphConfig;
   _directed: boolean;
   _labelsById: Map<string, Mobject>;
@@ -279,10 +486,8 @@ export class GenericGraph extends VMobject {
       this._edgeTuples,
       layout,
       config.layout_config ?? {},
+      this._layoutScale,
     );
-    for (const key of Object.keys(this._layout)) {
-      this._layout[key] = V.scale(this._layout[key], this._layoutScale);
-    }
 
     // Build vertices first (edges need their centers), then edges.
     for (const id of this._vertexIds) this._buildVertex(id);
@@ -355,6 +560,18 @@ export class GenericGraph extends VMobject {
   }
 
   // -- public API ----------------------------------------------------------
+
+  /**
+   * Move the vertices to another layout, and the edges with them: Manim's
+   * `change_layout()`. Animated with `graph.animate.changeLayout("circular")`.
+   * `layout_scale` is 2 unless it is given, as for a new graph.
+   */
+  changeLayout(layout: NonNullable<GraphConfig["layout"]> = "spring", config: Pick<GraphConfig, "layout_scale" | "layout_config"> = {}): this {
+    this._layoutScale = config.layout_scale ?? 2;
+    this._layout = computeLayout(this._vertexIds, this._edgeTuples, layout, config.layout_config ?? {}, this._layoutScale);
+    for (const [key, vertex] of this.vertices) vertex.moveTo(this._layout[key]);
+    return this.updateEdges();
+  }
 
   /** Reposition every edge so its endpoints follow the current vertex centers. */
   updateEdges(): this {
@@ -480,10 +697,21 @@ export class GenericGraph extends VMobject {
 // Public classes
 // ---------------------------------------------------------------------------
 
+/** The arguments of a graph from `{ nodes, edges }`. */
+function readData(data: GraphData): [VertexId[], EdgeTuple[]] {
+  const edges = (data.edges ?? data.links ?? []).map((e): EdgeTuple => (Array.isArray(e) ? [e[0], e[1]] : [e.source, e.target]));
+  return [data.nodes.map((node) => (node !== null && typeof node === "object" ? node.id : node)), edges];
+}
+
 /** Undirected graph (edges are Lines by default). */
 export class Graph extends GenericGraph {
   constructor(vertices: VertexId[] = [], edges: EdgeTuple[] = [], config: GraphConfig = {}) {
     super(vertices, edges, config, false);
+  }
+
+  /** A graph from data: `{ nodes: [{ id }], links: [{ source, target }] }`, as d3 has it and as networkx writes it. */
+  static from(data: GraphData, config: GraphConfig = {}): Graph {
+    return new Graph(...readData(data), config);
   }
 }
 
@@ -491,6 +719,11 @@ export class Graph extends GenericGraph {
 export class DiGraph extends GenericGraph {
   constructor(vertices: VertexId[] = [], edges: EdgeTuple[] = [], config: GraphConfig = {}) {
     super(vertices, edges, config, true);
+  }
+
+  /** A graph from data: `{ nodes: [{ id }], links: [{ source, target }] }`, as d3 has it and as networkx writes it. */
+  static from(data: GraphData, config: GraphConfig = {}): DiGraph {
+    return new DiGraph(...readData(data), config);
   }
 }
 

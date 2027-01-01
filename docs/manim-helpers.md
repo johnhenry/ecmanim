@@ -994,8 +994,37 @@ re-applies `barColors`. A different number of values rebuilds the bar group.
 
 ## Graph layouts
 
-`Graph` and `DiGraph` take `layout: "spring" | "circular" | "random" | "planar" | "shell"`
-or an explicit `{ id: [x, y, z] }` object. Two of the names are not what networkx does:
+`Graph` and `DiGraph` take the name of a layout, an explicit `{ id: [x, y, z] }` object, or
+a function. These names need or take something in `layout_config`:
+
+| `layout` | `layout_config` |
+| --- | --- |
+| `"tree"` | `root_vertex` (needed), `orientation: "up"` with the root at the bottom, `vertex_spacing: [x, y]` instead of the scale |
+| `"partite"` | `partitions` (needed): one array of vertices for each column, from the bottom up; `align: "horizontal"` makes rows |
+| `"kamada_kawai"` | `dist: { u: { v: 3 } }`, the distances that are wanted; otherwise the number of edges on the way |
+| `"spiral"` | `resolution` (default 0.35), `equidistant` |
+| `"spring"`, `"random"` | `seed`; `"spring"` also `iterations` and `k` |
+| `"spectral"`, `"circular"` | nothing |
+
+```js
+import { Graph } from "@johnhenry/ecmanim";
+
+const tree = new Graph([1, 2, 3, 4, 5], [[1, 2], [1, 3], [2, 4], [2, 5]], {
+  layout: "tree", layout_config: { root_vertex: 1 }, labels: true,
+});
+scene.add(tree);
+await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
+```
+
+`changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
+edges along. The children of a vertex in a tree stand from left to right in the order of
+the edges. `layout_scale` can be one number for each axis, as `[4, 2]`.
+
+A function of your own gets `(vertices, edges, scale, layout_config)` and returns an object
+or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
+d3 uses and that networkx writes with `node_link_data()`.
+
+Two of the names are not what networkx does:
 
 - **`"planar"` is the spring layout.** No planar embedding is computed, so edges can
   cross even when the graph is planar.
@@ -1017,9 +1046,6 @@ With `nlist`, ring radii step by `1 / nlist.length` of `layout_scale` (the first
 is at the centre when it holds one vertex), and each ring starts `rotate` radians
 further round than the one inside it (default `pi / nlist.length`), as networkx
 does. `nlist` must name every vertex exactly once; otherwise the constructor throws.
-The other CE layouts (`kamada_kawai`, `spectral`, `spiral`, `tree`, `partite`) and
-`changeLayout` are not ported yet
-([#141](https://github.com/johnhenry/ecmanim/issues/141)).
 
 ## Colour: HSL, invert, integer, contrast
 
