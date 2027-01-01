@@ -549,8 +549,10 @@ export class GenericGraph extends VMobject {
     const key = GenericGraph.edgeKey(u, v);
     const edge = this._makeEdge(u, v);
     edge._graphEndpoints = [String(u), String(v)];
+    // The edges come before the vertices, so a line does not cross a vertex and its label. Manim gives them a lower
+    // z-index for that, which also puts them below what is behind the whole graph.
+    this.insert(this.edges.size, edge);
     this.edges.set(key, edge);
-    this.add(edge);
     return edge;
   }
 
