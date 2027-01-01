@@ -39,6 +39,7 @@ const SHORT_BOOL: Record<string, string> = {
   a: "write_all",
   v: "verbose",
   h: "help",
+  p: "open", // Manim's --preview
 };
 // Manim's letters for the quality, as in -ql.
 const QUALITY_LETTER: Record<string, string> = {
@@ -49,11 +50,14 @@ const QUALITY_LETTER: Record<string, string> = {
   k: "fourk",
 };
 
+/** The exit code for a wrong command line: 2 for `inspect`, whose 1 means that it found problems, and for `mcp`. */
+const USAGE = ["inspect", "mcp"].includes(process.argv[2]) ? 2 : 1;
+
 /** `--name=value` in two; the value is undefined without a "=". */
 function splitFlag(a: string): [string, string | undefined] {
   const at = a.indexOf("=");
   if (at < 0) return [a.slice(2), undefined];
-  if (at === a.length - 1) { console.error(`${a} needs a value`); process.exit(1); }
+  if (at === a.length - 1) { console.error(`${a} needs a value`); process.exit(USAGE); }
   return [a.slice(2, at), a.slice(at + 1)];
 }
 
@@ -62,8 +66,11 @@ function onOff(name: string, value: string | undefined): true | undefined {
   if (value === undefined || value === "true") return true;
   if (value === "false") return undefined;
   console.error(`--${name} takes true or false, not ${value}`);
-  process.exit(1);
+  process.exit(USAGE);
 }
+
+/** Every option that was given, by the name that it has in `args`, and as it was written. */
+const given = new Map<string, string>();
 
 function parseArgs(argv: string[]) {
   const args: any = { _: [] };
@@ -72,7 +79,8 @@ function parseArgs(argv: string[]) {
     if (a === "--") { args._.push(...argv.slice(i + 1)); break; }
     if (a.startsWith("--")) {
       const [name, value] = splitFlag(a);
-      const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? name;
+      const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? (name === "preview" ? "open" : name);
+      given.set(key, `--${name}`);
       const next = argv[i + 1];
       // Value-taking long flags: anything whose next token isn't another flag. -3 is a number.
       if (BOOL_LONG.has(key)) args[key] = onOff(name, value);
@@ -87,6 +95,7 @@ function parseArgs(argv: string[]) {
       const chars = a.slice(1).split("");
       for (let c = 0; c < chars.length; c++) {
         const ch = chars[c];
+        given.set(SHORT_VALUE[ch] ?? SHORT_BOOL[ch] ?? ch, `-${ch}`);
         if (SHORT_VALUE[ch]) {
           const rest = chars.slice(c + 1).join("").replace(/^=/, "");
           // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
@@ -120,8 +129,63 @@ const BOOL_LONG = new Set([
 // The long flags of two words. Both spellings work: --dry_run and --dry-run.
 const TWO_WORDS = new Map([
   "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "log_dir", "log_to_file", "max_files_cached",
-  "media_dir", "progress_bar", "save_last_frame", "save_sections", "write_all", "zero_pad",
+  "media_dir", "params_file", "progress_bar", "save_last_frame", "save_sections", "webhook_secret", "write_all", "zero_pad",
 ].map((key) => [key.replace("-", "_"), key]));
+
+// The options of `inspect` that are on or off.
+const SWITCHES = ["every-frame", "no-marks", "json"];
+
+// The options of each command. Those after the "|" need a value, and nothing else checks that they have one.
+const OPTIONS: Record<string, string> = Object.fromEntries(Object.entries({
+  render: `open dry_run save_last_frame transparent write_all disable_caching flush_cache clear-cache save_sections timeline draft verbose
+    log_to_file zero_pad resolution fps from_upto max_files_cached seed workers crf threads verbosity progress_bar log_dir
+    | output media_dir quality format encoder scene config bg renderer encoder_preset`,
+  serve: "port | project host data",
+  worker: "| project coordinator",
+  submit: "wait resolution fps priority | coordinator export params params_file webhook webhook_secret download quality format bg",
+  jobs: "watch | coordinator status",
+  plan: "sources fps | scene promise output",
+  cfg: "write force | config quality format bg",
+  cache: "| config",
+  init: "force",
+  plugins: "", checkhealth: "", "validate-timeline": "",
+}));
+/** What a name of Manim CE, or a likely one, is here. */
+const OTHER_NAMES: Record<string, string> = {
+  frame_rate: "fps", background_color: "bg", background: "bg", out: "output", save_as_gif: "format gif", i: "format gif",
+  save_pngs: "format png", g: "format png", config_file: "config",
+  low_quality: "quality low", medium_quality: "quality medium", high_quality: "quality high", fourk_quality: "quality fourk", production_quality: "quality production",
+};
+
+/** How many letters differ. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + +(a[i - 1] !== b[j - 1])) : i], []);
+  return row[b.length];
+}
+
+/** The option of a command that `name` was probably meant to be. */
+function closest(name: string, known: string[]): string {
+  const key = name.replaceAll("-", "_"), other = Object.hasOwn(OTHER_NAMES, key) && OTHER_NAMES[key];
+  if (other && known.includes(other.split(" ")[0])) return ` (here it is --${other})`;
+  if (["write_to_movie", "w"].includes(key) && known.includes("save_last_frame")) return " (a video is written anyway)";
+  // Never the opposite of what was meant.
+  const off = key.startsWith("no_") && known.find((one) => one.replaceAll("-", "_") === key.slice(3));
+  if (off) return BOOL_LONG.has(off) || SWITCHES.includes(off) ? ` (here it is --${off}=false)` : "";
+  const [best] = known.map((one) => ({ one, d: distance(key, one.replaceAll("-", "_")) })).sort((a, b) => a.d - b.d);
+  return name.length > 1 && best && best.d <= Math.ceil(name.length / 3) ? ` (did you mean --${best.one}?)` : "";
+}
+
+/** Ends the command when it does not have an option that was given, or when one has no value (#543). */
+function checkOptions(command: string, args: any): void {
+  const [other, values] = OPTIONS[command].split("|").map((part) => part.split(/\s+/).filter(Boolean)), known = [...other, ...(values ?? [])];
+  for (const [key, written] of given) {
+    if (!known.includes(key)) console.error(`${command}: there is no option ${written}${closest(written.replace(/^-+/, ""), known)}`);
+    else if (values?.includes(key) && (typeof args[key] !== "string" || !args[key])) console.error(`${command}: ${written} needs a value`);
+    else continue;
+    process.exit(1);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // help text
@@ -147,7 +211,7 @@ Usage:
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
       --media_dir <dir>      Directory for the videos when -o is not given (default: media)
-      --open                 Open the result in the default program when it is done
+  -p, --open                 Open the result in the default program when it is done (also: --preview, as in Manim)
       --dry_run              Draw every frame and write nothing, to see that the scene works
       --zero_pad <n>         Digits of the frame number in a png or svg sequence (default: 6)
   -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
@@ -188,7 +252,7 @@ Render service:
           Auth via ECMANIM_API_TOKEN / ECMANIM_WORKER_TOKEN env vars.
   worker  --coordinator <url> --project <dir>   Start a pull-model render worker
   submit  <scene> [--coordinator <url>] [--export <name>] [--params <json>]
-          [--params-file <path>] [--webhook <url>] [--priority <n>]
+          [--params-file <path>] [--webhook <url> [--webhook-secret <s>]] [--priority <n>]
           [--wait] [--download <path>] [-q --quality, -f --format, --fps ...]
   jobs    [--coordinator <url>] [--status <state>] [--watch]
 
@@ -332,14 +396,7 @@ async function cmdCache(args: any) {
     console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
     process.exit(1);
   }
-  // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
-  const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
-  if (unknown.length) {
-    console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
-    process.exit(1);
-  }
-  if ("config" in args) {
-    if (typeof args.config !== "string" || !args.config) { console.error("cache: -c needs a config file"); process.exit(1); }
+  if (args.config) {
     if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) { console.error(`No such config file: ${args.config}`); process.exit(1); }
   }
   const cfg = await import(nodePath("../src/_config.ts"));
@@ -555,16 +612,21 @@ async function cmdInspect(): Promise<number> {
   const flag: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === "--") { pos.push(...argv.slice(i + 1)); break; }
     const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
     const [name, value] = a === "-t" ? ["times", undefined] : a.startsWith("--") ? splitFlag(a) : ["", undefined];
     if (VALUE.includes(name)) {
-      flag[name] = value ?? argv[++i] ?? "";
-    } else if (a.startsWith("--")) { if (onOff(name, value)) flag[name] = true; }
+      // Another option is not the value of this one.
+      flag[name] = value ?? (/^--?[a-z]/i.test(argv[i + 1] ?? "-x") ? "" : argv[++i]);
+    } else if (SWITCHES.includes(name)) { if (onOff(name, value)) flag[name] = true; }
+    else if (/^-./.test(a)) { console.error(`inspect: there is no option ${a}${closest(a.replace(/^-+|=.*/g, ""), [...VALUE, ...SWITCHES])}`); return 2; }
     else pos.push(a);
   }
   const fail = (m: string): number => { console.error(m); return 2; };
   const file = pos[0];
   if (!file || !existsSync(resolve(file))) return fail(`Scene file not found: ${file}`);
+  // The others have a message of their own.
+  for (const k of ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"]) if (flag[k] === "") return fail(`inspect: ${k === "times" ? "-t" : `--${k}`} needs a value`);
   const num = (k: string, d?: number): number | undefined => {
     if (flag[k] === undefined) return d;
     const n = Number(flag[k]);
@@ -760,12 +822,14 @@ async function cmdRender(args: any) {
     process.exit(1);
   }
   // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
-  if (args._.length > 3) logMessage("WARNING", `warning: not used: ${args._.slice(3).join(" ")}`);
+  // After "--" there can be options of the scene's own, which it reads from process.argv.
+  const words: string[] = args._.slice(2), own = words.findIndex((word) => word.startsWith("-"));
+  const [positionalScene, ...unused] = own < 0 ? words : words.slice(0, own);
+  if (unused.length) logMessage("WARNING", `warning: not used: ${unused.join(" ")}`);
 
   const mod = await import(pathToFileURL(resolve(file)).href);
 
   // Which scene(s) to render.
-  const positionalScene = args._[2]; // `render file Scene`
   const sceneName = args.scene ?? positionalScene;
 
   const isScene = isSceneLike;
@@ -1051,11 +1115,13 @@ async function cmdSubmit(args: any) {
   if (!scene) { console.error("submit: scene path (relative to the deployed project) is required"); process.exit(1); }
   const fps = fpsFlag("submit", args), resolution = resolutionFlag("submit", args);
   const priority = numberFlag("submit", args, "priority", "a number", () => true);
+  if (args.webhook_secret && !args.webhook) { console.error("submit: --webhook-secret needs --webhook <url>"); process.exit(1); }
+  const secret = args.webhook_secret ?? process.env.ECMANIM_WEBHOOK_SECRET;
   const base = coordinatorUrl(args);
   let params: any;
-  if (args.params_file ?? args["params-file"]) {
+  if (args.params_file) {
     const { readFileSync } = await import("node:fs");
-    params = JSON.parse(readFileSync(String(args.params_file ?? args["params-file"]), "utf8"));
+    params = JSON.parse(readFileSync(String(args.params_file), "utf8"));
   } else if (args.params) {
     params = JSON.parse(String(args.params));
   }
@@ -1070,7 +1136,7 @@ async function cmdSubmit(args: any) {
     ...(args.export ? { exportName: String(args.export) } : {}),
     ...(params !== undefined ? { params } : {}),
     ...(Object.keys(renderOpts).length ? { render: renderOpts } : {}),
-    ...(args.webhook ? { webhook: { url: String(args.webhook), ...(args.webhook_secret ? { secret: String(args.webhook_secret) } : {}) } } : {}),
+    ...(args.webhook ? { webhook: { url: String(args.webhook), ...(secret ? { secret: String(secret) } : {}) } } : {}),
     ...(priority !== undefined ? { priority } : {}),
   };
   const res = await fetch(`${base}/api/v1/jobs`, {
@@ -1143,6 +1209,7 @@ async function main() {
   // for a genuinely missing-usage invocation (bare `ecmanim`, no help flag).
   if (cmd !== "mcp" && (args.help || (!cmd))) { console.log(HELP); process.exit(!cmd && !args.help ? 1 : 0); }
 
+  if (Object.hasOwn(OPTIONS, cmd)) checkOptions(cmd, args);
   switch (cmd) {
     case "render": {
       // A scene may wait for something that does not keep Node running (#346).
