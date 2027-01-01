@@ -12,7 +12,7 @@
 # Chrome: render.renderer=webgl jobs are rejected (400) by the service v1 —
 # a Chrome sidecar image is the documented future path for renderGL.
 
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -21,7 +21,7 @@ COPY src ./src
 COPY bin ./bin
 RUN npm run build
 
-FROM node:24-slim
+FROM node:26-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     ffmpeg \
