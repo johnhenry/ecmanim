@@ -1,7 +1,7 @@
 // #540: a part of a group that is in the scene already is drawn once when it comes in again. The rule is in src/core/drawn_parts.ts, 7.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AnimationGroup, Create, FadeIn, FadeOut, LaggedStart, Scene, Square, Succession, VGroup } from "../src/index.ts";
+import { AnimationGroup, Create, FadeIn, FadeOut, LaggedStart, ReplacementTransform, Scene, Square, Succession, VGroup } from "../src/index.ts";
 import { enterScene, leaveScene } from "../src/animation/hand_over.ts";
 
 const box = (sideLength = 1): any => new Square({ sideLength, fillOpacity: 1 });
@@ -67,6 +67,17 @@ test("of a group and its part that are both named, the later one takes the part"
     act(s);
     assert.equal(s.order(), all);
   }
+});
+
+test("what takes the place of something else leaves its own place", async () => {
+  for (const shape of [false, true]) for (const act of [(s: Setting) => s.scene.replace(s.over, s.a), (s: Setting) => s.scene.play(new ReplacementTransform(s.over, s.a))]) {
+    const s = setting(shape);
+    await act(s);
+    assert.equal(s.order(), shape ? "square b a" : "b a");
+  }
+  const s = setting(false);
+  s.scene.replace(s.a, s.b);
+  assert.equal(s.order(), "b over");
 });
 
 test("time that goes back puts the parts into their group again, and forward on top", () => {

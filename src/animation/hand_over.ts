@@ -299,16 +299,26 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   if (!shown(scene).has(old)) return false;
   makeWhole(scene, next);
   const rest = restOf(scene);
-  const swap = (list: Mobject[], shape?: Mobject): boolean => {
-    const i = shape && rest.out(shape)?.has(old) ? -1 : list.indexOf(old);
+  const swap = (from: any, to: any, list: Mobject[], shape?: Mobject): Mobject[] | undefined => {
+    const i = shape && rest.out(shape)?.has(from) ? -1 : list.indexOf(from);
     if (i >= 0) {
-      list[i] = next;
-      if (shape) rest.show(shape, next);
-      return true;
+      list[i] = to;
+      if (shape) rest.show(shape, to);
+      return list;
     }
-    return list.some((m) => !(shape && rest.out(shape)?.has(m)) && swap(m.submobjects, m));
+    for (const m of list) {
+      const at = shape && rest.out(shape)?.has(m) ? undefined : swap(from, to, m.submobjects, m);
+      if (at) return at;
+    }
   };
-  return swap(scene.mobjects);
+  if (!drawsSome(scene, next) || familyOf(next).includes(old)) return !!swap(old, next, scene.mobjects);
+  // It is drawn somewhere else, and goes from there: 7 of the rule. Something keeps the place for it, as its group can be taken apart.
+  const place: any = { submobjects: [], getFamily: () => [place] }, list = swap(old, place, scene.mobjects);
+  withdraw(scene, [next]);
+  swap(place, next, scene.mobjects);
+  const i = list?.indexOf(place) ?? -1;
+  if (i >= 0) list![i] = next;
+  return true;
 }
 
 /**
