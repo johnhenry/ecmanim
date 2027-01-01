@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderParallel } from "../src/node-parallel.ts";
+import { ownFfmpegs } from "./_processes.ts";
 
 // A worker that waits is given up after this time, instead of 30 seconds (#346).
 process.env.ECMANIM_WAIT_NOTE_SECONDS = "1";
@@ -54,7 +55,6 @@ test("a render without workers goes on after a timer with .unref()", { timeout: 
       const out = join(dir, `api${disableCaching}`, "v.mp4");
       const code = `import { render } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
 import { UnrefTimer } from ${JSON.stringify(new URL("./fixtures/unref-timer-scene.ts", import.meta.url).href)};
-import { ownFfmpegs } from "./_processes.ts";
 render(UnrefTimer, { pixelWidth: 160, pixelHeight: 90, fps: 10, verbose: false, disableCaching: ${disableCaching}, output: ${JSON.stringify(out)} }).then(() => console.log("rendered"));`;
       const res = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 60_000 });
       assert.equal(res.stdout.trim().split("\n").at(-1), "rendered", res.stderr);
