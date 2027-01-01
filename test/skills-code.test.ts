@@ -71,7 +71,7 @@ const SETUP: Array<[skill: string, text: string, setup: Setup]> = [
   ["ecmanim-timeline", "orderByStaggerGrid(tiles", { before: `const tiles = Array.from({ length: 25 }, () => new Dot());` }],
   ["ecmanim-timeline", "greeting.words()", { before: `const greeting = new Text("Hello you"), paragraph = new Text("a b\\nc");`, after: `assert.deepEqual([words.length, lines.length], [2, 2]);` }],
   ["ecmanim-timeline", "new VectorDecimalNumber", { before: `const counter = new VGroup(), tracker = new ValueTracker(3); scene.add(counter);`, after: `await scene.wait(0.5); assert.equal(n.getValue(), 3);` }],
-  ["ecmanim-timeline", `style: "3b1b-dark"`, { before: tiny, use: { ...LOW, "render(MyScene, {": 'render(MyScene, { output: "styled.mp4",' } }],
+  ["ecmanim-timeline", `style: "3b1b-dark"`, { before: tiny, use: { ...LOW,  'style: "3b1b-dark"': 'output: "styled.mp4", style: "3b1b-dark"'  } }],
   ["ecmanim-timeline", "renderStill(MyScene", { before: tiny }],
   ["ecmanim-timeline", "registerComposition(", { before: `class IntroScene extends Scene {}`, after: `assert.equal(compositionsToJSON().find((c) => c.name === "intro").width, 1920);` }],
   ["ecmanim-voiceover", "class Narrated", { before: `const circle = new Circle(), square = new Square();`, use: { ...LOW, ...silent } }],
@@ -115,6 +115,7 @@ await loadVectorFont();
 /** The block as a module: its imports, then the rest in a function with the scene as `this`. */
 function program(code: string, setup: Setup): string {
   for (const [from, to] of Object.entries(setup.use ?? {})) { assert.ok(code.includes(from), `the block has no ${from}`); code = code.replaceAll(from, to); }
+  code = code.replace(/\b(render\(\w+, \{|renderOptions: \{)/g, "$1 verbose: false,"); // no output of ffmpeg in the log of the tests
   const imports = code.match(/^import\b[^;]*;/gm) ?? [];
   const body = `${setup.before ?? ""}\n${code.replace(/^import\b[^;]*;.*$/gm, "").replace(/^export /gm, "")}\n${setup.after ?? ""}`;
   const imported = new Set(imports.join(" ").match(/[\w$]+/g)), own = new Set([...body.matchAll(/\b(?:class|function|const|let|interface)\s+([\w$]+)/g)].map((m) => m[1]));

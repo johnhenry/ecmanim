@@ -1,1 +1,1 @@
-node --test test/skills-code.test.ts test/docs-runnable.test.ts test/docs.test.ts 2>&1 | grep -vE '^✔|^ +at ' | head -400
+node --test test/skills-code.test.ts > t.log 2>&1; awk '/failing tests/{f=1} f' t.log | grep -vE '^ +at .*(node:|assert)|^$' | head -300; grep -E '^. (pass|fail|skipped)|authoring' t.log
