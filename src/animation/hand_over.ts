@@ -171,14 +171,14 @@ function takeOut(scene: any, m: Mobject): void {
 /** What `m` shows is not drawn anywhere else: 7 of the rule. */
 function onlyIn(scene: any, m: Mobject): void { withdraw(scene, shownFamily(scene, m).filter((part) => part !== m), undefined, m); }
 
-/** Put `m` back into the shapes in the scene that it is out of: 3 of the rule. Returns whether there are any. */
+/** Put `m` back into the shape in the scene that it is out of, the one on top when there are more: 3 of the rule. Returns whether there is any. */
 function backInShape(scene: any, m: Mobject): boolean {
   const rest = restOf(scene);
   if (!rest.wasOut(m)) return false;
   const there = shown(scene), shapes = [...there].filter((shape) => rest.out(shape)?.has(m) && shape.submobjects.includes(m));
   // It is drawn already, in another group: that is where it is now.
   if (!shapes.length || there.has(m)) return shapes.length > 0;
-  for (const shape of shapes) rest.show(shape, m);
+  rest.show(shapes.at(-1)!, m);
   offTop(scene, shownFamily(scene, m).filter((part) => part !== m));
   rest.set("back", m, true);
   return true;
@@ -291,10 +291,17 @@ export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects:
   const named = list.length > 1 ? list.map((m) => new Set(shownFamily(scene, m))) : [];
   const both = new Set(named.flatMap((family) => [...family])).size < named.reduce((n, family) => n + family.size, 0);
   const outBefore = new Map(both ? list.flatMap(familyOf).map((x) => [x, rest.out(x)]) : []);
+  /** What an earlier one took from `x` is in it again. */
+  const again = (x: Mobject): void => {
+    for (const part of x.submobjects ?? []) {
+      if (outBefore.get(x)?.has(part)) continue;
+      rest.show(x, part);
+      again(part);
+    }
+  };
   const pile = (m: Mobject): void => {
     if (both) {
-      // A part that an earlier one took from it is in it again.
-      for (const x of familyOf(m)) for (const part of [...rest.out(x) ?? []]) if (!outBefore.get(x)?.has(part)) rest.show(x, part);
+      again(m);
       takeOut(scene, m);
     }
     setList(scene, [...scene.mobjects, m]);
@@ -380,7 +387,7 @@ export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>, e
     const moved = left.filter((part) => !list.includes(part) && !next.includes(part));
     next.push(...moved);
     const front: Mobject[] = scene._foreground ?? [], place = front.indexOf(m);
-    if (moved.length && place >= 0) scene._foreground = [...front.slice(0, place), ...moved, ...front.slice(place + 1)];
+    if (moved.length && place >= 0) scene._foreground = [...new Set([...front.slice(0, place), ...moved, ...front.slice(place + 1)])];
   }
   if (changed) setList(scene, next);
   else noteList(scene);
@@ -509,6 +516,7 @@ export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
     else if (wasTop && old !== next && !holdsOld) offTop(scene, [next]); // it is in the group now
     if (found) for (const group of places) if (!took.has(group)) setMembers(group, group.submobjects.filter((m) => m !== next));
     for (const group of took) restOf(scene).show(group, next);
+    if (found && old !== next && !holdsOld) onlyIn(scene, next);
   });
 }
 
@@ -684,7 +692,8 @@ export function addAnimated(scene: any, anims: any[]): void {
   comeWithTarget(scene, anims);
   const moved = [...new Set(anims.flatMap(movedBy))].filter((m) => !scene.mobjects.includes(m));
   if (!moved.length) return;
-  const brought = new Set(anims.flatMap(broughtBy).flatMap(familyOf)), there = new Set<Mobject>([...shown(scene), ...brought]);
+  const brought = new Set(anims.flatMap(broughtBy).flatMap(familyOf));
+  let there = new Set<Mobject>([...shown(scene), ...brought]);
   const frame = scene.camera?.frame;
   // What is drawn now, also when it leaves its place for something that holds it.
   const rest = restOf(scene), before = new Set<Mobject>();
@@ -695,7 +704,7 @@ export function addAnimated(scene: any, anims: any[]): void {
     if (there.has(m)) { if (makeWhole(scene, m) || whole) onlyIn(scene, m); return; }
     const any = hasOut(rest, m);
     if (any) for (const part of shown(scene)) before.add(part);
-    if (comeBack(scene, m, before)) { for (const part of shownFamily(scene, m)) there.add(part); return; }
+    if (comeBack(scene, m, before)) { there = new Set([...shown(scene), ...brought]); return; }
     // One of its members can have left its place to go with it.
     const now = any ? shown(scene) : there;
     for (const part of familyOf(m)) if (!now.has(part) && !brought.has(part)) there.delete(part);
