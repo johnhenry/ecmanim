@@ -111,10 +111,10 @@ test("a directed graph's edges keep one tip, sized for the edge", () => {
   const edge: any = [...g.edges.values()][0];
   g.vertices.get("b")!.moveTo([0, 0.8, 0]);
   g.updateEdges();
-  close(edge.getEnd(), [0, 0.8, 0], "edge end");
+  close(edge.getEnd(), [0, 0.72, 0], "edge end, on the outline of the dot");
   assert.equal(edge.submobjects.filter((m: any) => m === edge.tip).length, 1);
   assert.equal(edge.submobjects.length, 1);
-  assert.ok(Math.abs(edge.tip.length - 0.2) < 1e-9, "a quarter of the edge, as when it is built");
+  assert.ok(Math.abs(edge.tip.length - 0.64 / 4) < 1e-4, "a quarter of the edge, as when it is built");
   const plain = new Graph(["a", "b"], [["a", "b"]]);
   plain.updateEdges();
   assert.ok([...plain.edges.values()].every((e: any) => e instanceof Line && e.submobjects.length === 0));

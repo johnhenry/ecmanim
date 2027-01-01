@@ -139,7 +139,7 @@ test("directed graph edges keep their tips on the vertices when these move", () 
     (g.vertices.get("b") as any).moveTo(to);
     g.updateEdges();
     const [a, b] = ["a", "b"].map((k) => (g.vertices.get(k) as any).getCenter());
-    nearPt(edge.getStart(), a); nearPt(edge.getEnd(), b);
+    for (const [point, middle] of [[edge.getStart(), a], [edge.getEnd(), b]]) near(V.distance(point, middle), 0.08); // on the outline of the dot
     near(V.distance(shaftEnd(edge), edge.getEnd()), 0.35);
     assert.equal(edge.submobjects.length, 1);
   }
