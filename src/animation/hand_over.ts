@@ -162,6 +162,12 @@ function makeWhole(scene: any, m: Mobject, there?: Set<Mobject>): boolean {
   return true;
 }
 
+/** Take out `m` and what it shows. A part that is out of it stays where it is. */
+function takeOut(scene: any, m: Mobject): void {
+  const own = new Set(shownFamily(scene, m));
+  withdraw(scene, [m], new Set([...shown(scene)].filter((x) => !own.has(x))));
+}
+
 /** What `m` shows is not drawn anywhere else: 7 of the rule. */
 function onlyIn(scene: any, m: Mobject): void { withdraw(scene, shownFamily(scene, m).filter((part) => part !== m), undefined, m); }
 
@@ -289,7 +295,7 @@ export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects:
     if (both) {
       // A part that an earlier one took from it is in it again.
       for (const x of familyOf(m)) for (const part of [...rest.out(x) ?? []]) if (!outBefore.get(x)?.has(part)) rest.show(x, part);
-      withdraw(scene, [m]);
+      takeOut(scene, m);
     }
     setList(scene, [...scene.mobjects, m]);
   };
@@ -326,8 +332,7 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   if (!drawsSome(scene, next) || familyOf(next).includes(old)) return !!swap(old, next, scene.mobjects);
   // It is drawn somewhere else, and goes from there: 7 of the rule. Something keeps the place for it, as its group can be taken apart.
   const place: any = { submobjects: [], getFamily: () => [place] }, list = swap(old, place, scene.mobjects);
-  const own = new Set(shownFamily(scene, next));
-  withdraw(scene, [next], new Set([...shown(scene)].filter((m) => !own.has(m))));
+  takeOut(scene, next);
   swap(place, next, scene.mobjects);
   const i = list?.indexOf(place) ?? -1;
   if (i >= 0) list![i] = next;
