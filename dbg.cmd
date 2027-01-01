@@ -1,1 +1,1 @@
-node --test test/skills-code.test.ts > t.log 2>&1; awk '/failing tests/{f=1} f' t.log | grep -vE '^ +at .*(node:|assert)|^$' | head -300; grep -E '^. (pass|fail|skipped)|authoring' t.log
+node --test test/skills-code.test.ts > t.log 2>&1; awk '/failing tests/{f=1} f' t.log | grep -vE '^ +at .*(node:|assert)|^$' | head -300; grep -E '^. (pass|fail|skipped|dur)' t.log; npm test > dbg-all.txt 2>&1; grep -A100000 'failing tests' dbg-all.txt | grep -E '^test at|^✖|rror'; grep -E '^. (tests|pass|fail)' dbg-all.txt

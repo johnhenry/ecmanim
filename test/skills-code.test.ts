@@ -31,7 +31,7 @@ await player.record(async (s) => { s.nextSection("intro"); await s.wait(0.5); s.
 /** By a piece of text that only this block of the skill has. */
 const SETUP: Array<[skill: string, text: string, setup: Setup]> = [
   ["ecmanim-authoring-pipeline", "toPlanIR(MyScene", { before: tiny, after: `assert.ok(plan.estimatedFrames > 0);` }],
-  ["ecmanim-authoring-pipeline", "runQualityGates(ctx)", { before: `${tiny}\nconst ctx = { plan: await everything_authoring.toPlanIR(MyScene, { fps: 4 }) };`, after: `assert.equal(typeof report.ok, "boolean");` }],
+  ["ecmanim-authoring-pipeline", "runQualityGates(ctx)", { before: `const ctx = { fps: 30, width: 640, height: 360, durationSeconds: 1, segments: [{ kind: "play", startFrame: 0, endFrame: 30 }] };`, after: `assert.equal(report.ok, true);` }],
   ["ecmanim-authoring-pipeline", "How caching works", { use: { ...LOW, ...silent } }],
   ["ecmanim-captions-audio", "karaoke: true", { before: `const captions = [{ text: "one", startMs: 0, endMs: 500, timestampMs: null, confidence: null }];` }],
   ["ecmanim-captions-audio", `getAudioData("music.mp3"`, { before: `tone("music.mp3"); const makeBars = (spec) => new VGroup(...Array.from(spec, (v) => new Rectangle({ width: 0.1, height: 0.1 + v })));`, after: `await this.wait(0.5);` }],
@@ -39,13 +39,13 @@ const SETUP: Array<[skill: string, text: string, setup: Setup]> = [
   ["ecmanim-dataviz", "arcShape({", { before: `const data = [{ a: 1, b: 2 }, { a: 2, b: 1 }];`, use: { "pieGen()(data)": "pieGen()([1, 2])" } }],
   ["ecmanim-dataviz", "hierarchy(flareJson)", { before: `const width = 6, height = 4, flareJson = { children: [{ value: 1 }, { value: 2 }] };`, after: `assert.ok(root.leaves()[0].x1 > 0);` }],
   ["ecmanim-dataviz", "forceSimulation(nodes", { before: `const nodes = [{ id: "a" }, { id: "b" }], links = [{ source: "a", target: "b" }], stepsThisFrame = 2;`, after: `assert.ok(Number.isFinite(nodes[0].x));` }],
-  ["ecmanim-dataviz", "dataJoin([], frame0", { before: `const frames = [[{ name: "a", v: 1 }], [{ name: "b", v: 2 }]], frame0 = frames[0], make = () => new Square(), update = (m, d) => m.moveTo([d.v, 0, 0]);` }],
+  ["ecmanim-dataviz", "dataJoin([], frame0", { before: `const frames = [[{ name: "a", v: 1 }], [{ name: "b", v: 2 }]], frame0 = frames[0], make = () => new Square(), update = (m, d) => m.animate.moveTo([d.v, 0, 0]);` }],
   ["ecmanim-dataviz", "new PieChart(values", { before: `const values = [1, 2, 3], v = 40, closes = [1, 2, 3, 2, 3, 4], ohlcPoints = closes.map((c) => ({ open: c, high: c + 1, low: c - 1, close: c + 0.5 }));` }],
   ["ecmanim-dataviz", "samplePath(glyph", { before: `const glyph = new Circle(), n = 8, period = 2;`, after: `await scene.wait(0.5);` }],
   ["ecmanim-dataviz", "nn.forwardPass(input", { before: `const input = [0.1, 0.5, 0.2, 0.9], argmax = 1;` }],
   ["ecmanim-dataviz", "new CellularAutomaton", { before: `let acc = 0;`, after: `await scene.wait(0.5);` }],
   ["ecmanim-dataviz", "code.edit(0.8)", { before: `let code = new Code("const x = 1;\\nconst y = 2;\\nconst z = 3;\\n"); const { edit, lines } = codeTools;` }],
-  ["ecmanim-interchange", "sceneToOtioString(scene", { before: `await scene.wait(1);`, after: `assert.ok(readFileSync("out.otio", "utf8").includes("out.mp4"));`, use: {} }],
+  ["ecmanim-interchange", "sceneToOtioString(scene", { before: `await scene.wait(1);`, after: `assert.ok(readFileSync("out.otio", "utf8").includes("out.mp4"));` }],
   ["ecmanim-interchange", "loadLottie(lottieJson", { before: `const lottieJson = vmobjectToLottieJSON(new Circle(), { width: 512, height: 512, fps: 30, name: "Circle 1" });` }],
   ["ecmanim-interchange", "vmobjectToLottieJSON(shape", { before: `const shape = new Circle(), existingLottieJson = [{ ty: "gr", it: [{ ty: "el", p: { k: [0, 0] }, s: { k: [10, 10] } }, { ty: "fl", c: { k: [1, 0, 0, 1] }, o: { k: 100 } }] }];` }],
   ["ecmanim-interchange", `text: "@channel"`, { before: tiny, use: { "watermark: { text": `output: "marked.mp4", quality: "low", watermark: { text` } }],
@@ -56,7 +56,7 @@ const SETUP: Array<[skill: string, text: string, setup: Setup]> = [
   ["ecmanim-practical-authoring", "t.getWidth()", { before: `const myString = "hello", fontSize = 0.5, color = "#ffffff", y = 1;`, after: `assert.ok(width > 0);` }],
   ["ecmanim-practical-authoring", `from "./layout.ts"`, { use: { '"./layout.ts"': JSON.stringify(pathToFileURL(resolve(import.meta.dirname, "../skills/ecmanim-practical-authoring/assets/layout.ts")).href) } }],
   ["ecmanim-presentation", `circle.matchId = "hero"`, { before: `const circle = new Circle(), bigCircle = new Circle({ radius: 2 }), stateA = new VGroup(circle), stateB = new VGroup(bigCircle); scene.add(stateA);` }],
-  ["ecmanim-presentation", "autoAnimateToNextSection(", { before: `const oldTitle = new Square(), newTitle = new Square(), newBody = new Circle(); scene.add(oldTitle);` }],
+  ["ecmanim-presentation", `"slide-2"`, { before: `const oldTitle = new Square(), newTitle = new Square(), newBody = new Circle(); scene.add(oldTitle);` }],
   ["ecmanim-presentation", "player.presenterMode", { before: player }],
   ["ecmanim-presentation", "player.stepContaining", { before: player }],
   ["ecmanim-presentation", "bindPlayerToScroll(player", { skip: "needs a browser" }],
@@ -65,7 +65,7 @@ const SETUP: Array<[skill: string, text: string, setup: Setup]> = [
   ["ecmanim-render-cli", "perceptionRadius", { before: `const mob = new Square(), fn = () => {}, perceptionRadius = 1, damping = 2;` }],
   ["ecmanim-studio", "startStudio({", { use: { '"scenes/demo.js"': '"demo.js"', '["scenes"]': '["."]' } }],
   ["ecmanim-subtitles", `loadASS(readFileSync`, { before: `writeFileSync("movie.ass", ASS);` }],
-  ["ecmanim-subtitles", "wordCaptionTrackToAss(track", { before: `const track = new WordCaptionTrack([{ word: "one", startMs: 0, endMs: 300 }, { word: "two", startMs: 300, endMs: 600 }]);` }],
+  ["ecmanim-subtitles", "wordCaptionTrackToAss(track", { before: `const track = new WordCaptionTrack(createTikTokStyleCaptions({ captions: [{ text: "one", startMs: 0, endMs: 300 }, { text: " two", startMs: 300, endMs: 600 }], combineTokensWithinMilliseconds: 800 }).pages);` }],
   ["ecmanim-timeline", "new Timeline(", { before: `const circle = new Circle(), square = new Square(), label = new Dot();` }],
   ["ecmanim-timeline", "wiggle(0.3", { before: `const mob = new Dot(), easeFn = (t) => t * t, f = (x) => x + 1, g = (x) => x * 2, h = (x) => x - 3; scene.add(mob);`, after: `await scene.wait(0.5); assert.equal(pipeline(1), 1);` }],
   ["ecmanim-timeline", "orderByStaggerGrid(tiles", { before: `const tiles = Array.from({ length: 25 }, () => new Dot());` }],
@@ -107,7 +107,7 @@ process.chdir(dir);
 writeFileSync("demo.js", "");
 after(() => { process.chdir(home); rmSync(dir, { recursive: true, force: true }); });
 
-const shared: Record<string, unknown> = { ...everything, everything_authoring: await import("../src/authoring.ts"), ...await import("../src/studio.ts"), assert, tone, ASS, readFileSync, writeFileSync,
+const shared: Record<string, unknown> = { ...everything, assert, tone, ASS, readFileSync, writeFileSync,
   codeTools: { edit: (everything as any).edit, lines: (everything as any).lines } };
 (globalThis as any).__skills = shared;
 await loadVectorFont();
