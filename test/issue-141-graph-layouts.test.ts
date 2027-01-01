@@ -12,8 +12,14 @@ const near = (found: number[][], wanted: number[][], within = 1e-6): void => {
 const graph = (layout: any, layout_config = {}, layout_scale: any = 1): any => new Graph(V1, E1, { layout, layout_config, layout_scale });
 const between = (p: number[], q: number[]): number => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
-// From networkx NX_VERSION, with the same vertices and edges and scale=1.
-const NETWORKX = {} as any;
+// From networkx 3.7, with the same vertices and edges and scale=1.
+const NETWORKX: Record<string, number[][]> = {
+  spiral: [[-0.2283458, -0.797317], [0.1148197, -0.6720518], [0.3304686, -0.3266341], [0.3169625, 0.1533274], [0.0200194, 0.6426756], [-0.5539243, 1.0]],
+  spiralEquidistant: [[-0.787991, -0.6895512], [-0.3318648, -0.5929461], [0.0494426, -0.3214888], [0.3045831, 0.0725518], [0.4084587, 0.5314342], [0.3573714, 1.0]],
+  kamada: [[0.5051912, 0.0], [0.5, 0.8660254], [-0.2525956, 0.4375084], [-1.0, -0.0], [-0.2525956, -0.4375084], [0.5, -0.8660254]],
+  partite: [[-0.7142857, -0.4285714], [-0.7142857, 0.4285714], [0.1428571, -0.8571429], [0.1428571, 0.0], [0.1428571, 0.8571429], [1.0, 0.0]],
+  spectral: [[-0.9510565, 0.809017], [-0.5877853, -0.309017], [-0.0, -1.0], [0.5877853, -0.309017], [0.9510565, 0.809017]],
+};
 
 test("spiral and partite are where networkx puts them", () => {
   near(places(graph("spiral")), NETWORKX.spiral);
