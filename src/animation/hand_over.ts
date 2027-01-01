@@ -204,11 +204,25 @@ function drawsSome(scene: any, m: Mobject): boolean {
   return scene.mobjects.some(visit);
 }
 
+const watched = new WeakMap<object, Set<Mobject>>();
+
+/** What is asked to come in while `run` is at work. A group that it takes apart leaves members in the scene that are not among them. */
+export async function cameIn(scene: any, run: () => unknown): Promise<Set<Mobject>> {
+  const before = watched.get(scene), came = new Set<Mobject>();
+  watched.set(scene, came);
+  try { await run(); } finally {
+    if (before) { for (const m of came) before.add(m); watched.set(scene, before); }
+    else watched.delete(scene);
+  }
+  return came;
+}
+
 /**
  * Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top.
  * What of it is drawn somewhere else goes with it: 7 of the rule.
  */
 export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void {
+  watched.get(scene)?.add(m);
   if (comeBack(scene, m, there)) return;
   if (drawsSome(scene, m)) bringTo(scene, "front", [m]);
   else scene.mobjects.push(m);
@@ -245,7 +259,8 @@ function cameTogether(anim: any): Mobject[] {
 
 /** Bring mobjects in at the front or at the back, or without anything else. What is there already moves. */
 export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects: Mobject[]): void {
-  const list = [...new Set(mobjects.filter(Boolean))], rest = restOf(scene);
+  const list = [...new Set(mobjects.filter(Boolean))], rest = restOf(scene), came = watched.get(scene);
+  if (came) for (const m of list) came.add(m);
   const some = list.some((m) => hasOut(rest, m)), there = some ? shown(scene) : undefined;
   for (const m of list) { makeWhole(scene, m, there); rest.set("split", m, undefined); }
   const tops: Mobject[] = scene.mobjects, front: Mobject[] = scene._foreground ?? [];
