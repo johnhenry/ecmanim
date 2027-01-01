@@ -11,11 +11,11 @@
 
 import http from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { validateJobSpec, artifactExtension } from "./protocol.ts";
 import type { JobRecord } from "./protocol.ts";
-import { SqliteJobStore } from "./queue.ts";
+import { ownerOnly, SqliteJobStore } from "./queue.ts";
 import type { JobStore } from "./queue.ts";
 import { FsStorage } from "./storage.ts";
 import type { StorageDriver } from "./storage.ts";
@@ -113,7 +113,7 @@ export async function startCoordinator(options: CoordinatorOptions): Promise<Coo
   if (!options.store) {
     // For its owner only. A folder that was named with `dataDir` and is there already keeps its mode; queue.db in it does not.
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    if (!options.dataDir) chmodSync(dataDir, 0o700);
+    if (!options.dataDir) ownerOnly(dataDir, 0o700);
   }
   const storage = options.storage ?? new FsStorage(join(dataDir, "artifacts"));
   const store = options.store ?? new SqliteJobStore(join(dataDir, "queue.db"));
