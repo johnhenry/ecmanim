@@ -28,7 +28,7 @@ test("x", { timeout: 200000 }, async () => {
     for (let i = 0; i < n; i++) fwd.push(await at(i));
     for (let i = n - 1; i >= 0; i--) rev[i] = await at(i);
     for (let i = 0; i < n; i++) { await at((i * 7) % n); rep.push(await at(i)); }
-    const fresh = []; for (const i of [0, 5, n - 1]) fresh.push(md(await renderFrameAt(Solver, t[i], o)) === played[i]);
+    const fresh = []; for (const i of [0, 5, n - 1]) fresh.push(md((await renderFrameAt(Solver, t[i], o) as any).png ?? (await renderFrameAt(Solver, t[i], o) as any).buffer) === played[i]);
     const same = (l: string[]): number => l.filter((h, i) => h === played[i]).length;
     console.log("R", fps, "frames", n, played.length, "forward", same(fwd), "reverse", same(rev), "repeated", same(rep), "fresh", fresh.join());
     const v = async (name: string, f: () => Promise<any>): Promise<string> => { await f(); return execFileSync("ffmpeg", ["-v", "error", "-i", name, "-f", "framemd5", "-"]).toString().split("\n").filter((l) => !l.startsWith("#")).map((l) => l.split(",").pop()).join(); };
