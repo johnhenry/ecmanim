@@ -277,8 +277,13 @@ export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects:
   if (some) list.forEach(visit);
   // When something and a part of it are both named, the later one takes the part: 7 of the rule.
   const named = new Set(list), both = list.some((m) => shownFamily(scene, m).some((part) => part !== m && named.has(part)));
+  const outBefore = new Map(both ? list.flatMap(familyOf).map((x) => [x, rest.out(x)]) : []);
   const pile = (m: Mobject): void => {
-    if (both) withdraw(scene, [m]);
+    if (both) {
+      // A part that an earlier one took from it is in it again.
+      for (const x of familyOf(m)) for (const part of [...rest.out(x) ?? []]) if (!outBefore.get(x)?.has(part)) rest.show(x, part);
+      withdraw(scene, [m]);
+    }
     setList(scene, [...scene.mobjects, m]);
   };
   if (place === "alone") {
