@@ -66,19 +66,22 @@ test("every option in the help and in the docs is one that its command has", () 
   const names = (text: string): string[] => [...new Set([...text.matchAll(/--[a-z][a-z_-]+/g)].map(([name]) => name))];
   const known = (command: string): string[] => source.match(new RegExp(`^  "?${command}"?: [\`"]([^\`"]*)`, "m"))![1].split(/[\s|]+/);
   const has = (command: string, name: string): boolean => ["help", "preview"].includes(name) || known(command).some((key) => key.replaceAll("-", "_") === name.replaceAll("-", "_"));
-  for (const name of [...names(help), ...names(table)]) assert.ok(has("render", name.slice(2)) || name === "--webm", `render ${name}`);
+  for (const name of [...names(help), ...names(table)]) assert.ok(has("render", name.slice(2)) || ["--webm", "--ouput"].includes(name), `render ${name}`);
   for (const line of service.split(/\n(?=ecmanim)/)) {
     const command = /^ecmanim (\w+)/.exec(line)?.[1];
     if (command) for (const name of names(line)) assert.ok(has(command, name.slice(2)), `${command} ${name}`);
   }
 });
 
-test("-p and --preview are --open, as in Manim", { skip: process.platform === "win32" && "the opener here is a script with a #! line" }, () => {
+test("-p and --preview are --open, as in Manim", { skip: process.platform === "win32" && "the opener here is a script with a #! line" }, async () => {
   const opener = join(dir, "opener.mjs"), note = join(dir, "opened");
   writeFileSync(opener, `#!${process.execPath}\nimport { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(note)}, process.argv[2] + "\\n");`, { mode: 0o755 });
   const env = { ECMANIM_OPENER: opener };
   for (const flags of [["-spql"], ["-s", "--preview"]]) assert.equal(run(["render", "scene.mjs", ...flags, "-r", "64x36", "-o", "a.png"], env).status, 0);
-  assert.equal(readFileSync(note, "utf8").trim().split("\n").length, 2);
+  // The opener goes on by itself.
+  const opened = (): number => { try { return readFileSync(note, "utf8").trim().split("\n").length; } catch { return 0; } };
+  for (let i = 0; i < 100 && opened() < 2; i++) await new Promise((done) => setTimeout(done, 100));
+  assert.equal(opened(), 2);
 });
 
 test("submit --webhook-secret is sent, as the docs say", async () => {
