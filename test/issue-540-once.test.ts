@@ -1,7 +1,7 @@
 // #540: a part of a group that is in the scene already is drawn once when it comes in again. The rule is in src/core/drawn_parts.ts, 7.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AnimationGroup, Create, FadeIn, FadeOut, LaggedStart, Scene, Square, Succession, VGroup } from "../src/index.ts";
+import { AnimationGroup, Create, FadeIn, FadeOut, LaggedStart, ReplacementTransform, Scene, Square, Succession, VGroup } from "../src/index.ts";
 import { enterScene, leaveScene } from "../src/animation/hand_over.ts";
 
 const box = (sideLength = 1): any => new Square({ sideLength, fillOpacity: 1 });
@@ -44,6 +44,7 @@ const onTop: Array<[string, (s: Setting) => unknown, string]> = [
   ["FadeIn of a new group", ({ scene, a, b }) => scene.play(new FadeIn(new VGroup(a, b))), "over a b"],
   ["add()", ({ scene, a }) => scene.add(a), "b over a"],
   ["add() twice", ({ scene, a }) => scene.add(a).add(a), "b over a"],
+  ["add() of two", ({ scene, a, b }) => scene.add(a, b), "over a b"],
   ["add() of a new group", ({ scene, a, b }) => scene.add(new VGroup(b, a)), "over b a"],
 ];
 for (const [name, act, end] of onTop) for (const shape of [false, true]) test(`on top, out of a ${shape ? "square" : "VGroup"}: ${name}`, async () => {
@@ -54,6 +55,37 @@ for (const [name, act, end] of onTop) for (const shape of [false, true]) test(`o
   assert.ok([...s.seen].every((order) => order === wanted), [...s.seen].join(", "));
   await s.scene.play(new FadeOut(s.a));
   assert.equal(s.order(), wanted.replace(/ ?\ba\b/, ""));
+});
+
+test("of a group and its part that are both named, the later one takes the part", () => {
+  for (const [shape, wanted] of [[false, "b a"], [true, "square b a"]] as const) for (const [act, all] of [
+    [(s: Setting) => s.scene.bringToFront(s.group, s.a), `over ${wanted}`], [(s: Setting) => s.scene.bringToBack(s.group, s.a), `${wanted} over`],
+    [(s: Setting) => s.scene.removeAllExcept(s.group, s.a), wanted], [(s: Setting) => s.scene.add(s.group, s.a), shape ? "square b over a" : "b over a"],
+    [(s: Setting) => s.scene.bringToFront(s.a, s.group), `over ${shape ? "square " : ""}a b`],
+  ] as const) {
+    const s = setting(shape);
+    act(s);
+    assert.equal(s.order(), all);
+  }
+});
+
+test("what takes the place of something else leaves its own place", async () => {
+  for (const shape of [false, true]) for (const act of [(s: Setting) => s.scene.replace(s.over, s.a), (s: Setting) => s.scene.play(new ReplacementTransform(s.over, s.a))]) {
+    const s = setting(shape);
+    await act(s);
+    assert.equal(s.order(), shape ? "square b a" : "b a");
+  }
+  const s = setting(false);
+  s.scene.replace(s.a, s.b);
+  assert.equal(s.order(), "b over");
+});
+
+test("of two in the foreground, one takes the place of the other and is there once", () => {
+  const { scene, a, b, order } = setting(false);
+  scene.addForegroundMobject(a, b);
+  scene.replace(a, b);
+  scene.addForegroundMobject(b);
+  assert.equal(order(), "over b");
 });
 
 test("time that goes back puts the parts into their group again, and forward on top", () => {

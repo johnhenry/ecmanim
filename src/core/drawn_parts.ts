@@ -45,6 +45,7 @@
 //    an animation brings in, as `FadeIn(part)` or `Create(part)`, stays in its
 //    place. It goes on top, out of the group, with `scene.add(part)`, with
 //    others in one `FadeIn(a, b)`, or as a member of something new that comes in.
+//    What takes the place of something else leaves the place that it had.
 //    Only what came back by 3 stays where it is when it is added again.
 //
 // Whoever draws or measures a list of mobjects does it inside drawing(), and
