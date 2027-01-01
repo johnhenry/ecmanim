@@ -71,7 +71,7 @@ function expandable(text: string): string {
  */
 export async function applyWatermark(videoPath: string, config: WatermarkConfig, options: { transparent?: boolean } = {}): Promise<void> {
   const { spawn } = await import("node:child_process");
-  const { renameSync, existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
   const { resolve: absolute, join } = await import("node:path");
   videoPath = absolute(videoPath); // a name that starts with "-" is not an option
   const position = config.position ?? "bottom-right";
@@ -125,5 +125,5 @@ export async function applyWatermark(videoPath: string, config: WatermarkConfig,
   } finally {
     if (cwd) rmSync(cwd, { recursive: true, force: true });
   }
-  if (existsSync(tmp)) renameSync(tmp, videoPath);
+  if (existsSync(tmp)) await (await import("../renderer/ffmpeg.ts")).giveName(tmp, videoPath);
 }
