@@ -327,11 +327,12 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   if (!shown(scene).has(old)) return false;
   makeWhole(scene, next);
   const rest = restOf(scene);
+  let place: any;
   const swap = (from: any, to: any, list: Mobject[], shape?: Mobject): Mobject[] | undefined => {
     const i = shape && rest.out(shape)?.has(from) ? -1 : list.indexOf(from);
     if (i >= 0) {
       list[i] = to;
-      if (shape) rest.show(shape, to);
+      if (shape) { rest.show(shape, to); if (to !== place) insteadOf.set(to, new WeakRef(old)); }
       return list;
     }
     for (const m of list) {
@@ -341,7 +342,8 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   };
   if (!drawsSome(scene, next) || familyOf(next).includes(old)) return !!swap(old, next, scene.mobjects);
   // It is drawn somewhere else, and goes from there: 7 of the rule. Something keeps the place for it, as its group can be taken apart.
-  const place: any = { submobjects: [], getFamily: () => [place] }, list = swap(old, place, scene.mobjects);
+  place = { submobjects: [], getFamily: () => [place] };
+  const list = swap(old, place, scene.mobjects);
   takeOut(scene, next);
   swap(place, next, scene.mobjects);
   const i = list?.indexOf(place) ?? -1;
@@ -483,6 +485,15 @@ function removeAfter(scene: any, anim: any, going: Mobject[], coming: Mobject[])
   withdraw(scene, going.filter((m) => !loose.has(m)), new Set(coming.flatMap(familyOf)));
 }
 
+/** By what came to a place in a group: what was there before. */
+const insteadOf = new WeakMap<Mobject, WeakRef<Mobject>>();
+/** Whether `m` came to the place of `old` in a group, also by way of others. */
+function tookPlaceOf(m: Mobject, old: Mobject): boolean {
+  const seen = new Set<Mobject>();
+  for (let x = insteadOf.get(m)?.deref(); x && !seen.has(x); x = insteadOf.get(x)?.deref()) { if (x === old) return true; seen.add(x); }
+  return false;
+}
+
 /**
  * Put `next` wherever `old` is: in the scene, and in every group there. In the scene when `old` is nowhere.
  * When `old` is part of a group, `next` leaves the places that it had on screen, else it would be drawn twice (#497).
@@ -510,6 +521,7 @@ export function exchange(scene: any, old: Mobject, next: Mobject): () => void {
         : group.submobjects.filter((m) => m !== old));
       found = true;
       took.add(group);
+      if (old !== next) insteadOf.set(next, new WeakRef(old));
     }
     const top = scene.mobjects.includes(old);
     // A group that is not in the scene itself, while members of it are: they go with it.
@@ -651,7 +663,13 @@ function comeWithTarget(scene: any, anims: any[]): void {
         // Made from the shape itself, which has lost a member since: their places do not fit any more.
         const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
-        if (!whole && !out?.has(part)) { if (to) pair(part, to, false, !comes); continue; }
+        if (!whole && !out?.has(part)) {
+          // It has the place of the one that the target was made with, so it is what the target shows there.
+          const instead = !!from && from !== part && tookPlaceOf(part, from);
+          if (instead) for (const m of familyOf(to)) away.delete(m);
+          if (to) pair(part, to, false, !comes && !instead);
+          continue;
+        }
         if (came.has(part)) continue; // the same mobject twice in one shape
         if (!comes) {
           // Out of both: it is not seen, and takes the look of its counterpart.
