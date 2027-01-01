@@ -51,8 +51,8 @@ const cases: Record<string, { make: (target: any, config: any) => any; options: 
   Circumscribe: {
     make: (t, c) => new Circumscribe(t, c),
     options: [
-      () => ({}), () => ({ fadeIn: true }), () => ({ fadeIn: true, fadeOut: true }), () => ({ fadeOut: false }),
-      () => ({ timeWidth: 0.3 }), () => ({ timeWidth: 0.6 }), () => ({ shape: Circle }), () => ({ strokeWidth: 9 }),
+      () => ({}), () => ({ fadeIn: true }), () => ({ fadeIn: true, fadeOut: true }), () => ({ fadeOut: true }),
+      () => ({ timeWidth: 0.2 }), () => ({ timeWidth: 0.6 }), () => ({ shape: Circle }), () => ({ strokeWidth: 9 }),
       () => ({ color: "#ff0000" }), () => ({ buff: 0.4 }), () => ({ fixedInFrame: true }), () => ({ fixedOrientation: true }),
       () => ({ rateFunc: linear }), () => ({ camera: camera(0.5) }), () => ({ camera: camera(1) }),
       () => ({ fadeIn: true, strokeWidth: 9 }), () => ({ fadeIn: true, color: "#ff0000" }),
@@ -61,7 +61,7 @@ const cases: Record<string, { make: (target: any, config: any) => any; options: 
   ApplyWave: {
     make: (t, c) => new ApplyWave(t, c),
     options: [
-      () => ({}), () => ({ ripples: 1 }), () => ({ ripples: 3 }), () => ({ waveFunc: linear }),
+      () => ({}), () => ({ ripples: 2 }), () => ({ ripples: 3 }), () => ({ waveFunc: linear }),
       () => ({ waveFunc: power(2) }), () => ({ waveFunc: power(3) }), () => ({ direction: [1, 0, 0] }),
       () => ({ amplitude: 0.5 }), () => ({ wavelength: 2 }), () => ({ timeWidth: 0.5 }), () => ({ rateFunc: linear }),
     ],

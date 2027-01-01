@@ -16,7 +16,8 @@ function recording(scene = new Scene({ fps: 8 })) {
 }
 
 test("static waits repeat only within a hold and preserve the frame clock and records", async () => {
-  const { scene, frames } = recording();
+  // "segment": a zero-length wait draws a frame, as it did up to 0.20.
+  const { scene, frames } = recording(new Scene({ fps: 8, frameRounding: "segment" }));
   await scene.wait(0.5);
   await scene.wait(0.25);
   await scene.wait(0);
@@ -84,9 +85,19 @@ test("repeat writes are awaited and failures propagate without advancing the fra
 });
 
 test("play and explicit emitFrame never repeat a preceding hold", async () => {
-  const { scene, frames } = recording();
+  const { scene, frames } = recording(new Scene({ fps: 8, frameRounding: "segment" }));
   await scene.wait(0.25);
   await scene.emitFrame();
   await scene.play(new Animation(new Mobject(), { runTime: 0.25 }));
   assert.deepEqual(frames.map(f => f.repeat), [false, true, false, false, false]);
+});
+
+test("on the frame grid (the default), zero waits and hand-drawn frames keep the video on the clock", async () => {
+  const { scene, frames } = recording();
+  await scene.wait(0.5);
+  await scene.wait(0);
+  await scene.emitFrame();
+  await scene.wait(0.5);
+  assert.deepEqual(frames.map(f => f.repeat), [false, true, true, true, false, false, true, true]);
+  assert.equal(scene.frameCount, Math.round(scene.time * 8));
 });

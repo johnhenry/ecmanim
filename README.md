@@ -472,22 +472,22 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Area | manim | ecmanim | Notes |
 |------|-------|----------|-------|
 | Scene | `class S(Scene): def construct` | `class S extends Scene { async construct() }` | `await this.play(...)`, `await this.wait(t)` |
-| Play | `self.play(a, b, run_time=2, rate_func=linear, lag_ratio=0.2)` | `await this.play(a, b, { runTime: 2, rateFunc: linear, lagRatio: 0.2 })` | parallel by default; the options are set on every animation given, in place of its own, and a group gets them as a whole, as in CE (its timing keeps its own `lagRatio`). `lagRatio` staggers the submobjects for `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and `FadeInFromPoint`; CE staggers `Transform`, `.animate` and `FadeOut` as well (here `play()` warns that it has no effect). CE's other keywords are not taken |
+| Play | `self.play(a, b, run_time=2, rate_func=linear, lag_ratio=0.2)` | `await this.play(a, b, { runTime: 2, rateFunc: linear, lagRatio: 0.2 })` | parallel by default; the options are set on every animation given, in place of its own, and a group gets them as a whole, as in CE (its timing keeps its own `lagRatio`). `lagRatio` staggers the submobjects of one animation, each eased by itself, as in CE: for `.animate`, `Transform`, `Create`, `Write`, the fades, `Rotate`, `Indicate`, `Homotopy`, `ShowPassingFlash` and others; `play()` warns where it has no effect (`Rotating`, `Wiggle`, `SpiralIn`, `FadeTransform`). CE's other keywords are not taken |
 | `.animate` | `mob.animate.shift(RIGHT)`, `mob.animate(run_time=2).shift(RIGHT)` | `mob.animate.shift([1,0,0])`, `mob.animate({ runTime: 2 }).shift([1,0,0])` | chainable proxy; options go first and only once (else it throws, as in CE); also `mob.animate(m => m.scale(2))` (0.14.0, #116) |
-| Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`, arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
+| Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square; `Line` takes `buff`/`pathArc`; tips on any line or arc with `addTip`; `DashedLine` counts its dashes from `dashLength` (0.05); arrow tips default to CE's 0.35 (clamped to 0.25 × shaft length) |
 | Tips / arcs | ArrowTip, ArcBetweenPoints, CurvedArrow, Sector, Angle | ✅ same | tips.ts, arcs.ts — Sector/AnnularSector/Angle/RightAngle |
 | Polygrams | Polygram, RegularPolygram, Star, RoundedRectangle | ✅ same | polygram.ts |
-| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines with `{ curves: true }` |
+| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines; `{ curves: false }` for polygons |
 | Layout / style | `arrange`, `next_to(aligned_edge=…)`, `set_fill(family=True)` | ✅ same (0.14.0) | `arrange` recenters; `nextTo` takes `alignedEdge`/`coorMask`; style setters recurse into the family; `add(self)` throws (#115); `setFill(c)`/`setStroke(c)` keep the current opacity, so `new Circle().setFill(RED)` stays unfilled — pass `setFill(RED, 1)` (#123) |
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
-| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | CE's filled glyph with `glyph: "filled"` |
+| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | CE's filled glyph; `glyph: "stroke"` for a plain curly line |
 | Graphs | Graph, DiGraph | ✅ same | vertices/edges + layouts |
 | Text (raster) | Text | ✅ `Text` / `RasterText` | fast Canvas text, typewriter reveal for Write/Create, `.chars`, `t2c` |
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
 | Markup | MarkupText | ✅ `MarkupText` | inline color/style spans |
 | LaTeX | `MathTex`, `Tex` (shells out to LaTeX) | ✅ `MathTex`, `Tex`, `SingleStringMathTex` | **MathJax → SVG → Béziers, no LaTeX binary**; token/part model, text-mode `Tex` |
-| Code / prose | Code, Paragraph, Title, Variable | ✅ same | syntax-highlighted `Code`, `Paragraph`, `Title`, tracked `Variable` |
+| Code / prose | Code, Paragraph, Title, Variable | ✅ same | syntax-highlighted `Code`, `Paragraph`, `Title`, tracked `Variable` (a string label is TeX, as in CE: `"\\text{two words}"` for words; a `Text` works too) |
 | Lists | `BulletedList` (Tex only) | ✅ `BulletedList` + `TextList` | `TextList` is the plain-`Text` counterpart, with nested sub-lists and depth-aware markers |
 | Coordinates | Axes, NumberPlane, NumberLine, `plot` | ✅ same | `axes.c2p(x,y)`, `axes.plot(fn)`; CE defaults (Axes 12 x 6 over +-7 / +-4 with tips, NumberPlane +-frame radius), `addCoordinates(xLabels, yLabels)` incl. `{value: label}` |
 | Axes helpers | area, Riemann rects, secant/tangent, labels | ✅ same | `get_area`, Riemann rectangles, secant/tangent lines, axis labels |
@@ -509,7 +509,7 @@ Deeper module map, rendering pipeline, and registry mechanics:
 | Emphasis | Indicate, Flash, Wiggle, Circumscribe, FocusOn, ApplyWave, Blink | ✅ same | |
 | Groups | AnimationGroup, LaggedStart, LaggedStartMap, Succession | ✅ same | `lagRatio` timing matches manim |
 | Changing | AnimatedBoundary, TracedPath | ✅ same | |
-| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; DecimalNumber is raster-backed (see below) |
+| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; numbers are glyph outlines; `RasterDecimalNumber` / `RasterInteger` are canvas text (see below) |
 | Updaters | `mob.add_updater(fn)` | `mob.addUpdater((mob, dt) => …)` | run each frame during play/wait |
 | Rate funcs | smooth, rush_into, there_and_back, … (58) | ✅ camelCase (58 exported, 45 registered) | `smooth`, `rushInto`, `thereAndBack`, …; `thereAndBackWithPause` and `runningStart` use CE's formulas |
 | Colors | WHITE, BLUE, RED, … | ✅ same names + ~2200 palette | X11/XKCD/SVG/BS381/AS2700/DVIPS namespaces + `Color.lerp`, hex parsing |
@@ -535,9 +535,18 @@ Deeper module map, rendering pipeline, and registry mechanics:
 - **`Write` is `Create`-based, not `DrawBorderThenFill`-based.** It reproduces CE's border-then-fill
   look and length-based defaults, but `Write` still extends `Create` (so `instanceof Create` holds),
   and raster `Text` reveals as a typewriter rather than tracing glyph outlines.
-- **`DoubleArrow` is a plain `Line` with two tips.** It has no default `buff` (CE:
-  0.25) and does not retract the shaft to the tip bases; `Arrow` also leaves the
-  shaft running to the tip point. Tip length/width defaults and the length ratio clamp do match CE.
+- **`play()` adds what it animates, in a `Succession` at its turn.** A mobject that is not in the scene
+  comes in when `play()` begins, as in CE. In a `Succession` it comes in when its own animation begins,
+  as with separate `play()` calls; CE adds all of them at the start.
+- **`scene.remove()` also takes out the members of a group, and a part out of its group.** The rest of the
+  group stays in its place, as in CE, also after a `FadeOut` of a part. Three things differ from CE:
+  a shape with an outline of its own stays when something that was added to it is removed (CE takes the shape
+  out too), and the part is back in it when it is added again; a group that is added again is whole and in
+  its old place; and `scene.remove(new VGroup(a, b))` takes out `a` and `b` when they are in the scene on
+  their own, where CE leaves them.
+- **Arrow tips are flat in the XY plane.** `Arrow` and `DoubleArrow` match CE's `buff`, tip sizes and
+  shafts that stop at the tip's base, but an `Arrow` that leaves the XY plane keeps its shaft running to
+  the tip's point (use `Arrow3D` there). `CurvedArrow` shafts also still run to the point.
 - **`StreamLines` is not a line-for-line port.** The `create` / `startAnimation` / `endAnimation`
   animations follow CE, but random choices (shuffle order, flow start offsets) use a seeded
   generator so renders are repeatable, `endAnimation` is closed-form in its progress instead of
@@ -545,10 +554,9 @@ Deeper module map, rendering pipeline, and registry mechanics:
   RK4 over `xRange`/`yRange` rather than CE's Euler steps over the frame. `integrator: "euler"`
   builds the lines CE's way (same start points and anchors); the lines are still coloured by the
   average field strength along each line, not by CE's background image.
-- **`Brace` is a stroked line by default.** CE's filled outline is `glyph: "filled"`; `ArcBrace` and
-  `LineBrace` use it from the start. See [docs/manim-helpers.md](docs/manim-helpers.md#braces).
-- **Boolean operations return polygons by default.** `{ curves: true }` keeps curves as curves, as
-  CE does. See [docs/manim-helpers.md](docs/manim-helpers.md#boolean-operations-curves).
+- **3D surfaces have fewer faces by default.** `Sphere` is 36 x 18 (CE: 24 x 12 with Cairo, 101 x 51
+  with OpenGL) and `Cylinder` 8 x 36 (CE: 24 x 24). u and v mean the same as in CE; pass `resolution`
+  for CE's faces.
 - **Graph layouts `"planar"` and `"shell"` are aliases.** `"planar"` is the spring layout (no
   planar embedding is computed, so edges can cross) and `"shell"` without
   `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring
@@ -563,8 +571,10 @@ Deeper module map, rendering pipeline, and registry mechanics:
   class in it have no effect on `MathTex`. See [docs/manim-helpers.md](docs/manim-helpers.md#textemplate).
 - **`copy()` drops updaters** (CE copies them). `copy({ keepUpdaters: true })` keeps them; the
   updater functions are shared with the original, not cloned.
-- **`DecimalNumber` is raster-backed.** It extends `RasterText` (Canvas glyphs),
-  not vector glyphs, so number labels are drawn as bitmap text rather than Béziers.
+- **`DecimalNumber.setValue()` drops `scale()` and `rotate()`.** CE and ManimGL keep them; here the
+  number is laid out at `fontSize` again. Assign `fontSize` to resize it. Its digits are glyph
+  outlines from the default or a registered font: `weight`, `slant` and system font names only work
+  on `RasterDecimalNumber`.
 - **`MathTex` / `VText` in the browser need a font/bundler.** They expect MathJax
   and an opentype font to be available (via a bundler, import-map, or
   `setDefaultFont`). The Node path auto-initializes both.

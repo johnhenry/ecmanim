@@ -11,7 +11,7 @@ import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import type { RateFunc } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
-import { activeSwap } from "./hand_over.ts";
+import { activeSwap, looseAtStart } from "./hand_over.ts";
 import type { Swap } from "./hand_over.ts";
 
 export interface RepeatConfig extends AnimationConfig {
@@ -140,6 +140,7 @@ export class Repeat extends Animation {
   }
 
   getMobjectsToRemove(): Mobject[] {
-    return this.animation.getMobjectsToRemove();
+    // Played backwards at the end, everything is there that was there at the start (#536).
+    return this._endsAtStart() ? looseAtStart(this.animation) : this.animation.getMobjectsToRemove();
   }
 }

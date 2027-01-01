@@ -1,4 +1,4 @@
-// #150: `{ curves: true }` keeps curves as curves in boolean operations.
+// #150: boolean operations keep curves as curves, unless `{ curves: false }`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -39,16 +39,24 @@ const corner = Math.sqrt(3) / 2;
 const has = (m: any, x: number, y: number, eps = 1e-3) =>
   assert.ok(segs(m).some(([a]) => Math.hypot(a[0] - x, a[1] - y) < eps), `no corner at ${x}, ${y}`);
 
-test("without curves the result is the same straight polygon as before", () => {
-  const u = new Union(circle(), square());
-  assert.deepEqual(u.points, new Union(circle(), square(), {}).points);
-  assert.deepEqual(u.points, new Union(circle(), square(), { curves: false }).points);
+test("curves are the default", () => {
+  for (const Op of [Union, Intersection, Difference, Exclusion] as any[]) {
+    const m = new Op(circle(), square());
+    assert.ok(segs(m).some((s) => !isLine(s)), Op.name);
+    assert.deepEqual(m.points, new Op(circle(), square(), curves).points);
+    assert.deepEqual(m.points, new Op(circle(), square(), { fillOpacity: 1 }).points);
+  }
+});
+
+const polygon = { curves: false };
+test("with curves: false the result is the same straight polygon as before", () => {
+  const u = new Union(circle(), square(), polygon);
   assert.ok(segs(u).every(isLine));
   assert.equal(u._straightPath, true);
   // Digests of the points as they were before the option existed (0.20.0).
   const digest = (m: any) => createHash("sha256").update(JSON.stringify(m.points.map((q: P) =>
     q.map((v) => v.toFixed(9).replace(/^-0\.0+$/, "0.000000000"))))).digest("hex").slice(0, 16);
-  assert.deepEqual([Union, Intersection, Difference, Exclusion].map((Op: any) => digest(new Op(circle(), square()))),
+  assert.deepEqual([Union, Intersection, Difference, Exclusion].map((Op: any) => digest(new Op(circle(), square(), polygon))),
     ["79a21a0fc5f73a16", "12128003b1833e35", "318a2452543e862b", "6481397b1b6e3349"]);
 });
 
@@ -96,7 +104,7 @@ test("curves: a corner lies on both input curves", () => {
 test("curves: straight inputs stay straight, with the same area as without", () => {
   const a = () => new Square({ sideLength: 2 }), b = () => new Triangle().scale(1.5).shift([0.4, 0.3, 0]);
   for (const Op of [Union, Intersection, Difference, Exclusion] as any[]) {
-    const c = new Op(a(), b(), curves), p = new Op(a(), b());
+    const c = new Op(a(), b(), curves), p = new Op(a(), b(), polygon);
     closed(c);
     assert.ok(segs(c).every(isLine));
     assert.equal(c._straightPath, true);

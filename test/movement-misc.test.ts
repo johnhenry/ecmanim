@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Circle, Line, Square } from "../src/mobject/geometry.ts";
+import { VGroup } from "../src/mobject/VMobject.ts";
 import { Homotopy, PhaseFlow } from "../src/animation/movement.ts";
 import { ShowPassingFlash, ApplyWave } from "../src/animation/indication_extra.ts";
 import { Broadcast } from "../src/animation/specialized.ts";
@@ -84,6 +85,19 @@ test("Broadcast eases each ring with smooth, as Manim CE (#424)", () => {
   const near = (got: number[], t: number[], f: (t: number) => number) => got.forEach((v, i) => assert.ok(Math.abs(v - (1 - f(t[i]))) < 1e-9, String(got)));
   near(opacities({}), [0.8, 0.6, 0.4], smooth);
   near(opacities({ rateFunc: linear }), [0.8, 0.6, 0.4], linear);
+});
+
+test("Broadcast of a mobject without a fill makes rings, of one with a fill discs, as Manim CE (#424)", () => {
+  const seen = (mobject: any) => {
+    const anim: any = new Broadcast(mobject, { nMobjects: 1, rateFunc: linear, initialOpacity: 0.8 });
+    anim.begin();
+    anim.interpolate(0.25);
+    return anim.broadcastCopies[0].getFamily().map((m: any) => [m.fillOpacity, m.strokeOpacity].map((x) => +x.toFixed(9)));
+  };
+  assert.deepEqual(seen(new Circle()), [[0, 0.6]]);
+  assert.deepEqual(seen(new Circle({ fillOpacity: 0.3 })), [[0.6, 0.6]]);
+  // In a group each part goes by its own fill.
+  assert.deepEqual(seen(new VGroup(new Circle(), new Circle({ fillOpacity: 1 }))).slice(1), [[0, 0.6], [0.6, 0.6]]);
 });
 
 test("ComplexValueTracker stores and reads a complex value", () => {

@@ -148,9 +148,11 @@ const AS_WRITTEN: Record<string, string> = {
 };
 
 /** With only the second one moved. */
-const SECOND_AS_WRITTEN: Record<string, string> = Object.fromEntries(
-  ["MaintainPositionRelativeTo", "TransformMatchingShapes", "TransformMatchingAuto", "TransformMatchingStrings"].map((name) => [name, AS_WRITTEN[name]]),
-);
+const SECOND_AS_WRITTEN: Record<string, string> = {
+  ...Object.fromEntries(["MaintainPositionRelativeTo", "TransformMatchingShapes", "TransformMatchingAuto", "TransformMatchingStrings"].map((name) => [name, AS_WRITTEN[name]])),
+  Slide: "puts the second mobject beside its place when it is written, and what moves it before turns that too",
+  Wipe: "as Slide",
+};
 
 const snap = (m: any): any => m.getFamily().map((x: any) => [
   x.points.map((p: number[]) => p.map((v) => Math.round(v * 1e6) / 1e6 + 0)),

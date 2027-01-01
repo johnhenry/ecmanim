@@ -16,7 +16,7 @@ const page_html = `<!doctype html><script type="importmap">{"imports":{
 import * as THREE from "three";
 import * as E from "/src/browser-three.ts";
 import { ThreeRenderer } from "/src/renderer/ThreeRenderer.ts";
-import { Camera } from "/src/renderer/CanvasRenderer.ts";
+import { Camera, CanvasRenderer } from "/src/renderer/CanvasRenderer.ts";
 const W = ${W}, H = ${H};
 const things = () => [
   new E.Square({ sideLength: 3, fillOpacity: 1, fillColor: "#58C4DD", strokeWidth: 0 }).shift([-3, 0, 0]),
@@ -35,6 +35,11 @@ window.draw = async (options, post, over) => {
   if (over) { ctx.fillStyle = over; ctx.fillRect(0, 0, W, H); }
   ctx.drawImage(canvas, 0, 0);
   r.dispose();
+  return [...ctx.getImageData(0, 0, W, H).data];
+};
+window.drawCanvas = () => {
+  const ctx = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d");
+  new CanvasRenderer(ctx, new Camera({ pixelWidth: W, pixelHeight: H, background: "#000000" })).renderScene(things());
   return [...ctx.getImageData(0, 0, W, H).data];
 };
 /** A LUT that inverts colours: wrong on every soft edge when it gets premultiplied ones. */
@@ -61,19 +66,20 @@ window.ready = true;
 const at = (px: number[], x: number, y: number) => px.slice((y * W + x) * 4, (y * W + x) * 4 + 4);
 const near = (got: number[], want: number[], what: string, by = 12) =>
   assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= by), `${what}: ${got}, expected ${want}`);
-/** The largest difference of a colour channel, and how many pixels differ by more than 3. */
+/** The largest difference of a colour channel, and how many pixels differ by more than 4. */
 function difference(a: number[], b: number[]) {
   let max = 0, many = 0;
   for (let i = 0; i < a.length; i += 4) {
     const d = Math.max(...[0, 1, 2].map((c) => Math.abs(a[i + c] - b[i + c])));
     max = Math.max(max, d);
-    if (d > 3) many++;
+    if (d > 4) many++;
   }
   return { max, many };
 }
 const same = (a: number[], b: number[], what: string) => {
   const d = difference(a, b);
-  assert.ok(d.max <= 3, `${what}: ${d.many} pixels differ, by up to ${d.max}`);
+  // 4: where strokes overlap, each layer's alpha is rounded.
+  assert.ok(d.max <= 4, `${what}: ${d.many} pixels differ, by up to ${d.max}`);
 };
 
 test("a transparent background in the WebGL renderer", { timeout: 180_000 }, async (t) => {
@@ -109,6 +115,20 @@ test("a transparent background in the WebGL renderer", { timeout: 180_000 }, asy
         assert.equal(at(alone, 45, 45)[3], 255);
       });
     }
+
+    await t.test("the colours are those of the Canvas renderer, with post-processing and without (#360)", async () => {
+      const canvas: number[] = await page.evaluate(() => (window as any).drawCanvas());
+      for (const [name, options, post] of [["plain", {}], ["a render pass", {}, {}], ["SDF strokes", { strokeMode: "sdf" }], ["SMAA", {}, { smaa: true }]] as Array<[string, any, any?]>) {
+        const gl = await draw({ background: "#000000", ...options }, post);
+        // The square, the circle over the background, the two circles, and the other circle.
+        for (const [x, y] of [[45, 45], [70, 45], [90, 45], [108, 45]]) near(at(gl, x, y), at(canvas, x, y), `${name} at ${x}, ${y}`, 2);
+      }
+      // `output: true` still converts to sRGB.
+      assert.ok(at(await draw({ background: "#000000" }, { output: true }), 45, 45)[0] > 150);
+      // A surface that faces the light has about its own colour.
+      const lit = at(await draw({ background: "#000000", lit: true }), 45, 45);
+      assert.ok(lit[2] > 0.6 * 0xdd && lit[2] <= 0xdd + 2, `lit: ${lit}`);
+    });
 
     await t.test("the ways to write a colour, and half of one", async () => {
       for (const background of ["transparent", "#00000000", "#FFFFFF00"]) assert.equal(at(await draw({ background }), 2, 2)[3], 0, background);

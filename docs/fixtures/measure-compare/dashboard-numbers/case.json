@@ -5,7 +5,7 @@
   "summary": "Four KPI values count up in 3.4-unit tiles; wide numbers run into their neighbours. At t = 2 a currency prefix is added to every value.",
   "source": {
     "file": "examples/measure-compare/scenarios.ts",
-    "sha256": "a509109aa1fcbaf6d8824662eb391d5642e10c5ed622ceb203a9bfdf690b2c01"
+    "sha256": "2858e72e11fc3af00bc3147becd2ecbfc0fa0483ff32d172fd24bfedec1dc0a3"
   },
   "environment": {
     "font": {

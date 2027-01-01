@@ -107,6 +107,7 @@ export function buildMatchingFromKeyed(
   targetKeyed: Array<[string, any]>,
   config: MatchingConfig,
 ): any[] {
+  const whole = { ...config, lagRatio: 0 }; // `lagRatio` is that of the group: one pair after the other
   const fadeMismatches = config.fadeTransformMismatches ?? true;
   const transformMismatches = config.transformMismatches ?? false;
   const keyMap = config.keyMap ?? {};
@@ -131,7 +132,7 @@ export function buildMatchingFromKeyed(
     if (bucket && bucket.length) {
       const tp = bucket.shift();
       matchedTargets.add(tp);
-      anims.push(new Transform(sp, tp, config));
+      anims.push(new Transform(sp, tp, whole));
     } else {
       unmatchedSources.push(sp);
     }
@@ -143,15 +144,15 @@ export function buildMatchingFromKeyed(
     // Transform the leftover source group into the leftover target group.
     const n = Math.min(unmatchedSources.length, unmatchedTargets.length);
     for (let i = 0; i < n; i++) {
-      anims.push(new Transform(unmatchedSources[i], unmatchedTargets[i], config));
+      anims.push(new Transform(unmatchedSources[i], unmatchedTargets[i], whole));
     }
     // Any surplus still fades.
     if (fadeMismatches) {
-      for (let i = n; i < unmatchedSources.length; i++) anims.push(new FadeOut(unmatchedSources[i], config));
+      for (let i = n; i < unmatchedSources.length; i++) anims.push(new FadeOut(unmatchedSources[i], whole));
       for (let i = n; i < unmatchedTargets.length; i++) anims.push(new FadeIn(unmatchedTargets[i], config));
     }
   } else if (fadeMismatches) {
-    for (const sp of unmatchedSources) anims.push(new FadeOut(sp, config));
+    for (const sp of unmatchedSources) anims.push(new FadeOut(sp, whole));
     for (const tp of unmatchedTargets) anims.push(new FadeIn(tp, config));
   }
 

@@ -352,7 +352,8 @@ export async function runScenario(def: ScenarioDef, strategy: StrategyName, env:
   const xs = xScaleFor(def, aspect);
   const safe = safeFor(def, aspect);
   const stats: SolveStats = { calls: 0, ms: 0, failures: 0, reasons: {}, outcomes: {}, details: {} };
-  const scene = new Scene({ fps: def.fps });
+  // The recorded numbers and media were made with one frame per tick.
+  const scene = new Scene({ fps: def.fps, frameRounding: "segment" });
   const items: ScenarioItem[] = [];
   const fixed: Mobject[] = [];
   const frames: FrameSample[] = [];

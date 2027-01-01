@@ -2,12 +2,11 @@
 // star polygrams, rounded rectangles, cutouts, and convex hulls. Mirrors
 // ManimCommunity's manim/mobject/geometry/polygram.py.
 
-import { byName } from "../core/number_arg.ts";
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { Polygon } from "./geometry.ts";
 import * as V from "../core/math/vector.ts";
-import { regularVertices, rotateVector, normalize } from "../core/math/vector.ts";
+import { regularVertices, rotateVector } from "../core/math/vector.ts";
 
 /**
  * A generalized polygon: one or more closed loops of vertices, each a subpath.
@@ -76,45 +75,12 @@ export class Polygram extends VMobject {
   }
 
   /**
-   * Round the corners of every loop with the given radius, replacing sharp
-   * corners with short arcs (approximated by straight bevels — sufficient for
-   * bounds/geometry parity without a true arc join).
-   *
-   * An array of radii, one per corner, draws true arcs: see
-   * {@link VMobject.roundCorners}, which also gives the order.
+   * Round the corners of every loop with circular arcs of the given radius, or
+   * of one radius per corner: see {@link VMobject.roundCorners}.
    */
-  roundCorners(given: number | number[] | { radius: number | number[] } = 0.5): this {
-    const radius = byName<number | number[]>(given, "radius");
-    if (Array.isArray(radius)) {
-      super.roundCorners(radius);
-      this.vertexGroups = this.getVertexGroups();
-      return this;
-    }
-    this._checkNumber(radius, "roundCorners(): the radius");
-    const groups = this.getVertexGroups();
-    const newGroups: number[][][] = [];
-    for (const verts of groups) {
-      const n = verts.length;
-      if (n < 3) { newGroups.push(verts); continue; }
-      const out: number[][] = [];
-      for (let i = 0; i < n; i++) {
-        const prev = verts[(i - 1 + n) % n];
-        const cur = verts[i];
-        const next = verts[(i + 1) % n];
-        const toPrev = V.sub(prev, cur);
-        const toNext = V.sub(next, cur);
-        const lPrev = V.length(toPrev);
-        const lNext = V.length(toNext);
-        const r = Math.min(radius, lPrev / 2, lNext / 2);
-        const a = V.add(cur, V.scale(normalize(toPrev), r));
-        const b = V.add(cur, V.scale(normalize(toNext), r));
-        // Bevel: enter and leave the corner with a short intermediate segment.
-        out.push(a, V.midpoint(V.midpoint(a, cur), V.midpoint(cur, b)), b);
-      }
-      newGroups.push(out);
-    }
-    this.vertexGroups = newGroups;
-    this._buildFromGroups(newGroups);
+  roundCorners(radius: number | number[] | { radius: number | number[] } = 0.5): this {
+    super.roundCorners(radius);
+    this.vertexGroups = this.getVertexGroups();
     return this;
   }
 }
@@ -170,8 +136,9 @@ export interface StarConfig extends RegularPolygramConfig {
 }
 
 /**
- * An n-pointed star: alternating outer and inner vertices. When `innerRadius`
- * is not given it is derived from `density` (as in manim).
+ * An n-pointed star: alternating outer and inner vertices. Without
+ * `innerRadius` its edges follow those of `RegularPolygram(n, { density })`,
+ * as in Manim CE: a pentagram's outline for `new Star(5)`.
  */
 export class Star extends Polygram {
   constructor(n = 5, config: StarConfig = {}) {
@@ -181,15 +148,14 @@ export class Star extends Polygram {
 
     let innerRadius = config.innerRadius;
     if (innerRadius == null) {
-      // manim derives the inner radius from where {n/density} chords cross.
-      const d = Math.min(Math.max(density, 1), Math.floor((n - 1) / 2) || 1);
-      const innerAngle = (Math.PI * (n - 2 * d)) / n;
-      innerRadius = outerRadius * Math.cos(Math.PI / n) /
-        Math.max(1e-9, Math.cos(Math.PI / n - innerAngle / 2));
-      // Fallback to a sensible ratio if the geometry degenerates.
-      if (!isFinite(innerRadius) || innerRadius <= 0 || innerRadius >= outerRadius) {
-        innerRadius = outerRadius * 0.5;
-      }
+      // CE: the radius where the chords of the {n/density} polygram cross, so
+      // the star's edges follow that polygram's. CE raises an error when there
+      // is no such polygram (density >= n / 2, which n = 3 and 4 always are at
+      // the default density); here the largest density that n has is used, and
+      // density 1 gives the regular polygon.
+      const d = Math.max(1, Math.min(density, Math.ceil(n / 2) - 1));
+      // Fewer than three points have no polygram at all; they keep the half they had.
+      innerRadius = outerRadius * (n < 3 ? 0.5 : Math.cos((Math.PI * d) / n) / Math.cos((Math.PI * (d - 1)) / n));
     }
 
     const verts: number[][] = [];

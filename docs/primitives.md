@@ -181,7 +181,8 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - `n.fontSize = 1.2` resizes it about the edge `setValue()` keeps in place
   (`edgeToFix`, default left). The value is the size last given; `scale()` does
   not change it. A negative or non-finite size throws a `RangeError`.
-- `n.getTex()` returns the number as displayed (`"+1,234.50 kg"`), as in ManimGL.
+- `n.getTex()` returns the number as displayed (`"+1,234.50 kg"`), as in ManimGL. A negative
+  number is drawn with a real minus sign (U+2212), where the font has one; the string has a "-".
   `DecimalNumber` and `Integer` have it too.
 - `play(n.animate.setValue(100))` morphs the digits and ends on 100. Digits are
   paired from the left; where one number has more, the extra ones fade in or
@@ -192,12 +193,29 @@ counter.addUpdater(() => n.setValue(tracker.getValue())); // edge stays pinned
 - Glyph outlines are cached per font, so a number that changes every frame does
   not read the font again.
 
-`DecimalNumber` and `Integer` draw canvas text instead: one mobject per number,
-cheaper, with no outline per digit. `RasterDecimalNumber` and `RasterInteger` are
-the same two classes under names that say so. Use those names where you want
-canvas text whatever `DecimalNumber` draws: a later release switches
-`DecimalNumber` and `Integer` to glyph outlines
-([#155](https://github.com/johnhenry/ecmanim/issues/155)).
+### DecimalNumber and canvas text
+
+`DecimalNumber` and `Integer` are built on it and are the ones to use first. They
+are centred where they are created (`VectorDecimalNumber` starts at the origin),
+take `at`, `opacity` and `zIndex`, and on `setValue()` keep each digit's colour
+and opacity and the baseline. `setValue()` drops an earlier `scale()` or
+`rotate()`: assign `fontSize` instead.
+
+`RasterDecimalNumber` and `RasterInteger` draw canvas text: one mobject per
+number, with no outline per digit. Use them
+
+- in scenes with hundreds of numbers that change every frame, where they are
+  several times cheaper;
+- for `weight: "bold"`, `slant: "italic"` or the name of a system font, which
+  outlines do not follow (register the font file with `registerFont` instead);
+- to keep a scene as it looked when `DecimalNumber` was canvas text.
+
+At the same `fontSize` both have digits of the same size. They are smaller than
+those of `Text`, as in Manim CE: 5/7 of the height. For a number as large as the
+`Text` beside it, multiply `fontSize` by 1.4, or use `VectorDecimalNumber`, which
+has the size of `Text`. `getWidth()` and `getHeight()` of outlines measure the
+digits, those of canvas text an estimated box, so `nextTo()` puts a neighbour a
+little closer or further away.
 
 ## Style + aspect-ratio presets
 

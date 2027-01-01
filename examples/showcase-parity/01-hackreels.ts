@@ -35,19 +35,19 @@ class HackReels extends MovingCameraScene {
     await this.wait(0.4);
 
     // Camera push-in on the memo lines + glow the new logic.
-    const memoLine = after.codeLines.submobjects[2];
     const frame = this.camera!.frame!;
     await this.play(frame.animate.scale(0.72).moveTo([0, -0.75, 0]), { runTime: 1.2 });
-    const glowTargets = [2, 3, 4].map((i) => after.codeLines.submobjects[i]).filter(Boolean);
+    // After diffTo() the tokens on the screen still belong to `before`, now in the lines of the new code.
+    const glowTargets = [2, 3, 4].map((i) => before.codeLines.submobjects[i]).filter(Boolean);
     for (const line of glowTargets) line.glow(40, "#FFE066", 1.4);
     await this.wait(1.2);
     for (const line of glowTargets) line.clearEffects();
-    void memoLine;
 
     // Pull back out and close.
     await this.play(frame.animate.scale(1 / 0.72).moveTo([0, 0, 0]), { runTime: 1.0 });
     await this.wait(0.3);
-    await this.play(new FadeOut(before), new FadeOut(after), new FadeOut(title), { runTime: 0.8 });
+    // `before` has the shape of `after` since diffTo(); `after` itself is not in the scene.
+    await this.play(new FadeOut(before), new FadeOut(title), { runTime: 0.8 });
   }
 }
 

@@ -23,8 +23,10 @@
 // reason, never dropped silently. Under a moved camera, cut text becomes a note
 // (#172), because the author moved the view on purpose.
 
+import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Text, RasterText } from "../mobject/text/Text.ts";
+import { DecimalNumber } from "../mobject/value_tracker.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import { NumberPlane, PolarPlane } from "../mobject/coordinate_systems.ts";
 import { BackgroundRectangle } from "../mobject/shape_matchers.ts";
@@ -191,7 +193,7 @@ function locationOf(m: any, id: string, locs: InspectOptions["locations"]): stri
 }
 
 function isTextual(m: any): boolean {
-  if (m instanceof Text || m instanceof RasterText) return true;
+  if (m instanceof Text || m instanceof RasterText || m instanceof DecimalNumber) return true;
   // Paragraph / Code / MathTex are measured whole (see measureText)
   return !!(m && ((m.lines && typeof m.alignment === "string") || (m.codeLines && m.codeTokens) || (typeof m.tex === "string" && Array.isArray(m.texStrings))));
 }
@@ -203,7 +205,7 @@ function collectTexts(root: Mobject, fixed: boolean, out: TextRoot[], seen: Set<
   seen.add(root);
   const f = fixed || !!(root as any)._fixedInFrame;
   if (isTextual(root)) { out.push({ mob: root, fixed: f }); return; }
-  for (const s of root.submobjects) collectTexts(s, f, out, seen);
+  for (const s of partsDrawn(root)) collectTexts(s, f, out, seen);
 }
 
 const camSpace = (): CoordinateSpace => {
@@ -213,6 +215,10 @@ const camSpace = (): CoordinateSpace => {
 
 /** Measure a frame's contents once, into an immutable snapshot (camera space, Y-up). */
 export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOptions = {}): FrameSnapshot {
+  return drawing(mobjects, () => snapshotOf(mobjects, opts));
+}
+
+function snapshotOf(mobjects: ReadonlyArray<Mobject>, opts: InspectOptions): FrameSnapshot {
   const camera = syncCamera(opts.camera ?? DEFAULT_CAMERA());
   const idOf = opts.ids ?? ((m: Mobject) => mobjectId(m));
   const conv = createSpaceConverter(camera, { sync: false });
@@ -248,7 +254,7 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
         depth = projDepth([c[0] / pts.length, c[1] / pts.length, c[2] / pts.length]);
       }
       flat.push({ m, z, depth, seq: flat.length });
-      for (const c of m.submobjects) walk(c, z);
+      for (const c of partsDrawn(m)) walk(c, z);
     };
     for (const m of mobjects) walk(m, 0);
     flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
@@ -303,7 +309,7 @@ export function snapshotFrame(mobjects: ReadonlyArray<Mobject>, opts: InspectOpt
           paths.push({ order: orderOf.get(node) ?? 0, stroke, fill, fillOpaque: fill && (fillA >= 0.95 || backdrop), grid: g, subpaths });
         }
       }
-      for (const c of node.submobjects ?? []) visit(c, f, g);
+      for (const c of partsDrawn(node)) visit(c, f, g);
     };
     visit(root, rootFixed, false);
     return { paths, complete };

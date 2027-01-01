@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AnimationGroup, Create, FadeIn, FadeInFromPoint, LaggedStart, Scene, Square, Succession, Transform, TransformMatchingShapes, Uncreate, Unwrite, VGroup, Wait, Write, recordTimeline, render,
+  Animation, AnimationGroup, Create, FadeIn, FadeInFromPoint, LaggedStart, Rotating, Scene, Square, Succession, TransformMatchingShapes, Uncreate, Unwrite, VGroup, Wait, Write, recordTimeline, render,
 } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { linear } from "../src/animation/rate_functions.ts";
@@ -73,7 +73,7 @@ test("a group keeps its timing, and its parts keep their lagRatio", async () => 
 });
 
 test("animations that do not stagger are unchanged by it", async () => {
-  const run = async (options: object) => { const g = row(); return frames(g, [g.animate.shift([1, 1, 0])], options); };
+  const run = async (options: object) => { const g = row(); return frames(g, [new Rotating(g)], options); };
   assert.deepEqual(await run({ lagRatio: 0.5 }), await run({}));
 });
 
@@ -86,8 +86,8 @@ async function warnings(run: () => Promise<unknown>): Promise<string[]> {
 }
 
 test("play() warns once per class when the lagRatio has no effect", async () => {
-  class Move extends Transform {}
-  class Other extends Transform {}
+  class Move extends Animation { constructor(m: any, _target: any, config: any = {}) { super(m, config); } }
+  class Other extends Move {}
   const play = (make: (g: any) => any, options: object, mob: any = row()) => new Scene({ fps: 4 }).play(make(mob), options);
   const move = (Class: any) => (g: any) => new Class(g, g.copy().shift([1, 0, 0]));
   // Nothing to say: no lag, one part, a group, an animation that uses it, or none given to play().
@@ -146,7 +146,10 @@ test("the timeline names the easing unless the parts run at different times", as
     return JSON.stringify(recorder.build()).includes("rushInto");
   };
   const move = (g: any) => g.animate.shift([1, 0, 0]), parts = (g: any) => g.submobjects.map((m: any) => new FadeIn(m, { rateFunc: linear }));
-  assert.equal(await names(move, { lagRatio: 0.5 }), true);
+  assert.equal(await names(move), true);
+  assert.equal(await names(move, { lagRatio: 0.5 }), false);
+  class Whole extends Animation { interpolateMobject(alpha: number): void { this.mobject.moveTo([alpha, 0, 0]); } }
+  assert.equal(await names((g) => new Whole(g), { lagRatio: 0.5 }), true);
   assert.equal(await names((g) => new FadeIn(g), { lagRatio: 0.5 }), false);
   assert.equal(await names((g) => new FadeIn(g)), true);
   assert.equal(await names((g) => new AnimationGroup(parts(g)), { lagRatio: 0.5 }), true);

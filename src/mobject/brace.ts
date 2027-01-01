@@ -1,8 +1,8 @@
 // Brace mobjects: a curly-brace VMobject spanning a mobject's extent in a given
 // direction, with helpers for attaching a text/tex label at the brace tip.
 // Ported (shape-approximated) from ManimCommunity's manim/mobject/svg/brace.py.
-// Two shapes (`glyph`): "stroke", a stroked centerline built from bezier points
-// (two half-spans meeting at a central tip), and "filled", CE's own outline.
+// Two shapes (`glyph`): "filled", CE's own outline, and "stroke", a stroked
+// centerline built from bezier points (two half-spans meeting at a central tip).
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import { Mobject, Group } from "./Mobject.ts";
@@ -20,10 +20,9 @@ export interface BraceConfig {
   direction?: number[];
   buff?: number;
   /**
-   * `"stroke"`: a curly line of constant width. `"filled"`: Manim CE's brace, a
-   * filled outline with thick shoulders and thin ends (`strokeWidth` 0 and
-   * `fillOpacity` 1 unless given). Default `"stroke"`; `ArcBrace` and
-   * `LineBrace` default to `"filled"`.
+   * `"filled"` (the default): Manim CE's brace, a filled outline with thick
+   * shoulders and thin ends (`strokeWidth` 0 and `fillOpacity` 1 unless given).
+   * `"stroke"`: a curly line of constant width.
    */
   glyph?: "stroke" | "filled";
   /** How tight the curls are, for the `"filled"` glyph (default 2, as in CE): lower is rounder. The `"stroke"` glyph ignores it. */
@@ -137,7 +136,7 @@ export class Brace extends VMobject {
   private _span: number;
 
   constructor(mobject: Mobject | number[][], config: BraceConfig = {}) {
-    const glyph = config.glyph ?? "stroke";
+    const glyph = config.glyph ?? "filled";
     if (glyph !== "stroke" && glyph !== "filled") {
       throw new Error(`Brace: glyph must be "stroke" or "filled" (got ${JSON.stringify(glyph)})`);
     }
@@ -246,7 +245,7 @@ export interface BraceLabelConfig {
   buff?: number;
   labelBuff?: number;
   labelConstructor?: (text: string) => Mobject;
-  /** Options for the {@link Brace} itself, e.g. `{ glyph: "filled" }` (CE's `brace_config`). */
+  /** Options for the {@link Brace} itself, e.g. `{ sharpness: 1 }` (CE's `brace_config`). */
   braceConfig?: BraceConfig;
   [key: string]: any;
 }
@@ -379,7 +378,7 @@ export class ArcBrace extends Brace {
     const angle = arc ? arc.angle : 2;
     const s = Math.max(1, radius);
     super([[0, startAngle * s, 0], [0, (startAngle + angle) * s, 0]], {
-      ...config, direction: config.direction ?? V.RIGHT, glyph: config.glyph ?? "filled",
+      ...config, direction: config.direction ?? V.RIGHT,
     });
     this._tipIndex ??= STROKE_TIP_INDEX;
     const dx = Math.log(Math.max(radius, 0.3));
@@ -406,7 +405,7 @@ export class LineBrace extends Brace {
   constructor(line: Line, config: BraceConfig = {}) {
     const angle = line.getAngle(), center = line.getCenter();
     const flat = line.points.map((p) => V.add(center, V.rotateVector(V.sub(p, center), -angle)));
-    super(flat, { ...config, direction: config.direction ?? V.UP, glyph: config.glyph ?? "filled" });
+    super(flat, { ...config, direction: config.direction ?? V.UP });
     this._tipIndex ??= STROKE_TIP_INDEX;
     this.rotate(angle, { aboutPoint: center });
   }

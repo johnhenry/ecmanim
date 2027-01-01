@@ -1057,7 +1057,8 @@ class Clips {
     if (a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]) return new VMobject(); // nothing is left
     if (!payForClip(sides, clip.sides, this.budget)) return this.leftOut(mob);
     try {
-      return new Intersection(mob, clip.mob);
+      // Polygons: their cost stays within the reader's limits for a file from elsewhere.
+      return new Intersection(mob, clip.mob, { curves: false });
     } catch (e: any) {
       if (/^Boolean ops require/.test(e?.message)) throw e;
       return this.leftOut(mob);

@@ -111,7 +111,14 @@ and vector `Text`.
 labels.arrangeInGrid({ colAlignments: "rl", buff: 0.3 }); // two columns that meet in the middle
 ```
 
-Differences from manim: `getGrid`'s `width` sets the width (ManimGL sets the height there),
+Each column is as wide as its widest member and each row as tall as its tallest, as in CE.
+`colWidths` and `rowHeights` override that and set the number of columns or rows when it is
+not given. Too few cells for the members throws a `RangeError`. `uniformCells: true` gives
+every cell the width of the widest member and the height of the tallest one, which is how
+grids were laid out before.
+
+Differences from manim: the grid is centred on the origin, not on where the group was.
+`getGrid`'s `width` sets the width (ManimGL sets the height there),
 and `arrangeToFitDim` returns the mobject when it has fewer than two submobjects.
 
 ### `putStartAndEndOn(start, end)`
@@ -120,11 +127,11 @@ Works on every mobject with points of its own: it is scaled, turned and moved, s
 included, so that its first point is on `start` and its last on `end`. A closed shape is only
 moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have their own:
 
-- `Line` is laid straight between the two points, also when it was built with `pathArc`
-  (CE keeps the curve; use `setPointsByEnds` with `pathArc` for that).
+- `Line` is laid between the two points. One built with `pathArc` keeps its curve, as in CE;
+  for a straight one use `setPointsByEnds(start, end)`. Tips move along at their own size.
 - `Arrow`, `Vector` and `DoubleArrow` put the start and the tip point exactly on the two
   points: the tip moves along at its own size, and `buff` is not applied again.
-- `DashedLine` lays its dashes again.
+- `DashedLine` lays its dashes again, as many as before.
 
 ## Line, Arc and Circle
 
@@ -148,7 +155,22 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 | `surround(mobject, { bufferFactor = 1.2 })` | Goes around the mobject's bounding box: `bufferFactor` times the box's diagonal wide. `buff` adds a length instead, and `stretch: true` makes an ellipse with the box's proportions. |
 | `Circle.fromThreePoints(p1, p2, p3, config)` | The circle through three points. Throws a `RangeError` when they are on one line. |
 
+| Tips, on any `Line` or `Arc` | Does |
+|---|---|
+| `addTip({ tip, tipShape, tipLength, tipWidth, atStart })` | On every `TipableVMobject`: `Line`, `Arc` and what extends them. A tip at the end, or at the start with `atStart`, in the stroke's colour and 0.35 long. The whole stays as long as it was: the line stops at the back of the tip. A tip that is already there is replaced (CE adds a second one). |
+| `addBothTips({ tipShape, tipLength, tipWidth })` | One at each end. |
+| `hasTip()`, `hasStartTip()`, `getTip()`, `getTips()` | What there is. `getTip()` throws when there is none. |
+| `popTips()` | Takes the tips off and returns them in a group; the line then runs to where their points were. |
+| `resetEndpointsBasedOnTip(tip, atStart)` | Cuts the line back to the base of a tip you placed yourself. |
+
+With a tip, `getEnd()` and `getStart()` are the point of that tip.
+
+The dashes of a `DashedLine` are `dashLength` long (default 0.05, as in CE), or a little less, so
+a long line has more of them than a short one. `numDashes: 15` gives the look up to 0.28: that many dashes, however
+long the line is.
+
 ```ts
+const curve = new Line(LEFT, RIGHT, { pathArc: PI / 2 }).addTip();
 const link = new Line().setPointsByEnds(boxA, boxB, { buff: 0.1 });
 const ring = new Circle({ color: YELLOW }).surround(formula);
 const mark = new Dot({ point: ring.pointAtAngle(PI / 4) });
@@ -169,11 +191,14 @@ CE's: upper left, lower left, lower right, upper right.
 new RoundedRectangle({ width: 4, height: 2, cornerRadius: [0.5, 0, 0, 0.5] }); // round on top only
 ```
 
-With a single number, `Polygram.roundCorners` (so also `RoundedRectangle` and
-`SurroundingRectangle`) still draws the older two-segment bevel. Pass `[radius]` for arcs.
+The two-segment bevel these drew before is gone. For a chamfer, build a `Polygram` from the
+cut points.
 
 ## Shape matchers and labelled lines
 
+- `BackgroundRectangle` is filled with `config.background` unless you pass `color` (CE does
+  the same). That is the process-wide setting, from a config file, the CLI or `withConfig`;
+  a background given only to one `render()` call is not seen.
 - `SurroundingRectangle` and `BackgroundRectangle` take an array of mobjects and enclose
   them all (CE takes them as separate arguments). `buff` can be `[x, y]`.
 - `Cross` takes `strokeColor`, CE's name; `color` still works.
@@ -281,6 +306,10 @@ that imitates ManimGL's light, and it does not show on dots that glow. The light
 upper left of the picture: it does not follow a 3D camera. Every glowing or shaded dot gets a
 gradient of its own, so a cloud of them is slower than a plain one: 20,000 glowing dots take
 about 3.4 s a frame on Canvas.
+
+Scaling a cloud, or a group it is in, scales its radii too, so `setWidth()`,
+`scaleToFitHeight()` and the like give the size that was asked for. `group.scale(0.5,
+{ scaleRadii: false })` moves the centres only. A stretch, in one direction, leaves the radii.
 
 The radius is in scene units. Under a 3D camera a dot further away is drawn smaller, and
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
@@ -404,6 +433,20 @@ begins (or a rate function like `thereAndBack`).
   children are copied too, so playing the copy leaves the original's mobject alone.
   Functions are shared, so a callback that closes over the original mobject still points
   at it. `cleanUpFromScene` removes what a remover removes; `Scene.play()` already does it.
+- `lagRatio` on one animation gives each member of its mobject (each with points, so a
+  group itself takes no turn) its own share of the run time, as in CE: 0 is all together, 1
+  is one after the other. The time is shared out first and the rate function goes over each
+  share, so every member starts and ends slowly. It works for `.animate`, `Transform` and
+  what is like it (`FadeIn`, `FadeOut`, `Rotate`, `Indicate`, `GrowFromPoint`), `Create`,
+  `Write`, `DrawBorderThenFill` and their opposites, `Homotopy`, `ApplyWave` and
+  `ShowPassingFlash`. An animation class of your own uses it when it overrides
+  `interpolateSubmobject(member, alpha, index)`.
+- `Uncreate` takes the first member away first, `Unwrite` the last one, or with
+  `reverse: false` the first. Both as in CE.
+- `AddTextLetterByLetter` has a linear rate, and a letter shows from the start of its share
+  of the time. `intFunc: Math.floor` shows it at the end of it.
+- `Broadcast` makes rings of a mobject without a fill, such as a plain `Circle`, and discs of
+  one with a fill.
 - `reverseRateFunc: true` plays an animation backwards. `Uncreate`, `Unwrite`,
   `RemoveTextLetterByLetter` and `UntypeWithCursor` have it built in, and keep it with a rate
   function that is set later: by `setRateFunc()`, by `scene.play(anim, { rateFunc })` or by a
@@ -478,21 +521,23 @@ begins (or a rate function like `thereAndBack`).
   on the same outline, along an arc (`pathArc`, default 90 degrees). It looks the same at
   the end.
 
-CE's options on the indication animations. Without them nothing changes:
+CE's options on the indication animations, with CE's defaults:
 
 | Animation | Option | Does |
 |---|---|---|
-| `Flash` | `lineStrokeWidth` | Stroke width of the rays. |
-| `Flash` | `timeWidth` | Runs a flash of that length (a fraction of the ray) along each ray instead of fading them. |
+| `Flash` | `lineStrokeWidth` | Stroke width of the rays (default 3). |
+| `Flash` | `timeWidth` | Length of the flash that runs along each ray, as a fraction of it (default 1). `null` fades the rays instead. |
 | `Wiggle` | `scaleAboutPoint`, `rotateAboutPoint` | The points it scales and turns about (default the centre). |
-| `ApplyWave` | `waveFunc`, `ripples` | CE's wave: `ripples` ripples, alternately up and down, with flanks of the shape `waveFunc` (default `smooth`). Giving either selects it; `wavelength` is then not used. |
+| `ApplyWave` | `waveFunc`, `ripples` | CE's wave: `ripples` ripples, alternately up and down, with flanks of the shape `waveFunc` (defaults 1 and `smooth`). `wavelength` without either draws the older sine wave instead. |
 | `Circumscribe` | `shape` | `Rectangle` or `Circle` (the class). |
 | `Circumscribe` | `strokeWidth` | Stroke width of the shape. |
-| `Circumscribe` | `timeWidth` | Runs a flash of that length around the shape instead of drawing it. |
+| `Circumscribe` | `timeWidth` | Length of the flash that runs around the shape (default 0.3). `null` draws the shape and holds it. |
+| `Circumscribe` | `fadeOut` | Draws the shape, then fades it out. |
 | `Circumscribe` | `fadeIn` | Fades the shape in, then undraws it from its start; with `fadeOut: true`, fades it out. |
 
-`Circumscribe`'s `fadeOut` defaults to false when `timeWidth` or `fadeIn` is given, and
-`timeWidth` is ignored when the shape fades, both as in CE.
+`Circumscribe` ignores `timeWidth` when the shape fades. `Wiggle`, `ApplyWave` and `FocusOn`
+run for 2 seconds. Still different from CE: `Wiggle` is linear in time (CE: `smooth`), and
+`FocusOn` starts from a circle of radius 2 (CE: from outside the frame).
 
 ### Letters that keep their shape in a Transform
 
@@ -710,8 +755,8 @@ Assigning scales the built mobject about its centre by `new / old`; a size that 
 positive finite number throws a `RangeError`. For `MathTex` the size is the height the
 whole formula is scaled to, not a per-glyph size, as for its option. Unlike Manim CE, the
 value read back is the size last given: `scale()` does not change it. `RasterText` (and so
-`DecimalNumber`) keeps `fontSize` as a plain field; `VectorDecimalNumber.fontSize` can be
-assigned ([docs/primitives.md](primitives.md#vectordecimalnumber)). `measureText()` reports `fontSize: 0`
+`RasterDecimalNumber`) keeps `fontSize` as a plain field; the `fontSize` of `DecimalNumber`,
+`Integer` and `VectorDecimalNumber` can be assigned ([docs/primitives.md](primitives.md#vectordecimalnumber)). `measureText()` reports `fontSize: 0`
 for a formula, as before.
 
 ## Typed `.animate` and closed option types
@@ -737,7 +782,7 @@ types only, except `animateOf`.
 |---|---|
 | `getTickMarks()` | Returns the tick group built at construction. |
 | `getTick(x, size)` | Builds a tick at `x`, perpendicular to the line as it is now. Not added. |
-| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. `getNumberMobject(x, { direction, buff })` places the label beside the point with `nextTo` instead (`direction` defaults to DOWN, `buff` to 0.25). |
+| `getNumberMobject(x)`, `getNumberMobjects(...xs)` | Build labels placed as `includeNumbers` places them. Not added. `getNumberMobject(x, { direction, buff, fontSize, color })` takes its own side, distance and look. |
 | `addNumbers(xValues, { excluding })` | Builds the labels and adds them, replacing earlier ones. |
 | `addLabels({ value: label }, { direction, buff, fontSize, color, labelConstructor })` | Puts a custom label beside the line at each value and keeps them in `labels`, replacing earlier ones. A mobject is used as it is, a string becomes `MathTex`, a number becomes `Text`; `labelConstructor(label)` overrides that. A `Map` works too. |
 | `addTicks()` | Rebuilds the tick marks for the line as it is now (after a rotation, or a change to `tickSize`), replacing the current ones. |
@@ -746,11 +791,16 @@ types only, except `animateOf`.
 
 Config keys: `includeTicks` (default true), `longerTickMultiple` (default 2, the length
 of the `numbersWithElongatedTicks` ticks), `unitSize` (default 1, used when `length` is
-not given), and `labelDirection` / `lineToNumberBuff`. With neither of the last two set,
-number labels are placed as before: centred `tickSize + fontSize` below the point, which
-does not follow a rotated line. With either set they are placed with `nextTo` on that side
-(`labelDirection` defaults to DOWN, `lineToNumberBuff` to 0.25), and `addLabels` uses them
-as its defaults. `Axes` builds its y-axis labels itself and does not read them.
+not given), and `labelDirection` / `lineToNumberBuff`: the side of the line that the
+number labels go on, and how far from it. The defaults are those of CE: DOWN and 0.25; LEFT
+for the y-axis of `Axes` and the y- and z-axis of `ThreeDAxes`; and `DR` with 0.1 for both
+axes of a `NumberPlane` or `ComplexPlane`. `addLabels` uses them too. A `labelDirection` in
+`axisConfig` is for the x-axis; set that of the y-axis in `yAxisConfig`. (On a
+`NumberPlane` the one in `axisConfig` is for both.) To have the numbers where versions
+up to 0.28 had them, as good as: `{ lineToNumberBuff: 0.1 + 0.35 / 2 }`.
+
+The label of a negative number has a real minus sign (U+2212), where the font has it, and its
+digits are under the tick, as in CE.
 
 How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` and
 `ComplexPlane` (in `axisConfig`, `xAxisConfig` and so on):
@@ -759,7 +809,8 @@ How the numbers look, also on the axes of `Axes`, `ThreeDAxes`, `NumberPlane` an
   true), `showEllipsis` and `unit`, as on `DecimalNumber`. Without `numDecimalPlaces` every
   number keeps the decimals it has, where CE writes two. Without the key, numbers are
   written as before: at most three decimals and no commas.
-- `labelConstructor(text, { fontSize, color })`: builds the label from the written number.
+- `labelConstructor(text, { fontSize, color })`: builds the label from the written number,
+  in which a minus is the "-" of the keyboard, so that TeX and `Number()` understand it.
   The default is a `Text`. CE takes a class here; this is a function. `addLabels` uses it
   too, unless the call has its own.
 
@@ -799,9 +850,6 @@ logarithmic line (`numberLineConfig: { scaling: new LogBase(10) }`) range and va
 give the range a step or set `addTickLabels: false`, because 1 to 1000 has 1000 labels otherwise.
 It is not a control for the mouse.
 
-Not ported: CE's minus-sign alignment
-([#138](https://github.com/johnhenry/ecmanim/issues/138)).
-
 ## Axes
 
 - `plotDerivativeGraph(graph, config)` plots the derivative of a plot or function, in
@@ -812,12 +860,22 @@ Not ported: CE's minus-sign alignment
 - `getTangentLine(x, graph, { length = 5, color })` returns a line centred on the graph
   at `x`, at the tangent's on-screen angle.
 
-- `getRiemannRectangles(graph, { dx, color, ... })` takes CE's options too. For what CE draws by
-  default: `{ dx: 0.1, color: [BLUE, GREEN], gradient: true, strokeColor: BLACK, showSignedArea:
-  true, widthScaleFactor: 1.001 }`. `boundedGraph` measures from another graph, and `blend` gives
-  the borders the color of the rectangle.
+- `plot(fn, { xRange, useSmoothing, discontinuities, dtForDerivative, ...style })` returns a
+  `ParametricFunction`: a smooth curve through samples, by default 200 of them. A function
+  with corners or jumps needs `useSmoothing: false` (straight lines between the samples) or
+  `discontinuities: [x, ...]`, or it swings past them. `plotParametricCurve` and
+  `plotPolarGraph` join their samples with straight lines.
+- `plotImplicitCurve(fn, { n = 60, useSmoothing = false, ...style })` returns one
+  `VMobject`, with a subpath for each branch of the curve.
+- `getRiemannRectangles(graph, options)` has the defaults of CE: `dx: 0.1`, `color: [BLUE,
+  GREEN]` with `gradient: true`, `strokeColor: BLACK`, `showSignedArea: true` (what goes down
+  has the inverted color), `widthScaleFactor: 1.001`, over the range of the graph.
+  `boundedGraph` measures from another graph, and `blend` gives the borders the color of the
+  rectangle. The picture of versions up to 0.28: `{ dx: 1, color: "#58C4DD", blend: true,
+  showSignedArea: false, widthScaleFactor: 1 }`, with the step of the x-axis as `dx`.
 - `getSecantSlopeGroup(x, graph, { dx, dxLabel, dyLabel, includeSecantLine })` returns a group
-  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`.
+  with the properties `dxLine`, `dfLine`, `secantLine`, `dxLabel` and `dfLabel`. As in CE `dx`
+  is a tenth of the x-axis by default, and the labels are made small enough for their lines.
 
 **Difference from CE:** `plotDerivativeGraph` plots the derivative in data space, so it is
 the true dy/dx. CE derives it from the on-screen tangent angle, which gives a different
@@ -904,6 +962,11 @@ const tip = plane.i2gp(Math.PI / 6, rose);
 const petal = plane.getArea(rose, { thetaRange: [0, Math.PI / 3] });
 ```
 
+- `radiusMax` is 4 by default and `size`, the width, twice that, so a radius of 1 is 1 unit
+  long. `azimuthStep` is the number of lines in a full turn, by default that of CE for the
+  units: 20 for `"PI radians"` and `"TAU radians"`, 36 for `"degrees"`, 40 for `"gradians"`,
+  and 1 for `azimuthUnits: null`, which writes plain parts of the turn. It need not be whole.
+  The plane of versions up to 0.28 was `{ size: 6, radiusMax: 3 }`, with 12 lines for degrees.
 - `addCoordinates(rValues, aValues)` writes the radii along the axis to the right, and the
   azimuths as TeX around the circle, in place of the plain ones a new plane has. `aValues` are
   parts of a full turn. `getCoordinateLabels()` returns the same two groups without adding them.
@@ -1038,7 +1101,8 @@ new Stars({ seed: 7 });
 | `toOriginalColor()` | Gives the whole family this mobject's own colour. |
 
 These count every family member that draws something, raster `Text` included.
-`setColorByGradient` is different: it is a smooth gradient across one shape.
+`setColorByGradient` on a group does the same as `setSubmobjectColorsByGradient`; on a shape
+it is one smooth gradient across the shape.
 
 ## Debugging: `indexLabels`, `familyTree`, `printFamily`
 
@@ -1059,7 +1123,7 @@ Options: `labelHeight` (default 0.15), `backgroundStrokeWidth` (default 5) and
 readable on top of the shape it labels, and `raster`. Other options (`color`,
 `font`, ...) go to each label.
 
-Each label is a vector `Text`. `{ raster: true }` builds `Integer` labels
+Each label is a vector `Text`. `{ raster: true }` builds `RasterInteger` labels
 instead, which are canvas text: cheaper when there are hundreds of parts, but
 canvas text has no outline. `Text` is also canvas text when no vector font is
 loaded (in the browser before a font has loaded, or in Node outside `render()`
@@ -1086,15 +1150,16 @@ instead, since that is what you index with.
 
 ## Braces
 
-`Brace` draws a curly line of constant width by default. `glyph: "filled"` draws
-Manim CE's brace instead: a filled outline with thick shoulders and thin ends.
+`Brace` draws Manim CE's brace: a filled outline with thick shoulders and thin
+ends. `glyph: "stroke"` draws the curly line of constant width it was up to 0.28.
 
 ```js
 import { Brace, BraceLabel, ArcBrace, LineBrace, Square, Arc, Line, UP } from "@johnhenry/ecmanim";
 
 const box = new Square();
-const brace = new Brace(box, { glyph: "filled" });            // CE's outline
-const round = new Brace(box, { glyph: "filled", sharpness: 1 }); // rounder curls (default 2)
+const brace = new Brace(box);                      // CE's outline
+const round = new Brace(box, { sharpness: 1 });    // rounder curls (default 2)
+const line = new Brace(box, { glyph: "stroke" });  // a curly line, strokeWidth 4
 brace.getTip();             // where the point is
 brace.getBraceDirection();  // CE's get_direction(): the way it points
 
@@ -1103,12 +1168,11 @@ const outside = new ArcBrace(arc);                  // along the arc, on the out
 const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of the line
 ```
 
-- `sharpness` has no effect on the default `"stroke"` glyph. `strokeWidth` and
+- `sharpness` has no effect on the `"stroke"` glyph. `strokeWidth` and
   `fillOpacity` work on both; a filled brace has them at 0 and 1.
 - `ArcBrace(arc, { direction })` is on the outside with `RIGHT` (the default) and
   on the inside with `LEFT`, as in CE. `LineBrace(line, { direction })` is
-  ManimGL's: `UP` (the default) is the left side going from start to end. Both use
-  the filled glyph unless given `glyph: "stroke"`.
+  ManimGL's: `UP` (the default) is the left side going from start to end.
 - `getDirection()` on a brace is `VMobject`'s winding (`"CW"` or `"CCW"`), so CE's
   `get_direction()` is `getBraceDirection()` here. For a slanted filled brace it is
   square to the brace; CE's is a few degrees off.
@@ -1116,7 +1180,7 @@ const along = new LineBrace(new Line([0, 0, 0], [3, 1, 0]));  // on the left of 
 `BraceLabel` has CE's methods for changing it later:
 
 ```js
-const label = new BraceLabel(box, "x", { braceConfig: { glyph: "filled" } });
+const label = new BraceLabel(box, "x", { braceConfig: { sharpness: 1 } });
 label.shiftBrace(new Square().shift([2, 0, 0]));  // brace something else; or several: [a, b]
 label.changeLabel("y");                             // new text at the tip
 label.changeBraceLabel(box, "z");                   // both
@@ -1125,15 +1189,15 @@ await scene.play(label.creationAnim());             // GrowFromCenter + FadeIn
 
 ## Boolean operations: `curves`
 
-`Union`, `Intersection`, `Difference` and `Exclusion` return a polygon with 6
-straight sides per input curve. With `{ curves: true }` as the last argument, the
-outline is made of pieces of the inputs' own curves, as in Manim CE, so it is
-smooth at any size:
+The outline that `Union`, `Intersection`, `Difference` and `Exclusion` return is made
+of pieces of the inputs' own curves, as in Manim CE, so it is smooth at any size. With
+`{ curves: false }` as the last argument it is a polygon with 6 straight sides per input
+curve, as up to 0.28:
 
 ```js
 import { Union, Circle, Square } from "@johnhenry/ecmanim";
 
-const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curves: true, fillOpacity: 1 });
+const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { fillOpacity: 1 });
 ```
 
 - Straight sides stay straight, corners stay sharp, and a curve that is only cut
@@ -1141,7 +1205,7 @@ const shape = new Union(new Circle(), new Square().shift([0.5, 0.5, 0]), { curve
   precision; where curves only touch, or run almost on top of each other, to about
   1/20000 of the shapes' size.
 - An input with several subpaths fills even-odd, as it is drawn: letters keep
-  their holes, and separate parts all count. Without `curves`, separate parts in one
+  their holes, and separate parts all count. With `curves: false`, separate parts in one
   input can be dropped.
 - The number and order of points differ from the polygon's, so a `Transform` between
   the two kinds of result still works but moves differently.
@@ -1172,12 +1236,16 @@ const coin = new Prismify(new Circle({ fillOpacity: 1 }), { depth: 0.2, directio
 - `VGroup3D(...faces, { shade, lightDirection })` shades each flat face by its
   direction; `applyShading()` does it again after a change. `VCube`, `VPrism` and
   `Prismify` are ones.
+- The parameters of `Sphere` and `Cylinder` are CE's: on a sphere u is the angle
+  around the z axis and v the angle from the bottom (0) to the top (pi); on a
+  cylinder u is the height and v the angle. So
+  `new Sphere({ vRange: [Math.PI / 2, Math.PI] })` is the upper half.
 - Every surface takes `surfacePieceConfig` (the style of each face) and has
   `setURange(range)` and `setVRange(range)`, which rebuild it from its function:
   a move or turn made since it was created is undone, while a `point` option is
-  kept, as the middle of the part shown. The ends of a `Cylinder` and the base of a
-  `Cone` follow `setVRange` and the `vRange` option, and a part of a turned one sits
-  where it is on the whole. `Sphere` takes `center`, the
+  kept, as the middle of the part shown. The ends of a `Cylinder` follow its range of
+  u and the base of a `Cone` its range of v, given as an option or set later, and a
+  part of a turned one sits where it is on the whole. `Sphere` takes `center`, the
   middle of the whole sphere even when only a patch is shown.
 - `resolution` counts faces here and points in ManimGL: ManimGL's `(21, 11)` for a
   surface is `[20, 10]`. For `SurfaceMesh` it counts lines in both.
@@ -1373,9 +1441,19 @@ this.getMobjectFamilyMembers();  // every scene mobject and submobject, each onc
 
 `replace()` looks through the scene's mobjects and then their submobjects, and
 throws if the old mobject is not found. It does not move or restyle the new
-mobject (that is `Mobject.replace`). `remove()`, and so `bringToFront` and
-`bringToBack`, act on top-level scene mobjects only: unlike Manim Community
-they do not pull a mobject out of a group that holds it.
+mobject (that is `Mobject.replace`).
+
+`remove()`, and so `bringToFront` and `bringToBack`, take a mobject out of the
+group that holds it, as in Manim Community. The other members take the place of
+the group in `scene.mobjects`. The group object keeps all its members, but the
+scene does not have it any more: its updaters do not run, and what you add to
+it is not drawn, until you add the group again.
+
+A shape with an outline of its own, such as a square with a label added to it,
+stays. The label stays in its `submobjects` and moves with it, and is not drawn
+until it is added again. `getMobjectFamilyMembers()` leaves it out. If you draw
+a scene yourself, give the renderer `scene.mobjects` itself, not a copy of the
+list: the list knows which parts are out.
 
 ## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
 
@@ -1619,7 +1697,7 @@ There are two versions with the same name.
   (`ArrayBuffer` or a typed array), an `http(s):` URL, or a parsed opentype.js
   font. The family is registered for vector text and also with the canvas
   (`@napi-rs/canvas` `GlobalFonts`), so text the canvas draws (`RasterText`,
-  `DecimalNumber`, `Text`'s raster fallback) uses the same font for the same
+  `RasterDecimalNumber`, `Text`'s raster fallback) uses the same font for the same
   name. The canvas is loaded lazily, so the canvas registration is queued and
   applied when a render, a frame seeker, a parallel worker or the CLI sets up
   its fonts (at once if that has already happened). `registerFontSync(source, family)` does the same without a
@@ -1637,7 +1715,7 @@ What it does and does not do:
   replaces the font; mobjects built earlier keep the font they were built with.
 - A string `font` that is **not** registered behaves as before: vector `Text`
   uses the default font, and the string reaches only the raster path.
-- `Text`, `VText` and `VectorDecimalNumber` resolve a string `font` through the
+- `Text`, `VText`, `DecimalNumber` and `VectorDecimalNumber` resolve a string `font` through the
   registry. One family name maps to one font file: `weight` and `slant` do not
   pick another file (register the bold file under its own name).
 - A parsed font that does not carry its bytes cannot be handed to the canvas;

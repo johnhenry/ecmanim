@@ -43,6 +43,8 @@ export {
   Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint,
   Polyline, SmallDot,
 } from "./mobject/geometry.ts";
+export { TipableVMobject } from "./mobject/tipable.ts";
+export type { AddTipOptions } from "./mobject/tipable.ts";
 export * from "./mobject/dashed.ts";
 export type { VectorizedPointConfig } from "./mobject/geometry.ts";
 export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.ts";

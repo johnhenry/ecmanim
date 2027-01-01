@@ -2,6 +2,7 @@
 // isomorphic: the same code drives a browser <canvas> and a Node
 // @napi-rs/canvas surface. It knows nothing about video or the DOM.
 
+import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
@@ -388,7 +389,9 @@ export class CanvasRenderer {
   // What the frame has left for dashed strokes, see stroke_dash.ts.
   private _dashBudget = newDashBudget();
 
-  renderScene(mobjects: any[]): void {
+  renderScene(mobjects: any[]): void { drawing(mobjects, () => this._renderScene(mobjects)); }
+
+  private _renderScene(mobjects: any[]): void {
     this._dashBudget = newDashBudget();
     if (work) work.framesRasterized++;
     // Sync the viewport to an animatable camera frame (no-op when unset).
@@ -487,7 +490,9 @@ export class CanvasRenderer {
   }
 
   // --- 3D depth-buffered path --------------------------------------------
-  renderScene3D(mobjects: any[]): void {
+  renderScene3D(mobjects: any[]): void { drawing(mobjects, () => this._renderScene3D(mobjects)); }
+
+  private _renderScene3D(mobjects: any[]): void {
     // Sync the viewport to an animatable camera frame (no-op when unset).
     this.camera.preRender?.();
     const { ctx, camera } = this;
@@ -524,7 +529,7 @@ export class CanvasRenderer {
         else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
         else this._rasterMobject(m);
       }
-      for (const s of m.submobjects) draw(s, fif, fo);
+      for (const s of partsDrawn(m)) draw(s, fif, fo);
     };
     for (const m of mobjects) draw(m, false, null);
 
@@ -741,7 +746,7 @@ export class CanvasRenderer {
       // A zoomed display renders itself (blit + border) -- don't ALSO walk
       // its children through the normal dispatch.
       if (m._isZoomedDisplay) return;
-      for (const s of m.submobjects) collect(s, z, effects);
+      for (const s of partsDrawn(m)) collect(s, z, effects);
     };
     for (const m of mobjects) collect(m, 0, undefined);
     // Ascending depth = far -> near (nearer draws last, on top).
@@ -789,14 +794,14 @@ export class CanvasRenderer {
   drawCompositeGroup(group: any): void {
     const off = this._borrowFullFrame();
     if (!off) {
-      this.renderMobjects(group.submobjects);
+      this.renderMobjects(partsDrawn(group));
       return;
     }
     const offCtx = off.getContext("2d");
     const savedCtx = this.ctx;
     this.ctx = offCtx;
     try {
-      this.renderMobjects(group.submobjects);
+      this.renderMobjects(partsDrawn(group));
     } finally {
       this.ctx = savedCtx;
     }
@@ -859,7 +864,7 @@ export class CanvasRenderer {
       ctx.restore();
     }
     // Border + any other display chrome draw on top of the blit.
-    for (const child of mob.submobjects ?? []) {
+    for (const child of partsDrawn(mob)) {
       if (child.points?.length) this.drawVMobject(child);
     }
   }
