@@ -236,7 +236,7 @@ export async function cameIn(scene: any, run: () => unknown): Promise<Set<Mobjec
 export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void {
   watched.get(scene)?.add(m);
   if (comeBack(scene, m, there)) return;
-  if (drawsSome(scene, m)) bringTo(scene, "front", [m]);
+  if (drawsSome(scene, m)) bringTo(scene, "front", [m], there);
   else scene.mobjects.push(m);
 }
 
@@ -270,10 +270,10 @@ function cameTogether(anim: any): Mobject[] {
 }
 
 /** Bring mobjects in at the front or at the back, or without anything else. What is there already moves. */
-export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects: Mobject[]): void {
+export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects: Mobject[], drawn?: Set<Mobject>): void {
   const list = [...new Set(mobjects.filter(Boolean))], rest = restOf(scene), came = watched.get(scene);
   if (came) for (const m of list) came.add(m);
-  const some = list.some((m) => hasOut(rest, m)), there = some ? shown(scene) : undefined;
+  const some = list.some((m) => hasOut(rest, m)), there = some ? drawn ?? shown(scene) : undefined;
   for (const m of list) { makeWhole(scene, m, there); rest.set("split", m, undefined); }
   const tops: Mobject[] = scene.mobjects, front: Mobject[] = scene._foreground ?? [];
   // A part that is in the scene on its own goes with its shape.
