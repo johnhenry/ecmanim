@@ -1,0 +1,2 @@
+node --test test/issue-540-once.test.ts 2>&1 | grep -E "^✖|^. (pass|fail)|^  [+-] |rror" | head -40
+RUNS=${RUNS:-3000} node --test test/issue-541-out-of-a-shape.test.ts test/issue-55*.test.ts test/issue-534*.test.ts test/issue-533*.test.ts test/issue-527*.test.ts test/issue-508*.test.ts 2>&1 | grep -vE '^✔|^ℹ (suites|canc|todo|skip)|^ +at ' | cut -c1-400 | grep -v "^  [-+]  *[A-Za-z0-9_\[\]},-]" | head -130; RUNS=3000 node --test --test-name-pattern="random steps" test/issue-541-out-of-a-shape.test.ts 2>&1 | grep -E "=>|^  [-+] |seed|^. (pass|fail)" | cut -c1-400 | tail -60

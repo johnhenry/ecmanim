@@ -497,7 +497,10 @@ function randomRun(seed: number, steps: number): Promise<number> {
   // Without the parts that a Transform adds to one of two families that differ: `m.animate` was built before a part of `m` was replaced.
   const text = (list: Iterable<any>): string => [...list].filter((m) => names.has(m) || !m.points.length).map((m) => names.get(m) ?? `(${text(m.submobjects)})`).sort().join(" ");
   const tree = (m: any): string => `${names.get(m) ?? ""}${m.submobjects.length ? `(${m.submobjects.map((p: any) => (restOf(scene).out(m)?.has(p) ? "no " : "") + tree(p)).join(" ")})` : ""}`;
-  const check = (what: string): void => { log.push(`${what}  =>  ${scene.mobjects.map(tree).join(" ")}`); assert.equal(text(drawn(scene)), text(model.on), `seed ${seed}:\n${log.join("\n")}`); };
+  const check = (what: string): void => { log.push(`${what}  =>  ${scene.mobjects.map(tree).join(" ")}`); assert.equal(text(drawn(scene)), text(model.on), `seed ${seed}:\n${log.join("\n")}`); once(); };
+  /** Nothing is drawn twice (#540), unless a mobject was in something twice. */
+  let double = false;
+  const once = (): void => { const all = scene.mobjects.flatMap((m: any) => shownFamily(scene, m)); double ||= pool.some(twice) || scene.mobjects.some(twice); if (double) return; assert.equal(all.length, new Set(all).size, `seed ${seed}, twice:\n${log.join("\n")}`); };
   const some = (): any[] => [...new Set(Array.from({ length: 1 + rnd(3) }, () => pick(pool)))];
   const sameKind = (m: any, n: any): boolean => m.submobjects.length === n.submobjects.length && !!m.points.length === !!n.points.length && m.submobjects.every((p: any, i: number) => sameKind(p, n.submobjects[i]));
   /** Two that have nothing to do with each other. The first is drawn once or not at all, and no part of it is drawn anywhere else. */

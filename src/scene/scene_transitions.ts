@@ -77,7 +77,12 @@ async function runTransition(
 ): Promise<void> {
   const outgoingMobs = [...scene.mobjects];
   const inMobs = await resolveIncoming(scene, incoming);
-  const outGroup = new Group(...outgoingMobs.filter((m) => !inMobs.includes(m)));
+  // A group that lost a part to the new content is not in the scene any more: its other parts go (#540).
+  const left = (m: Mobject): Mobject[] => {
+    const family = new Set(m.getFamily()), parts = scene.mobjects.filter((x) => x !== m && family.has(x));
+    return scene.mobjects.includes(m) || !parts.length ? [m] : parts;
+  };
+  const outGroup = new Group(...new Set(outgoingMobs.flatMap(left).filter((m) => !inMobs.includes(m))));
   const inGroup = new Group(...inMobs);
   await scene.play(build(outGroup, inGroup));
   // A part of the old content that the new content uses again stays (#535).

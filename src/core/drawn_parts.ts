@@ -41,6 +41,11 @@
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
 // 6. Going back in time restores all of this exactly.
+// 7. What is drawn is drawn once (#540). A part that is drawn in a group and that
+//    an animation brings in, as `FadeIn(part)` or `Create(part)`, stays in its
+//    place. It goes on top, out of the group, with `scene.add(part)`, with
+//    others in one `FadeIn(a, b)`, or as a member of something new that comes in.
+//    Only what came back by 3 stays where it is when it is added again.
 //
 // Whoever draws or measures a list of mobjects does it inside drawing(), and
 // goes down with partsDrawn() where it would take `submobjects`. Which scene a
