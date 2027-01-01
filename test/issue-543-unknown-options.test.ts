@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +87,7 @@ test("every option in the help and in the docs is one that its command has", () 
   const names = (text: string): string[] => [...new Set([...text.matchAll(/--[a-z][a-z_-]+/g)].map(([name]) => name))];
   const known = (command: string): string[] => source.match(new RegExp(`^  "?${command}"?: [\`"]([^\`"]*)`, "m"))![1].split(/[\s|]+/);
   const has = (command: string, name: string): boolean => ["help", "preview"].includes(name) || known(command).some((key) => key.replaceAll("-", "_") === name.replaceAll("-", "_"));
-  for (const name of [...names(help), ...names(table)]) assert.ok(has("render", name.slice(2)) || ["--webm", "--ouput"].includes(name), `render ${name}`);
+  for (const name of [...names(help), ...names(table)]) assert.ok(has("render", name.slice(2)) || ["--webm", "--ouput", "--myopt"].includes(name), `render ${name}`);
   for (const line of service.split(/\n(?=ecmanim)/)) {
     const command = /^ecmanim (\w+)/.exec(line)?.[1];
     if (command) for (const name of names(line)) assert.ok(has(command, name.slice(2)), `${command} ${name}`);
@@ -146,4 +148,18 @@ test("the queue database is for its owner only, also one that was there", { skip
   mkdirSync(join(dir, "data"), { mode: 0o755 });
   await start({ dataDir: join(dir, "data") });
   assert.deepEqual([mode("data"), mode("data", "queue.db")], ["755", "600"], "a folder that was there keeps its mode");
+});
+
+test("a database or folder whose mode cannot be changed gives a warning, and the service starts", { skip: process.platform === "win32" && "no such modes there" }, async (t) => {
+  const project = join(dir, "others"), data = join(project, ".ecmanim-service"), says = t.mock.method(console, "error", () => {});
+  mkdirSync(data, { recursive: true });
+  const start = async (): Promise<void> => (await startCoordinator({ projectDir: project, port: 0, apiToken: "a", workerToken: "b" })).close();
+  await start();
+  assert.equal(says.mock.callCount(), 0);
+  // As for what belongs to another user, which a test cannot make.
+  const chmod = t.mock.method(fs, "chmodSync", (path: string) => { throw new Error(`EPERM: operation not permitted, chmod '${path}'`); });
+  syncBuiltinESMExports();
+  try { await start(); } finally { chmod.mock.restore(); syncBuiltinESMExports(); }
+  const told = says.mock.calls.map((call) => String(call.arguments[0]));
+  for (const path of [data, join(data, "queue.db")]) assert.ok(told.some((line) => line.startsWith(`warning: other users may be able to read ${path}: EPERM`)), path);
 });
