@@ -159,7 +159,7 @@ function closest(name: string, known: string[]): string {
   const key = name.replaceAll("-", "_"), other = Object.hasOwn(OTHER_NAMES, key) && OTHER_NAMES[key];
   if (other && known.includes(other.split(" ")[0])) return ` (here it is --${other})`;
   const [best] = known.map((one) => ({ one, d: distance(key, one.replaceAll("-", "_")) })).sort((a, b) => a.d - b.d);
-  return name.length > 1 && best && best.d <= Math.max(1, Math.floor(name.length / 3)) ? ` (did you mean --${best.one}?)` : "";
+  return name.length > 1 && best && best.d <= Math.ceil(name.length / 3) ? ` (did you mean --${best.one}?)` : "";
 }
 
 /** Ends the command when it does not have an option that was given, or when one has no value (#543). */
