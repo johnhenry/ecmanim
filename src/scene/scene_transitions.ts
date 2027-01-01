@@ -38,11 +38,11 @@ export type IncomingContent =
 async function resolveIncoming(scene: Scene, incoming: IncomingContent): Promise<Mobject[]> {
   if (typeof incoming === "function") {
     const before = new Set(scene.mobjects), old = new Set(scene.mobjects.flatMap((m) => m.getFamily()));
-    let returned: Mobject | Mobject[] | void;
+    let returned: Mobject | Mobject[] | void = undefined;
     const came = await cameIn(scene, async () => { returned = await incoming(); });
     // A member of an old group is new content when it was added, and not when the group was taken apart for another.
     const added = scene.mobjects.filter((m) => !before.has(m) && (came.has(m) || !old.has(m)));
-    const extra = returned == null ? [] : Array.isArray(returned) ? returned : [returned];
+    const extra: Mobject[] = [returned ?? []].flat();
     for (const m of extra) if (!scene.mobjects.includes(m)) scene.add(m);
     // Callback-added first (stable order), then any returned-but-unadded.
     return [...added, ...extra.filter((m) => !added.includes(m))];
