@@ -275,8 +275,9 @@ export function bringTo(scene: any, place: "front" | "back" | "alone", mobjects:
     }
   };
   if (some) list.forEach(visit);
-  // When something and a part of it are both named, the later one takes the part: 7 of the rule.
-  const named = new Set(list), both = list.some((m) => shownFamily(scene, m).some((part) => part !== m && named.has(part)));
+  // When two of them show the same part, or one is a part of the other, the later one takes it: 7 of the rule.
+  const named = list.length > 1 ? list.map((m) => new Set(shownFamily(scene, m))) : [];
+  const both = new Set(named.flatMap((family) => [...family])).size < named.reduce((n, family) => n + family.size, 0);
   const outBefore = new Map(both ? list.flatMap(familyOf).map((x) => [x, rest.out(x)]) : []);
   const pile = (m: Mobject): void => {
     if (both) {
