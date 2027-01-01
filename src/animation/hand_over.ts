@@ -665,7 +665,7 @@ function comeWithTarget(scene: any, anims: any[]): void {
         const comes = !!to && draws(y, to, gone) && (!from || from === part);
         if (!whole && !out?.has(part)) {
           // It has the place of the one that the target was made with, so it is what the target shows there.
-          const instead = !!from && from !== part && tookPlaceOf(part, from);
+          const instead = !!from && from !== part && tookPlaceOf(part, from as Mobject);
           if (instead) for (const m of familyOf(to)) away.delete(m);
           if (to) pair(part, to, false, !comes && !instead);
           continue;
