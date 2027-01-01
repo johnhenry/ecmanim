@@ -243,8 +243,8 @@ function comeWith(scene: any, coming: Mobject[], together: Mobject[] = []): void
   comeInAll(scene, coming.filter((m) => together.includes(m)));
   const there = shown(scene);
   for (const m of coming) {
-    if (there.has(m)) continue;
-    comeIn(scene, m);
+    if (there.has(m)) makeWhole(scene, m);
+    else comeIn(scene, m);
     for (const x of shownFamily(scene, m)) there.add(x);
   }
   scene._restackForeground();
