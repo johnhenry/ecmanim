@@ -172,7 +172,11 @@ function takeOut(scene: any, m: Mobject): void {
 }
 
 /** What `m` shows is not drawn anywhere else: 7 of the rule. */
-function onlyIn(scene: any, m: Mobject): void { withdraw(scene, shownFamily(scene, m).filter((part) => part !== m), undefined, m); }
+function onlyIn(scene: any, m: Mobject): void {
+  (globalThis as any).D?.('onlyIn', [...arguments].slice(1), );
+  const parts = shownFamily(scene, m).filter((part) => part !== m);
+  if (parts.length && shown(scene).has(m)) withdraw(scene, parts, undefined, m);
+}
 
 /** Put `m` back into the shape in the scene that it is out of, the one on top when there are more: 3 of the rule. Returns whether there is any. */
 function backInShape(scene: any, m: Mobject): boolean {
@@ -701,7 +705,8 @@ export function addAnimated(scene: any, anims: any[]): void {
   comeWithTarget(scene, anims);
   const moved = [...new Set(anims.flatMap(movedBy))].filter((m) => !scene.mobjects.includes(m));
   if (!moved.length) return;
-  const brought = new Set(anims.flatMap(broughtBy).flatMap(familyOf)), there = new Set<Mobject>([...shown(scene), ...brought]);
+  const brought = new Set(anims.flatMap(broughtBy).flatMap(familyOf));
+  let there = new Set<Mobject>([...shown(scene), ...brought]);
   const frame = scene.camera?.frame;
   // What is drawn now, also when it leaves its place for something that holds it.
   const rest = restOf(scene), before = new Set<Mobject>();
@@ -709,10 +714,14 @@ export function addAnimated(scene: any, anims: any[]): void {
   const add = (m: Mobject, whole = false): void => {
     // A group that is there can have a part that is out.
     if ((there.has(m) && isMoreThanItsMembers(m)) || m === frame || (m as any)._holdsOnlyAValue) return;
-    if (there.has(m)) { if (makeWhole(scene, m) || whole) onlyIn(scene, m); return; }
+    if (there.has(m)) {
+      // Another group can lose a part to it, and is not there any more.
+      if (makeWhole(scene, m) || whole) { onlyIn(scene, m); there = new Set([...shown(scene), ...brought]); }
+      return;
+    }
     const any = hasOut(rest, m);
     if (any) for (const part of shown(scene)) before.add(part);
-    if (comeBack(scene, m, before)) { for (const part of shownFamily(scene, m)) there.add(part); return; }
+    if (comeBack(scene, m, before)) { there = new Set([...shown(scene), ...brought]); return; }
     // One of its members can have left its place to go with it.
     const now = any ? shown(scene) : there;
     for (const part of familyOf(m)) if (!now.has(part) && !brought.has(part)) there.delete(part);

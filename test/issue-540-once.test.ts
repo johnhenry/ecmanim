@@ -80,6 +80,14 @@ test("what takes the place of something else leaves its own place", async () => 
   assert.equal(s.order(), "b over");
 });
 
+test("of two in the foreground, one takes the place of the other and is there once", () => {
+  const { scene, a, b, order } = setting(false);
+  scene.addForegroundMobject(a, b);
+  scene.replace(a, b);
+  scene.addForegroundMobject(b);
+  assert.equal(order(), "over b");
+});
+
 test("time that goes back puts the parts into their group again, and forward on top", () => {
   for (const shape of [false, true]) {
     const s = setting(shape), anim: any = new Succession([new FadeIn(s.a), new FadeIn(s.a, s.b), new FadeOut(s.a)]);

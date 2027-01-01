@@ -148,10 +148,11 @@ test("between other animations of the same mobjects", async () => {
 
 test("a source in several places, or taken out while playing", async () => {
   const a = new Text("ab"), b = new Text("ba"), one = new VGroup(a), two = new VGroup(new Square(), a), scene = new Scene();
-  scene.add(one, two, a);
+  scene.add(one, two, a); // the last place counts: `a` is drawn once (#540)
+  same(scene.mobjects, [two.submobjects[0], a]);
   await scene.play(new TransformMatchingShapes(a, b, quick));
-  same([one.submobjects[0], two.submobjects[1]], [b, b]);
-  same(scene.mobjects, [one, two, b]);
+  same([one.submobjects[0], two.submobjects[1]], [a, a]);
+  same(scene.mobjects, [two.submobjects[0], b]);
   const c = new Text("c"), group = new VGroup(c, new Square()), other = new Scene();
   other.add(group);
   other.frameHandler = (async () => { group.remove(c); }) as any;

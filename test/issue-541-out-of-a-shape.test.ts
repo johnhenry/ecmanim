@@ -500,7 +500,8 @@ function randomRun(seed: number, steps: number): Promise<number> {
   const check = (what: string): void => { log.push(`${what}  =>  ${scene.mobjects.map(tree).join(" ")}`); assert.equal(text(drawn(scene)), text(model.on), `seed ${seed}:\n${log.join("\n")}`); once(); };
   /** Nothing is drawn twice (#540), unless a mobject was in something twice. */
   let double = false;
-  const once = (): void => { const all = scene.mobjects.flatMap((m: any) => shownFamily(scene, m)); double ||= pool.some(twice) || scene.mobjects.some(twice); if (double) return; assert.equal(all.length, new Set(all).size, `seed ${seed}, twice:\n${log.join("\n")}`); };
+  const groups: any[] = [...pool]; // and the new groups of this step: a part can be replaced before one comes in
+  const once = (): void => { const all = scene.mobjects.flatMap((m: any) => shownFamily(scene, m)); double ||= groups.some(twice) || scene.mobjects.some(twice); groups.length = pool.length; if (double) return; assert.equal(all.length, new Set(all).size, `seed ${seed}, twice:\n${log.join("\n")}`); };
   const some = (): any[] => [...new Set(Array.from({ length: 1 + rnd(3) }, () => pick(pool)))];
   const sameKind = (m: any, n: any): boolean => m.submobjects.length === n.submobjects.length && !!m.points.length === !!n.points.length && m.submobjects.every((p: any, i: number) => sameKind(p, n.submobjects[i]));
   /** Two that have nothing to do with each other. The first is drawn once or not at all, and no part of it is drawn anywhere else. */
@@ -559,7 +560,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
   const elsewhere = (): boolean => pool.some((m) => [...restOf(scene).out(m) ?? []].some((p) => p.getFamily().some((q: any) => model.on.has(q))));
   const anim = (before: Array<{ what: string }> = []): { a: any; then: () => void; what: string } => {
     const m = rnd(2) ? pick(pool) : new Group(...some()), it = names.get(m) ?? `Group(${text(m.submobjects)})`, two = before.every((p) => p.what.startsWith("FadeOut")) ? twoApart() : null;
-    double ||= twice(m);
+    groups.push(m);
     switch (rnd(two ? 8 : 7)) {
       case 0: return { a: new FadeIn(m), then: () => model.in(m), what: `FadeIn ${it}` };
       case 1: case 2: return { a: new FadeOut(m), then: () => model.out(m), what: `FadeOut ${it}` };
@@ -588,7 +589,7 @@ function randomRun(seed: number, steps: number): Promise<number> {
     switch (rnd(21)) {
       case 0: case 1: scene.add(...list); list.forEach((m) => model.in(m)); return check(`add ${all}`);
       case 2: case 3: scene.remove(...list); list.forEach((m) => model.out(m)); return check(`remove ${all}`);
-      case 4: { const g = new Group(...list); double ||= twice(g); scene.add(g); model.in(g); return check(`add Group(${all})`); }
+      case 4: { const g = new Group(...list); groups.push(g); scene.add(g); model.in(g); return check(`add Group(${all})`); }
       case 5: scene.bringToFront(...list); list.forEach((m) => model.in(m)); return check(`front ${all}`);
       case 6: scene.bringToBack(...list); list.forEach((m) => model.in(m)); return check(`back ${all}`);
       case 7: scene.addForegroundMobject(...list); list.forEach((m) => model.in(m)); check(`foreground ${all}`); scene.removeForegroundMobject(...list); return;
