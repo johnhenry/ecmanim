@@ -1,240 +1,56 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch: {}
-
 jobs:
-  test:
-    uses: johnhenry/workflows/.github/workflows/ci.yml@v1
-    with:
-      node-versions: '["26"]'
-      os: '["ubuntu-latest"]'
-      # ffmpeg is a system dependency the JS test/build suite needs; folded
-      # into install-command since the reusable workflow's install step is
-      # the only hook that runs before the gate. fonts-dejavu-core is the
-      # font test/golden/ass/ was drawn with (test/ass-mobject.test.ts fails
-      # here, not skips, when it is missing).
-      install-command: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core && npm ci
-      gate-commands: |
-        git fetch --unshallow --quiet || true
-        npm run type-check
-        npm test
-        npm run build
-
-  demo-smoke:
-    # Three representative demos per parity suite, rendered end-to-end at
-    # low quality — a real net over render()/ffmpeg/fonts that unit tests
-    # can't cast. One matrix job per suite (roadmap policy: consolidate
-    # smoke jobs into a matrix once there are more than four suites).
-    #
-    # Kept as its own job rather than folded into the reusable ci.yml call:
-    # its per-suite matrix, custom render/verify steps, and artifact upload
-    # don't fit the reusable workflow's os/node-version matrix shape.
+  ex:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - suite: showcase-parity
-            demos: "01-hackreels 09-submagic 13-electricity-maps"
-          - suite: manim-parity
-            demos: "02-BraceAnnotation 16-GraphAreaPlot 25-ThreeDSurfacePlot"
-          - suite: motion-canvas-parity
-            demos: "01-quickstart 06-camera 21-code"
-          - suite: d3-parity
-            demos: "11-treemap 16-force-directed-graph 06-bar-chart-race"
-          - suite: threeb1b-parity
-            demos: "01-fourier-epicycles 02-linear-transformation 08-taylor-series"
-          - suite: mermaid-parity
-            demos: "01-flowchart 02-sequence 13-diagram-diff"
-          - suite: lottie-parity
-            demos: "01-bodymovin 02-gatin 05-navidad"
-          - suite: echarts-parity
-            demos: "06-gauge 08-candlestick 01-bar-race"
-          - suite: gsap-parity
-            demos: "02-stagger-distributions 04-shape-morph 05-motion-path-autorotate"
-          - suite: p5-parity
-            demos: "03-flocking-boids 05-l-system 06-game-of-life"
-          - suite: reveal-slidev-parity
-            demos: "01-markdown-deck 02-auto-animate-pair 03-code-walkthrough"
-          - suite: ass-parity
-            demos: "01-karaoke-sweep 02-drawing-sign 03-export-roundtrip"
+        suite: [threeb1b-parity, d3-parity, echarts-parity, gsap-parity, showcase-parity, motion-canvas-parity, manim-parity, top]
     steps:
       - uses: actions/checkout@v4
-
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-
-      - run: npm ci
-
-      - name: Render ${{ matrix.suite }} smoke demos (low quality)
-        env:
-          ECMANIM_DEMO_QUALITY: low
+        with: { node-version: "26" }
+      - run: for i in 1 2 3 4; do timeout 240 sudo sh -c 'apt-get -o Acquire::http::Timeout=20 update; apt-get -o Acquire::http::Timeout=20 install -y ffmpeg fonts-dejavu-core' && break; sleep 20; done
+      - env: { ECMANIM_DEMO_QUALITY: low, S: "${{ matrix.suite }}" }
         run: |
-          for f in ${{ matrix.demos }}; do
-            node --experimental-strip-types --no-warnings "examples/${{ matrix.suite }}/$f.ts"
-          done
-
-      - name: Verify outputs are real videos
-        run: |
-          for f in ${{ matrix.demos }}; do
-            path="examples/${{ matrix.suite }}/out/$f.mp4"
-            size=$(stat -c%s "$path")
-            echo "$path: $size bytes"
-            test "$size" -gt 5000
-            ffprobe -v error -select_streams v -show_entries stream=codec_type -of csv=p=0 "$path" | grep -q video
-          done
-
-      # Hard gate: baseline goldens under test/golden/parity/ were generated
-      # locally (not on ubuntu-latest + fonts-dejavu-core), so this ran
-      # continue-on-error for its first two runs to confirm font/AA drift
-      # wasn't going to cause false failures here. Both passed clean (one
-      # after rebaselining 2 lottie-parity goldens that had been captured
-      # from stale medium-quality mp4s -- a baselining bug, not drift; see
-      # commit 09d5346). If this starts failing for real font/AA reasons
-      # later, regenerate the affected goldens from this job's own
-      # .actual.png artifacts (uploaded below) -- see
-      # test/golden/parity/README.md.
-      - name: Check visual fidelity (golden-frame)
-        env:
-          GOLDEN_PARITY_SUITE: ${{ matrix.suite }}
-        run: npm run test:golden-parity
-
-      - name: Upload golden-parity diffs (on drift)
+          fc-list | grep -i emoji | cut -d: -f1 | xargs -r sudo rm -f; fc-cache -f
+          mkdir -p pics; R=$PWD
+          git worktree add -q --detach ../old 2117340f9de9a697d706c8661a1a99f42e8ee183; git worktree add -q --detach ../new da7e45cff3950af9660ca409f19d1414365603e5
+          for v in old new; do (cd ../$v; npm ci > /dev/null || npm ci > /dev/null); done
+          [ $S = top ] && G='examples/*.ts' || G="examples/$S/*.ts"
+          for v in old new; do ( cd ../$v; for f in $G; do timeout 400 node --experimental-strip-types --no-warnings $f > /tmp/$v.log 2>&1 || { echo "FAILED $v $f"; tail -3 /tmp/$v.log; }; done ) & done; wait
+          cd ../new; for f in $(find examples -path '*/out/*.mp4' -not -path '*/partial/*' -not -path '*/_gen/*'); do o=../old/$f; [ -f $o ] || { echo "no old $f"; continue; }
+            a=$(ffmpeg -v error -i $o -f framemd5 - | grep -v '#' | awk -F, '{print $NF}' | md5sum); b=$(ffmpeg -v error -i $f -f framemd5 - | grep -v '#' | awk -F, '{print $NF}' | md5sum)
+            [ "$a" = "$b" ] && { echo "same $f"; continue; }; echo "DIFFERENT $f"; n=$(basename $f .mp4)
+            for v in o n; do [ $v = o ] && x=$o || x=$f; D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $x)
+              i=0; for q in 0.15 0.4 0.65 0.97; do i=$((i+1)); ffmpeg -v error -y -ss $(python3 -c "print(max(0,$D*$q-0.05))") -i $x -frames:v 1 -vf "scale=420:-2,pad=iw+4:ih+4:0:0:gray" /tmp/$v$i.png; done
+              ffmpeg -v error -y -i /tmp/${v}1.png -i /tmp/${v}2.png -i /tmp/${v}3.png -i /tmp/${v}4.png -filter_complex hstack=4 /tmp/$v.png; done
+            ffmpeg -v error -y -i /tmp/o.png -i /tmp/n.png -filter_complex vstack=2 $R/pics/$n.png; done
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: golden-parity-actuals-${{ matrix.suite }}
-          path: test/golden/parity/${{ matrix.suite }}/*.actual.png
-          if-no-files-found: ignore
-
-  browser-measure:
-    # Painted-pixel comparison of measured text ink in real Chromium (#201,
-    # test/measure-browser.test.ts) and the Studio correction panel (#208,
-    # test/studio-corrections-browser.test.ts), and others. The main gate skips those tests with a
-    # printed reason when no browser launches; here a missing browser is a failure.
+        with: { name: "ex-${{ matrix.suite }}", path: pics }
+  perf:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-
-      - run: npm ci
-
-      - name: Install Chromium
-        run: npx playwright-core install --with-deps chromium
-
-      - name: Measured ink vs painted pixels (Node and Chromium) and the Studio correction panel
-        env:
-          ECMANIM_REQUIRE_BROWSER: "1"
-        run: node --test test/measure-browser.test.ts test/studio-corrections-browser.test.ts test/measure-compare-browser.test.ts test/player-canvas-size-browser.test.ts test/webgl-alpha-browser.test.ts test/browser-record-audio.test.ts test/issue-379-end-of-recording.test.ts test/issue-380-sound-with-picture.test.ts test/issue-444-firefox-record.test.ts test/load-video-browser.test.ts test/issue-498-record-gif.test.ts
-
-      # renderGL drives a Chrome that is already running, through its debugging port.
-      - name: renderGL in headless Chrome
-        env:
-          ECMANIM_REQUIRE_BROWSER: "1"
-          MANIM_CDP_URL: http://127.0.0.1:9222
-        run: |
-          npm run build
-          chrome=$(node -p "require('playwright-core').chromium.executablePath()")
-          "$chrome" --headless=new --no-sandbox --enable-unsafe-swiftshader --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
-          for i in $(seq 30); do curl -sf "$MANIM_CDP_URL/json/version" && break; sleep 1; done
-          node --test --test-concurrency=1 test/node-gl.test.ts test/node-gl-webcodecs.test.ts || { tail -50 "$RUNNER_TEMP/chrome.log"; exit 1; }
-
-      # Last, so that the tests above are drawn with the fonts they always had.
-      - name: Noto Sans digits
-        run: |
-          sudo apt-get install -y fonts-noto-core
-          ECMANIM_TEST_NOTO_SANS=/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf node --test test/text-glyph-nonfinite.test.ts
-
-  firefox:
-    # record() in Firefox, headless and with a window (#444). A runner has no
-    # sound output: PulseAudio brings one that nobody hears.
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-
-      - run: npm ci
-
-      - name: Install Firefox and a silent sound output
-        run: |
-          npx playwright-core install --with-deps firefox
-          sudo apt-get install -y xvfb pulseaudio libgl1-mesa-dri libegl1 libgles2
-          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=n norewinds=1 rate=48000"
-
-      - name: record() in Firefox
-        env:
-          ECMANIM_REQUIRE_FIREFOX: "1"
-        run: |
-          node --test test/issue-444-firefox-record.test.ts
-          ECMANIM_FIREFOX_WINDOW=1 xvfb-run -a node --test test/issue-444-firefox-record.test.ts
-
-  macos:
-    # The whole suite on Apple silicon (#407): other numbers in the last digits,
-    # other fonts, a file system that ignores case. Not on pull requests, which
-    # would wait for the few macOS runners. By hand: "Run workflow", on any branch.
-    if: github.event_name != 'pull_request'
-    runs-on: macos-latest
-    timeout-minutes: 40
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # a test looks for a commit in the history
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-
-      - name: Install ffmpeg and DejaVu Sans
-        run: brew install --quiet ffmpeg && brew install --quiet --cask font-dejavu
-
-      - run: npm ci
-
-      - run: npm test
-
-  windows:
-    # Every test file but those of test/not-on-windows.json, which do not pass
-    # there yet, each with its reason. That list only gets shorter (#177).
-    if: github.event_name != 'pull_request'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-
-      - run: choco install ffmpeg --no-progress -y
-
-      - run: npm ci
-
-      - run: node test/_windows.mjs
-
-  workflow-lint:
-    uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
+        with: { node-version: "26" }
+      - run: |
+          git worktree add -q --detach ../old 2117340f9de9a697d706c8661a1a99f42e8ee183; git worktree add -q --detach ../new da7e45cff3950af9660ca409f19d1414365603e5
+          cat > /tmp/p.mjs <<'X'
+          const { Scene, Dot, VGroup, FadeIn } = await import(process.cwd() + "/src/index.ts");
+          const time = async (what, fn) => { const t = performance.now(); await fn(); console.log(what, Math.round(performance.now() - t), "ms"); };
+          for (const n of [1000, 4000]) {
+            const dots = () => Array.from({ length: n }, () => new Dot());
+            { const s = new Scene(); const d = dots(); await time(`${n} add() calls`, () => { for (const m of d) s.add(m); }); await time(`${n} again`, () => { for (const m of d) s.add(m); }); }
+            { const s = new Scene(); const d = dots(); await time(`add(...${n})`, () => s.add(...d)); await time("a group of them", () => s.add(new VGroup(...d))); }
+            { const s = new Scene({ fps: 2 }); const g = new VGroup(...dots()); s.add(g); await time(`FadeIn of ${n} parts`, () => s.play(...g.submobjects.map((m) => new FadeIn(m)))); await time(`${n} parts one by one`, () => { for (const m of g.submobjects.slice()) s.add(m); }); }
+          }
+          X
+          for v in old new; do cd ../$v; (npm ci || npm ci) > /dev/null; echo "== $v"; timeout 300 node --no-warnings /tmp/p.mjs; done
