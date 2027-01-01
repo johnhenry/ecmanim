@@ -14,7 +14,7 @@ npm pkg set type=module
 npx -p @johnhenry/ecmanim ecmanim checkhealth
 ```
 
-Node 24 or later. Video output needs `ffmpeg` and `ffprobe` on `PATH`; `checkhealth` reports what is missing. Scene files are ES modules, in TypeScript or JavaScript. Node runs `.ts` files directly.
+Node 26 or later. Video output needs `ffmpeg` and `ffprobe` on `PATH`; `checkhealth` reports what is missing. Scene files are ES modules, in TypeScript or JavaScript. Node runs `.ts` files directly.
 
 ### 2. A scene is a class with `async construct()`
 

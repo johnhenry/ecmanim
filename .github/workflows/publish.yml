@@ -25,7 +25,7 @@ jobs:
       id-token: write # npm provenance
     uses: johnhenry/workflows/.github/workflows/npm-publish.yml@v1
     with:
-      node-version: "24"
+      node-version: "26"
       # v0.1.0-v0.11.1 tags belong to the old unscoped `ecmanim` package (and
       # v1.0.0/v1.1.0 to manim-js), so releases are tagged
       # @johnhenry/ecmanim@X.Y.Z. See the era table in CHANGELOG.md.
@@ -53,7 +53,7 @@ jobs:
       id-token: write # npm provenance
     uses: johnhenry/workflows/.github/workflows/npm-publish.yml@v1
     with:
-      node-version: "24"
+      node-version: "26"
       install-command: npm ci && npm pkg set name=ecmanim
       gate-commands: |
         test "$(node -p 'require("./package.json").name')" = ecmanim

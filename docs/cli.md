@@ -6,7 +6,7 @@ description: The ecmanim and py2ts commands, their flags, the config file, outpu
 # CLI reference
 
 The `ecmanim` command (`bin/ecmanim.ts`) is a JavaScript port of manim's
-`manim` command. It runs directly on the `.ts` source under Node 24 or newer.
+`manim` command. It runs directly on the `.ts` source under Node 26 or newer.
 
 ```
 ecmanim render <file> [scene] [options]
