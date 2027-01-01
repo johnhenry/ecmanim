@@ -10,7 +10,7 @@
 // windows), so scene transitions and in-scene transitions stay consistent.
 
 import { Scene } from "./Scene.ts";
-import { withdraw } from "../animation/hand_over.ts";
+import { cameIn, withdraw } from "../animation/hand_over.ts";
 import { Mobject, Group } from "../mobject/Mobject.ts";
 import { Transform, FadeOut } from "../animation/Animation.ts";
 import { crossFade, slide } from "../animation/transitions.ts";
@@ -37,10 +37,12 @@ export type IncomingContent =
 
 async function resolveIncoming(scene: Scene, incoming: IncomingContent): Promise<Mobject[]> {
   if (typeof incoming === "function") {
-    const before = new Set(scene.mobjects);
-    const returned = await incoming();
-    const added = scene.mobjects.filter((m) => !before.has(m));
-    const extra = returned == null ? [] : Array.isArray(returned) ? returned : [returned];
+    const before = new Set(scene.mobjects), old = new Set(scene.mobjects.flatMap((m) => m.getFamily()));
+    let returned: Mobject | Mobject[] | void = undefined;
+    const came = await cameIn(scene, async () => { returned = await incoming(); });
+    // A member of an old group is new content when it was added, and not when the group was taken apart for another.
+    const added = scene.mobjects.filter((m) => !before.has(m) && (came.has(m) || !old.has(m)));
+    const extra: Mobject[] = [returned ?? []].flat();
     for (const m of extra) if (!scene.mobjects.includes(m)) scene.add(m);
     // Callback-added first (stable order), then any returned-but-unadded.
     return [...added, ...extra.filter((m) => !added.includes(m))];
@@ -77,7 +79,12 @@ async function runTransition(
 ): Promise<void> {
   const outgoingMobs = [...scene.mobjects];
   const inMobs = await resolveIncoming(scene, incoming);
-  const outGroup = new Group(...outgoingMobs.filter((m) => !inMobs.includes(m)));
+  // A group that lost a part to the new content is not in the scene any more: its other parts go (#540).
+  const left = (m: Mobject): Mobject[] => {
+    const family = new Set(m.getFamily()), parts = scene.mobjects.filter((x) => x !== m && family.has(x));
+    return scene.mobjects.includes(m) || !parts.length ? [m] : parts;
+  };
+  const outGroup = new Group(...new Set(outgoingMobs.flatMap(left).filter((m) => !inMobs.includes(m))));
   const inGroup = new Group(...inMobs);
   await scene.play(build(outGroup, inGroup));
   // A part of the old content that the new content uses again stays (#535).
