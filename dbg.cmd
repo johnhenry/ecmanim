@@ -1,1 +1,1 @@
-UPDATE_API=1 true; node --test test/issue-141*.test.ts test/probability-fields.test.ts test/docs*.test.ts test/api-surface.test.ts test/issue-237*.test.ts 2>&1 | grep -E '^✖|^. (pass|fail)|^  [+-] |rror' | head -80
+mkdir -p dbg-out; node --no-warnings zz-pic.mjs; find . -name 'pic*' -not -path './node_modules/*'
