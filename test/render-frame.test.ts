@@ -141,10 +141,12 @@ test("renderParallel produces a nonzero mp4 (skips if ffmpeg/canvas missing)", a
 
   // A scene module with enough segments to trigger parallelism at workers=2
   // (needs segmentCount >= 2*workers = 4). Deterministic: no randomness.
-  const src = `
-import { Scene } from ${JSON.stringify(join(process.cwd(), "src/scene/Scene.ts"))};
-import { Circle } from ${JSON.stringify(join(process.cwd(), "src/mobject/geometry.ts"))};
-import { Create } from ${JSON.stringify(join(process.cwd(), "src/animation/Animation.ts"))};
+  // URLs, as Windows paths are no module names.
+  const src = (file: string): string => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
+  const code = `
+import { Scene } from ${src("scene/Scene.ts")};
+import { Circle } from ${src("mobject/geometry.ts")};
+import { Create } from ${src("animation/Animation.ts")};
 export class MyScene extends Scene {
   async construct() {
     for (let i = 0; i < 5; i++) {
@@ -155,7 +157,7 @@ export class MyScene extends Scene {
   }
 }
 `;
-  writeFileSync(scenePath, src);
+  writeFileSync(scenePath, code);
 
   try {
     const { renderParallel } = await import("../src/node-parallel.ts");
@@ -170,9 +172,6 @@ export class MyScene extends Scene {
     assert.equal(res.segments, 5);
     // With 5 segments and 2 workers (5 >= 4) it should run parallel, not fall back.
     assert.ok(res.workers >= 1);
-  } catch (e: any) {
-    // ffmpeg codec issues / headless canvas quirks shouldn't fail the suite.
-    t.skip("renderParallel e2e skipped: " + (e?.message ?? e));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

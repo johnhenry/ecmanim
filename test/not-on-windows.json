@@ -1,6 +1,0 @@
-{
-  "$comment": "Test files that do not pass on Windows yet, by reason (#177). The windows job runs all others. The list only gets shorter: a new test file is not added here, it is written to pass.",
-  "it needs the font DejaVu Sans": [
-    "ass-mobject.test.ts"
-  ]
-}
