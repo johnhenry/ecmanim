@@ -328,7 +328,7 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
   };
   const describeFailure = (what: string, r: RunResult, timeoutSeconds: number): ToolResult => {
     if (r.timedOut) return fail(`${what} timed out after ${timeoutSeconds} s and was killed. Simplify the scene or raise timeoutSeconds (the maximum is ${LIMITS.maxTimeoutSeconds}).`);
-    const msg = redact(tail(r.stderr.trim(), 2000), root);
+    const msg = tail(redact(r.stderr.trim(), root), 2000);
     return fail(`${what} failed (exit ${r.code ?? r.signal}).${msg ? "\n" + msg : ""}`);
   };
 
@@ -430,7 +430,7 @@ export async function createEcmanimMcpServer(opts: EcmanimMcpOptions): Promise<M
           if (!isStillDir(outDir)) return; // a scene put a link there: delete nothing in its target
           let names: string[] = [];
           try { names = readdirSync(outDir); } catch { /* it is gone */ }
-          await removeQuietly(names.filter((n) => !before.has(n)).map((n) => join(outDir, n)).filter((p) => p !== keep));
+          await removeQuietly(names.filter((n) => !before.has(n)).map((n) => join(outDir, n)).filter((p) => p !== keep), undefined, () => isStillDir(outDir));
         };
         const childOptions = JSON.stringify({ output: outFile, quality, format, width: w, height: h, fps });
         const t0 = Date.now();

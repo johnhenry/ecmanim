@@ -9,6 +9,7 @@ import { belongsTo, familyDrawn, madeFrom, partsDrawn, Rest, forgetSaved, savedA
 import type { Change } from "../core/drawn_parts.ts";
 import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
+import type { Faded } from "./Animation.ts";
 
 export interface Swap {
   source: Mobject;
@@ -98,7 +99,7 @@ const rests = new WeakMap<object, Rest>();
 /** @internal What a scene remembers of the mobjects that were taken out of it, or taken apart in it. The rule is in core/drawn_parts.ts. */
 export function restOf(scene: any): Rest {
   let rest = rests.get(scene);
-  if (!rest) rests.set(scene, rest = new Rest());
+  if (!rest) rests.set(scene, rest = new Rest(scene));
   return rest;
 }
 
@@ -504,14 +505,26 @@ function comeWithTarget(scene: any, anims: any[]): void {
     const { target, aligned, change } = a._becomes();
     if (!target?.getFamily) return;
     const there = shown(scene), swap = !!activeSwap(a), grow = !!aligned && isVectorFamily(a.mobject) && isVectorFamily(target);
-    const isOutNow = (m: object): boolean => [...there].some((shape) => rest.out(shape)?.has(m));
+    let outNow: Set<object> | undefined; // what is out when it begins
+    const isOutNow = (m: object): boolean => (outNow ??= new Set([...there].flatMap((shape) => [...rest.out(shape) ?? []]))).has(m);
+    /** Shapes that are not there, and the groups in them: they come in whole, so nothing is out of them. */
+    const fresh = new Set<Mobject>();
+    const findFresh = (x: Mobject, inFresh: boolean): void => {
+      const is = x.points.length ? !there.has(x) : inFresh;
+      if (is) fresh.add(x);
+      for (const part of x.submobjects) findFresh(part, is);
+    };
+    findFresh(a.mobject, false);
     /** Whether the target draws `to`, a part of `y`. `gone`: it does not draw `y`. */
     const draws = (y: Mobject, to: Mobject, gone: boolean): boolean => {
       if (gone || (there.has(y) && rest.out(y)?.has(to))) return false;
       if (swap || there.has(to)) return true;
       const saved = savedAs(to, rest), from = madeFrom(to);
       if (saved) return saved === "shown";
-      return !(from && isOutNow(from));
+      if (!from) return true;
+      // Out of the shape that `y` was made from. The part can be in another shape as well. After `become()` in `.animate` it is a part of something else.
+      const shape = madeFrom(y) as Mobject | undefined;
+      return !(shape?.submobjects.includes(from as Mobject) ? there.has(shape) && !fresh.has(shape) && rest.out(shape)?.has(from) : isOutNow(from));
     };
     /** The parts that the target has and does not draw. */
     const away = new Set<Mobject>();
@@ -526,7 +539,7 @@ function comeWithTarget(scene: any, anims: any[]): void {
     /** `whole`: `x` itself comes in, so its parts do. */
     const pair = (x: Mobject, y: Mobject, whole: boolean, gone: boolean): void => {
       if (x === y) return;
-      const out = whole || there.has(x) ? rest.out(x) : undefined, came = new Set<Mobject>();
+      const out = whole || (there.has(x) && !fresh.has(x)) ? rest.out(x) : undefined, came = new Set<Mobject>();
       for (const [part, to] of counterparts(x, y, grow)) {
         // Made from the shape itself, which has lost a member since: their places do not fit any more.
         const from = to && !swap && !there.has(to) && madeFrom(y) === x && !savedAs(to, rest) ? madeFrom(to) : undefined;
@@ -604,8 +617,22 @@ export function enterScene(scene: any, anim: any): void {
   for (const m of comingIn(scene, anim)) scene.add(m);
 }
 
+/** A part that has faded out, as the target of its shape does not draw it, is out then: it looks as in the target, and can come in again (#554). */
+function takeFaded(scene: any, anim: any): void {
+  const a = inner(anim);
+  if (a?.animations) { a.animations.forEach((part: any) => takeFaded(scene, part)); return; }
+  const faded: Faded[] = activeSwap(a) ? [] : a?._takeFaded?.() ?? [];
+  if (!faded.length) return;
+  const parts = new Set(faded.map((one) => one.part));
+  // What is in it and has not faded is drawn somewhere else, and stays there.
+  withdraw(scene, [...parts], new Set([...parts].flatMap(familyOf).filter((m) => !parts.has(m) && !isTransparent(m))));
+  for (const { part, look } of faded) Object.assign(part, look);
+}
+const isTransparent = (m: any): boolean => (typeof m.alignPointsWith === "function" ? [m.fillOpacity, m.strokeOpacity] : [m.opacity]).every((x) => Math.abs(x) < 1e-9);
+
 /** What a scene does after `finish()` of an animation that it plays. The target takes the place of the source, also in a group. */
 export function leaveScene(scene: any, anim: any): void {
+  takeFaded(scene, anim);
   const swap = activeSwap(anim);
   const coming: Mobject[] = anim.getMobjectsToIntroduce?.() ?? [], going: Mobject[] = anim.getMobjectsToRemove?.() ?? [];
   if (swap && !swap.own && swap.source !== swap.target && isPart(scene, swap.source)) {
@@ -655,6 +682,7 @@ export class Turn {
     const { anim, scene } = this, swap = activeSwap(anim);
     anim.finish();
     if (swap?.own) return;
+    takeFaded(scene, anim);
     const coming: Mobject[] = anim.getMobjectsToIntroduce(), going: Mobject[] = anim.getMobjectsToRemove();
     if (swap && swap.source !== swap.target) {
       const loose = [...coming, ...going].filter((m) => m !== swap.source && m !== swap.target);

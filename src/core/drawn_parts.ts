@@ -19,7 +19,8 @@
 //    keeps its parts out, and so does a copy of it that an animation shows.
 //    But when an animation turns the shape into another mobject, it turns into
 //    what that one draws. A part that is out and that the target draws fades
-//    in as that one, and a part that is out of the target fades out. A part
+//    in as that one, and a part that is out of the target fades out and is out
+//    then, with the look that it has in the target (#554). A part
 //    stays out when it is out of the target too, or when the target was made from the
 //    shape itself: by `.animate`, by `generateTarget()`, or by `copy()` while the
 //    part is out. Such a target has no part of its own there, unless it is
@@ -32,7 +33,10 @@
 //      a part of it, also when the shape has lost its own since.
 //    - `generateTarget()` and `.animate` say how the shape is to change, not
 //      what it shows: a part that is out when the animation begins stays out.
-//    - `become()` gives a shape new parts, and they are all drawn.
+//    - `become()` gives a shape new parts, and they are all drawn (#553).
+//    The matching transforms bring in the parts of their target one by one, so
+//    after them the target is whole. When a part fades out while its shape turns
+//    into something else in the same `play()`, it is out at the end.
 //    - `scene.saveState()` and `checkpoint()` keep the scene: 6.
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
@@ -60,11 +64,19 @@ export interface Change<K extends Kind = Kind> { kind: K; key: object; before: F
 export class Rest {
   /** Whether a part was ever out. When not, there is nothing to look for. */
   any = false;
-  /** What the scene draws. */
-  list: readonly any[] = [];
   private readonly facts: { [K in Kind]: WeakMap<object, Facts[K]> } = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
   private readonly parts = new WeakSet<object>();
   private notes: Array<WeakRef<Note>> = [];
+  // Weak: a shape that lost a part holds on to this, and would keep everything else that was in the scene (#554).
+  private readonly scene: WeakRef<{ mobjects: readonly any[] }>;
+
+  constructor(scene: { mobjects: readonly any[] }) { this.scene = new WeakRef(scene); }
+
+  /** What the scene draws. Nothing once the scene is gone. */
+  get list(): readonly any[] { return this.scene.deref()?.mobjects ?? []; }
+
+  /** Whether the scene is gone. */
+  get gone(): boolean { return !this.scene.deref(); }
 
   get<K extends Kind>(kind: K, key: object): Facts[K] | undefined { return this.facts[kind].get(key); }
 
@@ -93,8 +105,12 @@ export class Rest {
     this.set("hidden", shape, new Set([...out ?? [], part]));
     this.any = true;
     this.parts.add(part);
-    if (!hiders.has(shape)) hiders.set(shape, new Set());
-    hiders.get(shape)!.add(this);
+    const all = hiders.get(shape);
+    if (!all) hiders.set(shape, new Set([this]));
+    else if (!all.has(this)) {
+      for (const rest of all) if (rest.gone) all.delete(rest);
+      all.add(this);
+    }
   }
 
   show(shape: object, part: any): void {
@@ -130,7 +146,7 @@ const hiders = new WeakMap<object, Set<Rest>>();
 let current: Rest | null = null;
 
 /** Say that `list` is what a scene draws, with what it hides. */
-export function belongsTo(list: readonly any[], rest: Rest): void { listed.set(list, rest); rest.list = list; }
+export function belongsTo(list: readonly any[], rest: Rest): void { listed.set(list, rest); }
 
 /** Called when `part` was added to `shape` and was not in it: it is not out of it any more. */
 export function joined(shape: object, part: object): void {
@@ -146,6 +162,10 @@ export function targetFrom<T extends { copy(): any; getFamily(): any[] }>(m: T):
   if (from.length === to.length) to.forEach((x, i) => madeOf.set(x, from[i]));
   for (const x of to) savedWithout.delete(x);
   return copy;
+}
+/** `m` has new parts that are its own, whatever they are copies of. Not when `m` is itself something to turn into. */
+export function ownParts(m: any): void {
+  if (!madeOf.has(m)) for (const x of m.getFamily()) madeOf.delete(x);
 }
 export const madeFrom = (part: object): object | undefined => madeOf.get(part);
 
