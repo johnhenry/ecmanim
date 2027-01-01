@@ -1,1 +1,1 @@
-node --test test/zz.test.ts 2>&1 | grep -E '^(T|E|M) |rror'; npm test 2>&1 | grep -A200 'failing tests' | grep -E '^test at|^✖|rror'
+npm test > dbg-all.txt 2>&1; grep -A100000 'failing tests' dbg-all.txt | grep -E '^test at|^✖|rror'; grep -E '^. (tests|pass|fail)' dbg-all.txt
