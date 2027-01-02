@@ -384,7 +384,7 @@ board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, shee
 | `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below), `dropIdentical`, `window`, and `marks: false` for the pictures without boxes. Each entry's `problems` lists what the report saw there. Without `allOccurrences` in the report a problem is boxed only at its first, last and worst frames. Renders at the tile size unless a size or quality is given. Writes no files |
 | `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption?, boxes? }` (`boxes`: outlines in frame pixels, `{ x, y, width, height, label? }`), onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, `boxColor`, and `raw: true` to get each sheet's pixels as `data` as well |
 | `contactSheetLayout(count, options?)` | `./node` | The page size and tile rectangles `contactSheets` would use for `count` frames, without drawing |
-| `storyboardCaption({ index, time, source })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
+| `storyboardCaption({ index, time, source, threeD? })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
 
 `contactSheets` and `renderStoryboard` draw with `@napi-rs/canvas`, an optional
 dependency, and reject with the install command when it is missing. The other
@@ -446,7 +446,12 @@ const { sheets, pairs, problems } = await renderStoryboardComparison(
 | `storyboardPairs(before, after, window?)` | `./measure` | `{ explicit, pairs }`: which frames of two reports show the same moment |
 | `comparedProblemsAtFrame(problems, side, frame)` | `./measure` | `problemsAtFrame` for one side of `compareProblems`' result, with its numbers |
 
-3D scenes have no storyboard support of their own yet (#173).
+#### 3D scenes
+
+A storyboard of a 3D scene has the same pictures and boxes. The checks look at the places in the picture:
+what is cut at the edge, text over text, text that is too small. They do not know what is in front of what,
+so the caption of such a frame has `3D` after the time, its entry has `threeD: true`, and stderr names the
+frames. Look at those pictures for hidden objects.
 
 Structural fixtures for other libraries (for Constrain) live in
 `test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object
