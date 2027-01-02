@@ -1146,9 +1146,24 @@ export class Scene {
     return state;
   }
 
-  /** The checkpoints, each with the index of the `play()` or `wait()` that came after it. */
-  checkpointSteps(): { name: string; step: number }[] {
-    return [...this._checkpoints].map(([name, state]) => ({ name, step: state._lengths.playRecords }));
+  /** The checkpoints, each with the index of the `play()` or `wait()` that came after it, and its frame. */
+  checkpointSteps(): { name: string; step: number; frame: number }[] {
+    return [...this._checkpoints].map(([name, state]) => ({ name, step: state._lengths.playRecords, frame: state.frameCount }));
+  }
+
+  /** @internal As `saveState()`, but the scene does not remember it. */
+  _noteState(): SceneState { return new SceneState(this, this._foreground); }
+
+  /**
+   * @internal Set by the Player. A `moveCamera()` is no segment and has no record, but in a preview it is a step:
+   * `key` tells its frames from others, and the answer whether they are left out.
+   */
+  _onMove?: (move: { startFrame: number; seconds: number; key: () => { hash: string; uncached?: true } }) => { skip: boolean; end: () => void };
+  /** @internal */
+  protected _moveKey(anims: any[], what: object, duration: number, nFrames: number): { hash: string; uncached?: true } {
+    const print = new Fingerprinter();
+    const key = fnv1a([this.hashAnimations(anims, "move", print), this._clockFingerprint(duration, nFrames, print), print.value(what)].join("|"));
+    return this._uncached(this._frameSalt(key, duration, nFrames, this.playCount), print, this.playCount);
   }
 
   // Override in subclasses (or pass config.construct) to define the animation.

@@ -23,6 +23,7 @@ async function loadMp4Muxer(): Promise<any> {
 }
 
 export * from "./index.ts";
+export { registerLibrary } from "./scene/register_library.ts";
 
 // The <manim-player> Web Component wraps the Player. It references HTMLElement,
 // so it lives on the browser entry only (never index.ts). Import is Node-safe:
