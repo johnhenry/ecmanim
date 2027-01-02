@@ -11,7 +11,7 @@ export interface TexTemplateConfig {
    * CE `tex_compiler`: `"latex"` (default), `"pdflatex"`, `"xelatex"`,
    * `"lualatex"` or `"luatex"`. For the LaTeX renderer; MathJax needs none.
    */
-  texCompiler?: string;
+  texCompiler?: string | string[];
   /** CE `description`. */
   description?: string;
   /** CE `output_format`: what the compiler writes. Default ".dvi"; xelatex needs ".xdv" or ".pdf". */
@@ -44,6 +44,7 @@ const DEFINITION_COMMANDS: Record<string, { first: "cs" | "name"; groups: number
   DeclarePairedDelimiter: { first: "cs", groups: 2, kind: "command" },
   newenvironment: { first: "name", groups: 2, kind: "command" },
   renewenvironment: { first: "name", groups: 2, kind: "command" },
+  definecolor: { first: "name", groups: 2, kind: "command" },
   def: { first: "cs", groups: 1, kind: "def" },
   let: { first: "cs", groups: 0, kind: "let" },
 };
@@ -97,10 +98,11 @@ function skipControlSequence(s: string, i: number): number {
  * `\newcommand`, `\renewcommand`, `\providecommand`, `\def`, `\let`,
  * `\DeclareMathOperator`, `\DeclarePairedDelimiter`, `\newenvironment` and
  * `\renewenvironment` statement, each as its own string. Everything else
- * (`\usepackage`, font setup, comments) is left out.
+ * (`\usepackage`, font setup, comments) is left out. With `comments: false`
+ * a `%` is not the start of a comment.
  */
-export function extractTexDefinitions(tex: string): string[] {
-  const s = stripComments(tex);
+export function extractTexDefinitions(tex: string, comments = true): string[] {
+  const s = comments ? stripComments(tex) : tex;
   const out: string[] = [];
   const re = /\\([a-zA-Z]+)(\*?)/g;
   let m: RegExpExecArray | null;
@@ -174,7 +176,7 @@ export function extractTexPackages(tex: string): string[] {
  * defined for that mobject only.
  */
 export class TexTemplate {
-  texCompiler: string;
+  texCompiler: string | string[];
   description: string;
   outputFormat: string;
   documentclass: string;

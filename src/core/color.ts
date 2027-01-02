@@ -94,6 +94,13 @@ export class Color {
     return new Color();
   }
 
+  /** @internal Like `parse()` for a text, but `null` for one that is not a color. A hex color needs its `#`. */
+  static named(text: string): Color | null {
+    const name = text.trim(), known = registry.colors.has(name) || Object.hasOwn(CSS_NAMED_COLORS, name.toLowerCase()) || /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(name);
+    const color = known ? Color.parse(name) : parseCssColorFunction(name);
+    return color && [color.r, color.g, color.b, color.a].every(Number.isFinite) ? color : null;
+  }
+
   static fromHex(hex: string): Color {
     let h = hex.trim().replace(/^#/, "");
     if (h.length === 3 || /^[0-9a-f]{4}$/i.test(h)) h = h.split("").map((c) => c + c).join("");
