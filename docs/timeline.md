@@ -181,6 +181,18 @@ rate, loop, start marker, provenance) and a `sourceTime` track. In the browser,
 pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
 `new MediaLayer(...)`.
 
+## Under these functions
+
+- A marker id is `namespace:name`, such as `beat:12`. `isMarkerId(value)` checks that with `MARKER_ID_PATTERN`.
+  `MARKER_NAMESPACES` lists the usual namespaces: beat, bar, section, word and cue. Others are allowed.
+- `markersFromSidecar(json)` reads a marker file, or a list, into markers. `MarkerTable` is what `scene.markers` is made
+  of: `add(id, t)`, `addAll(list)`, `has(id)`, `get(id)`, `list()`, `time(id)` and `resolve(ref)`.
+- `TimelineRecorder` writes the document while a scene runs: `new TimelineRecorder(scene)`, and
+  `build()` after the run. `renderTimeline()` does this for you.
+- `assertValidTimeline(doc)` throws with a list of what is wrong in a document: the first 20 faults, and how many more there are.
+  `TIMELINE_SCHEMA_VERSION` is the version of the format that this release writes, and
+  `timelineVersionSatisfies(version)` says whether it can read another one.
+
 ## Limits
 
 - Seeking still runs `construct()` once (ecmanim can't enter imperative scene

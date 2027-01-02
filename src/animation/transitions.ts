@@ -92,7 +92,7 @@ function windowRate(base: RateFunc, [a, b]: [number, number]): RateFunc {
 
 // Build the group: apply the shared rateFunc as each child's base easing, then
 // squish outgoing into the early window and incoming into the late window.
-function buildTransition(
+export function buildTransition(
   outgoing: any,
   incoming: any,
   config: TransitionConfig,

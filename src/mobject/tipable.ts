@@ -129,8 +129,7 @@ export class TipableVMobject extends VMobject {
     if (!tip) {
       const length = tipLength ?? this._defaultTipLength();
       tip = new tipShape({ tipLength: length, tipWidth: tipWidth ?? length });
-      tip.setColor(this.strokeColor);
-      tip.fillOpacity = 1;
+      tip.setColor(this.strokeColor); // filled or an outline, as its class says
     }
     const ends = this._tipEnds(tip);
     if (ends) placeTip(tip, ends.point, ends.base, at, this._outward(atStart));
