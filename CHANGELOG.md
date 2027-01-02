@@ -34,7 +34,7 @@ compatibility rules" section of `AGENTS.md`.
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 
-## 0.31.0 — 2027-01-01
+## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
 
