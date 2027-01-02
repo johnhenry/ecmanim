@@ -44,6 +44,9 @@ works with [Window Algebra](https://github.com/johnhenry/window-algebra).
 | [Primitives](primitives.md) | Expression drivers, a GSAP-style Timeline, keyframe tracks, timing presets, vector numbers, style presets, stills |
 | [Manim helper methods](manim-helpers.md) | Getters, updater helpers, `GrowArrow`, path functions, matrix, table, Tex, number line, axes and bar chart helpers ported from manim; colour conversions, scene z-order and accessors, 3D camera accessors, `fixInFrame`, `withConfig`, `Code` line-number offsets, `odeSolutionPoints` |
 | [Colours and constants](colors-and-constants.md) | Every named colour with its value, D3 colour scales, colour conversions, directions, spacing and default constants, `QUALITIES` |
+| [Layouts and shapes for data](data-layouts.md) | Treemap, pack, tree, links, chords, contours, maps from GeoJSON, flocks, noise, ticks, UTC dates |
+| [Templates, transitions and tweens](transitions-and-tweens.md) | Title cards, lower thirds, moving to the next picture, chained tweens, springs, easing, signals |
+| [Building blocks for tools](building-blocks.md) | The parsers, loaders, text and scene functions under the mobjects |
 | [Timeline](timeline.md) | Seek to any time, markers, keyframe tracks, JSON timeline readback, media layers |
 | [Animation presentation](animation-presentation.md) | Automatic shared-element matching, presenter mode, diagram-as-code |
 | [Camera motion](camera-motion.md) | Shake, handheld, impact, zoom pulse, follow |

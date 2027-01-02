@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { render, renderTimeline } from "../src/node.ts";
 import { renderParallel } from "../src/node-parallel.ts";
 import { Scene } from "../src/scene/Scene.ts";
-import { Circle } from "../src/mobject/geometry.ts";
+import { Circle, Create, ThreeDScene } from "../src/index.ts";
 import { TimelineRecorder } from "../src/timeline/recorder.ts";
 import { validateTimeline } from "../src/timeline/validate.ts";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -51,6 +51,25 @@ test("render({ timeline }) with an animation range describes only the frames in 
     assert.equal(Math.round((doc.duration - doc.firstFrameTime) * OPTS.fps) + 1, doc.frameCount);
     // Layers start no earlier than the first frame in the video.
     for (const layer of doc.layers) assert.ok(layer.timeRange[0] >= doc.firstFrameTime - 1e-9, layer.id);
+  });
+});
+
+test("an animation range: a moveCamera() goes with the play() before it", { timeout: 60_000 }, async () => {
+  class Turns extends ThreeDScene {
+    async construct(): Promise<void> {
+      await this.moveCamera({ phi: 0.5 }, { runTime: 0.5 });
+      for (const phi of [0.6, 0.7, 0.8]) {
+        await this.play(new Create(new Circle()), { runTime: 0.25 });
+        await this.moveCamera({ phi }, { runTime: 0.5 });
+      }
+    }
+  }
+  await withDir(async (dir) => {
+    for (const [from, upto, frames] of [[0, 0, 10], [1, 1, 6], [1, null, 12], [2, 2, 6]] as const) {
+      const { output, timeline } = await render(Turns, { ...OPTS, output: join(dir, `${from}-${upto}`, "out.png"), format: "png-sequence", timeline: true, fromAnimationNumber: from, uptoAnimationNumber: upto });
+      const got = readdirSync(output).filter((f) => f.endsWith(".png")).length;
+      assert.deepEqual([got, readJson(timeline).frameCount], [frames, frames], `${from} to ${upto}`);
+    }
   });
 });
 

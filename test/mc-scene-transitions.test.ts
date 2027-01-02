@@ -81,6 +81,18 @@ test("zoomInTransition grows incoming from the area to its authored layout", asy
   close(next.getCenter()[0], 0, 1e-3, "ends at its authored center");
 });
 
+test("zoomInTransition: with overlap 0, the new content grows when the old has gone", async () => {
+  const scene = makeScene(), old = new Circle({ radius: 1 }), next = new Square({ sideLength: 4 }), seen: number[][] = [];
+  scene.add(old);
+  next.addUpdater(() => { seen.push([next.getWidth(), old.strokeOpacity]); });
+  await zoomInTransition(scene, { center: [3, 2, 0], width: 1, height: 1 }, next, { runTime: 1, overlap: 0 });
+  next.clearUpdaters();
+  const half = seen.filter(([w]) => w < 1.001);
+  assert.ok(half.length >= seen.length * 0.4 && half.length <= seen.length * 0.6, `${half.length} of ${seen.length}`);
+  assert.ok(seen.every(([w, o]) => w < 1.001 || o < 0.001), "the old one is gone before");
+  close(next.getWidth(), 4, 1e-3, "ends at full size");
+});
+
 test("finishScene is a no-op marker", () => {
   const scene = makeScene();
   assert.equal(finishScene(scene), undefined);

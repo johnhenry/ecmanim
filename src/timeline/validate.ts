@@ -198,7 +198,7 @@ export const timelineVersionSatisfies = (version: string): boolean => {
 };
 
 /**
- * Validate and throw an Error listing every problem.
+ * Validate and throw an Error that lists the first 20 problems and says how many more there are.
  *
  * @example
  * assertValidTimeline(doc);
