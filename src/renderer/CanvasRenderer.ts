@@ -6,7 +6,7 @@ import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
-import { highlightPlaces } from "./fixed_with.ts";
+import { drawFlat, highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";

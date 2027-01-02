@@ -12,6 +12,7 @@
 import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { partialBezier } from "../core/math/bezier.ts";
 import { logMessage } from "../core/log.ts";
+import { drawFlat, highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
@@ -208,14 +209,9 @@ export class SVGRenderer {
         }
       }
       try {
-        const draw = (): void => {
-          if (mob._isText) el = this.drawText(mob);
-          else if (mob._isImage) el = this.drawImage(mob);
-          else if (mob._isDotCloud) el = this.drawDotCloud(mob);
-          else el = this.drawVMobject(mob);
-        };
-        if (label === undefined) draw();
-        else drawFlat(camera, label && centers.get(label)!, draw);
+        const draw = (): string | null => mob._isText ? this.drawText(mob) : mob._isImage ? this.drawImage(mob)
+          : mob._isDotCloud ? this.drawDotCloud(mob) : this.drawVMobject(mob);
+        el = label === undefined ? draw() : drawFlat(camera, label && centers.get(label)!, draw);
       } catch {
         // Never throw on a single mobject — skip it and continue.
         el = null;
