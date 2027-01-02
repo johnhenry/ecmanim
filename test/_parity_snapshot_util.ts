@@ -34,7 +34,7 @@ const MAX_DIFF_RATIO = 0.03; // looser than _snapshot_util.ts's 0.5% -- see file
 /** The tolerance above, for the corpus script (parity-corpus.ts), which rewrites a golden only beyond it. */
 export const PARITY_TOLERANCE: DiffTolerance = { perChannel: PER_CHANNEL, maxDiffRatio: MAX_DIFF_RATIO };
 
-export function probeDurationSeconds(mp4Path: string): number {
+function probeDurationSeconds(mp4Path: string): number {
   const out = execFileSync("ffprobe", [
     "-v", "error",
     "-show_entries", "format=duration",

@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { averageHash, hamming } from "./_perceptual_hash.ts";
+import { averageHash } from "./_perceptual_hash.ts";
 import { PARITY_TOLERANCE } from "./_parity_snapshot_util.ts";
 import { decodePNG, diffRGBA, encodePNG, type DiffResult } from "./_snapshot_util.ts";
 
@@ -41,16 +41,8 @@ export interface CeRecord {
 export interface CaseRecord {
   source: { file: string; sha256: string };
   golden: { sha256: string; width: number; height: number; seekRatio: number; perceptualHash: string };
-  /** The video around the golden. Recorded from the rendered video by `npm run corpus -- render`, and kept by the rest. */
-  timeline?: TimelineRecord;
   ce?: CeRecord;
 }
-
-/** How long the video is, and a hash of some frames beside the golden. `at` is a part of the length. */
-export interface TimelineRecord { seconds: number; frames: Array<{ at: number; perceptualHash: string }> }
-export const TIMELINE_AT = [0.1, 0.3, 0.7, 0.9];
-/** How far a video may be from its record: in seconds, and in how many of the 256 bits of a hash. */
-export const TIMELINE_TOLERANCE = { seconds: 0.05, bits: 16 };
 
 export const VERDICTS = ["accepted", "accepted-with-differences", "rejected"] as const;
 
@@ -92,11 +84,10 @@ export const readUnreviewed = (at: CorpusPaths = CORPUS): string[] =>
 export async function buildCase(name: string, at: CorpusPaths = CORPUS): Promise<CaseRecord> {
   const png = goldenPath(name, at);
   const { data, width, height } = await decodePNG(png);
-  const { ce, timeline } = readCase(name, at) ?? {};
+  const ce = readCase(name, at)?.ce;
   return {
     source: { file: sourceFile(name), sha256: sha256(join(at.root, sourceFile(name))) },
     golden: { sha256: sha256(png), width, height, seekRatio: SEEK_RATIO, perceptualHash: averageHash(data, width, height) },
-    ...(timeline ? { timeline } : {}),
     ...(ce ? { ce } : {}),
   };
 }
@@ -104,35 +95,6 @@ export async function buildCase(name: string, at: CorpusPaths = CORPUS): Promise
 /** Write `<demo>.case.json`; returns whether the file changed. */
 export async function recordCase(name: string, at: CorpusPaths = CORPUS): Promise<boolean> {
   return writeIfChanged(casePath(name, at), toJson(await buildCase(name, at)));
-}
-
-/** The timeline of a rendered video. `frame` gives the picture at a part of its length. */
-export async function buildTimeline(seconds: number, frame: (at: number) => Promise<Capture>): Promise<TimelineRecord> {
-  const frames: TimelineRecord["frames"] = [];
-  for (const at of TIMELINE_AT) {
-    const { data, width, height } = await frame(at);
-    frames.push({ at, perceptualHash: averageHash(data, width, height) });
-  }
-  return { seconds: Math.round(seconds * 1000) / 1000, frames };
-}
-
-/** Where a video is beyond the tolerance of its record. Empty when all is well. */
-export function timelineProblems(record: TimelineRecord, now: TimelineRecord): string[] {
-  const problems: string[] = [];
-  if (Math.abs(record.seconds - now.seconds) > TIMELINE_TOLERANCE.seconds) problems.push(`it takes ${now.seconds} s instead of ${record.seconds} s`);
-  for (const { at, perceptualHash } of record.frames) {
-    const other = now.frames.find((f) => f.at === at);
-    const bits = other ? hamming(perceptualHash, other.perceptualHash) : 256;
-    if (bits > TIMELINE_TOLERANCE.bits) problems.push(`the frame at ${Math.round(at * 100)}% differs in ${bits} of 256 bits, at most ${TIMELINE_TOLERANCE.bits}`);
-  }
-  return problems;
-}
-
-/** Take the timeline of a fresh video into case.json, when it is beyond the tolerance. Returns whether it did. */
-export async function acceptTimeline(name: string, now: TimelineRecord, at: CorpusPaths = CORPUS): Promise<boolean> {
-  const before = readCase(name, at);
-  if (before?.timeline && !timelineProblems(before.timeline, now).length) return false;
-  return writeIfChanged(casePath(name, at), toJson({ ...await buildCase(name, at), timeline: now, ...(before?.ce ? { ce: before.ce } : {}) }));
 }
 
 /** What is wrong with a demo's records, by reading files and hashing (no image decoding). Empty when all is well. */

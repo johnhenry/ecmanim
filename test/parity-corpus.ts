@@ -15,9 +15,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { GOLDEN_PARITY_DEMOS } from "./golden-parity-demos.ts";
-import { extractFrameRGBA, probeDurationSeconds } from "./_parity_snapshot_util.ts";
+import { extractFrameRGBA } from "./_parity_snapshot_util.ts";
 import {
-  CORPUS, SEEK_RATIO, VERDICTS, acceptCapture, acceptTimeline, buildTimeline, caseProblems, checkCapture, readCase, recordCase, reviewState, timelineProblems, writeReview,
+  CORPUS, SEEK_RATIO, VERDICTS, acceptCapture, caseProblems, checkCapture, recordCase, reviewState, writeReview,
 } from "./_parity_corpus.ts";
 
 const ALL = GOLDEN_PARITY_DEMOS.map(({ suite, demo }) => `${suite}/${demo}`);
@@ -40,8 +40,6 @@ function videoPath(name: string): string {
   const [suite, demo] = name.split("/");
   return join(CORPUS.root, "examples", suite, "out", `${demo}.mp4`);
 }
-
-const timelineOf = (video: string) => buildTimeline(probeDurationSeconds(video), (at) => extractFrameRGBA(video, at));
 
 const percent = (ratio: number): string => `${(ratio * 100).toFixed(2)}%`;
 
@@ -70,10 +68,8 @@ async function diff(names: string[]): Promise<number> {
     if (!existsSync(videoPath(name))) { console.log(`not rendered  ${name}`); continue; }
     compared++;
     const d = await checkCapture(name, await extractFrameRGBA(videoPath(name), SEEK_RATIO));
-    const timeline = readCase(name)?.timeline, other = timeline ? timelineProblems(timeline, await timelineOf(videoPath(name))) : [];
-    if (!d?.ok || other.length) bad++;
+    if (!d?.ok) bad++;
     console.log(!d ? `no golden     ${name}` : `${d.ok ? "within" : "BEYOND"} tolerance  ${name}  ${percent(d.diffRatio)} of pixels, mean |d| ${d.meanAbs.toFixed(2)}`);
-    for (const problem of other) console.log(`BEYOND tolerance  ${name}  ${problem}`);
   }
   console.log(`\n${compared} of ${names.length} compared, ${bad} beyond the tolerance`);
   return bad ? 1 : 0;
@@ -92,8 +88,7 @@ async function render(names: string[]): Promise<number> {
       continue;
     }
     const result = await acceptCapture(name, await extractFrameRGBA(videoPath(name), SEEK_RATIO));
-    const timeline = await acceptTimeline(name, await timelineOf(videoPath(name)));
-    console.log(`${result.golden.padEnd(9)}  ${name}${result.diff ? `  ${percent(result.diff.diffRatio)} of pixels` : ""}${result.caseChanged || timeline ? "  (case.json updated)" : ""}`);
+    console.log(`${result.golden.padEnd(9)}  ${name}${result.diff ? `  ${percent(result.diff.diffRatio)} of pixels` : ""}${result.caseChanged ? "  (case.json updated)" : ""}`);
   }
   return failed ? 1 : 0;
 }

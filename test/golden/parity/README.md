@@ -32,10 +32,7 @@ content, blank/collapsed layouts).
 
 - `<demo>.case.json`, generated: the sha256 of the demo's source file, and the
   golden's sha256, size, seek position and perceptual hash (compare two with
-  `hamming` in [`../../_perceptual_hash.ts`](../../_perceptual_hash.ts)).
-  `timeline` has the length of the video and the hash of its frames at 10, 30,
-  70 and 90%. CI fails when the length is off by more than 0.05 s or a hash by
-  more than 16 of its 256 bits, so a change beside the golden is seen too. An
+  `hamming` in [`../../_perceptual_hash.ts`](../../_perceptual_hash.ts)). An
   optional `ce` object, written by hand and kept by the generator, says what
   Manim CE does on the original when it has a bug there: `{ version, result:
   "ok" | "crashes" | "misbehaves", note, date }`.

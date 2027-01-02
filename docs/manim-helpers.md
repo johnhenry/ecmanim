@@ -419,6 +419,23 @@ begins (or a rate function like `thereAndBack`).
   particle presets give the copy its own clock either way. A subclass that overrides
   `copy()` should pass the options on to `super.copy(options)`.
 
+## Parts of a group in a scene
+
+A mobject that is part of a group in the scene is drawn once, also when it comes in again:
+
+| | Where the part is drawn |
+| --- | --- |
+| `FadeIn(part)`, `Create(part)`, `part.animate` | in its place in the group |
+| `scene.add(part)`, `scene.bringToFront(part)`, `FadeIn(a, b)` | on top, out of the group |
+| `scene.replace(old, part)`, `ReplacementTransform(x, part)` | in the new place |
+
+To put a part on top takes a plain group apart, as `scene.remove(part)` does: the scene has the
+other members on their own then, and not the group. **The group's own updaters do not run any
+more**; those of its members do. As in Manim the group keeps its members, so you can still move
+it as a whole. To keep its updaters running, leave the parts where they are (`FadeIn(part)`
+for each), or call `scene.add(group)` after the animation, which brings the group in again. A
+shape with points of its own, such as a box with a label, is not taken apart.
+
 ## Animations and paths
 
 - `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. It is a
@@ -1454,6 +1471,28 @@ stays. The label stays in its `submobjects` and moves with it, and is not drawn
 until it is added again. `getMobjectFamilyMembers()` leaves it out. If you draw
 a scene yourself, give the renderer `scene.mobjects` itself, not a copy of the
 list: the list knows which parts are out.
+
+## Subcaptions, updaters and background of a scene, `skip()`
+
+```ts
+scene.addSubcaption("Hello square!", { duration: 2 });   // from now on, for 2 seconds
+await scene.play(new Create(square), { subcaption: "It is drawn." }); // for as long as the play
+```
+
+`render()` writes them beside the video as `<name>.srt`, which players show over it when asked
+to. `subcaptionDuration` and `subcaptionOffset` change the time, and `scene.subcaptions` is the
+list, in the form that `serializeSrt()` takes. They are not drawn into the picture; for that see
+[captions](captions-audio.md).
+
+- `scene.addUpdater((dt) => ...)` runs in every frame, after the updaters of the mobjects.
+  `scene.removeUpdater(fn)` takes it out. Such a scene draws every frame of a `wait()` and keeps
+  none for the next render, unless the function has a `hashExtra`.
+- `scene.setBackgroundColor("#123456")` changes the background from the next frame on. Whether
+  the video has transparency is decided before the scene runs, by `background` or `transparent`.
+- `await scene.skip(async () => { ... })` runs the plays in it at once: every animation goes to
+  its end, nothing is drawn, and the clock does not move. Sounds and subcaptions that it adds are
+  left out.
+- `scene.getMobjectCopies()` gives a copy of each mobject of the scene.
 
 ## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
 

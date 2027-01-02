@@ -14,6 +14,7 @@ import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
 import { giveName, keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 import { isTemporary } from "./leftovers.ts";
+import { serializeSrt } from "../captions/captions.ts";
 import { logMessage } from "../core/log.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
@@ -31,6 +32,11 @@ export async function addSoundAndSections(scene: Scene, outPath: string, options
   if (scene.sounds?.length) {
     if (format === "gif") logMessage("WARNING", "note: a gif has no sound; the sounds of the scene are left out.");
     else await muxAudio(outPath, scene.sounds, format, verbose);
+  }
+  if (scene.subcaptions?.length) {
+    const path = outPath.replace(/\.[^./\\]+$/, "") + ".srt";
+    writeFileSync(path, serializeSrt(scene.subcaptions));
+    logMessage("INFO", `✓ Wrote ${scene.subcaptions.length} subcaption(s) -> ${path}`, verbose);
   }
   if (saveSections) await writeSections(scene, outPath, format, verbose);
   if (watermark) await applyWatermark(outPath, watermark, { transparent: hasAlpha(scene) });

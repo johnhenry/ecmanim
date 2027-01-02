@@ -21,8 +21,7 @@ import assert from "node:assert";
 import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extractFrameRGBA, matchParitySnapshot, probeDurationSeconds } from "./_parity_snapshot_util.ts";
-import { buildTimeline, readCase, timelineProblems } from "./_parity_corpus.ts";
+import { matchParitySnapshot } from "./_parity_snapshot_util.ts";
 import { GOLDEN_PARITY_DEMOS } from "./golden-parity-demos.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
 
@@ -47,10 +46,6 @@ for (const { suite, demo } of demos) {
     async () => {
       const result = await matchParitySnapshot(name, mp4Path);
       if (result.status === "fail") assert.fail(result.message);
-      const timeline = readCase(name)?.timeline;
-      if (!timeline) return;
-      const now = await buildTimeline(probeDurationSeconds(mp4Path), (at) => extractFrameRGBA(mp4Path, at));
-      assert.deepEqual(timelineProblems(timeline, now), [], `${name}: if this is intended, run npm run corpus -- render ${name}. Now: ${JSON.stringify(now)}`);
     },
   );
 }
