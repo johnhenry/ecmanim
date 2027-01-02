@@ -1,7 +1,7 @@
 // Tex in LaTeX's text mode: lines, fonts, sizes, lists (#153).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Tex, initMathTex } from "../src/index.ts";
+import { MathTex, Tex, initMathTex } from "../src/index.ts";
 import { texTextMode } from "../src/mobject/tex_text_mode.ts";
 
 await initMathTex();
@@ -86,7 +86,7 @@ test("itemize and enumerate: a sign for each item, lists in lists further in, li
 });
 
 test("signs: escapes, dashes, quotes and accents", () => {
-  for (const [tex, out] of [["5\\% \\& \\#1 \\_", "\\text{5% & #1 _}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf\u00e9 \u00fc \u00f1}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
+  for (const [tex, out] of [["5\\% \\& \\#1 \\_", "\\text{5}\\%\\text{ & #1 _}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf\u00e9 \u00fc \u00f1}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
   assert.equal(new Tex("5\\% \\$3").glyphs().length, 4);
 });
 
@@ -103,4 +103,21 @@ test("colors, underline and other commands still work, and mistakes are named", 
 test("the parts of a Tex are still found", () => {
   const t = new Tex("\\textbf{one}", " two");
   assert.deepEqual(t.parts.map((p: any) => p.submobjects.length), [3, 3]);
+});
+
+test("a stretched sign is as long as it should be, and its middle is in place", () => {
+  for (const body of ["\\text{left}", "abc", "\\text{a long piece of text}"]) {
+    const gs = new MathTex(`\\underline{${body}}`).glyphs(), n = new MathTex(body).glyphs().length;
+    const letters = gs.slice(0, n), line = gs.slice(n);
+    assert.ok(line.length >= 1);
+    const wide = (list: any[]) => Math.max(...list.map((g) => g.getRight()[0])) - Math.min(...list.map((g) => g.getLeft()[0]));
+    assert.ok(wide(line) < wide(letters) * 1.1 + 0.05 && wide(line) > wide(letters) * 0.9, `${body}: ${wide(line)} for ${wide(letters)}`);
+  }
+  // A tall bracket: its pieces touch, and none is above or below the others' ends.
+  const rows = Array(8).fill("x").join("\\\\ "), gs = new MathTex(`\\left[\\begin{matrix}${rows}\\end{matrix}\\right]`).glyphs();
+  const left = Math.min(...gs.map((g) => g.getLeft()[0])), pieces = gs.filter((g) => g.getLeft()[0] < left + 0.05).map((g) => [g.getBottom()[1], g.getTop()[1]]).sort((a, b) => a[0] - b[0]);
+  assert.ok(pieces.length >= 3, JSON.stringify(pieces));
+  for (let i = 1; i < pieces.length; i++) assert.ok(pieces[i][0] <= pieces[i - 1][1] + 0.02, `a gap in ${JSON.stringify(pieces)}`);
+  const all = gs.filter((g) => g.getLeft()[0] >= left + 0.05 && g.getRight()[0] < Math.max(...gs.map((h) => h.getRight()[0])) - 0.05);
+  assert.ok(pieces[0][0] <= Math.min(...all.map((g) => g.getBottom()[1])) && pieces.at(-1)![1] >= Math.max(...all.map((g) => g.getTop()[1])));
 });

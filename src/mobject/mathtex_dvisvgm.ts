@@ -68,18 +68,26 @@ const TEX_FLAGS = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-err
 /** The engines a template may name as `texCompiler`. */
 const COMPILERS = ["latex", "pdflatex", "xelatex", "lualatex", "luatex"];
 
-/** The compiler a template asks for, or `null` for the default: latex, or pdflatex when there is none. */
-function compilerOf(template?: TexTemplate): { bin: string; args: string[]; ext: string } | null {
-  const bin = template?.texCompiler ?? "latex";
+interface Compiler { bin: string; args: string[]; ext: string }
+
+/** The compilers a template asks for, in their order, or `null` for the default: latex, or pdflatex when there is none. */
+function compilersOf(template?: TexTemplate): Compiler[] | null {
+  const bins = template?.texCompiler ?? "latex";
+  if (!Array.isArray(bins)) return compilerOf(bins, template);
+  if (!bins.length) throw new Error("TexTemplate: texCompiler is an empty list.");
+  return bins.flatMap((bin) => compilerOf(bin, template) ?? [{ bin, args: ["-output-format=dvi"], ext: ".dvi" }]);
+}
+
+function compilerOf(bin: string, template?: TexTemplate): Compiler[] | null {
   const format = template?.outputFormat ?? ".dvi";
   if (!COMPILERS.includes(bin)) throw new Error(`TexTemplate: texCompiler must be one of ${COMPILERS.join(", ")}, got ${JSON.stringify(bin)}.`);
   if (bin === "xelatex") {
     if (format !== ".xdv" && format !== ".pdf") throw new Error(`TexTemplate: xelatex writes ".xdv" or ".pdf", so outputFormat cannot be ${JSON.stringify(format)}.`);
-    return { bin, args: format === ".xdv" ? ["-no-pdf"] : [], ext: format };
+    return [{ bin, args: format === ".xdv" ? ["-no-pdf"] : [], ext: format }];
   }
   if (format !== ".dvi" && format !== ".pdf") throw new Error(`TexTemplate: ${bin} writes ".dvi" or ".pdf", so outputFormat cannot be ${JSON.stringify(format)}.`);
   if (bin === "latex" && format === ".dvi") return null;
-  return { bin, args: ["-output-format=" + format.slice(1)], ext: format };
+  return [{ bin, args: ["-output-format=" + format.slice(1)], ext: format }];
 }
 
 /** Detect the on-PATH TeX toolchain. */
@@ -169,22 +177,23 @@ export async function texToSVGViaDvisvgm(
     );
   }
   const { fs, path, cp } = await nodeModules();
-  const compiler = compilerOf(config.texTemplate);
+  const compilers = compilersOf(config.texTemplate);
   const tc = await detectDvisvgmToolchain();
-  const compilerPath = compiler ? await whichBin(compiler.bin) : tc.latex || tc.pdflatex;
-  if (!compilerPath || !tc.dvisvgm) {
+  const paths = compilers ? await Promise.all(compilers.map((c) => whichBin(c.bin))) : [tc.latex || tc.pdflatex];
+  const lacking = paths.findIndex((p) => !p), named = compilers?.[Math.max(0, lacking)].bin;
+  if (lacking >= 0 || !tc.dvisvgm) {
     const missing = [
-      !compilerPath ? compiler?.bin ?? "latex/pdflatex" : null,
+      lacking >= 0 ? named ?? "latex/pdflatex" : null,
       !tc.dvisvgm ? "dvisvgm" : null,
     ].filter(Boolean).join(" and ");
     throw new Error(
       `TeX toolchain not found (missing ${missing}); falls back to MathJax. ` +
-      `Install a TeX distribution (e.g. TeX Live) providing \`${compiler?.bin ?? "latex"}\` and \`dvisvgm\` to use this backend.`,
+      `Install a TeX distribution (e.g. TeX Live) providing \`${named ?? "latex"}\` and \`dvisvgm\` to use this backend.`,
     );
   }
 
   const doc = _buildLatexDoc(String(tex), config.texEnvironment, config.texTemplate);
-  const key = await hashTex(compiler ? [compiler.bin, ...compiler.args, doc].join("\n") : doc);
+  const key = await hashTex(compilers ? [...compilers.flatMap((c) => [c.bin, ...c.args]), doc].join("\n") : doc);
   const dir = await cacheDir();
   const cachedSvg = path.join(dir, key + ".svg");
   if (fs.existsSync(cachedSvg)) {
@@ -198,14 +207,17 @@ export async function texToSVGViaDvisvgm(
   fs.writeFileSync(texFile, doc, "utf-8");
 
   try {
-    let svgSource: string; // path to the dvi or pdf dvisvgm will read
-    if (compiler) {
-      const r = await runProcess(cp, compilerPath, [
-        ...compiler.args, ...TEX_FLAGS, jobname + ".tex",
-      ], work);
-      svgSource = path.join(work, jobname + compiler.ext);
-      if (r.code !== 0 || !fs.existsSync(svgSource)) {
-        throw new Error(`${compiler.bin} failed:\n` + (r.stdout || r.stderr).slice(-2000));
+    let svgSource = ""; // path to the dvi or pdf dvisvgm will read
+    if (compilers) {
+      // One after the other in the same folder, as CE does: a later one finds what an earlier one wrote.
+      for (const [i, compiler] of compilers.entries()) {
+        const r = await runProcess(cp, paths[i]!, [
+          ...compiler.args, ...TEX_FLAGS, jobname + ".tex",
+        ], work);
+        svgSource = path.join(work, jobname + compiler.ext);
+        if (r.code !== 0 || !fs.existsSync(svgSource)) {
+          throw new Error(`${compiler.bin} failed:\n` + (r.stdout || r.stderr).slice(-2000));
+        }
       }
     } else if (tc.latex) {
       const r = await runProcess(cp, tc.latex, [
