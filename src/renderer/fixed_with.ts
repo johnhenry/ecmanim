@@ -12,6 +12,27 @@ export function fixWith(highlight: object, target: object): void { targets.set(h
 
 export const isFixedWith = (highlight: object): boolean => targets.has(highlight);
 
+/**
+ * Call `draw` with a camera that looks at the frame from the front, so that something lies flat on the screen.
+ * With `center`, the middle of a label with a fixed orientation, it lies about where the camera sees that point.
+ */
+export function drawFlat<T>(camera: any, center: number[] | null, draw: () => T): T {
+  const flat = (p: number[]): [number, number] => [
+    ((p[0] - camera.frameCenter[0]) / camera.frameWidth + 0.5) * camera.pixelWidth,
+    (0.5 - (p[1] - camera.frameCenter[1]) / camera.frameHeight) * camera.pixelHeight,
+  ];
+  const [sx, sy] = center ? camera.toPixel(center) : [0, 0], [fx, fy] = center ? flat(center) : [0, 0];
+  const own = Object.getOwnPropertyDescriptor(camera, "toPixel");
+  camera.toPixel = (p: number[]): [number, number] => {
+    const [x, y] = flat(p);
+    return [x + sx - fx, y + sy - fy];
+  };
+  try { return draw(); } finally {
+    if (own) Object.defineProperty(camera, "toPixel", own);
+    else delete camera.toPixel;
+  }
+}
+
 /** How a mobject is fixed: `label` is the outermost mobject with a fixed orientation around it. */
 export interface FixedPlace { frame: boolean; label: any }
 
