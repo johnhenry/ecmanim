@@ -522,6 +522,8 @@ export class Arrow extends Line {
   _origEnd: number[];
   private _fullStroke?: number;
   private _fittedStroke?: number;
+  /** @internal The `tipLength` that the tip was built with. */
+  _builtTipLength?: number;
 
   constructor(start: number[] | LineConfig = V.LEFT, end: number[] = V.RIGHT, config: ArrowConfig = {}) {
     // Arrow applies its own buff (default MED_SMALL_BUFF) below; keep Line from trimming too.
@@ -581,12 +583,16 @@ export class Arrow extends Line {
   }
 
   // Shrink tip length / stroke width for very short arrows (manim behavior).
-  // Again after a change of length: back to the full width, when nobody set another one in between.
-  _fitStroke(): void {
+  // Again after `move` changed the length: back to the full width, when nobody set another one in between. An
+  // animation gives the arrow only the width, so one that fits the length is not taken for another one either.
+  _fitStroke(move?: () => void): void {
+    const fits = move && this._fullStroke != null &&
+      Math.abs(this.strokeWidth - Math.min(this._fullStroke, V.distance(this.getStart(), this.getEnd()) * this.maxStrokeWidthToLengthRatio)) < 1e-6;
+    move?.();
     // manim: get_length() of the (buff-trimmed) shaft, before the tip is added.
     const length = V.distance(this.getStart(), this.getEnd());
     if (length <= 0) return;
-    if (this.strokeWidth !== this._fittedStroke) this._fullStroke = this.strokeWidth;
+    if (!fits && this.strokeWidth !== this._fittedStroke) this._fullStroke = this.strokeWidth;
     this._fittedStroke = this.strokeWidth = Math.min(this._fullStroke!, length * this.maxStrokeWidthToLengthRatio);
   }
 
@@ -613,6 +619,7 @@ export class Arrow extends Line {
     // manim get_default_tip_length: min(tip_length, max_ratio * length).
     const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this._shaftEnd()));
     const tip: ArrowTip = new TipClass({ tipLength }) as ArrowTip;
+    this._builtTipLength = this.tipLength;
     tip.setColor(this.strokeColor);
     tip.fillOpacity = 1;
     const s = this._shaftStart();
