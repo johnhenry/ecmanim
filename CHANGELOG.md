@@ -29,12 +29,24 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+
 ### Changed (breaking)
 
 - `Graph` and `DiGraph`: a vertex whose label is a text, or its name with `labels: true`, is big enough to hold it, as in Manim. Before, the black text was on a small dot and could not be read on a dark background. Long words need more room: give a larger `layout_scale`. `vertex_type: Dot` gives the small dots back. A label that is a mobject stays on its dot as it was.
 
 ### Fixed
 
+- `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
+- `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
+- `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
+- `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
+- `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
+- `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
+- `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `Graph` and `DiGraph`: `vertex_type: LabeledDot` puts the label into the dot, as in Manim. It was an error.
 - A render of some animations (`-n 3,5`, `fromAnimationNumber`, `uptoAnimationNumber`) has its sounds at the right pictures. They were as late as in the whole video, so most excerpts were silent or much too long. A sound that began earlier goes on in the middle, and the sound ends with the picture. With `saveSections`, each section has its own pictures, and sections outside the range are left out.
 
