@@ -1146,6 +1146,11 @@ export class Scene {
     return state;
   }
 
+  /** The checkpoints, each with the index of the `play()` or `wait()` that came after it. */
+  checkpointSteps(): { name: string; step: number }[] {
+    return [...this._checkpoints].map(([name, state]) => ({ name, step: state._lengths.playRecords }));
+  }
+
   // Override in subclasses (or pass config.construct) to define the animation.
   async construct(): Promise<void> {}
 
