@@ -6,6 +6,7 @@
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
 import { roundedSubpath } from "./round_corners.ts";
+import { interpolateLook } from "./three_d_look.ts";
 import { Color } from "../core/color.ts";
 import { lerpEffects } from "../core/effects.ts";
 import * as V from "../core/math/vector.ts";
@@ -1349,6 +1350,7 @@ export class VMobject extends Mobject {
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
     }
+    interpolateLook(this as any, start, target, alpha);
     const closed = (alpha < 1 ? start : target)._closed;
     if (closed) this._closed = closed;
     else if (this._closed) this._closed = undefined;

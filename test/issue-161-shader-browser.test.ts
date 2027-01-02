@@ -74,6 +74,20 @@ test("ShaderMobject in the WebGL renderer", { timeout: 180_000 }, async (t) => {
       [[0, 255, 0, 255], [255, 255, 0, 255], [0, 0, 0, 255]].forEach((want, i) => near(r.all[0][i], want, String(i)));
     });
 
+    await t.test("clip planes, and no depth test", async () => {
+      const green = `fragmentShader: "varying vec2 vUv; void main(){ gl_FragColor = vec4(0.0, vUv.x, 0.0, 1.0); }"`;
+      const flat = (await look(`(E) => [new E.ShaderMobject({ width: 8, height: 4, ${green} }).setClipPlane([1, 0, 0], -1)], [[0, 0], [0.5, 1], [2, 0], [3.9, -1.5]]`)).all[0];
+      [0, 0, 191, 251].forEach((g, i) => near(flat[i], [0, g, 0, 255], `2D ${i}`));
+      const wall = `new E.Square({ sideLength: 20, fillOpacity: 1, fillColor: "#0000ff", strokeWidth: 0 }).shift([0, 0, 2])`;
+      for (const [on, want] of [["", [0, 0, 255, 255]], [".deactivateDepthTest()", [0, 133, 0, 255]]] as const) {
+        near((await look(`(E) => [new E.ShaderMobject({ width: 4, height: 4, ${green} })${on}, ${wall}], [[0, 0]], { deep: true }`)).all[0][0], [...want], `behind a wall${on}`);
+      }
+      const title = (await look(`(E) => [new E.ShaderMobject({ width: 2, height: 2, ${green} }).shift([5, 3, 0]).fixInFrame().setClipPlane([1, 0, 0], -5)], [[4.5, 3], [5.5, 3]], { deep: true }`)).all[0];
+      near(title[0], [0, 0, 0, 255], "fixed, cut"); near(title[1], [0, 191, 0, 255], "fixed, left");
+      const kept = await look(`(E) => [new E.ShaderMobject({ width: 4, height: 4, ${green} }).deactivateDepthTest().applyDepthTest(), ${wall}], [[0, 0]], { deep: true }`);
+      near(kept.all[0][0], [0, 0, 255, 255], "the depth test is back");
+    });
+
     await t.test("a mistake in the shader stops the scene and names the line", async () => {
       const said = await page.evaluate(`E.play(async (scene) => {
         scene.add(new E.ShaderMobject({ fragmentShader: "void main() {\\n  float a = 1.0;\\n  gl_FragColor = vec4(b);\\n}" }));

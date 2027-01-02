@@ -22,7 +22,7 @@ const BASE_EXCLUDE = [
 /** Styles a mobject has as a property only once they are set. When `src` lacks
  *  one, that is its style too ("solid", "the renderer's own"), so it is taken
  *  off `dest`. */
-const UNSET_BY_DEFAULT = ["strokeDash", "miterLimit", "fillRule", "gradientShape", "_digitStyle", "_closed"];
+const UNSET_BY_DEFAULT = ["strokeDash", "miterLimit", "fillRule", "gradientShape", "_digitStyle", "_closed", "_shading", "_material", "_clipPlanes", "_depthTest"];
 
 /**
  * Copy every enumerable own property from `src` to `dest` except identity/
