@@ -5,7 +5,7 @@
 import { Color } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
 import * as V from "../core/math/vector.ts";
-import { outlineRect } from "../measure/overlay_util.ts";
+import { Polygon } from "../mobject/geometry.ts";
 import type { Camera } from "../renderer/CanvasRenderer.ts";
 import { createEditHistory } from "./history.ts";
 import type { EditHistory } from "./history.ts";
@@ -349,6 +349,18 @@ const STYLE = `
 .ecm-edit-code{font:12px ui-monospace,monospace;white-space:pre-wrap;margin:4px 0 0;max-width:96vw;user-select:text}`;
 const HANDLE = 6;
 
+/** A rectangle of canvas pixels as a mobject that the camera draws in that very place, in front of everything. */
+function outline(r: ScreenRect, camera: any, color: string, strokeWidth: number): Polygon {
+  const flat = typeof camera.projectionDepth !== "function";
+  const at = (x: number, y: number): number[] => flat ? camera.fromPixel([x, y]) : [
+    camera.frameCenter[0] + (x / camera.pixelWidth - 0.5) * camera.frameWidth,
+    camera.frameCenter[1] + (0.5 - y / camera.pixelHeight) * camera.frameHeight, 0,
+  ];
+  const box = new Polygon([at(r.x, r.y), at(r.x + r.width, r.y), at(r.x + r.width, r.y + r.height), at(r.x, r.y + r.height)], { color, strokeWidth, fillOpacity: 0 });
+  box.zIndex = 1e9;
+  return flat ? box : box.fixInFrame();
+}
+
 /**
  * An "Edit" button below the player. While it is on, the player stands at the end of the step that it showed, and
  * the pointer works on the picture: click and shift-click select, a drag moves, a corner resizes, a drag from an
@@ -377,7 +389,7 @@ export function mountEditor({ player: target, container, doc = (globalThis as an
 
   const draw = (): void => {
     if (!editor) return;
-    const extra: any[] = [], box = (r: ScreenRect, color: string, width = 2): void => { const o = outlineRect(r as any, p().camera, { color, strokeWidth: width }); if (o) extra.push(o); };
+    const extra: any[] = [], box = (r: ScreenRect, color: string, width = 2): void => { extra.push(outline(r, p().camera, color, width)); };
     for (const { rect } of editor.selection.highlights()) box(rect, "#58C4DD");
     for (const h of editor.handles()) box({ x: h.x - HANDLE, y: h.y - HANDLE, width: 2 * HANDLE, height: 2 * HANDLE }, "#FFFF00");
     if (band) box(band, "#CDD6F4", 1);

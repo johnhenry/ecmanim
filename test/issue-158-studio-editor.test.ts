@@ -272,9 +272,16 @@ export default class S extends Scene {
       const c = (document.getElementById("p") as any).player.canvas, r = c.getBoundingClientRect();
       return [...c.getContext("2d").getImageData(((x - r.left) * c.width) / r.width, ((y - r.top) * c.height) / r.height, 1, 1).data];
     }, await at(3.2, 0.2));
+    const marked = (): Promise<number> => page.evaluate(() => {
+      const c = (document.getElementById("p") as any).player.canvas, d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] < 90) n++;
+      return n;
+    });
+    assert.ok(await marked() > 100, "the corners of the selection are marked");
     assert.ok(red[0] > 200 && red[2] < 120, `the picture shows it: ${red}`);
     await page.keyboard.press("Delete");
-    await page.keyboard.press("Escape");
+    assert.equal(await marked(), 0);
     await page.keyboard.press("Escape");
     assert.equal(await page.isVisible(".ecm-edit-code"), false);
     await page.click(".ecm-edit > button");
