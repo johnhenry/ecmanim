@@ -199,7 +199,7 @@ goes there and plays; the steps before it keep their pictures.
 
 Each save runs the code of the whole scene twice: once without drawing, to see what is different, and then to
 draw that. It is found as in the cache of `render()`, so a step with an updater that Studio cannot read is drawn
-again each time. Random numbers from `Math.random()` make a step different each time; `randomSeed` and
+again each time. Random numbers from `Math.random()` make a step different each time; with a seed for the scene,
 ecmanim's own random functions do not. `startStudio({ steps: false })` draws everything after each save.
 
 In your own page, `player.reuse = true` does the same for `<manim-player>`, `player.stepList()` gives the

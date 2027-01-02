@@ -122,10 +122,10 @@ test("Studio in a browser: save, go to the change, stop, error", { timeout: 120_
 export default class S extends Scene {
   async construct() {
     const a = new Square(), b = new Circle({ color: "${color}" });
-    await this.play(new Create(a), { runTime: 0.5 });
+    await this.play(new Create(a), { runTime: 0.4 });
     this.checkpoint("the square");
-    await this.play(new Create(b), { runTime: 0.5 });
-    await this.play(new FadeOut(a), { runTime: 0.5 });
+    await this.play(new Create(b), { runTime: 0.4 });
+    await this.play(new FadeOut(a), { runTime: 0.4 });
     ${tail}
   }
 }
@@ -138,8 +138,8 @@ export default class S extends Scene {
     const strip = (want: string): Promise<unknown> => page.waitForFunction((w: string) => [...document.querySelectorAll<any>(".ecm-steps button")].map((x) => x.dataset.state[0]).join("") === w, want, { timeout: 20_000 });
     const frame = (): Promise<number> => page.evaluate(() => (document.getElementById("p") as any).player.currentFrame);
     await strip("ddd");
-    assert.deepEqual(await page.$$eval(".ecm-steps button", (all: any[]) => all.map((x) => x.textContent)), ["Create Square0.5 s, drawn", "\u2691 the squareCreate Circle0.5 s, drawn", "FadeOut Square0.5 s, drawn"]);
-    const fps = await page.evaluate(() => (document.getElementById("p") as any).player.fps), step = Math.round(fps / 2);
+    assert.deepEqual(await page.$$eval(".ecm-steps button", (all: any[]) => all.map((x) => x.textContent)), ["Create Square0.4 s, drawn", "\u2691 the squareCreate Circle0.4 s, drawn", "FadeOut Square0.4 s, drawn"]);
+    const fps = await page.evaluate(() => (document.getElementById("p") as any).player.fps), step = Math.round(fps * 0.4);
 
     save("#0000ff");
     await strip("kdd");
