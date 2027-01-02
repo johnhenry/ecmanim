@@ -801,10 +801,15 @@ async function renderPrepared(
   // Range filtering (from/upto animation number). When active we mark segments
   // outside the range as skipped so their frames are not emitted, but time still
   // advances so downstream mobject state is correct.
+  const span: { from?: number; to?: number } = {};
+  /** Nothing of the scene is in a range that begins after its end. */
+  const spanSeen = (): { from: number; to: number } => fromNum != null && span.from == null ? { from: 0, to: 0 } : { from: span.from ?? 0, to: span.to ?? Infinity };
   if (fromNum != null || uptoNum != null) {
     scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => {
       const below = fromNum != null && rec.index < fromNum;
       const above = uptoNum != null && rec.index > uptoNum;
+      if (!below) span.from ??= scene.time;
+      if (above) span.to ??= scene.time;
       return (below || above) ? { skip: true } : undefined;
     };
   }
@@ -843,7 +848,7 @@ async function renderPrepared(
   //     (same camera projection as canvas). See docs/renderers.md. ---
   if (format === "svg") {
     const { SVGRenderer } = await import("./renderer/SVGRenderer.ts");
-    const svg = new SVGRenderer(camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
+    const svg = new SVGRenderer(renderer.camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
     if (saveLastFrame) {
       const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
       let last = "";
@@ -1001,7 +1006,7 @@ async function renderPrepared(
       if (pruned.removed.length) logMessage("INFO", `Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`, verbose);
     }
 
-    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
+    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, span: spanSeen() });
 
     logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`, verbose);
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
@@ -1009,10 +1014,16 @@ async function renderPrepared(
 
   // --- Single-stream path (caching disabled or range filtering active). ---
   const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba", encoderSettings });
-  scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
+  const draw = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
     emitted++;
     await encoder.write(frame);
   }, undefined, encoding.flatten);
+  // With a range, which frames are in the video: the sounds and the sections go with them.
+  const frames: number[] | undefined = fromNum != null || uptoNum != null ? [] : undefined;
+  scene.frameHandler = !frames ? draw : Object.assign(
+    async (mobjects: any[], frame: number, time: number) => { frames.push(frame); await draw(mobjects, frame, time); },
+    { repeat: async (mobjects: any[], frame: number, time: number) => { frames.push(frame); await draw.repeat!(mobjects, frame, time); } },
+  );
 
   try {
     await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
@@ -1023,7 +1034,7 @@ async function renderPrepared(
     throw err;
   }
 
-  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
+  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, frames, span: spanSeen() });
 
   logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`, verbose);
   return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };

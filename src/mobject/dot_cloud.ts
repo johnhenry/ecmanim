@@ -4,6 +4,7 @@
 // thousand dots cost one mobject, not a thousand `Dot`s.
 
 import { isNamed } from "../core/number_arg.ts";
+import { isCutAway } from "../renderer/solid_look.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig, BoundingBox } from "./Mobject.ts";
 import { Color, GREY, YELLOW } from "../core/color.ts";
@@ -60,6 +61,8 @@ export interface DotGradient {
 // Where ManimGL's light is, seen by the camera: upper left, in front.
 const LIGHT = [-1 / Math.sqrt(3), -1 / Math.sqrt(3), 1 / Math.sqrt(3)];
 const STOPS = 16;
+/** @internal The same with y up. */
+export const DOT_LIGHT: [number, number, number] = [LIGHT[0], -LIGHT[1], LIGHT[2]];
 
 // ManimGL's add_light() for the point (x, y) of a unit ball that faces the camera.
 function shade(color: Color, [reflectiveness, gloss, shadow]: number[], x: number, y: number): Color {
@@ -336,6 +339,14 @@ export class DotCloud extends Mobject {
   }
 
   interpolate(start: Mobject, target: Mobject, alpha: number): this {
+    if (start instanceof DotCloud && target instanceof DotCloud && start.points.length !== target.points.length) {
+      // As many dots as the larger one has: each dot of the smaller one stands for several, which part or meet on
+      // the way. At the ends there are only its own again.
+      const [a, b] = alpha === 0 ? [start, start] : alpha === 1 ? [target, target] : [start, target];
+      const count = Math.max(a.points.length, b.points.length), from = a._stretched(count), to = b._stretched(count);
+      this.points = from.points.map((p) => [...p]);
+      return this.interpolate(from, to, alpha);
+    }
     super.interpolate(start, target, alpha);
     if (!(start instanceof DotCloud) || !(target instanceof DotCloud)) return this;
     const n = this.points.length;
@@ -350,6 +361,19 @@ export class DotCloud extends Mobject {
       ? Array.from({ length: n }, (_, i) => Color.lerp(start.colorAt(i), target.colorAt(i), alpha))
       : null;
     return this;
+  }
+
+  // This cloud with `count` dots: each one several times, its neighbors next to it. An empty one gets its center.
+  private _stretched(count: number): DotCloud {
+    const n = this.points.length;
+    if (n === count) return this;
+    const at = Array.from({ length: count }, (_, i) => Math.floor((i * n) / count));
+    const like: DotCloud = Object.create(this);
+    like.points = n ? at.map((i) => this.points[i]) : at.map(() => this.getCenter());
+    if (this.radii.length > 1) like.radii = at.map((i) => this.radiusAt(i));
+    if (n === 0) like.radii = [0];
+    if (this.dotColors) like.dotColors = at.map((i) => this.colorAt(i));
+    return like;
   }
 
   /** @internal What the scene's content fingerprint cannot see from the points alone. */
@@ -392,11 +416,11 @@ export class DotCloud extends Mobject {
     let order: number[] | null = null;
     if (perspective) {
       const depth = this.points.map((p) => camera.projectionDepth!(p));
-      order = depth.map((_, i) => i).sort((i, j) => depth[i] - depth[j] || i - j);
+      order = depth.map((_, i) => i).filter((i) => !isCutAway((this as any)._clipPlanes, this.points[i])).sort((i, j) => depth[i] - depth[j] || i - j);
     }
     let uniformScale = -1;
     const out: ProjectedDot[] = [];
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < (order?.length ?? n); k++) {
       const i = order ? order[k] : k;
       const p = this.points[i];
       const [x, y] = camera.toPixel(p);

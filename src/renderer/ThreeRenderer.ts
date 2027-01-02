@@ -10,7 +10,8 @@
 import { drawing, familyDrawn, partsDrawn } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
-import { collectBuffers } from "./geometry_util.ts";
+import { dotMesh } from "./dot_shader.ts";
+import { collectBuffers, layersInOrder, type CollectedBuffers } from "./geometry_util.ts";
 import { setShaderUniforms, shaderErrorText, shaderGeometry, shaderMaterial } from "./shader_quad.ts";
 import { isCutAway, shaded, solidView } from "./solid_look.ts";
 import type { SolidView } from "./solid_look.ts";
@@ -107,19 +108,29 @@ export class ThreeRenderer {
     this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
 
     this.scene = new THREE.Scene();
-    if (see < 1) {
-      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
-      const [r, g, b] = backgroundRgb(this.background);
-      const color = new THREE.Color(r / 255, g / 255, b / 255);
-      this.scene.background = this._clear ? null : color;
-      if (this._clear) this.renderer.setClearColor(color, see);
-    } else {
-      this.scene.background = new THREE.Color(this.background);
-    }
+    this._setBackground(this.background);
+    this._firstBackground = this._shownBackground = this.camera?.background;
     this.group = new THREE.Group();
     this.scene.add(this.group);
     if (this.lit) this._addLights();
     this.threeCamera = this._makeCamera();
+  }
+
+  // What the camera had at first, and what is shown now: a scene can give it another one.
+  private _firstBackground: unknown;
+  private _shownBackground: unknown;
+
+  private _setBackground(background: string): void {
+    const { THREE } = this, see = backgroundAlpha(background);
+    if (see < 1) {
+      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
+      const [r, g, b] = backgroundRgb(background);
+      const color = new THREE.Color(r / 255, g / 255, b / 255);
+      this.scene.background = this._clear ? null : color;
+      if (this._clear) this.renderer.setClearColor(color, see);
+    } else {
+      this.scene.background = new THREE.Color(background);
+    }
   }
 
   // Add a directional + ambient light matching the CPU shading light direction,
@@ -295,6 +306,10 @@ export class ThreeRenderer {
 
   private _render(mobjects: any[], dt: number): void {
     this._warnUnsupported(mobjects);
+    if (this.camera.background !== this._shownBackground) {
+      this._shownBackground = this.camera.background;
+      this._setBackground((this._shownBackground === this._firstBackground ? this.background : this._shownBackground) as string);
+    }
     this._syncLights(mobjects);
     // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
     // are left out of the scene geometry and drawn by _addFixed() below.
@@ -304,6 +319,25 @@ export class ThreeRenderer {
     const buf = collectBuffers(mobjects, fixed?.skip, this._solid);
     this._clearGroup();
 
+    if (buf.clouds.length + buf.shaders.length && !this.is3D()) this._addLayers(layersInOrder(mobjects, this._solid));
+    else this._addBuffers(buf);
+
+    if (fixed) this._addFixed(fixed.entries);
+    this._dropShaders();
+    this._shadows?.fit(this.group);
+    if (this._post) {
+      // scene/threeCamera identities are stable across frames (only `group`
+      // is rebuilt above; syncCamera mutates threeCamera in place), so the
+      // RenderPass's captured references stay valid.
+      this._post.update(dt);
+      this._post.composer.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.threeCamera);
+    }
+  }
+
+  /** Everything in `buf`: fills, lines, text, images, meshes, dots. */
+  private _addBuffers(buf: CollectedBuffers): void {
     if (buf.opaque.positions.length) this.group.add(this._mesh(buf.opaque, false, 1));
     for (const b of buf.transparent) this.group.add(this._mesh(b, true, b.alpha));
     for (const b of buf.materials) this.group.add(this._mesh(b, b.alpha < 1, b.alpha, b));
@@ -332,19 +366,33 @@ export class ThreeRenderer {
     }
     for (const im of buf.images) { const p = this._imageQuad(im); if (p) this.group.add(this._cut(p, im)); }
     for (const mesh of buf.meshes) this.group.add(this._mesh3D(mesh));
-    buf.shaders.forEach(({ mob, below }, i) => this.group.add(this._shaderQuad(mob, below && !this.is3D(), i)));
+    const depth = this.is3D() ? (p: number[]) => this.camera.projectionDepth?.(p) ?? 0 : undefined;
+    for (const cloud of buf.clouds) { const d = dotMesh(this.THREE, cloud, { depth }); if (d) this.group.add(this._cut(d, cloud)); }
+    for (const mob of buf.shaders) this.group.add(this._shaderQuad(mob));
+  }
 
-    if (fixed) this._addFixed(fixed.entries);
-    this._dropShaders();
-    this._shadows?.fit(this.group);
-    if (this._post) {
-      // scene/threeCamera identities are stable across frames (only `group`
-      // is rebuilt above; syncCamera mutates threeCamera in place), so the
-      // RenderPass's captured references stay valid.
-      this._post.update(dt);
-      this._post.composer.render(dt);
-    } else {
-      this.renderer.render(this.scene, this.threeCamera);
+  /** In 2D: each layer covers the ones before it. Inside a layer it is as in _addBuffers(). */
+  private _addLayers(layers: CollectedBuffers[]): void {
+    let order = 0;
+    for (const layer of layers) {
+      const from = this.group.children.length;
+      this._addBuffers(layer);
+      const added = this.group.children.slice(from), solid = added.filter((o: any) => !o.material.transparent);
+      const objects = [...solid, ...added.filter((o: any) => o.material.transparent)];
+      for (const object of objects) {
+        // Three.js draws what is transparent last, in this order.
+        object.material.transparent = true;
+        object.renderOrder = ++order;
+      }
+      const [first] = objects;
+      if (!first) continue;
+      const before = first.onBeforeRender;
+      first.frustumCulled = false; // it has to run
+      first.onBeforeRender = function (renderer: any, ...rest: any[]): void {
+        renderer.state.buffers.depth.setMask(true); // the one before may not have written depth, and then none is cleared
+        renderer.clearDepth();
+        before?.call(this, renderer, ...rest);
+      };
     }
   }
 
@@ -437,6 +485,11 @@ export class ThreeRenderer {
         }
         continue;
       }
+      if (mob._isDotCloud) {
+        const object = dotMesh(this.THREE, mob, { points: mob.points.map(place), scale: 1 / zoom });
+        if (object) pieces.push({ kind: "object", object });
+        continue;
+      }
       // A stand-in with the placed points; style, subpaths and image are read
       // from the mobject itself.
       const proxy = Object.create(mob);
@@ -452,7 +505,7 @@ export class ThreeRenderer {
         continue;
       }
       if (mob._isShader) {
-        pieces.push({ kind: "object", object: this._shaderQuad(mob, false, 0, mob.points.map(place), proxy._clipPlanes ?? []) });
+        pieces.push({ kind: "object", object: this._shaderQuad(mob, mob.points.map(place), proxy._clipPlanes ?? []) });
         continue;
       }
       const buf = collectBuffers([proxy], undefined, inPlace ? this._solid : null);
@@ -659,8 +712,7 @@ export class ThreeRenderer {
     return new THREE.Mesh(g, m);
   }
 
-  /** A ShaderMobject. `below`: under everything else, in the order of `index`. Otherwise on top in 2D, and by depth in 3D. */
-  _shaderQuad(mob: any, below: boolean, index: number, corners: number[][] = mob.points, planes: number[][] | undefined = mob._clipPlanes): any {
+  _shaderQuad(mob: any, corners: number[][] = mob.points, planes: number[][] | undefined = mob._clipPlanes): any {
     const { THREE, camera } = this;
     const source = `${mob.fragmentShader}\0${mob.vertexShader}`;
     let material = this._shaders.get(mob);
@@ -673,14 +725,9 @@ export class ThreeRenderer {
     }
     this._shadersUsed.add(mob);
     setShaderUniforms(material, mob, this._time, [camera.pixelWidth, camera.pixelHeight]);
-    // three draws what is not transparent first. With a blending of its own, that can still have an opacity.
-    material.transparent = !below;
+    material.transparent = true;
     material.depthTest = true; // a frame of a scene can have switched it off
-    Object.assign(material, below
-      ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }
-      : { blending: THREE.NormalBlending });
     const quad = new THREE.Mesh(shaderGeometry(THREE, corners, mob.points, planes), material);
-    quad.renderOrder = below ? index - FIXED_RENDER_ORDER : this.is3D() ? 0 : index + 1;
     quad.frustumCulled = false; // a vertex shader can move the corners
     return quad;
   }
@@ -794,12 +841,6 @@ export class ThreeRenderer {
             `[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +
             "is not supported and will not render (see docs/particles.md and docs/renderers.md). " +
             "Use the Canvas-2D backend for particle effects.",
-          );
-        } else if (m._isDotCloud) {
-          this._warnedUnsupported.add(m);
-          logMessage("WARNING",
-            "[ecmanim] ThreeRenderer (WebGL): DotCloud is not supported yet and will not render " +
-            "(see docs/manim-helpers.md). Use the Canvas-2D or SVG backend.",
           );
         } else if (m.effects && m.effects.length) {
           this._warnedUnsupported.add(m);

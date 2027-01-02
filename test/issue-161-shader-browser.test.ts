@@ -66,6 +66,10 @@ test("ShaderMobject in the WebGL renderer", { timeout: 180_000 }, async (t) => {
       const r = await look(`(E) => [${shader(-4)}, ${square(-4)}, ${square(0)}, ${shader(0)}, ${shader(4, 0.5)}], [[-4, 0], [-5, 0], [0, 0], [4, 0]]`);
       [[0, 0, 255, 255], [255, 0, 0, 255], [255, 0, 0, 255], [128, 0, 0, 255]].forEach((want, i) => near(r.all[0][i], want, String(i)));
       near((await look(`(E) => [${shader(0, 0.5)}], [[0, 0]], { background: "#ffffff" }`)).all[0][0], [255, 128, 128, 255], "below everything, half");
+      // Between two shapes, twice, with a cloud of dots, and by zIndex.
+      const r2 = await look(`(E) => [new E.Square({ sideLength: 6, fillOpacity: 1, fillColor: "#00ff00", strokeWidth: 0 }), ${shader(0)}, ${square(0)},
+        new E.DotCloud([[0, 0, 0], [1, 1, 0]], { radius: 0.2, color: "#ffffff" }), ${shader(1.2)}.setZIndex(-1)], [[0, 0], [0.4, 0.4], [1, 1], [-1, 0], [2, 0]]`);
+      [[255, 255, 255, 255], [0, 0, 255, 255], [255, 255, 255, 255], [255, 0, 0, 255], [0, 255, 0, 255]].forEach((want, i) => near(r2.all[0][i], want, `layers ${i}`));
     });
 
     await t.test("in a 3D scene: by depth, and fixed in the frame", async () => {
