@@ -11,7 +11,7 @@ import { ThreeRenderer } from "./renderer/ThreeRenderer.ts";
 import { Camera } from "./renderer/CanvasRenderer.ts";
 import { ThreeDCamera } from "./scene/three_d.ts";
 import { Scene } from "./scene/Scene.ts";
-import { makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { adoptSceneCamera, makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import type { PlacedSound } from "./scene_audio.ts";
 import { qualityOrMedium } from "./core/quality.ts";
@@ -115,6 +115,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
     do {
       camera.background = firstBackground; // a round before may have changed it
       const scene = makeScene(sceneOrConstruct, { fps, camera });
+      adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
       let start = performance.now();
       // Waiting for a voiceover clip is not scene time (see browser.ts).
       scene.onExternalWait = (ms) => { start += ms; };
@@ -166,6 +167,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 
   if (options.audio) {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
     scene.acceptsEvents = options.liveInput === true;
     return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
       canvas, fps, bitrate: options.bitrate, render: (mobjects) => renderer.render(mobjects),
@@ -186,6 +188,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
 
   const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
   scene.acceptsEvents = options.liveInput === true;
   // MediaRecorder timestamps captured frames by real wall-clock time (there is
   // no way to hand it synthetic per-frame durations), so each frame must be
@@ -251,6 +254,7 @@ export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {
   try {
     if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
     scene.acceptsEvents = options.liveInput === true;
     scene.frameHandler = async (mobjects: any) => {
       renderer.render(mobjects);

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
-import { Arrow, Circle, DiGraph, Ellipse, Graph, Rectangle, Square, Text, VGroup } from "../src/index.ts";
+import { Arrow, Circle, DiGraph, Dot, Ellipse, Graph, Rectangle, Square, Text, VGroup } from "../src/index.ts";
 
 for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: edges below vertices, also those that come later`, () => {
   const g = new Kind([1, 2, 3], [[1, 2], [2, 3]], { labels: true });
@@ -69,7 +69,7 @@ test("an edge that comes after another was taken out with remove() is below all 
 
 for (const font of [false, true]) test(`a word below a word: the arrow goes straight down, from just below the one to just above the other, ${font ? "with" : "without"} a vector font`, async (t) => {
   if (font && !(await loadVectorFont().catch(() => null))) return t.skip("no font");
-  const g: any = new DiGraph(["A", "B"], [["A", "B"]], { layout: { A: [0, 1.5, 0], B: [0, 0, 0] }, layout_scale: 1, labels: { A: "Check input", B: "Run" } });
+  const g: any = new DiGraph(["A", "B"], [["A", "B"]], { layout: { A: [0, 1.5, 0], B: [0, 0, 0] }, layout_scale: 1, labels: { A: "Check input", B: "Run" }, vertex_type: Dot });
   const edge = g.getEdge("A", "B"), [a, b] = ["A", "B"].map((v) => g.getVertex(v).getBoundingBox());
   assert.ok(Math.abs(edge.getStart()[0] - edge.getEnd()[0]) < 1e-6);
   assert.ok(Math.abs(edge.getStart()[1] - a.min[1]) < 1e-3, `${edge.getStart()[1]} instead of ${a.min[1]}`);
