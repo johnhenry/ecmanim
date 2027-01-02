@@ -17,3 +17,17 @@ for (const [n, s] of [["brackets", Brackets], ["braces", Braces]] as any) await 
 X
 cp pic.ts ../main/; O=$PWD/dbg-out; node pic.ts $O/after; (cd ../main; node pic.ts $O/before); rm pic.ts
 for n in brackets braces; do ffmpeg -v error -y -i dbg-out/before-$n.png -i dbg-out/after-$n.png -filter_complex "[0]pad=iw+12:ih:0:0:gray[a];[a][1]hstack" dbg-out/$n.png; done; ls dbg-out
+cat > dbg-s.ts <<'T'
+import { render, Scene, Tex, initMathTex } from "./src/node.ts";
+await initMathTex();
+const t = [
+ ["{\\Large \\textbf{A title}} \\\\ a line with \\textit{italic}, \\texttt{code} and \\textbf{\\textit{both}} \\\\ and $e^{i\\pi} = -1$", [-3.3, 2.2, 0]],
+ ["\\begin{itemize}\\item first \\item second, which \\\\ has two lines \\begin{enumerate}\\item one\\item two\\end{enumerate}\\item \\textcolor{yellow}{third}\\end{itemize}", [-3.4, -1.3, 0]],
+ ["\\raggedright left \\\\ and \\underline{left} again \\\\ 50\\% -- ``quoted'' caf\\'e", [3.4, 2.2, 0]],
+ ["\\textsc{Small Caps} \\textsf{sans} \\\\ {\\tiny tiny} {\\small small} {\\large large} {\\huge huge}", [3.4, 0, 0]],
+ ["\\begin{description}\\item[Point] no size\\item[Line] no width\\end{description}", [3.4, -2.4, 0]],
+] as any;
+class S extends Scene { async construct() { for (const [s, p] of t) this.add(new Tex(s, { fontSize: 0.4 }).moveTo(p)); await this.wait(0.1); } }
+await render(S as any, { output: "dbg-out/text.mp4", width: 1280, height: 720, verbose: false } as any);
+T
+node dbg-s.ts; ffmpeg -v error -y -i dbg-out/text.mp4 -frames:v 1 dbg-out/text.png; rm dbg-s.ts
