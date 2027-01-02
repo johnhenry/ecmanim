@@ -12,6 +12,8 @@
 // raw pixel buffers when browser globals are missing, and playback becomes a
 // no-op. `any` is used freely for the host canvas APIs.
 
+import { attachSceneInput } from "./scene_input.ts";
+import type { SceneInput } from "./scene_input.ts";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { drawing } from "./core/drawn_parts.ts";
@@ -60,6 +62,13 @@ export interface PlayerOptions {
   pixelWidth?: number;
   pixelHeight?: number;
   fps?: number;
+  /**
+   * The mouse and the keys on the canvas reach the listeners of the scene and of its mobjects, while the last frame
+   * is shown and nothing plays: the other frames are pictures. Off by default.
+   */
+  input?: boolean;
+  /** With `input`: the element, or `window`, whose keys count. Default: the canvas. */
+  inputKeys?: any;
 }
 
 // --- Small host-capability probes (browser vs Node) ---------------------------
@@ -153,6 +162,10 @@ export class Player {
   private _camera: Camera | null = null;
   private _liveRenderer: CanvasRenderer | null = null;
   private _lastMobjects: any[] | null = null;
+  private _input: SceneInput | null = null;
+  /** A listener was called, so the last frame is not as it was recorded. */
+  private _changed = false;
+  private _recorded = false;
 
   constructor(opts: PlayerOptions = {}) {
     const q = qualityOrMedium(opts.quality);
@@ -177,7 +190,25 @@ export class Player {
       this.canvas.height = this.pixelHeight;
       this.canvas.setAttribute?.(SIZE_MARK, `${this.pixelWidth}x${this.pixelHeight}`);
       this.ctx = this.canvas.getContext?.("2d");
+      if (opts.input) {
+        this._input = attachSceneInput(this.canvas, () => (!this._playing && this._recorded && this._current === this.frames.length - 1 ? this.scene : null), {
+          keys: opts.inputKeys,
+          redraw: () => {
+            if (!this.scene) return;
+            this._changed = true;
+            this.scene.updateMobjects(0);
+            this._lastMobjects = this.scene.mobjects;
+            this.rerenderCurrentFrame();
+          },
+        });
+      }
     }
+  }
+
+  /** With the option `input`: take its listeners off the page. */
+  detachInput(): void {
+    this._input?.detach();
+    this._input = null;
   }
 
   get frameCount(): number {
@@ -234,6 +265,7 @@ export class Player {
 
     const scene = makeScene(sceneOrConstruct, { fps: this.fps, camera, props: opts.props });
     this.scene = scene;
+    this._recorded = this._changed = false;
     this.frames = [];
     this._current = 0;
 
@@ -250,6 +282,8 @@ export class Player {
     await runConstruct(sceneOrConstruct, scene, opts.props);
     scene.log("record", "recording finished", { frames: this.frames.length, duration: this.duration });
 
+    if (this.scene === scene) this._recorded = true;
+
     // Show the first frame if we have a display surface.
     if (this.frames.length) this.seek(0);
   }
@@ -259,7 +293,8 @@ export class Player {
     if (this.frames.length === 0) return;
     const i = Math.max(0, Math.min(this.frames.length - 1, Math.floor(frameIndex)));
     this._current = i;
-    this.drawFrameTo(this.ctx, i);
+    if (this._changed && i === this.frames.length - 1) this.rerenderCurrentFrame();
+    else this.drawFrameTo(this.ctx, i);
     this.onFrame?.(i, i / this.fps);
   }
 

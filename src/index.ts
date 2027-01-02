@@ -210,6 +210,7 @@ export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.ts";
 export type { SVGRenderOptions } from "./renderer/SVGRenderer.ts";
 export { Scene } from "./scene/Scene.ts";
 export type { SceneEvent, SceneEventType, SceneEventHandler } from "./scene/Scene.ts";
+export type { MobjectEvent, MobjectEventType, MobjectEventHandler } from "./scene/mobject_events.ts";
 export { SceneState } from "./scene/scene_state.ts";
 export type { TaskHandle, SceneObserver, SceneSegmentStart, SceneFrameInfo } from "./scene/Scene.ts";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.ts";

@@ -1754,12 +1754,58 @@ class Demo extends Scene {
 - `scene._emit(type, data)` delivers an event. It is what an input source
   calls, and what a test calls to drive a listener by hand.
 
-**What is not built yet:** nothing turns real pointer or key input into these
-events. The browser player, `<manim-player>` and Studio do not emit them, and
-there are no mobject-level listeners (`mob.on("click")`); `onClick` / `onHover`
-of `attachInteractiveCamera` are unchanged. Until that wiring exists a listener
-only runs when your own code calls `_emit`. A Node render never emits, so
-listeners there do nothing and the output is the same with or without them.
+### In the browser
+
+Real input reaches a scene when you ask for it:
+
+| Where | How |
+|---|---|
+| `play()` of `/browser` and `/browser-three` | `play(MyScene, { canvas, input: true })` |
+| `<manim-player>` | the attribute `input`: `<manim-player input controls>` |
+| `Player` | `new Player({ canvas, input: true })` |
+| Studio | on |
+| your own page | `attachSceneInput(canvas, scene, { redraw })` of `/browser` |
+
+`play()` gives the input back as `input`. It goes on after the end of the scene, and each event that a
+listener heard draws the scene again; `input.detach()`, or aborting `signal`, ends it. A
+player shows pictures that were recorded, so there the listeners are called while the last frame is
+shown and nothing plays.
+
+The keys count when the canvas, or the player, has the focus, which a click gives it. Call
+`event.originalEvent.preventDefault()` to keep a key from the player or the wheel from the page. To drag
+with a finger, set `touch-action: none` in the CSS of the canvas.
+
+To wait for an input, use `waitUntil()`:
+
+```js
+let clicked = false;
+button.on("click", () => { clicked = true; });
+await this.waitUntil(() => clicked);
+```
+
+### Listeners of one mobject: `mobject.on()`
+
+```js
+dot.on("click", () => dot.setColor(RED));
+dot.on("pointerenter", () => dot.scale(1.2));
+dot.on("pointerleave", () => dot.scale(1 / 1.2));
+dot.on("drag", (event) => dot.shift(event.delta));
+```
+
+- There are `click`, `pointerenter`, `pointerleave` and `drag`. `on()` and `off()` are as on a scene. The
+  event also has `mobject`, and `drag` has `delta`, the way since the last one.
+- The bounding box of the mobject counts, so a click in the corner of a circle's box is one on the circle, and
+  the pointer may be 4 pixels beside it. Of several mobjects with listeners at one place, only the one drawn
+  last is told; what has no listener is not in the way.
+- A drag is a drag after 4 pixels, and then there is no click.
+- In a 3D scene the pointer is taken to be as far away as the mobject, so a dragged mobject stays
+  under it.
+- A mobject that has the pointer keeps it: Studio does not turn the camera then.
+- A copy of a mobject has no listeners.
+- A test, or any other program, sends events without a mouse: `scene._emit("pointerdown", { pixel: [x, y] })`.
+  `camera.toPixel(point)` gives the pixel.
+
+### Recordings and coordinates
 
 While a recording runs (`record`, `recordVideo`, `recordMp4`, `recordGif`, ...)
 events are ignored, so the file does not depend on what was pressed during the

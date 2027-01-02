@@ -1525,6 +1525,7 @@
         "areaGen": "function",
         "ascending": "function",
         "assertValidTimeline": "function",
+        "attachSceneInput": "function",
         "autoMatchKeys": "function",
         "averageColor": "function",
         "bakeCameraMotion": "function",

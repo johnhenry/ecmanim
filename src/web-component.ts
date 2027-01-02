@@ -46,7 +46,7 @@ function buildElementClass(): any {
 
   class ManimPlayerElementImpl extends HTMLElementRef {
     static get observedAttributes(): string[] {
-      return ["quality", "fps", "background", "autoplay", "loop", "controls", "width", "height", "presenter", "playback-rate", "volume"];
+      return ["quality", "fps", "background", "autoplay", "loop", "controls", "width", "height", "presenter", "playback-rate", "volume", "input"];
     }
 
     // Internal state ---------------------------------------------------------
@@ -229,6 +229,7 @@ function buildElementClass(): any {
     // Two keybinding tiers: plain Right/Left step through playRecords (finer-
     // grained); Shift+Right/Left (or PageDown/PageUp) jump whole sections.
     _onKeyDown = (e: any): void => {
+      if (e.defaultPrevented) return; // a listener of the scene took it
       switch (e.key) {
         case " ": case "k": e.preventDefault?.(); this._player?.playing ? this.pause() : this.play(); break;
         case "ArrowRight": if (e.shiftKey) this.nextSection(); else this.nextStep(); break;
@@ -268,6 +269,7 @@ function buildElementClass(): any {
 
       const opts = this._readOptions();
       opts.canvas = this._canvas;
+      if (this.hasAttribute?.("input")) { opts.input = true; opts.inputKeys = this; }
       this._player = new Player(opts);
       // Apply presenter attributes.
       if (this.hasAttribute?.("presenter")) this._player.presenterMode = true;
@@ -301,6 +303,7 @@ function buildElementClass(): any {
     _teardown(): void {
       try {
         this._player?.pause();
+        this._player?.detachInput();
       } catch { /* ignore */ }
       // Remove any children we created (canvas + controls).
       if (this._canvas && this._canvas.parentNode === this) {
@@ -464,7 +467,7 @@ export const ManimPlayerElement: any = (() => {
     _ready = false;
 
     static get observedAttributes(): string[] {
-      return ["quality", "fps", "background", "autoplay", "loop", "controls", "width", "height", "presenter", "playback-rate", "volume"];
+      return ["quality", "fps", "background", "autoplay", "loop", "controls", "width", "height", "presenter", "playback-rate", "volume", "input"];
     }
 
     set metadata(value: VideoMetaInput | null | undefined) {
