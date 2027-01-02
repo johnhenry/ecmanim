@@ -567,7 +567,7 @@ export class GenericGraph extends VMobject {
     const start = this._centerOfKey(u), end = this._centerOfKey(v), from = this.vertices.get(u), to = this.vertices.get(v);
     if (!this._directed || !from || !to || from === to) return [start, end];
     const way = V.normalize(V.sub(end, start)), back = V.scale(way, -1);
-    let a = V.add(start, V.scale(way, wayOut(from, start, way))), b = V.add(end, V.scale(back, wayOut(to, end, back)));
+    let a: number[] = V.add(start, V.scale(way, wayOut(from, start, way))), b: number[] = V.add(end, V.scale(back, wayOut(to, end, back)));
     if (V.dot(V.sub(b, a), way) <= 1e-6) [a, b] = [start, end]; // one vertex covers the other
     return buff > 0 && V.distance(a, b) > 2 * buff ? [V.add(a, V.scale(way, buff)), V.add(b, V.scale(back, buff))] : [a, b];
   }
