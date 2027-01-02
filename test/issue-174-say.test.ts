@@ -56,10 +56,11 @@ test("later in a scene, estimated times, groups and .animate", async () => {
   await scene.wait(1);
   await say(scene, "0123456789 [abcdefgh]", [new LaggedStart([new FadeIn(a), new FadeIn(b)])], say174);
   near(Math.round(seen.get(a)![0] * 10) / 10, 2.2, "19/20 letters");
-  near(scene.time, 3.1, "the run time of the group is longer than its part");
+  const end = 1 + 22 / 19 + 1.05; // after 11 of 19 letters, two animations of 1 s, the second 0.05 later
+  near(scene.time, end, "the run time of the group is longer than its part");
   await say(scene, "[move]", [(a as any).animate.shift([1, 0, 0])], say174);
   near(a.getCenter()[0], 1);
-  near(scene.time, 5.1);
+  near(scene.time, end + 2);
 });
 
 test("without brackets the animations run during all of it; the numbers must fit", async () => {

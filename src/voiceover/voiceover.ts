@@ -357,7 +357,7 @@ export async function say(scene: any, script: string, animations: any = [], opti
 export async function _say(speak: typeof voiceover, scene: any, script: string, animations: any, options: VoiceoverOptions): Promise<VoiceoverTracker> {
   const { text, spans } = parseSpans(script);
   const anims: any[] = [animations].flat(Infinity).filter(Boolean).map((a: any) => (a._isAnimateBuilder ? a.build() : a));
-  anims.forEach((a, i) => { if (typeof a.interpolate !== "function") throw new TypeError(`say(): animation ${i + 1} is not an animation`); });
+  anims.forEach((a, i) => { if (typeof a.begin !== "function") throw new TypeError(`say(): animation ${i + 1} is not an animation`); });
   if (spans.length && spans.length !== anims.length) throw new Error(`say(): ${spans.length} parts in brackets, but ${anims.length} animations`);
   return speak(scene, text, async (tracker) => {
     if (!anims.length) return;
