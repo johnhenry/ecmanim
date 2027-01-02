@@ -8,6 +8,8 @@ import { makeAnimateBuilder } from "../animation/composition.ts";
 import { _registerGroupFactory } from "../animation/Animation.ts";
 import { always, fAlways, _updaterBuilder } from "./updater_utils.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
+import { checkPlane, checkShare, interpolateLook, withShading } from "./three_d_look.ts";
+import type { SurfaceMaterial } from "./three_d_look.ts";
 import { lerpEffects } from "../core/effects.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
@@ -991,6 +993,92 @@ export class Mobject {
     return !!(this as any)._fixedOrientation;
   }
 
+  /**
+   * How light changes the fill under a 3D camera (ManimGL's `set_shading`), for this mobject and its family.
+   * `reflectiveness` brightens what faces the light, `gloss` adds a bright spot where the light is mirrored to the
+   * camera, and `shadow` darkens what faces away; 0 is none of it, and values around 0.2 to 0.5 are usual. One that
+   * is left out stays as it is. A first call starts from ManimGL's 0.3, 0.2, 0.4 for a surface or a solid, and from
+   * zeros for anything else. The light is `camera.lightSource`. Without a call, a surface keeps the simpler light of
+   * its own options. With `lit: true` the lights of the WebGL renderer shade instead; see {@link Mobject.setMaterial}.
+   */
+  setShading(reflectiveness?: number, gloss?: number, shadow?: number): this {
+    const values = [reflectiveness, gloss, shadow];
+    for (const v of values) if (v !== undefined && !Number.isFinite(v)) throw new TypeError(`setShading() takes numbers, got ${v}`);
+    for (const m of this.getFamily() as any[]) m._shading = withShading(m, values);
+    return this;
+  }
+
+  /** `[reflectiveness, gloss, shadow]` as {@link Mobject.setShading} set them, or null. */
+  getShading(): [number, number, number] | null {
+    const s = (this as any)._shading;
+    return s ? [s[0], s[1], s[2]] : null;
+  }
+
+  setReflectiveness(value: number): this { return this.setShading(value); }
+  setGloss(value: number): this { return this.setShading(undefined, value); }
+  setShadow(value: number): this { return this.setShading(undefined, undefined, value); }
+  getReflectiveness(): number { return this.getShading()?.[0] ?? 0; }
+  getGloss(): number { return this.getShading()?.[1] ?? 0; }
+  getShadow(): number { return this.getShading()?.[2] ?? 0; }
+
+  /**
+   * What the lights of a WebGL renderer with `lit: true` do with this mobject and its family: `roughness`
+   * (default 0.6) and `metalness` (default 0), both 0 to 1. Other renderers do not use it.
+   */
+  setMaterial(material: SurfaceMaterial): this {
+    checkShare("roughness", material.roughness);
+    checkShare("metalness", material.metalness);
+    for (const m of this.getFamily() as any[]) m._material = { ...m._material, ...material };
+    return this;
+  }
+
+  /**
+   * Show only the part of this mobject and its family where `dot(point, vect) + threshold` is not negative
+   * (ManimGL's `set_clip_plane`): `setClipPlane([1, 0, 0], 2)` keeps what is right of x = -2. The plane stays where
+   * it is when the mobject moves. Of several planes, this sets the first.
+   */
+  setClipPlane(vect: number[], threshold: number): this {
+    const plane = checkPlane(vect, threshold, "setClipPlane()");
+    for (const m of this.getFamily() as any[]) m._clipPlanes = [plane, ...(m._clipPlanes ?? []).slice(1)];
+    return this;
+  }
+
+  /** Show only what every plane keeps; each is `[vect, threshold]` as in {@link Mobject.setClipPlane}. */
+  setClipPlanes(...planes: Array<[vect: number[], threshold: number]>): this {
+    const all = planes.map(([vect, threshold]) => checkPlane(vect, threshold, "setClipPlanes()"));
+    for (const m of this.getFamily() as any[]) m._clipPlanes = all;
+    return this;
+  }
+
+  /** Show the whole of this mobject and its family again. */
+  deactivateClipPlane(): this {
+    for (const m of this.getFamily() as any[]) delete m._clipPlanes;
+    return this;
+  }
+
+  /** Show only what is inside the left, right, lower and upper edge of `box` as they are now (ManimGL's `clip_to_box`). */
+  clipToBox(box: Mobject): this {
+    return this.setClipPlanes(
+      [[1, 0, 0], -box.getLeft()[0]], [[-1, 0, 0], box.getRight()[0]],
+      [[0, 1, 0], -box.getBottom()[1]], [[0, -1, 0], box.getTop()[1]],
+    );
+  }
+
+  /**
+   * Under a 3D camera, draw this mobject and its family over everything that has a depth, also where something is in
+   * front of it. Several such mobjects cover each other in the order of the scene.
+   */
+  deactivateDepthTest(): this {
+    for (const m of this.getFamily() as any[]) m._depthTest = false;
+    return this;
+  }
+
+  /** Let depth decide again what covers this mobject and its family. This is how every mobject starts. */
+  applyDepthTest(): this {
+    for (const m of this.getFamily() as any[]) delete m._depthTest;
+    return this;
+  }
+
   // Store a deep copy of the current state; restore() reverts to it.
   saveState(): this {
     this.savedState = savedFrom(this);
@@ -1917,6 +2005,7 @@ export class Mobject {
     if (work) work.pointsComputed += n;
     this._color = Color.lerp(start.color, target.color, alpha);
     this.opacity = start.opacity + (target.opacity - start.opacity) * alpha;
+    interpolateLook(this as any, start as any, target as any, alpha);
     if (start.effects || target.effects) {
       this.effects = lerpEffects(start.effects, target.effects, alpha);
     }

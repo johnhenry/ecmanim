@@ -1,6 +1,8 @@
 // The quad of a ShaderMobject for the Three backend (#161): its material, the uniforms of each frame, and
 // errors of the GLSL compiler with the line numbers of the user's source. THREE is given, never imported.
 
+import { clipPolygon } from "./solid_look.ts";
+
 const VERTEX = /* glsl */ `attribute vec3 ecmPoint;
 varying vec2 vUv;
 varying vec3 vPoint;
@@ -44,13 +46,18 @@ export function setShaderUniforms(material: any, mob: any, time: number, size: r
   for (const [name, value] of Object.entries(values)) (material.uniforms[name] ??= { value }).value = value;
 }
 
-/** The rectangle as two triangles; `ecmPoint` is where a point of it is in the scene, also when it is drawn elsewhere. */
-export function shaderGeometry(THREE: any, corners: number[][], inScene: number[][] = corners): any {
-  const order = [0, 3, 2, 0, 2, 1], geometry = new THREE.BufferGeometry();
-  const flat = (points: number[][]): number[] => order.flatMap((i) => points[i].slice(0, 3));
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(flat(corners), 3));
-  geometry.setAttribute("ecmPoint", new THREE.Float32BufferAttribute(flat(inScene), 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(order.flatMap((i) => [[0, 1], [1, 1], [1, 0], [0, 0]][i]), 2));
+/**
+ * The rectangle, less what its clip planes take away, in triangles. `ecmPoint` is where a point of it is in the
+ * scene, also when it is drawn elsewhere, and what the planes go by.
+ */
+export function shaderGeometry(THREE: any, corners: number[][], inScene: number[][] = corners, planes?: number[][]): any {
+  const geometry = new THREE.BufferGeometry(), uv = [[0, 1], [1, 1], [1, 0], [0, 0]];
+  const shape = clipPolygon([0, 1, 2, 3].map((i) => [...inScene[i].slice(0, 3), ...corners[i].slice(0, 3), ...uv[i]]), planes);
+  const fan = shape.slice(2).flatMap((c, i) => [shape[0], c, shape[i + 1]]);
+  const part = (from: number, to: number): any => new THREE.Float32BufferAttribute(fan.flatMap((p) => p.slice(from, to)), to - from);
+  geometry.setAttribute("position", part(3, 6));
+  geometry.setAttribute("ecmPoint", part(0, 3));
+  geometry.setAttribute("uv", part(6, 8));
   return geometry;
 }
 
