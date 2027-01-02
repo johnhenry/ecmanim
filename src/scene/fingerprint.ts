@@ -320,7 +320,7 @@ export class Fingerprinter {
   private updaters(m: any): string[] {
     if (!m || m.updatingSuspended) return [];
     const texts = (m.updaters ?? []).filter((u: any) => !this.frozen || u?.stage === "after-placement").map((u: any) => typeof u?.hashExtra === "function"
-      ? this.described(u) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`));
+      ? this.described(u) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`) + fnv1a(String(u))); // not for the cache: an edit of it is seen
     const owner = this.frozen || m._isMediaLayer || !m.update ? undefined : foreignOwner(m, "update");
     if (owner) texts.push(this.cannotRead(`${owner}.update()`) + foreignSource(m));
     for (const child of m.submobjects ?? []) texts.push(...this.updaters(child));

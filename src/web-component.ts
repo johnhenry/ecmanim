@@ -89,9 +89,9 @@ function buildElementClass(): any {
       if (oldValue === newValue) return;
       if (!this._canvas) return; // not connected yet; connectedCallback handles it
       // Re-setup with new options, preserving the scene.
-      const { reuse = false, stopAfterStep = null } = this._player ?? {};
+      const { reuse = false, stopAfterStep = null, sourceUrl = null } = this._player ?? {};
       this._teardown();
-      this._setup({ reuse, stopAfterStep });
+      this._setup({ reuse, stopAfterStep, sourceUrl });
     }
 
     // --- Public imperative API ---------------------------------------------

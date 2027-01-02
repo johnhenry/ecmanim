@@ -5,6 +5,8 @@ import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import { Arrow, Line } from "./geometry.ts";
 import { ArrowTip } from "./tips.ts";
+import type { ArrowTipConfig } from "./tips.ts";
+import type { AddTipOptions } from "./tipable.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import * as V from "../core/math/vector.ts";
@@ -41,6 +43,8 @@ export interface DoubleArrowConfig extends ArrowConfig {
   /** Gap left at each end (default 0.25, as CE); 0 makes the tips touch `start` and `end`. */
   buff?: number;
   tipLength?: number;
+  /** The class of both tips, as `ArrowCircleFilledTip`. Default: a filled triangle. */
+  tipShape?: ArrowConfig["tipShape"];
 }
 
 /** A line with an arrowhead at BOTH ends. The shaft runs between the bases of the two tips. */
@@ -50,6 +54,7 @@ export class DoubleArrow extends Line {
   tipEnd: VMobject;
   private _fullTipLength: number;
   private _tipRatio: number;
+  private _tipShape?: new (config: ArrowTipConfig) => ArrowTip;
 
   constructor(
     start: number[] = V.LEFT,
@@ -67,6 +72,7 @@ export class DoubleArrow extends Line {
     const ratio = config.maxTipLengthToLengthRatio ?? 0.25;
     this._fullTipLength = config.tipLength ?? 0.35;
     this._tipRatio = ratio;
+    this._tipShape = config.tipShape;
     const from = this._shaftStart(), to = this._shaftEnd();
     this.tipLength = Math.min(this._fullTipLength, ratio * V.distance(from, to));
     // Along the shaft, also of a curved one.
@@ -96,6 +102,10 @@ export class DoubleArrow extends Line {
 
   _defaultTipLength(): number {
     return Math.min(this._fullTipLength, this._tipRatio * V.distance(this.getStart(), this.getEnd()));
+  }
+
+  addTip(options: AddTipOptions = {}): this {
+    return super.addTip({ ...options, tipShape: options.tipShape ?? this._tipShape });
   }
 
   /** Cut the shaft back from the points of the attached tips to their bases (CE `add_tip`). */
@@ -128,6 +138,12 @@ export class DoubleArrow extends Line {
   // Build a filled triangular tip located AT `at`, pointing away from `from`.
   private _buildTipAt(at: number[], from: number[]): VMobject {
     const dir = V.normalize(V.sub(at, from));
+    if (this._tipShape) {
+      const shaped = new this._tipShape({ tipLength: this.tipLength });
+      shaped.setColor(this.strokeColor);
+      shaped.rotate(V.angleOf(dir) - shaped.getTipAngle(), { aboutPoint: shaped.getTipPoint() });
+      return shaped.shift(V.sub(at, shaped.getTipPoint()));
+    }
     const back = V.scale(dir, -this.tipLength);
     const perp = [-dir[1], dir[0], 0];
     const base = V.add(at, back);

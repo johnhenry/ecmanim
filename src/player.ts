@@ -136,6 +136,8 @@ export interface PlayerStep {
   state: "drawn" | "kept" | "left out";
   /** The names of `scene.checkpoint(name)` that were set just before it. */
   checkpoints: string[];
+  /** Where its call is in the file of the scene, from 1. Only with {@link Player.sourceUrl}. */
+  site?: { row: number; column: number };
 }
 
 /** A step while it is recorded. `play`: how many `play()` and `wait()` were before it. */
@@ -205,6 +207,9 @@ export class Player {
   stopAfterStep: number | null = null;
   /** With `reuse`: the frame where the last `record()` began to differ from the one before. null when nothing did, and for the first one. */
   firstChange: number | null = null;
+
+  /** The address of the scene's module without its query, so that {@link Player.stepList} can say where each step is in it. */
+  sourceUrl: string | null = null;
 
   private _kept = new Map<string, RecordedFrame[]>();
   private _steps: RecordedStep[] = [];
@@ -367,6 +372,7 @@ export class Player {
     const own = this._unfinished = reuse ? { scene: sceneOrConstruct, props } : null;
     const old = new Set(this._kept.keys());
     let ended = false, keep = false, start = 0, step: RecordedStep | undefined, atStop: SceneState | null = null;
+    const siteOfCall = this._watchCalls(scene);
 
     // The start and the end of a step. What was drawn before is taken from there, and its code only runs.
     const begin = (at: { kind: string; play: number; startFrame: number }, hash: string, uncached: boolean): boolean => {
@@ -393,13 +399,13 @@ export class Player {
     scene._onMove = ({ startFrame, seconds, key }) => {
       const at = { kind: "move", play: scene.playCount, startFrame }, { hash, uncached } = reuse ? key() : { hash: "", uncached: true };
       const skip = begin(at, hash, !!uncached);
-      Object.assign(step!, { name: "moveCamera", seconds });
+      Object.assign(step!, { name: "moveCamera", seconds, site: siteOfCall() });
       return { skip, end: () => { end(scene.frameCount); settle(); } };
     };
     scene.observe({
       segmentStart: ({ kind, animations, runTime, index, startFrame }) => {
         if (!reuse) begin({ kind, play: index, startFrame }, "", true);
-        Object.assign(step!, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime });
+        Object.assign(step!, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime, site: siteOfCall() });
       },
       segmentEnd: ({ kind, endFrame }) => { end(endFrame); if (kind === "wait") settle(); },
       settled: settle,
@@ -439,11 +445,28 @@ export class Player {
     if (frames.length) this.seek(reuse && before.length ? this.firstChange ?? shownBefore : 0);
   }
 
+  /** Note where the scene's file calls `play()`, `wait()` and `moveCamera()`: the stack says it only during the call itself. */
+  private _watchCalls(scene: Scene): () => PlayerStep["site"] {
+    const url = this.sourceUrl;
+    if (url === null) return () => undefined;
+    let site: PlayerStep["site"];
+    for (const name of ["play", "wait", "moveCamera"] as const) {
+      const call = (scene as any)[name];
+      if (!call) continue;
+      (scene as any)[name] = function (...args: any[]) {
+        const row = String(new Error().stack).split("\n").find((l) => l.includes(`${url}?`)), at = row && /:(\d+):(\d+)\)?\s*$/.exec(row);
+        if (at) site = { row: +at[1], column: +at[2] };
+        return call.apply(this, args);
+      };
+    }
+    return () => site;
+  }
+
   /** The steps of the last recording, with what they do and whether they were drawn in it. */
   stepList(): PlayerStep[] {
     const steps = this._steps, names = steps.map((): string[] => []);
     for (const { name, step, frame } of this.scene?.checkpointSteps() ?? []) names[steps.findIndex((s) => s.startFrame >= frame && (s.kind === "move" || s.play >= step))]?.push(name);
-    return steps.map(({ kind, name, seconds, startFrame, endFrame, state }, index) => ({ index, kind, name, seconds, startFrame, endFrame, state, checkpoints: names[index] }));
+    return steps.map(({ kind, name, seconds, startFrame, endFrame, state, site }, index) => ({ index, kind, name, seconds, startFrame, endFrame, state, checkpoints: names[index], ...(site && { site }) }));
   }
 
   /** Draw a stored frame to the display canvas and fire onFrame. */

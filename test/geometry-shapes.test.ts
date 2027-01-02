@@ -18,6 +18,7 @@ import {
   Underline,
 } from "../src/mobject/shape_matchers.ts";
 import { Vector, DoubleArrow } from "../src/mobject/vectors.ts";
+import { ArrowCircleTip } from "../src/mobject/tips.ts";
 import { Square, Circle } from "../src/mobject/geometry.ts";
 import * as V from "../src/core/math/vector.ts";
 
@@ -177,4 +178,10 @@ test("Underline sits below the target", () => {
   const u = new Underline(sq, { buff: 0.1 });
   assert.ok(u.getCenter()[1] < sq.getBottom()[1] + 1e-9, "underline should be at/below the bottom");
   assert.ok(Math.abs(u.getWidth() - sq.getWidth()) < 1e-6, "underline spans the target width");
+});
+
+test("DoubleArrow takes tipShape for both tips, with their points at the ends", () => {
+  const a = new DoubleArrow([-2, 0, 0], [2, 1, 0], { buff: 0, tipShape: ArrowCircleTip });
+  assert.ok(a.tipStart instanceof ArrowCircleTip && a.tipEnd instanceof ArrowCircleTip);
+  for (const [p, q] of [[a.getStart(), [-2, 0, 0]], [a.getEnd(), [2, 1, 0]]]) for (const k of [0, 1]) assert.ok(Math.abs(p[k] - q[k]) < 1e-6);
 });
