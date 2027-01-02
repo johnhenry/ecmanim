@@ -22,6 +22,8 @@ interface CollectedBuffers {
   texts: any[];
   images: any[];
   meshes: any[];
+  /** ShaderMobjects, and whether nothing comes before them: those are drawn below everything. */
+  shaders: Array<{ mob: any; below: boolean }>;
 }
 
 // Flatten a VMobject's subpaths into world-space polygon loops.
@@ -64,6 +66,7 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
   const texts: any[] = [];
   const images: any[] = [];
   const meshes: any[] = [];
+  const shaders: CollectedBuffers["shaders"] = [];
 
   const pushTri = (target: VertexBuffer, a: number[], b: number[], c: number[], ca: number[], cb: number[], cc: number[]): void => {
     target.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -85,9 +88,9 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
       // does not draw it yet (ThreeRenderer warns); skip it here so the
       // centres are not triangulated as if they were an outline.
     } else if (m._isShader) {
-      // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
-      // rectangle's corners, not a path. Its quad is not built yet (#161), so
-      // nothing is collected; ThreeRenderer warns about it.
+      // Its `points` are the corners of a rectangle, not a path.
+      const below = !(opaque.positions.length || tBuckets.size || lines.positions.length || texts.length || images.length || meshes.length);
+      shaders.push({ mob: m, below });
     } else if (m.points && m.points.length) {
       if (m._isText) {
         texts.push(m);
@@ -140,5 +143,5 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
   };
 
   for (const m of mobjects) walk(m);
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes };
+  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, shaders };
 }
