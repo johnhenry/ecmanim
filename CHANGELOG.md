@@ -38,7 +38,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
-- `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above (#144).
+- `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
 - `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
 
 ## 0.31.0 — 2027-01-02

@@ -12,6 +12,7 @@
 import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { partialBezier } from "../core/math/bezier.ts";
 import { logMessage } from "../core/log.ts";
+import { drawFlat, highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
@@ -163,9 +164,12 @@ export class SVGRenderer {
     // no per-pixel z-buffer in vector mode) and break ties by painter depth.
     const camera3d = typeof (camera as any).projectionDepth === "function" ? camera : null;
     const flat: Array<{ mob: any; z: number; depth: number; seq: number }> = [];
+    // What a 3D scene keeps flat on the screen comes last, in the order of the tree, as in CanvasRenderer.
+    const fixed: Array<{ mob: any; label: any }> = [], about = camera3d && highlightPlaces(mobjects);
     let seq = 0;
-    const collect = (m: any, inheritedZ: number) => {
-      const z = m.zIndex ?? inheritedZ;
+    const collect = (m: any, inheritedZ: number, inFrame: boolean, outer: any) => {
+      const z = m.zIndex ?? inheritedZ, place = about?.get(m);
+      const frame = inFrame || !!m._fixedInFrame || !!place?.frame, label = outer ?? place?.label ?? (m._fixedOrientation ? m : null);
       if (m._isShader) {
         // A ShaderMobject needs a GPU: nothing is written for it. Warn once per type.
         const type = m.constructor?.name ?? "ShaderMobject";
@@ -176,16 +180,20 @@ export class SVGRenderer {
             "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
           );
         }
+      } else if (m.points && m.points.length && camera3d && (frame || label)) {
+        fixed.push({ mob: m, label: frame ? null : label });
       } else if (m.points && m.points.length) {
         const depth = camera3d ? (camera3d as any).projectionDepth(centroid(m.points)) : 0;
         flat.push({ mob: m, z, depth, seq: seq++ });
       }
-      for (const s of partsDrawn(m)) collect(s, z);
+      for (const s of partsDrawn(m)) collect(s, z, frame, label);
     };
-    for (const m of mobjects) collect(m, 0);
+    for (const m of mobjects) collect(m, 0, false, null);
     flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
 
-    for (const { mob } of flat) {
+    const centers = new Map<any, number[]>();
+    for (const { label } of fixed) if (label && !centers.has(label)) centers.set(label, label.getCenter());
+    for (const { mob, label } of [...flat.map(({ mob }) => ({ mob, label: undefined })), ...fixed]) {
       let el: string | null = null;
       if (mob._isParticles) {
         // Particles are Canvas-2D-tier: SVG has no per-particle output. Warn
@@ -201,10 +209,9 @@ export class SVGRenderer {
         }
       }
       try {
-        if (mob._isText) el = this.drawText(mob);
-        else if (mob._isImage) el = this.drawImage(mob);
-        else if (mob._isDotCloud) el = this.drawDotCloud(mob);
-        else el = this.drawVMobject(mob);
+        const draw = (): string | null => mob._isText ? this.drawText(mob) : mob._isImage ? this.drawImage(mob)
+          : mob._isDotCloud ? this.drawDotCloud(mob) : this.drawVMobject(mob);
+        el = label === undefined ? draw() : drawFlat(camera, label && centers.get(label)!, draw);
       } catch {
         // Never throw on a single mobject — skip it and continue.
         el = null;
