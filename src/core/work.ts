@@ -12,9 +12,8 @@
 //                     family that finds no updater is not counted.
 //   mobjectsVisited   mobjects the update walk reaches (every Mobject.update
 //                     and updateAfterPlacement call, family-deep), whether or
-//                     not they have an updater. A known cost, not a law: the
-//                     scene walks the whole family once per frame of a hold,
-//                     also when nothing has an updater.
+//                     not they have an updater. Where frames are repeated, once
+//                     for a hold in which nothing has one.
 //   pointsComputed    points written by a transform (Mobject.applyToPoints)
 //                     or by the base Mobject.interpolate.
 //   bytesHashed       characters and coordinates fed to the content fingerprint
