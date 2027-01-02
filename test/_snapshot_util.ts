@@ -57,7 +57,7 @@ export async function captureFrames(
   const canvas = mod.createCanvas(width, height);
   const ctx = canvas.getContext("2d");
   const camera = new Camera({ pixelWidth: width, pixelHeight: height, background });
-  const renderer = new CanvasRenderer(ctx, camera);
+  const renderer = new CanvasRenderer(ctx, camera, { createCanvas: (w: number, h: number) => mod.createCanvas(w, h) }); // as render() does: without it a mask cuts the whole frame
 
   const wanted = new Set(frames.map((f) => Math.max(0, Math.floor(f))));
   const captured = new Map<number, { data: Uint8ClampedArray; width: number; height: number }>();
