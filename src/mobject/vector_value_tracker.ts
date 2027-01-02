@@ -129,8 +129,8 @@ export class VectorDecimalNumber extends VGroup {
 
   /** Mirror DecimalNumber._format. */
   _format(value: number): string {
-    const neg = value < 0;
     let s = Math.abs(value).toFixed(this.numDecimalPlaces);
+    const neg = value < 0 && Number(s) !== 0; // no "-0.00", as in Manim
     if (this.groupWithCommas) {
       const parts = s.split(".");
       parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -149,6 +149,11 @@ export class VectorDecimalNumber extends VGroup {
   // VText glyph pipeline: charToGlyph → path → parsePathToSubpaths → VMobject).
   protected _layout(text: string): void {
     this.submobjects = [];
+    const own = this._ownGlyphs(text);
+    if (own) {
+      for (const mob of own) this.add(this._styled(mob));
+      return;
+    }
     const font = this._font;
     if (!font) {
       throw new Error(
@@ -156,7 +161,6 @@ export class VectorDecimalNumber extends VGroup {
         "in the browser `await setDefaultFont(url)` (or pass config.font).",
       );
     }
-    const cfg = this._cfg;
     const px = UNITS_PER_WORLD;
     const scaleToWorld = (this.fontSize / px) * this._emPerFontSize;
     const scaleFactor = px / font.unitsPerEm;
@@ -167,15 +171,24 @@ export class VectorDecimalNumber extends VGroup {
       if (glyph.subpaths.length) {
         subpathsToVMobject(mob, glyph.subpaths, { scale: scaleToWorld, translate: [0, 0, 0], flipY: true });
       }
-      mob.fillColor = Color.parse(this.fillColor);
-      mob.strokeColor = Color.parse(this.strokeColor);
-      const set = this._digitStyle;
-      mob.fillOpacity = set?.fillOpacity ?? cfg.fillOpacity ?? 1;
-      mob.strokeWidth = set?.strokeWidth ?? cfg.strokeWidth ?? 0;
-      mob.strokeOpacity = set?.strokeOpacity ?? cfg.strokeOpacity ?? (cfg.strokeWidth ? 1 : 0);
-      if (mob.points.length) this.add(mob);
+      if (mob.points.length) this.add(this._styled(mob));
       x += glyph.advance * scaleFactor;
     }
+  }
+
+  /** @internal The outlines of `text`, its baseline at y = 0, where they are not those of the font. */
+  protected _ownGlyphs(_text: string): VMobject[] | null {
+    return null;
+  }
+
+  private _styled(mob: VMobject): VMobject {
+    const cfg = this._cfg, set = this._digitStyle;
+    mob.fillColor = Color.parse(this.fillColor);
+    mob.strokeColor = Color.parse(this.strokeColor);
+    mob.fillOpacity = set?.fillOpacity ?? cfg.fillOpacity ?? 1;
+    mob.strokeWidth = set?.strokeWidth ?? cfg.strokeWidth ?? 0;
+    mob.strokeOpacity = set?.strokeOpacity ?? cfg.strokeOpacity ?? (cfg.strokeWidth ? 1 : 0);
+    return mob;
   }
 
   private _noteStyle({ fillOpacity, strokeWidth, strokeOpacity }: DigitStyle): this {

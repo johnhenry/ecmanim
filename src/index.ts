@@ -84,7 +84,7 @@ export { TexTemplate } from "./mobject/tex_template.ts";
 export type { TexTemplateConfig } from "./mobject/tex_template.ts";
 export { TexTemplateLibrary, TexFontTemplates } from "./mobject/tex_template_library.ts";
 export type { TexTemplates, TexFonts } from "./mobject/tex_template_library.ts";
-export type { MatchTexResult, TexSelector } from "./mobject/mathtex.ts";
+export type { MatchTexResult, TexPartSelector, TexSelector } from "./mobject/mathtex.ts";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.ts";
 export type { CubicBezierConfig, QuadBezierConfig, SplineConfig, SplinePoint, PathConfig, PolyLineConfig } from "./mobject/curves.ts";
 export { MathTexImage, mathTexImage } from "./mobject/mathtex_image.ts";

@@ -11,7 +11,7 @@ export interface TexTemplateConfig {
    * CE `tex_compiler`: `"latex"` (default), `"pdflatex"`, `"xelatex"`,
    * `"lualatex"` or `"luatex"`. For the LaTeX renderer; MathJax needs none.
    */
-  texCompiler?: string;
+  texCompiler?: string | string[];
   /** CE `description`. */
   description?: string;
   /** CE `output_format`: what the compiler writes. Default ".dvi"; xelatex needs ".xdv" or ".pdf". */
@@ -174,7 +174,7 @@ export function extractTexPackages(tex: string): string[] {
  * defined for that mobject only.
  */
 export class TexTemplate {
-  texCompiler: string;
+  texCompiler: string | string[];
   description: string;
   outputFormat: string;
   documentclass: string;

@@ -693,10 +693,61 @@ eq.setColorByTex(/\^2$/, YELLOW);   // the three squares
 eq.setColorByTex(["+", "="], GREY); // either operator
 ```
 
-A part is one of the strings the `MathTex` was built from, so a selector picks whole
-parts. Selecting a span inside one string is not supported.
+A part is one of the strings the `MathTex` was built from, so these methods pick whole
+parts. For a place inside one string there are ManimGL's methods, which need no isolated
+strings:
+
+```ts
+const eq = new MathTex("x^2 + y^2 = \\frac{x}{2}");
+eq.setPartsColor("x", BLUE);                // every x
+eq.setPartsColorByDict({ "y^2": YELLOW, "=": GREY });
+await this.play(new Indicate(eq.selectPart("\\frac{x}{2}")));
+eq.selectParts(/[xy]\^2/);                  // a VGroup with a part for each match
+eq.selectPart("x", -1);                     // the last one, or null
+eq.selectParts([0, 3]);                     // characters 0 to 2 of eq.getTex()
+```
+
+The glyphs are those of the formula, so a color or an animation shows in it, and nothing
+moves. A text that is found inside the name of a command (the `t` of `\theta`) is left out;
+a range that cuts through a command is an error. Each place has the formula typeset once
+more, so keep the result of `selectParts()` when you need it in every frame.
+
+`makeNumberChangeable()` (ManimGL's `make_number_changeable`) puts a `DecimalNumber` in the place of a
+number, which looks the same and can count:
+
+```js
+const speed = new MathTex("v = 12.5\\,\\text{m/s}");
+const number = speed.makeNumberChangeable(12.5); // null when it is not there
+await scene.play(new ChangeDecimalToValue(number, 80));
+```
+
+Its left edge stays, and what is to the right of it does not move, so a number that gets more digits
+can reach its neighbor. With `{ index: 1 }` it takes the second such number, and with
+`{ replaceAll: true }` every one, as a `VGroup`. Other options go to the `DecimalNumber`.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
+
+## Lines, fonts and lists in a Tex
+
+`Tex` takes LaTeX's text mode:
+
+```js
+new Tex(String.raw`{\Large \textbf{A title}} \\ and a line with \textit{italic} and $x^2$`);
+new Tex(String.raw`\begin{itemize}\item first \item second\end{itemize}`);
+```
+
+- **Lines:** `\\`, also with a gap as in `\\[1em]`, `\newline`, `\par` and an empty line. They are in the
+  middle, as in Manim; `\raggedright`, `\raggedleft` and the environments `flushleft`, `flushright` and
+  `center` change that. Lines do not break by themselves.
+- **Fonts:** `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, `\underline` and `\textcolor`,
+  and `\bfseries`, `\itshape` and the like for the rest of a group.
+- **Sizes:** `\tiny` to `\Huge`. `\footnotesize` is as large as `\small`.
+- **Lists:** `itemize`, `enumerate` and `description`, also in each other. The lines of a list begin at the left.
+- **Signs:** `\%`, `\&`, `\#`, `\_`, `\$`, `~`, `--`, `---`, quotes as ` ``a'' ` and accents as `\'e`. A `%` alone is
+  a percent sign, not a comment.
+
+`fontSize` is the height of the highest line, so a second line does not make the letters smaller.
+MathJax sets it in its own font. For a real LaTeX see `mathTex()` below.
 
 ## TexTemplate
 
@@ -745,7 +796,8 @@ and with PDF output they draw fraction bars black and thin whatever the `color`.
 compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
 with its `outputFormat`. Without `latex`, the default, `pdflatex` is taken. `luatex` is plain TeX,
 which knows neither `\documentclass` nor `\[`, so it needs a template with a `body` that does
-without the one and defines the other. CE's list of several compilers is not built.
+without the one and defines the other. With a list, `["lualatex", "lualatex"]`, they run one after the
+other in the same folder, for a document that needs more than one run.
 
 `MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
 same string as the `tex` field. `Text.getText()` returns the `text` field.

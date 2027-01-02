@@ -3,20 +3,10 @@
 // interpolate machinery tweens both the real and imaginary components.
 
 import { ValueTracker } from "./value_tracker.ts";
+import { toReIm } from "../core/math/complex.ts";
+import type { ComplexLike } from "../core/math/complex.ts";
 
-/** A complex number as an object; also accepted as a [re, im] tuple. */
-export interface Complex {
-  re: number;
-  im: number;
-}
-
-export type ComplexLike = Complex | number[] | number;
-
-function toReIm(value: ComplexLike): [number, number] {
-  if (typeof value === "number") return [value, 0];
-  if (Array.isArray(value)) return [value[0] ?? 0, value[1] ?? 0];
-  return [value.re ?? 0, value.im ?? 0];
-}
+export type { Complex, ComplexLike } from "../core/math/complex.ts";
 
 /**
  * ComplexValueTracker: like ValueTracker but the stored point holds a complex
