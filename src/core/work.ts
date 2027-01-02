@@ -12,9 +12,8 @@
 //                     family that finds no updater is not counted.
 //   mobjectsVisited   mobjects the update walk reaches (every Mobject.update
 //                     and updateAfterPlacement call, family-deep), whether or
-//                     not they have an updater. A known cost, not a law: the
-//                     scene walks the whole family once per frame of a hold,
-//                     also when nothing has an updater.
+//                     not they have an updater. Where frames are repeated, once
+//                     for a hold in which nothing has one.
 //   pointsComputed    points written by a transform (Mobject.applyToPoints)
 //                     or by the base Mobject.interpolate.
 //   bytesHashed       characters and coordinates fed to the content fingerprint
@@ -22,6 +21,8 @@
 //   drawCalls         mobjects dispatched to a draw method by the Canvas
 //                     renderer's 2D path (CanvasRenderer.renderMobjects). The
 //                     3D z-buffer path is not counted.
+//   outlinesRead      glyph outlines that a Text reads from the font. None for
+//                     a line that the memo in text_shaping.ts knows.
 //   mobjectsSearched  mobjects that a scene looks at to find out what it draws,
 //                     when something comes in or goes.
 //   framesRasterized  CanvasRenderer.renderScene calls: frames actually drawn,
@@ -33,6 +34,7 @@ export interface WorkCounters {
   pointsComputed: number;
   bytesHashed: number;
   drawCalls: number;
+  outlinesRead: number;
   mobjectsSearched: number;
   framesRasterized: number;
 }
@@ -40,7 +42,7 @@ export interface WorkCounters {
 /** The live counters, or null when nothing is counting. Read it as `if (work) work.x += n`. */
 export let work: WorkCounters | null = null;
 
-const zero = (): WorkCounters => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, mobjectsSearched: 0, framesRasterized: 0 });
+const zero = (): WorkCounters => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, mobjectsSearched: 0, outlinesRead: 0, framesRasterized: 0 });
 
 /** Start counting from zero and return the live counters (replacing any already running). */
 export function startWorkCount(): WorkCounters {
