@@ -78,8 +78,8 @@ import { wiggle, remap, ramp, compose } from "@johnhenry/ecmanim";
 const bob = wiggle(0.3, 2.5, /* seed */ 7);      // amplitude, frequency(Hz), seed
 mob.addUpdater(() => mob.moveTo([0, bob(scene.time), 0]));
 
-const toScale = remap(0, 100, 0.5, 1.5, easeFn?); // (inMin,inMax,outMin,outMax,ease?) -> (value)=>number, clamped
-const grow = ramp(0, 1, easeFn?);                 // (a,b,ease?) -> (t in [0,1], clamped)=>number
+const toScale = remap(0, 100, 0.5, 1.5, easeFn); // (inMin,inMax,outMin,outMax,ease?) -> (value)=>number, clamped
+const grow = ramp(0, 1, easeFn);                  // (a,b,ease?) -> (t in [0,1], clamped)=>number
 const pipeline = compose(f, g, h);                // left-to-right: compose(f,g)(x) === g(f(x))
 ```
 

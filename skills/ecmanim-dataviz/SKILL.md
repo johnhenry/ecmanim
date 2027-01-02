@@ -146,10 +146,10 @@ mutate existing children in place (safe from inside an updater or across a
 
 ```ts
 const pie = new PieChart(values, { roseType: "area" });          // 'radius': linear radius; 'area': radius ∝ sqrt(value)
-const radar = new RadarChart([{ name: "A", values: [...] }], { indicators: [{ name, max, min? }, ...] });
+const radar = new RadarChart([{ name: "A", values: [3, 8, 5] }], { indicators: [{ name: "x", max: 10 }, { name: "y", max: 10 }, { name: "z", max: 10, min: 2 }] });
 const gauge = new GaugeChart(72, { min: 0, max: 100 });
 gauge.setValue(v);                                                 // needle re-angles in place, cheap per-frame from a ValueTracker
-const funnel = new FunnelChart([{ name: "Visits", value: 10000 }, ...]);
+const funnel = new FunnelChart([{ name: "Visits", value: 10000 }, { name: "Orders", value: 1200 }]);
 const cs = new Candlestick(ohlcPoints);                            // the ONE chart mobject that's an Axes subclass
 cs.addMovingAverageLine(movingAverage(closes, 5));
 const legend = new Legend([{ label: "A", color: "#4ade80" }]);
