@@ -84,7 +84,7 @@ test("zoomInTransition grows incoming from the area to its authored layout", asy
 test("zoomInTransition: with overlap 0, the new content grows when the old has gone", async () => {
   const scene = makeScene(), old = new Circle({ radius: 1 }), next = new Square({ sideLength: 4 }), seen: number[][] = [];
   scene.add(old);
-  next.addUpdater(() => { seen.push([next.getWidth(), old.opacity]); });
+  next.addUpdater(() => { seen.push([next.getWidth(), old.strokeOpacity]); });
   await zoomInTransition(scene, { center: [3, 2, 0], width: 1, height: 1 }, next, { runTime: 1, overlap: 0 });
   next.clearUpdaters();
   const half = seen.filter(([w]) => w < 1.001);
