@@ -264,6 +264,17 @@ function parseTransform(str: string): Affine {
 // --- lite-DOM walk ----------------------------------------------------------
 // Collect id -> path `d` from all <defs><path>, then instantiate every <use>
 // and <rect> under the accumulated transform. Emits {type, ...} draw records.
+/**
+ * Typeset a formula in part or once more, for its glyphs only: what TeX defines then does not stay. A `\newcommand` was
+ * read with the whole formula before, and here it can come without its colors or with the marks of a part in it.
+ */
+function onlyLooking<T>(look: () => T): T {
+  const maps = definitionMaps(), before = _definitionsVersion, saved = maps?.map((m) => [...m.entries()]);
+  try { return look(); } finally {
+    if (maps && saved && _definitionsVersion !== before) maps.forEach((m, i) => { m.clear(); for (const [name, value] of saved[i]) m.set(name, value); });
+  }
+}
+
 /** The class around the glyphs of a part that is looked for by its place in the source. */
 const PART_MARK = "ecmanim-part";
 
@@ -774,8 +785,8 @@ function countGlyphs(part: () => string, config: MathTexConfig): number {
     const texString = part();
     if (texString.trim().length === 0) return 0;
     const records = texToRecords(String(wrapEnvironment(texString, config.texEnvironment)), texString, config.texTemplate);
-    // A part such as "{a" is no TeX on its own. It counts as one.
-    return records.some((r) => r.type === "error") ? 1 : recordsToGlyphs(records, config).length;
+    // A part such as "{a" is no TeX on its own. It counts as one, and the minus says so.
+    return records.some((r) => r.type === "error") ? -1 : recordsToGlyphs(records, config).length;
   } catch {
     return 0;
   }
@@ -889,13 +900,16 @@ export class MathTex extends VGroup {
     //    the full glyph list by those counts. If the counts don't line up with
     //    the full render (spacing/kerning glyphs, \text runs, etc.), fall back
     //    to a single part holding all glyphs so nothing is dropped.
-    const counts = partTex.map((p) => countGlyphs(() => this.preprocessTex(p), renderConfig));
+    const counted = onlyLooking(() => partTex.map((p) => countGlyphs(() => this.preprocessTex(p), renderConfig))), counts = counted.map((c) => Math.abs(c));
     const total = counts.reduce((a, b) => a + b, 0);
-    const marked = total === allGlyphs.length ? null : this.markedParts(isolateKeys, renderConfig, allGlyphs.length);
+    let marked = total === allGlyphs.length && !counted.some((c) => c < 0) ? null : onlyLooking(() => this.markedParts(isolateKeys, renderConfig, allGlyphs.length));
+    // Parts such as "\\hl{" are only guessed to be one glyph. Often that is right, and then they stay.
+    const keyOf = (list: Array<{ tex: string; count: number }>): string => JSON.stringify(list.flatMap(({ tex, count }) => Array(count).fill(isolateKeys.includes(tex) ? tex : "")));
+    if (marked && total === allGlyphs.length && keyOf(marked) === keyOf(partTex.map((tex, i) => ({ tex, count: counts[i] })))) marked = null;
 
     this.parts = [];
     this._partTex = [];
-    if (total === allGlyphs.length && partTex.length > 0) {
+    if (!marked && total === allGlyphs.length && partTex.length > 0) {
       let idx = 0;
       for (let i = 0; i < partTex.length; i++) {
         const part = new VGroup();
@@ -938,7 +952,7 @@ export class MathTex extends VGroup {
     // 5. Scale + position (was previously done inside texToVGroup).
     const fontSize = config.fontSize ?? 0.7, natural = this.getHeight();
     naturalHeights.set(this, natural);
-    if (natural > 1e-9) this.setHeight(fontSize * this.linesHigh(natural, renderConfig));
+    if (natural > 1e-9) this.setHeight(fontSize * onlyLooking(() => this.linesHigh(natural, renderConfig)));
     this._fontSizeValue = fontSize;
     if (config.point) this.moveTo(config.point);
     else this.center();
@@ -954,9 +968,25 @@ export class MathTex extends VGroup {
     return 1;
   }
 
-  /** The parts when they can't be set one by one, as in `\textbf{one two}`. Only for a `Tex`. */
-  protected markedParts(_keys: string[], _config: MathTexConfig, _glyphs: number): Array<{ tex: string; count: number }> | null {
-    return null;
+  /**
+   * The parts when they can't be set one by one, as in `\textbf{one two}` or `\hl{x} + y`: gives each place of a key a
+   * color of its own, and reads from the glyphs where it is.
+   */
+  private markedParts(keys: string[], config: MathTexConfig, glyphs: number): Array<{ tex: string; count: number }> | null {
+    const found: string[] = [], mark = (n: number): string => `#${(0x123000 + n).toString(16)}`;
+    const any = [...keys].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (!any.length) return null;
+    const tex = this.tex.replace(new RegExp(`(${any.join("|")})|\\\\(?:(?:text)?color\\s*(?:\\[[^\\]]*\\])?\\s*\\{[^{}]*\\}|definecolor(?:\\s*\\{[^{}]*\\}){3}|[a-zA-Z]+|[^])`, "g"), (all, key) => (key ? `\\textcolor{${mark(found.push(key))}}{${key}}` : all));
+    let all: VMobject[];
+    try { all = recordsToGlyphs(texToRecords(String(wrapEnvironment(this.preprocessTex(tex), config.texEnvironment)), tex, config.texTemplate), config); } catch { return null; }
+    if (!found.length || all.length !== glyphs) return null;
+    const names = new Map(found.map((key, i) => [mark(i + 1), key])), parts: Array<{ tex: string; count: number; at: string }> = [];
+    for (const g of all) {
+      const hex = g.fillColor.toHex().toLowerCase(), at = names.has(hex) ? hex : "", last = parts.at(-1);
+      if (last?.at === at) last.count++;
+      else parts.push({ tex: names.get(at) ?? "", count: 1, at });
+    }
+    return parts;
   }
 
   // Overridden by Tex (text mode) to wrap prose in \text{...}.
@@ -1140,7 +1170,7 @@ export class MathTex extends VGroup {
       try {
         const wrapped = wrapEnvironment(this.preprocessTex(tex.slice(0, start) + piece + tex.slice(end)), this.texEnvironment);
         const marks: boolean[] = [];
-        recordsToGlyphs(texToRecords(String(wrapped), tex, this.texTemplate), {}, marks);
+        onlyLooking(() => recordsToGlyphs(texToRecords(String(wrapped), tex, this.texTemplate), {}, marks));
         if (marks.length === all.length) return [...new Set(all.filter((_, i) => marks[i]))];
       } catch { /* not a piece of its own, in this way */ }
     }
@@ -1242,24 +1272,6 @@ export class Tex extends MathTex {
   private macros(): (name: string) => boolean {
     const template = this.texTemplate?.getMathJaxDefinitions() ?? "", earlier = definitionMaps()?.[0];
     return (name) => !!earlier?.has(name) || new RegExp(`^\\\\[a-zA-Z]+\\*?\\s*\\{?\\s*\\\\${name}(?![a-zA-Z])`, "m").test(template);
-  }
-
-  /** Gives each place of a key a color of its own, and reads from the glyphs where it is. */
-  protected markedParts(keys: string[], config: MathTexConfig, glyphs: number): Array<{ tex: string; count: number }> | null {
-    const found: string[] = [], mark = (n: number): string => `#${(0x123000 + n).toString(16)}`;
-    const any = [...keys].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    if (!any.length) return null;
-    const tex = this.tex.replace(new RegExp(`(${any.join("|")})|\\\\(?:(?:text)?color\\s*(?:\\[[^\\]]*\\])?\\s*\\{[^{}]*\\}|definecolor(?:\\s*\\{[^{}]*\\}){3}|[a-zA-Z]+|[^])`, "g"), (all, key) => (key ? `\\textcolor{${mark(found.push(key))}}{${key}}` : all));
-    let all: VMobject[];
-    try { all = recordsToGlyphs(texToRecords(String(wrapEnvironment(this.preprocessTex(tex), config.texEnvironment)), tex, config.texTemplate), config); } catch { return null; }
-    if (!found.length || all.length !== glyphs) return null;
-    const names = new Map(found.map((key, i) => [mark(i + 1), key])), parts: Array<{ tex: string; count: number; at: string }> = [];
-    for (const g of all) {
-      const hex = g.fillColor.toHex().toLowerCase(), at = names.has(hex) ? hex : "", last = parts.at(-1);
-      if (last?.at === at) last.count++;
-      else parts.push({ tex: names.get(at) ?? "", count: 1, at });
-    }
-    return parts;
   }
 
   // `fontSize` is the height of the highest line, so that a second line does not make the letters smaller.

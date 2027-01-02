@@ -63,6 +63,7 @@ compatibility rules" section of `AGENTS.md`.
 - Studio: an edit of a mobject's own `update()` leads to the step where it is, not to the one after it.
 - A render of some animations (`-n`) leaves out the `moveCamera()` of a `ThreeDScene` outside the range. It was in every excerpt, in full. A `moveCamera()` belongs to the `play()` or `wait()` before it.
 - `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
+- `MathTex`: a key inside braces, as `x` in `\hl{x} + y` or `a` in `\frac{a}{b}`, is a part of its own. Its color went to another sign, or to the whole formula, and `getPartByTex()` gave the whole formula (#136). Glyphs that belong to no key are found with `selectParts()`.
 - `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
 - `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
 - `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`, also inside a macro such as `\newcommand{\hl}[1]{\textcolor{red}{#1}}` and in the preamble of a `TexTemplate`. They did nothing (#153). A `\definecolor` counts for its own text. In a `Tex`, a macro of yours gets its argument as text, and only the argument: `a \hl{b} c`. For the same reason a command that MathJax does not know is red now.

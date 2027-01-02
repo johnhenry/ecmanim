@@ -233,3 +233,28 @@ test("a key that is also the name of a color does not match the name in \\textco
   const t = new Tex("\\textcolor{red}{one} red", { texToColorMap: { red: "#00ff00" } }) as any;
   assert.deepEqual(t.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase()), [..."rrrggg"].map((c) => (c === "r" ? "#ff0000" : "#00ff00")));
 });
+
+test("a macro that a text defines keeps its color in later texts", () => {
+  const colors = (m: any): string => m.glyphs().map((g: any) => g.fillColor.toHex()).join(" ");
+  const W = "#ffffff", R = "#ff0000";
+  for (const [first, config] of [
+    ["\\newcommand{\\hba}[1]{\\textcolor{red}{#1}}a \\hba{b}", {}],
+    ["\\newcommand{\\hbb}[1]{\\textcolor{red}{#1}}a \\hbb{b}\\\\c", {}],
+    ["\\newcommand{\\hbc}[1]{\\textcolor{red}{#1}}a \\hbc{b}", { texToColorMap: { b: "#00ff00" } }],
+  ] as const) {
+    const name = /\\hb./.exec(first)![0];
+    new Tex(first, config as any);
+    assert.equal(colors(new Tex(`a ${name}{b} c`)), `${W} ${R} ${W}`, first);
+    assert.equal(colors(new MathTex(`${name}{x}+z`)), `${R} ${W} ${W}`, first);
+  }
+});
+
+test("the color of a key in the argument of a macro is only for the key", () => {
+  const colors = (m: any): string => m.glyphs().map((g: any) => g.fillColor.toHex()).join(" ");
+  const W = "#ffffff", R = "#ff0000", G = "#00ff00";
+  new MathTex("\\newcommand{\\hbd}[1]{\\textcolor{red}{#1}}\\hbd{b}");
+  assert.equal(colors(new MathTex("\\hbd{x} + y", { texToColorMap: { x: G } })), `${G} ${W} ${W}`);
+  assert.equal(colors(new MathTex("\\hbd{x + w} + y", { texToColorMap: { x: G } })), `${G} ${R} ${R} ${W} ${W}`);
+  assert.equal(colors(new MathTex("\\frac{a}{b} + y", { texToColorMap: { a: G, b: R } })).split(" ").sort().join(" "), [G, R, W, W, W].sort().join(" "));
+  assert.equal(new MathTex("x^{a}+", { isolate: ["a"] }).getPartsByTex("+").length, 1, "where the parts were right they stay");
+});
