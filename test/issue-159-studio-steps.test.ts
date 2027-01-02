@@ -168,9 +168,18 @@ test("stopAfterStep: the live mobjects are those of the picture", { skip }, asyn
 test("code that fails while the last version is being drawn: that one is drawn to its end", { skip }, async () => {
   const p = player();
   await p.record(scene("#00ff00"));
-  const drawing = p.record(scene("#0000ff", true));
-  while (!p.stepList()[1] || p.stepList()[1].state !== "drawn" || p.frames.length < 6 || p.frames.length > 11) await new Promise((done) => setImmediate(done));
-  await assert.rejects(p.record(async () => { throw new Error("no"); }), /no/);
+  // Its first run, without drawing, is over, and the second one waits before the last step.
+  let runs = 0, go = (): void => {}, waits = (): void => {};
+  const gate = new Promise<void>((done) => { go = done; }), waiting = new Promise<void>((done) => { waits = done; });
+  const drawing = p.record(async (s: Scene) => {
+    await scene("#0000ff")(s);
+    if (++runs === 2) { waits(); await gate; }
+    await s.wait(0.2);
+  });
+  await waiting;
+  const failing = assert.rejects(p.record(async () => { throw new Error("no"); }), /no/);
+  await failing;
+  go();
   assert.ok(p.resumed);
   await Promise.all([p.resumed, drawing]);
   const fresh = new Player({ pixelWidth: 64, pixelHeight: 36, fps: 10 });

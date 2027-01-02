@@ -802,11 +802,10 @@ async function renderPrepared(
   // outside the range as skipped so their frames are not emitted, but time still
   // advances so downstream mobject state is correct.
   if (fromNum != null || uptoNum != null) {
-    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => {
-      const below = fromNum != null && rec.index < fromNum;
-      const above = uptoNum != null && rec.index > uptoNum;
-      return (below || above) ? { skip: true } : undefined;
-    };
+    const outside = (index: number): boolean => (fromNum != null && index < fromNum) || (uptoNum != null && index > uptoNum);
+    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => (outside(rec.index) ? { skip: true } : undefined);
+    // A moveCamera() has no number of its own. It goes with the one before it, or with the first.
+    scene._onMove = () => ({ skip: outside(Math.max(scene.playCount - 1, 0)), end() {} });
   }
 
   if (dryRun) {
