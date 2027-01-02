@@ -53,7 +53,9 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
 - `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
-- `MathTex` and `Tex`: `\color` and `\textcolor` color their part. They did nothing (#153).
+- `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`. They did nothing (#153). For the same reason a command that MathJax does not know is red now.
+- `MathTex` and `Tex`: TeX that MathJax cannot read gives a warning with its message. Before, a white bar was drawn without a word. `\grave` is as high as `\acute` (#153).
+- `Tex`: `&`, `_`, `^`, `%` and `#` in a text are drawn as they are. They gave a white bar, or cut off the text (#153).
 - `Tex`: letters with an accent, as in `café` or `caf\'e`, are drawn. They were missing. A sign that MathJax's font does not have is named in a warning (#153).
 - `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.

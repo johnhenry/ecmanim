@@ -731,10 +731,13 @@ new Tex(String.raw`\begin{itemize}\item first \item second\end{itemize}`);
   `center` change that. Lines do not break by themselves.
 - **Fonts:** `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, `\underline` and `\textcolor`,
   and `\bfseries`, `\itshape` and the like for the rest of a group.
+- **Colors**, also in `MathTex`: `\color{red}`, `\textcolor{red!50!blue}{…}`, `\textcolor[HTML]{FF8800}{…}` and `\definecolor`, in the
+  text or in the preamble of a `TexTemplate`. An unknown color gives a warning.
+- **Formulas:** `$…$` in the line; `$$…$$`, `\[…\]`, `align`, `gather` and `equation` on a line of their own. Tables (`tabular`) do not work.
 - **Sizes:** `\tiny` to `\Huge`. `\footnotesize` is as large as `\small`.
 - **Lists:** `itemize`, `enumerate` and `description`, also in each other. The lines of a list begin at the left.
 - **Signs:** `\%`, `\&`, `\#`, `\_`, `\$`, `~`, `--`, `---`, quotes as ` ``a'' ` and accents as `\'e`. A `%` alone is
-  a percent sign, not a comment.
+  a percent sign, not a comment, and `&`, `_`, `^` and `#` alone are drawn as they are.
 
 `fontSize` is the height of the highest line, so a second line does not make the letters smaller.
 MathJax sets it in its own font. For a real LaTeX see `mathTex()` below.

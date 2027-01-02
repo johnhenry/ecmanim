@@ -17,6 +17,7 @@ import { sceneOf } from "../animation/composition.ts";
 import { Color, WHITE } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
 import { texTextMode } from "./tex_text_mode.ts";
+import { colorOfFill, withTexColors } from "./tex_colors.ts";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.ts";
 import type { ColorLike } from "../core/types.ts";
 import type { TexTemplate } from "./tex_template.ts";
@@ -287,6 +288,8 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
   function walk(node: any, transform: Affine, fill: string | null, clip: number[] | null) {
     const kind = adaptor.kind(node);
     if (kind.startsWith("#")) return; // text/comment nodes: no attrs, no children
+    const error = adaptor.getAttribute(node, "data-mjx-error");
+    if (error) { records.push({ type: "error", error }); return; } // MathJax shows the TeX in a box
     const own = node === svgNode ? null : adaptor.getAttribute(node, "fill");
     if (own && own !== "currentColor" && own !== "none") fill = own; // \color and \textcolor
     if (kind === "text") {
@@ -447,7 +450,7 @@ function recordsToGlyphs(records: any[], config: MathTexConfig): VMobject[] {
     }
     if (mob.points.length) {
       let own = fillColor;
-      if (rec.fill) try { own = Color.parse(rec.fill); } catch { /* a color that only the browser knows */ }
+      if (rec.fill) own = colorOfFill(rec.fill) ?? fillColor;
       styleGlyph(mob, own, strokeColor, fillOpacity, strokeWidth, strokeOpacity);
       glyphs.push(mob);
     }
@@ -502,6 +505,9 @@ function definitionMaps(): Array<Map<string, any>> | null {
   try {
     const jax = _mj ? _mj.doc.inputJax?.[0] : _cdnMathJax?.startup?.document?.inputJax?.[0];
     const handlers = jax?.parseOptions?.handlers;
+    // \grave has the sign "`", which MathJax takes for a prime and sets too high. The accent itself is right.
+    const grave = handlers?.retrieve?.("macros")?.map?.get?.("grave");
+    if (Array.isArray(grave?._args)) grave._args = ["02CB"];
     const maps: any[] = DEFINITION_MAPS.map((name) => handlers.retrieve(name)?.map);
     if (maps.every((m) => m && typeof m.set === "function" && typeof m.clear === "function" && typeof m.entries === "function")) {
       for (const m of maps) {
@@ -609,7 +615,8 @@ function texToRecords(wrapped: string, texString: string, template?: TexTemplate
     _memoVersion = _definitionsVersion;
   }
   const stateful = STATEFUL_TEX.test(wrapped);
-  const definitions = template ? template.getMathJaxDefinitions() : "";
+  const colored = withTexColors(wrapped, template ? template.getMathJaxDefinitions() : ""), definitions = colored.definitions.trim();
+  wrapped = colored.tex;
 
   if (!definitions) {
     if (!_memoEnabled || stateful) {
@@ -674,7 +681,9 @@ function texToRecords(wrapped: string, texString: string, template?: TexTemplate
 
 function texToGlyphList(texString: string, config: MathTexConfig): VMobject[] {
   const wrapped = wrapEnvironment(texString, config.texEnvironment);
-  return recordsToGlyphs(texToRecords(String(wrapped), texString, config.texTemplate), config);
+  const records = texToRecords(String(wrapped), texString, config.texTemplate), failed = records.find((r) => r.type === "error");
+  if (failed) warnOnce(`MathTex: MathJax cannot set ${JSON.stringify(texString)}, so nothing of it is drawn: ${failed.error}.`);
+  return recordsToGlyphs(records, config);
 }
 
 // --- legacy public helper: build a scaled/centered VGroup from a tex string --
@@ -744,10 +753,13 @@ function splitArgs(args: any[]): { texStrings: string[]; config: MathTexConfig }
 // mirrors manim's break_up_by_substrings, but at the glyph level: instead of
 // SVG-path matching we render each part independently and trust MathJax to be
 // deterministic about glyph counts.
-function countGlyphs(texString: string, config: MathTexConfig): number {
-  if (texString.trim().length === 0) return 0;
+function countGlyphs(part: () => string, config: MathTexConfig): number {
   try {
-    return texToGlyphList(texString, config).length;
+    const texString = part();
+    if (texString.trim().length === 0) return 0;
+    const records = texToRecords(String(wrapEnvironment(texString, config.texEnvironment)), texString, config.texTemplate);
+    // A part such as "{a" is no TeX on its own. It counts as one.
+    return records.some((r) => r.type === "error") ? 1 : recordsToGlyphs(records, config).length;
   } catch {
     return 0;
   }
@@ -856,8 +868,9 @@ export class MathTex extends VGroup {
     //    the full glyph list by those counts. If the counts don't line up with
     //    the full render (spacing/kerning glyphs, \text runs, etc.), fall back
     //    to a single part holding all glyphs so nothing is dropped.
-    const counts = partTex.map((p) => countGlyphs(this.preprocessTex(p), renderConfig));
+    const counts = partTex.map((p) => countGlyphs(() => this.preprocessTex(p), renderConfig));
     const total = counts.reduce((a, b) => a + b, 0);
+    const marked = total === allGlyphs.length ? null : this.markedParts(isolateKeys, renderConfig, allGlyphs.length);
 
     this.parts = [];
     this._partTex = [];
@@ -869,6 +882,12 @@ export class MathTex extends VGroup {
         idx += counts[i];
         this.parts.push(part);
         this._partTex.push(partTex[i]);
+      }
+    } else if (marked) {
+      let idx = 0;
+      for (const { tex, count } of marked) {
+        this.parts.push(new VGroup(...allGlyphs.slice(idx, idx += count)));
+        this._partTex.push(tex);
       }
     } else {
       // Counts didn't reconcile: keep one part per tex-string arg if we can,
@@ -912,6 +931,11 @@ export class MathTex extends VGroup {
   /** How many times as high it is as its highest line. Only a `Tex` has lines. */
   protected linesHigh(_natural: number, _config: MathTexConfig): number {
     return 1;
+  }
+
+  /** The parts when they can't be set one by one, as in `\textbf{one two}`. Only for a `Tex`. */
+  protected markedParts(_keys: string[], _config: MathTexConfig, _glyphs: number): Array<{ tex: string; count: number }> | null {
+    return null;
   }
 
   // Overridden by Tex (text mode) to wrap prose in \text{...}.
@@ -1062,6 +1086,24 @@ export class Tex extends MathTex {
   // delimiters ($...$) or already \text{...} are left as-is.
   protected preprocessTex(tex: string): string {
     return toTextMode(tex);
+  }
+
+  /** Gives each place of a key a color of its own, and reads from the glyphs where it is. */
+  protected markedParts(keys: string[], config: MathTexConfig, glyphs: number): Array<{ tex: string; count: number }> | null {
+    const found: string[] = [], mark = (n: number): string => `#${(0x123000 + n).toString(16)}`;
+    const any = [...keys].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (!any.length) return null;
+    const tex = this.tex.replace(new RegExp(`(${any.join("|")})|\\\\(?:[a-zA-Z]+|[^])`, "g"), (all, key) => (key ? `\\textcolor{${mark(found.push(key))}}{${key}}` : all));
+    let all: VMobject[];
+    try { all = recordsToGlyphs(texToRecords(String(wrapEnvironment(this.preprocessTex(tex), config.texEnvironment)), tex, config.texTemplate), config); } catch { return null; }
+    if (!found.length || all.length !== glyphs) return null;
+    const names = new Map(found.map((key, i) => [mark(i + 1), key])), parts: Array<{ tex: string; count: number; at: string }> = [];
+    for (const g of all) {
+      const hex = g.fillColor.toHex().toLowerCase(), at = names.has(hex) ? hex : "", last = parts.at(-1);
+      if (last?.at === at) last.count++;
+      else parts.push({ tex: names.get(at) ?? "", count: 1, at });
+    }
+    return parts;
   }
 
   // `fontSize` is the height of the highest line, so that a second line does not make the letters smaller.
