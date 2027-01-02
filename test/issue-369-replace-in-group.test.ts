@@ -117,7 +117,7 @@ test("a target that is on screen already leaves its old place, and has it again 
   }
 });
 
-test("a target that holds the source, and one in another group when the source is not in a group, stay where they are (#497)", () => {
+test("a target that holds the source stays where it is (#497), and one in another group leaves it (#540)", () => {
   const scene = new Scene({ fps: 10 }), a = new Square(), b = new VGroup(a, new Square()), top = new VGroup(b);
   scene.add(top);
   exchange(scene, a, b);
@@ -125,5 +125,5 @@ test("a target that holds the source, and one in another group when the source i
   const c = new Square(), d = new Circle(), g = new VGroup(d), other = new Scene({ fps: 10 });
   other.add(c, g);
   exchange(other, c, d);
-  assert.ok(g.submobjects.length === 1 && other.mobjects.length === 2);
+  assert.ok(g.submobjects.length === 1 && other.mobjects.length === 1 && other.mobjects[0] === d);
 });
