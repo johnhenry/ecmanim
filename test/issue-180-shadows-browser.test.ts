@@ -106,11 +106,12 @@ test("shadows and EnvironmentLight in the WebGL renderer", { timeout: 180_000 },
         const { r, draw } = start(), light = ${sun("castShadow: true")}, mobs = [light, flat(14, [0, 0, 0]), flat(1, [0, 0, 1])], maps = new Set(), programs = [];
         for (let i = 0; i < 4; i++) { draw(mobs); maps.add([...r._shadows.maps.values()][0].shadow.map); programs.push(r.renderer.info.programs.length); }
         draw(mobs.slice(1));
-        const left = r._shadows.maps.size, textures = r.renderer.info.memory.textures;
-        r.dispose();
-        return { maps: maps.size, programs: new Set(programs).size, left, textures };
+        const left = r._shadows.maps.size, count = () => r.renderer.info.memory.textures, textures = count();
+        draw(mobs); const more = count() - textures; draw(mobs.slice(1)); // three keeps an empty one
+        setTimeout(() => r.dispose());
+        return { maps: maps.size, programs: new Set(programs).size, left, more: more > 0, grown: count() - textures };
       })()`);
-      assert.deepEqual(r, { maps: 1, programs: 1, left: 0, textures: 0 });
+      assert.deepEqual(r, { maps: 1, programs: 1, left: 0, more: true, grown: 0 });
     });
 
     await t.test("EnvironmentLight: metal mirrors the picture, turned as it says", async () => {
