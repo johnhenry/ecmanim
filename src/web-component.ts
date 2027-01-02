@@ -58,6 +58,8 @@ function buildElementClass(): any {
     _playBtn: any = null;
     _scrubber: any = null;
     _ready = false;
+    // The props of the last recording, for a rerender() without any.
+    _props: any = undefined;
     // schema.org JSON-LD metadata the user opted into (undefined = off).
     _metadata: VideoMetaInput | null = null;
     // Reference to the injected <script type="application/ld+json"> child, so we
@@ -87,8 +89,9 @@ function buildElementClass(): any {
       if (oldValue === newValue) return;
       if (!this._canvas) return; // not connected yet; connectedCallback handles it
       // Re-setup with new options, preserving the scene.
+      const { reuse = false, stopAfterStep = null } = this._player ?? {};
       this._teardown();
-      this._setup();
+      this._setup({ reuse, stopAfterStep });
     }
 
     // --- Public imperative API ---------------------------------------------
@@ -256,7 +259,7 @@ function buildElementClass(): any {
       return opts;
     }
 
-    _setup(): void {
+    _setup(keep: Partial<Player> = {}): void {
       const doc = G.document;
       if (!doc) return;
 
@@ -268,7 +271,7 @@ function buildElementClass(): any {
 
       const opts = this._readOptions();
       opts.canvas = this._canvas;
-      this._player = new Player(opts);
+      this._player = Object.assign(new Player(opts), keep);
       // Apply presenter attributes.
       if (this.hasAttribute?.("presenter")) this._player.presenterMode = true;
       const pr = this.getAttribute?.("playback-rate"); if (pr) this._player.setPlaybackRate(Number(pr));
@@ -289,7 +292,7 @@ function buildElementClass(): any {
       }
 
       if (this._scene != null) {
-        this._record();
+        this._record(this._props);
       }
 
       // If the user set metadata before we had a DOM, inject it now that we do.
@@ -323,18 +326,26 @@ function buildElementClass(): any {
      * Re-run the current scene with new props (Studio props-panel edits),
      * WITHOUT re-`import()`ing the module -- unlike a file-save reload,
      * this does not touch `this._scene` or reset the panel to defaults.
+     * Without `props` it takes those of the last time.
      */
-    rerender(props: any): void {
+    rerender(props: any = this._props): void {
       this._record(props);
     }
 
     _record(props?: any): void {
       if (!this._player || this._scene == null) return;
       this._ready = false;
+      this._props = props;
       const scene = this._scene;
-      const rec = this._player
-        .record(scene, { props })
+      this._follow(this._player.record(scene, { props }));
+    }
+
+    /** Say what becomes of a recording, unless another one takes its place. */
+    _follow(recording: Promise<void>): void {
+      const player = this._player;
+      const rec = recording
         .then(() => {
+          if (rec !== this._recording) return; // another recording has taken its place
           this._ready = true;
           this._syncScrubber();
           const p = this._player;
@@ -354,7 +365,9 @@ function buildElementClass(): any {
           }
         })
         .catch((err: any) => {
+          if (rec !== this._recording) return;
           this._dispatch("error", { error: err });
+          if (player?.resumed) this._follow(player.resumed);
         });
       this._recording = rec;
     }
