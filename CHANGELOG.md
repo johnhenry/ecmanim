@@ -34,12 +34,13 @@ compatibility rules" section of `AGENTS.md`.
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
 - `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
+- Documentation for every exported name (#222). New pages: [Layouts and shapes for data](docs/data-layouts.md), [Templates, transitions and tweens](docs/transitions-and-tweens.md) and [Building blocks for tools](docs/building-blocks.md).
+- `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
 - `MathTex.selectParts()`, `selectPart()`, `setPartsColor()` and `setPartsColorByDict()`: a part of a formula by its place in the source, without isolating it first (#136).
 - `MathTex.makeNumberChangeable()`: a number of a formula becomes a `DecimalNumber`, which looks the same and can count (#136).
 - `DecimalNumber` and `Integer` take complex values, `includeBackgroundRectangle`, and `mobClass` for the class that sets the characters (#136).
-- `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
 - `TexTemplate.texCompiler` takes a list of compilers, which run one after the other (#153).
-- `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
 - `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
@@ -58,11 +59,18 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
 - `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
+- `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
+- `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
+- `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
+- `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`. They did nothing (#153). For the same reason a command that MathJax does not know is red now.
+- `MathTex` and `Tex`: TeX that MathJax cannot read gives a warning with its message. Before, a white bar was drawn without a word. `\grave` is as high as `\acute` (#153).
+- `Tex`: `&`, `_`, `^`, `%` and `#` in a text are drawn as they are. They gave a white bar, or cut off the text (#153).
 - The label of a brace is next to its tip, as in Manim. It lay on top of a brace to the left or right of something, because only the height of the label was counted, and too close to a slanted one (#136).
 - A negative number that is rounded to zero is shown as `0.00`, as in Manim. It was `-0.00` (#136).
-- `MathTex` and `Tex`: `\color` and `\textcolor` color their part. They did nothing (#153).
 - `Tex`: letters with an accent, as in `café` or `caf\'e`, are drawn. They were missing. A sign that MathJax's font does not have is named in a warning (#153).
 - `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
+- `MANIM_JS_VERSION`, and with it the provenance in `toVideoObject()` and `toIIIFManifest()`, named version 1.6.0. Now it is that of the package.
+- A transition or another animation of everything in the scene after `tweenSignal()`, `tween()` or `springTween()` failed with "interpolate is not a function".
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.

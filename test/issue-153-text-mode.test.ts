@@ -1,7 +1,7 @@
 // Tex in LaTeX's text mode: lines, fonts, sizes, lists (#153).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MathTex, Tex, initMathTex } from "../src/index.ts";
+import { MathTex, Tex, TexTemplate, initMathTex } from "../src/index.ts";
 import { texTextMode } from "../src/mobject/tex_text_mode.ts";
 
 await initMathTex();
@@ -21,7 +21,7 @@ const near = (a: number, b: number, by = 0.02): void => assert.ok(Math.abs(a - b
 const height = (g: any): number => g.getHeight();
 
 test("a text without LaTeX's commands is set as before", () => {
-  for (const t of ["hello", "one $\\frac{1}{2}$ two", "This is some \\LaTeX", "T[$^\\circ C$]", "50% - a_b", "\\text{a} b"]) assert.equal(texTextMode(t), null, t);
+  for (const t of ["hello", "one $\\frac{1}{2}$ two", "This is some \\LaTeX", "T[$^\\circ C$]", "\\text{a} b", "\\text{v}_0", "a $x_1$ b"]) assert.equal(texTextMode(t), null, t);
 });
 
 test("\\\\ and an empty line begin a line, in the middle; the letters keep their size", () => {
@@ -86,7 +86,7 @@ test("itemize and enumerate: a sign for each item, lists in lists further in, li
 });
 
 test("signs: escapes, dashes, quotes and accents", () => {
-  for (const [tex, out] of [["5\\% \\& \\#1 \\_", "\\text{5}\\%\\text{ & #1 _}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf}\\acute{\\text{e}}\\text{ }\\ddot{\\text{u}}\\text{ }\\tilde{\\text{n}}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
+  for (const [tex, out] of [["a \\& b", "\\text{a }\\mmlToken{mtext}[mathvariant=\"normal\"]{&}\\text{ b}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf}\\acute{\\text{e}}\\text{ }\\ddot{\\text{u}}\\text{ }\\tilde{\\text{n}}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
   assert.equal(new Tex("5\\% \\$3").glyphs().length, 4);
 });
 
@@ -145,4 +145,69 @@ test("a stretched sign is as long as it should be, and its middle is in place", 
   for (let i = 1, top = pieces[0][1]; i < pieces.length; top = Math.max(top, pieces[i++][1])) assert.ok(pieces[i][0] <= top + 0.02, `a gap in ${JSON.stringify(pieces)}`);
   const all = gs.filter((g) => g.getLeft()[0] >= left + 0.05 && g.getRight()[0] < Math.max(...gs.map((h) => h.getRight()[0])) - 0.05);
   assert.ok(pieces[0][0] <= Math.min(...all.map((g) => g.getBottom()[1])) && pieces.at(-1)![1] >= Math.max(...all.map((g) => g.getTop()[1])));
+});
+
+const W = "#ffffff", told = (run: () => void): string => {
+  const warn = console.warn, seen: string[] = [];
+  console.warn = (...a: any[]) => { seen.push(a.join(" ")); };
+  try { run(); } finally { console.warn = warn; }
+  return seen.join("\n");
+};
+
+test("a table of texts: how many signs are drawn, in which colors, and which ones", () => {
+  const acme = { texTemplate: new TexTemplate({ preamble: "\\definecolor{acme}{HTML}{FF8800}" }) };
+  /** The text, its colors in their order, and a formula with the same signs. */
+  const table: Array<[string, string[], string, object?]> = [
+    ["A \\& B", [W], "\\text{A}\\&\\text{B}"], ["C\\#", [W], "\\text{C}\\#"], ["snake\\_case", [W], "\\text{snake}\\_\\text{case}"], ["A & B", [W], "\\text{A}\\&\\text{B}"],
+    ["a_b", [W], "\\text{a}\\_\\text{b}"], ["50% - a", [W], "\\text{50}\\%\\text{-a}"], ["5\\% \\$3", [W], "\\text{5}\\%\\$\\text{3}"], ["item #1", [W], "\\text{item}\\#\\text{1}"],
+    ["\\textbf{a\\&b}", [W], "\\textbf{a}\\mathbf{\\&}\\textbf{b}"], ["\\textsc{A & b}", [W], "\\text{A}\\&{\\small\\text{B}}"], ["\\{x\\} 1\\ 2", [W], "\\{\\text{x}\\}\\text{12}"],
+    ["x and a\u00b2", [W], "\\text{xanda}^2"], ["\\text{v}_0", [W], "\\text{v}_0"], ["\\alpha_1", [W], "\\alpha\\_\\text{1}"], ["$\\$5$ or \\$6", [W], "\\$5\\text{or}\\$\\text{6}"],
+    ["$a \\text{ if $b$}$ c", [W], "a\\text{if}b\\text{c}"], ["a $$\\frac{1}{2}$$ b", [W], "\\text{a}\\frac{1}{2}\\text{b}"], ["a \\[x\\] b", [W], "\\text{a}x\\text{b}"],
+    ["a \\begin{align*}x&=1\\\\y&=2\\end{align*}", [W], "\\text{a}x=1y=2"], ["\u00e8\u00e9", [W], "\\grave{\\text{e}}\\acute{\\text{e}}"], ["\\LaTeX", [W], "\\LaTeX"],
+    ["\\color{red} all red", ["#ff0000"], "\\text{allred}"], ["{\\color{green} grp} w", ["#00ff00", W], "\\text{grpw}"], ["{\\Large \\color{blue!50} big} a", ["#8080ff", W], "\\text{biga}"],
+    ["\\textbf{\\textcolor{red!30}{b} c}", ["#ffb3b3", W], "\\textbf{bc}"], ["\\textcolor[HTML]{00FF00}{html} x", ["#00ff00", W], "\\text{htmlx}"], ["\\textcolor[rgb]{1,.5,0}{rgb}", ["#ff8000"], "\\text{rgb}"],
+    ["\\textcolor[RGB]{255,0,255}{RGB}", ["#ff00ff"], "\\text{RGB}"], ["\\textcolor[cmyk]{0,1,1,0}{k}", ["#ff0000"], "\\text{k}"], ["\\textcolor{ForestGreen!100}{k}", ["#228b22"], "\\text{k}"],
+    ["\\definecolor{mine}{rgb}{0,0.5,1}\\textcolor{mine}{m} x", ["#0080ff", W], "\\text{mx}"], ["\\color{acme} ac", ["#ff8800"], "\\text{ac}", acme], ["\\textcolor{acme!50!black}{ac}", ["#804400"], "\\text{ac}", acme],
+    ["$\\color{red!50!blue} x$ y", ["#800080", W], "x\\text{y}"], ["\\textcolor{red}{a \\textcolor{blue}{b} c}", ["#ff0000", "#0000ff", "#ff0000"], "\\text{abc}"],
+  ];
+  const signs = (m: any): string => m.glyphs().map((g: any) => `${g.points.length}`).sort().join(" ");
+  for (const [text, colors, same, config] of table) {
+    let m: any;
+    assert.equal(told(() => { m = new Tex(text, config ?? {}); }), "", text);
+    const seen: string[] = m.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase());
+    assert.deepEqual(seen.filter((c, i) => c !== seen[i - 1]), colors, text);
+    assert.equal(signs(m), signs(new MathTex(same)), text);
+    for (const g of m.glyphs()) assert.ok(g.getWidth() < m.getWidth() * 0.999 || m.glyphs().length === 1 || /\\\\|\\\[|\$\$|align/.test(text), `${text}: no bar over all of it`);
+  }
+});
+
+test("an unknown color gives the normal one and a warning with its name; one of a template stays in it", () => {
+  const white = (m: any): boolean => m.glyphs().length > 0 && m.glyphs().every((g: any) => g.fillColor.toHex().toLowerCase() === W);
+  for (const [make, name] of [[() => new MathTex("\\textcolor{nocolor}{x}+y"), /"nocolor"/], [() => new Tex("\\color{red!x!blue} a"), /"red!x!blue"/], [() => new Tex("\\textcolor[HTML]{zz}{a}"), /"zz \(HTML\)"/], [() => new Tex("\\color{acme} a"), /"acme"/]] as const) {
+    let m: any;
+    assert.match(told(() => { m = make(); }), name);
+    assert.ok(white(m), String(name));
+  }
+});
+
+test("TeX that MathJax cannot read is named with its message, and no box is drawn", () => {
+  let m: any;
+  assert.match(told(() => { m = new Tex("\\begin{tabular}{c}a\\end{tabular}"); }), /cannot set .*tabular.*Unknown environment 'tabular'/);
+  assert.equal(m.glyphs().length, 0);
+  assert.match(told(() => { m = new MathTex("\\frac{1"); }), /Missing close brace/);
+  assert.equal(m.glyphs().length, 0);
+});
+
+test("a grave accent is as high as an acute one", () => {
+  for (const [g, a] of [["\\grave{e}", "\\acute{e}"], ["\\text{h}\\grave{\\text{e}}", "\\text{h}\\acute{\\text{e}}"]]) {
+    const top = (t: string): number => { const gs = new MathTex(t, { fontSize: 1 }).glyphs() as any[], e = gs.at(-2), mark = gs.at(-1); return (mark.getTop()[1] - e.getTop()[1]) / e.getHeight(); };
+    near(top(g), top(a), 0.1);
+  }
+});
+
+test("texToColorMap reaches a word inside a command", () => {
+  const t = new Tex("\\textbf{one two one}", { texToColorMap: { one: "#ff0000" } }) as any;
+  assert.deepEqual(t.parts.map((p: any) => p.submobjects.length), [3, 3, 3]);
+  assert.deepEqual(t.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase()), [..."rrrwwwrrr"].map((c) => (c === "r" ? "#ff0000" : W)));
+  assert.equal(t.getPartsByTex("one").length ?? t.getPartsByTex("one").submobjects.length, 2);
 });

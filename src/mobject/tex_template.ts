@@ -44,6 +44,7 @@ const DEFINITION_COMMANDS: Record<string, { first: "cs" | "name"; groups: number
   DeclarePairedDelimiter: { first: "cs", groups: 2, kind: "command" },
   newenvironment: { first: "name", groups: 2, kind: "command" },
   renewenvironment: { first: "name", groups: 2, kind: "command" },
+  definecolor: { first: "name", groups: 2, kind: "command" },
   def: { first: "cs", groups: 1, kind: "def" },
   let: { first: "cs", groups: 0, kind: "let" },
 };

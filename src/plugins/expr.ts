@@ -204,7 +204,7 @@ class Parser {
         }
         if (this.peek().kind !== "rparen") this.err("expected ')'");
         this.next();
-        const spec = FUNCTIONS[name];
+        const spec = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null;
         if (!spec) this.err(`unknown function '${name}'`);
         if (spec.arity !== "variadic" && args.length !== spec.arity) {
           this.err(`function '${name}' expects ${spec.arity} argument(s), got ${args.length}`);
@@ -215,7 +215,7 @@ class Parser {
         return { t: "call", name, args };
       }
       // constant or variable
-      if (name in CONSTANTS) return { t: "const", v: CONSTANTS[name] };
+      if (Object.hasOwn(CONSTANTS, name)) return { t: "const", v: CONSTANTS[name] };
       if (this.varSet.has(name)) return { t: "var", name };
       this.err(`unknown name '${name}' (not a declared variable or constant)`);
     }

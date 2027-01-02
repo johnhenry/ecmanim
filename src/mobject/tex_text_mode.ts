@@ -32,16 +32,16 @@ const BULLETS = ["\\bullet ", "\\text{\u2013}", "\\ast ", "\\cdot "];
 
 /** What needs this file. Without any of it the text is set as it always was. */
 const NEEDED = new RegExp(
-  `[\u00c0-\u017f\u1e00-\u1eff]|\\\\\\\\|\\\\[%&#_$ '"\`^~=.]|\\n\\s*\\n|--|~|\`\`|''|\\\\(?:${
-    [...Object.keys(SIZES), ...Object.keys(FONTS).filter((f) => !["text", "textrm", "mbox"].includes(f)), ...Object.keys(SWITCHES), ...Object.keys(ALIGNS), "emph", "em", "underline", "textcolor", "class", "begin", "item", "par", "newline"].join("|")
+  `[\u00c0-\u017f\u1e00-\u1eff]|\\$\\$|\\$[^$]*\\{[^}$]*\\$|\\\\\\\\|\\\\[%&#_$ '"\`^~=.[]|\\n\\s*\\n|--|~|\`\`|''|\\\\(?:${
+    [...Object.keys(SIZES), ...Object.keys(FONTS).filter((f) => !["text", "textrm", "mbox"].includes(f)), ...Object.keys(SWITCHES), ...Object.keys(ALIGNS), "emph", "em", "underline", "textcolor", "color", "definecolor", "class", "begin", "item", "par", "newline"].join("|")
   })(?![a-zA-Z])`,
 );
 
-interface Look { bold: boolean; italic: boolean; family: string; caps: boolean; size: string }
+interface Look { bold: boolean; italic: boolean; family: string; caps: boolean; size: string; color: string }
 /** `nested`: of a list, so it is as far in as it has to be. */
 interface Row { tex: string; gap: string; nested?: boolean }
 
-const PLAIN: Look = { bold: false, italic: false, family: "", caps: false, size: "" };
+const PLAIN: Look = { bold: false, italic: false, family: "", caps: false, size: "", color: "" };
 
 /** The math for a run of text in one look. */
 function run(text: string, look: Look): string {
@@ -58,10 +58,14 @@ function run(text: string, look: Look): string {
   return fontOf(text, look);
 }
 
+/** MathJax's name for the font. */
+const variant = (look: Look): string => (look.family === "texttt" ? "monospace" : look.family ? "sans-serif" : look.bold ? (look.italic ? "bold-italic" : "bold") : look.italic ? "italic" : "normal");
+
 /** The same without letters with an accent. */
 function fontOf(text: string, look: Look): string {
   // Spaces at the ends stay, which \mmlToken would cut off.
   const font = (t: string): string => {
+    if (/[&#_^%$]/.test(t)) return t.split(/([&#_^%$]+)/).filter(Boolean).map((x) => (/[&#_^%$]/.test(x) ? `\\mmlToken{mtext}[mathvariant="${variant(look)}"]{${x}}` : font(x))).join("");
     if (!look.family && look.bold && look.italic) {
       const [, before, inner, after] = /^(\s*)([^]*?)(\s*)$/.exec(t)!;
       return (before && "\\ ") + (inner && `\\mmlToken{mtext}[mathvariant="bold-italic"]{${inner}}`) + (after && "\\ ");
@@ -114,6 +118,24 @@ class TextMode {
       else if (c === "}" && --depth === 0) return this.src.slice(from, this.i++);
     }
     return this.fail("a { without its }");
+  }
+
+  /** The $ that ends the formula that begins at `i`: not \$, and not one of a \text{} in it. */
+  mathEnd(i: number): number {
+    for (let depth = 0; i < this.src.length; i++) {
+      const c = this.src[i];
+      if (c === "\\") i++;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === "$" && depth <= 0) return i;
+    }
+    return this.fail("a $ without its second one");
+  }
+
+  /** What a color command is given: `{red}` or `[HTML]{FF0000}`. */
+  color(): string {
+    const model = this.option();
+    return `${model && `[${model}]`}{${this.group()}}`;
   }
 
   option(): string {
@@ -190,6 +212,8 @@ class TextMode {
       rows.push(...more);
       began = false;
     };
+    /** A formula on a line of its own. */
+    const display = (math: string): void => add([{ tex: sized(`\\displaystyle ${normalizeUnicodeScripts(math)}`, look), gap: "" }]);
     const { src } = this;
     while (this.i < src.length) {
       const c = src[this.i], rest = src.slice(this.i, this.i + 3);
@@ -201,12 +225,17 @@ class TextMode {
           if (next === "\\") {
             if (src[this.i] === "*") this.i++;
             end(this.option());
-          } else if ("&#_".includes(next) && next) { text += next; began = true; } else if (next === "%" || next === "$" || next === "{" || next === "}") put(`\\${next}`);
+          } else if ("&#_%$".includes(next) && next) { text += next; began = true; } else if (next === "{" || next === "}") put(`\\${next}`);
           else if (/\s/.test(next)) text += "\u00a0";
           else if (next === "(") {
             const to = src.indexOf("\\)", this.i);
             if (to < 0) this.fail("a \\( without its \\)");
-            put(normalizeUnicodeScripts(src.slice(this.i, to)));
+            put(formula(src.slice(this.i, to)));
+            this.i = to + 2;
+          } else if (next === "[") {
+            const to = src.indexOf("\\]", this.i);
+            if (to < 0) this.fail("a \\[ without its \\]");
+            display(src.slice(this.i, to));
             this.i = to + 2;
           } else if (ACCENTS[next]) { text += (this.group() + ACCENTS[next]).replace(/^\\([ij])/, "$1").normalize("NFC"); began = true; } else if (next === "/") continue;
           else put(`\\${next}`);
@@ -221,24 +250,28 @@ class TextMode {
           row += this.one(this.group(), { ...look, ...(FONTS[name] ?? { italic: !look.italic }) });
           began = true;
         } else if (name === "underline") { const t = this.group(); flush(); row += `\\underline{${this.one(t, look)}}`; began = true; } else if (name === "textcolor") {
-          const color = this.group(), t = this.group();
+          const color = this.color(), t = this.group();
           flush();
-          row += `{\\color{${color}}${this.one(t, look)}}`;
+          row += this.one(t, { ...look, color });
           began = true;
         } else if (name === "class") { // how MathTex marks the source of a part
           const mark = this.group(), t = this.group();
           flush();
           row += `{\\class{${mark}}{${this.one(t, look)}}}`;
           began = true;
+        } else if (name === "color") { flush(); look.color = this.color(); } else if (name === "definecolor") {
+          flush();
+          row += `\\definecolor{${this.group()}}{${this.group()}}{${this.group()}}`;
         } else if (name === "begin") {
           const env = this.group();
           this.option();
-          const body = this.environment(env);
+          const body = this.environment(env), math = /^(align|gather|equation)\*?$/.exec(env)?.[1];
           if (["itemize", "enumerate", "description"].includes(env)) {
             const items = this.list(env, body, look, depth, numbered);
             // A list stands at the left, also between lines in the middle.
             add(depth > 0 ? items : [{ tex: stack(items, "l"), gap: "" }]);
           } else if (ALIGNS[env]) add(depth > 0 ? this.inner(body, look) : [{ tex: stack(this.inner(body, look), ALIGNS[env]), gap: "" }]);
+          else if (math) display(math === "equation" ? body : `\\begin{${math}ed}${body}\\end{${math}ed}`);
           else put(`\\begin{${env}}${body}\\end{${env}}`);
         } else if (ALIGNS[name]) this.align = ALIGNS[name];
         else if (SIGNS[name]) put(SIGNS[name]);
@@ -249,10 +282,10 @@ class TextMode {
           put(`\\${name}${given || " "}`);
         }
       } else if (c === "$") {
-        const to = src.indexOf("$", this.i + 1);
-        if (to < 0) this.fail("a $ without its second one");
-        put(normalizeUnicodeScripts(src.slice(this.i + 1, to)));
-        this.i = to + 1;
+        const two = src[this.i + 1] === "$", to = this.mathEnd(this.i + (two ? 2 : 1));
+        if (two) display(src.slice(this.i + 2, to));
+        else put(formula(src.slice(this.i + 1, to)));
+        this.i = to + (two && src[to + 1] === "$" ? 2 : 1);
       } else if (c === "{") {
         const t = this.group();
         flush();
@@ -276,7 +309,9 @@ class TextMode {
 }
 
 const ROMAN = ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
-const sized = (tex: string, look: Look): string => (look.size ? `{${look.size}${tex}}` : tex);
+/** A \color in it ends with it. */
+const formula = (math: string): string => { const tex = normalizeUnicodeScripts(math); return /\\color(?![a-zA-Z])/.test(tex) ? `{${tex}}` : tex; };
+const sized = (tex: string, look: Look): string => (look.size || look.color ? `{${look.color && `\\color${look.color}`}${look.size}${tex}}` : tex);
 
 /** The items of a list, without those of the lists in it. What comes before the first one is the first entry. */
 function splitItems(body: string): Array<{ label?: string; text: string }> {
@@ -298,7 +333,9 @@ function splitItems(body: string): Array<{ label?: string; text: string }> {
  * breaks, fonts, sizes, lists or signs of LaTeX's text.
  */
 export function texTextMode(src: string): { tex: string; lines: string[] } | null {
-  if (!NEEDED.test(src)) return null;
+  // A sign that TeX keeps for itself is set as it is, outside of formulas.
+  const bare = !/^\s*\\(text|mathrm|mbox|textrm)\s*\{/.test(src) && /[&_^%#]/.test(src.replace(/\$[^$]*\$|\\\([^]*?\\\)/g, ""));
+  if (!bare && !NEEDED.test(src)) return null;
   const text = new TextMode(src), rows = text.rows({ ...PLAIN });
   return { tex: stack(rows, text.align), lines: text.lines };
 }
