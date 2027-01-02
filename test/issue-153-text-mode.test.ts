@@ -117,7 +117,7 @@ test("a stretched sign is as long as it should be, and its middle is in place", 
   const rows = Array(8).fill("x").join("\\\\ "), gs = new MathTex(`\\left[\\begin{matrix}${rows}\\end{matrix}\\right]`).glyphs();
   const left = Math.min(...gs.map((g) => g.getLeft()[0])), pieces = gs.filter((g) => g.getLeft()[0] < left + 0.05).map((g) => [g.getBottom()[1], g.getTop()[1]]).sort((a, b) => a[0] - b[0]);
   assert.ok(pieces.length >= 3, JSON.stringify(pieces));
-  for (let i = 1; i < pieces.length; i++) assert.ok(pieces[i][0] <= pieces[i - 1][1] + 0.02, `a gap in ${JSON.stringify(pieces)}`);
+  for (let i = 1, top = pieces[0][1]; i < pieces.length; top = Math.max(top, pieces[i++][1])) assert.ok(pieces[i][0] <= top + 0.02, `a gap in ${JSON.stringify(pieces)}`);
   const all = gs.filter((g) => g.getLeft()[0] >= left + 0.05 && g.getRight()[0] < Math.max(...gs.map((h) => h.getRight()[0])) - 0.05);
   assert.ok(pieces[0][0] <= Math.min(...all.map((g) => g.getBottom()[1])) && pieces.at(-1)![1] >= Math.max(...all.map((g) => g.getTop()[1])));
 });
