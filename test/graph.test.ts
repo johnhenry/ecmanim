@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Graph, DiGraph, GenericGraph } from "../src/mobject/graph.ts";
 import { Dot, Arrow } from "../src/mobject/geometry.ts";
+import { Text } from "../src/mobject/text/Text.ts";
+import { loadVectorFont } from "../src/renderer/fonts-node.ts";
+
+await loadVectorFont();
 import * as V from "../src/core/math/vector.ts";
 
 test("Graph builds a vertex mobject per id and an edge per pair", () => {
@@ -75,4 +79,28 @@ test("labels:true adds a label centered on each vertex", () => {
   // The vertex mobject should contain a label submobject.
   assert.ok(v1.submobjects.length >= 1);
   assert.equal((g as GenericGraph)._labelsById.size, 2);
+});
+
+test("a vertex holds its label when that is a text; a mobject and a vertex_type stay as they were", () => {
+  const plain = new Dot().getWidth();
+  const inside = (g: any, id: string): boolean => {
+    const dot = g.vertices.get(id), label = g._labelsById.get(id), d = Math.hypot(label.getWidth(), label.getHeight());
+    return dot.getWidth() >= d && near(dot.getCenter(), label.getCenter());
+  };
+  const near = (a: number[], b: number[]): boolean => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+  const edges: any = [["one", "a long name"]], ids = ["one", "a long name"];
+  for (const labels of [true, { one: "1", "a long name": "twelve" }] as any[]) {
+    for (const g of [new Graph(ids, edges, { labels }), new DiGraph(ids, edges, { labels })]) for (const id of ids) assert.ok(inside(g, id), id);
+  }
+  const own = new Text("mine", { fontSize: 0.3 }), g = new Graph(ids, edges, { labels: { one: own } }) as any;
+  assert.equal(g.vertices.get("one").submobjects[0], own);
+  const dotWidth = (v: any): number => { const [m] = [v.copy()]; m.submobjects = []; return m.getWidth(); };
+  assert.ok(Math.abs(dotWidth(g.vertices.get("one")) - plain) < 1e-6 && Math.abs(dotWidth(g.vertices.get("a long name")) - plain) < 1e-6);
+  const small = new Graph(ids, edges, { labels: true, vertex_type: Dot }) as any;
+  assert.ok(Math.abs(dotWidth(small.vertices.get("one")) - plain) < 1e-6);
+  const set = new Graph(ids, edges, { labels: true, vertex_config: { radius: 0.2 } }) as any;
+  assert.ok(Math.abs(dotWidth(set.vertices.get("one")) - 0.4) < 1e-6);
+  const more = new Graph(ids, edges, { labels: true }) as any;
+  more.addVertices("new one");
+  assert.ok(inside(more, "new one"));
 });
