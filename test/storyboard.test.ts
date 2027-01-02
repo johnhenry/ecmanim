@@ -8,12 +8,13 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspectMotion, segmentEnds, storyboardFrames } from "../src/measure/index.ts";
+import { inspectMotion, segmentEnds, storyboardFrames, storyboardPairs } from "../src/measure/index.ts";
 import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "../src/measure/contact_sheet.ts";
 import { renderStoryboard } from "../src/node.ts";
+import { toPlanIR } from "../src/authoring/plan.ts";
 import { Problems } from "./fixtures/inspect/problems.ts";
 import { Holds } from "./fixtures/inspect/holds.ts";
-import { Depth, Flat } from "./fixtures/inspect/depth.ts";
+import { Depth, Flat, Moves, OnlyMove } from "./fixtures/inspect/depth.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "bin", "ecmanim.ts");
@@ -440,4 +441,26 @@ test("a 3D scene has the pictures and the boxes, and says that depth was not che
     }
     assert.doesNotMatch(run(fx("depth.ts"), "Flat", "--storyboard", dir).stderr, /3D/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the end of each moveCamera() is checked and drawn, and the numbers of play() and wait() stay", async () => {
+  const report = await inspectMotion(Moves, { sampling: { mode: "segments" }, allOccurrences: true });
+  assert.deepEqual(report.segments!.map((s) => [s.kind, s.index, s.startFrame]), [["wait", 0, 0], ["move", 0, 18], ["move", 1, 33], ["wait", 1, 48]]);
+  const board = await renderStoryboard(Moves, report);
+  const checked = report.samples.filter((s) => !s.final).map((s) => s.frame);
+  assert.deepEqual(checked, [17, 32, 47, 53]);
+  assert.deepEqual(board.frames.map((f) => f.frame), checked);
+  assert.deepEqual(board.frames.map((f) => f.caption.replace(/ \S+depth\.ts:\d+$/, "")), ["#0 t=0.60 3D", "camera #0 t=1.10 3D", "camera #1 t=1.60 3D", "#1 t=1.80 3D"]);
+  for (const f of board.frames) assert.ok(f.problems.some((p) => p.check === "small-text"), `${f.caption}: ${JSON.stringify(f.problems)}`);
+  const lines = board.frames.map((f) => Number(/:(\d+)$/.exec(f.source!)![1]));
+  assert.deepEqual(lines, [lines[0], lines[0] + 1, lines[0] + 2, lines[0] + 3]);
+
+  const plan = await toPlanIR(Moves, { sources: true });
+  assert.deepEqual(plan.segments.map((g) => Number(/:(\d+)$/.exec(g.source!)![1])), [lines[0], lines[0] + 3], "ecmanim plan has no moves");
+
+  const only = await renderStoryboard(OnlyMove, await inspectMotion(OnlyMove, { sampling: { mode: "segments" } }));
+  assert.match(only.frames[0].caption, /^camera #0 t=0\.50 3D/);
+  const pairs = storyboardPairs(await inspectMotion(OnlyMove, { sampling: { mode: "segments" } }), report).pairs;
+  assert.deepEqual(pairs.map((p) => [p.before?.frame ?? null, p.after?.frame ?? null]), [[null, 17], [14, 32], [null, 47], [null, 53]]);
+  assert.match(run(fx("depth.ts"), "Moves", "--storyboard", join(tmpdir(), "ecm-none"), "-t", "0.8").stderr, /3D: camera #0:/);
 });

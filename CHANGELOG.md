@@ -36,7 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - Documentation for every exported name (#222). New pages: [Layouts and shapes for data](docs/data-layouts.md), [Templates, transitions and tweens](docs/transitions-and-tweens.md) and [Building blocks for tools](docs/building-blocks.md).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
-- `ecmanim inspect --storyboard`: the frames that a 3D camera shows are marked `3D`, as the checks do not know what is in front of what there (#173).
+- `ecmanim inspect --storyboard`: the frames that a 3D camera shows are marked `3D`, as the checks do not know what is in front of what there (#173). `inspect` also checks and draws the end of each `moveCamera()`, as `camera #0` and so on. In the report it is one of the `segments`, with `kind: "move"`, and `scene.observe()` takes `moveStart` and `moveEnd`.
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
 - `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).

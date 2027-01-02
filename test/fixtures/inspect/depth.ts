@@ -15,3 +15,22 @@ export class Depth extends ThreeDScene {
 export class Flat extends Scene {
   async construct() { this.add(new Dot()); await this.wait(0.2); }
 }
+
+/** Its text is too small all the time, and the camera moves twice between two waits. */
+export class Moves extends ThreeDScene {
+  async construct() {
+    this.add(new Sphere({ radius: 1 }));
+    this.addFixedInFrameMobjects(new Text("tiny", { fontSize: 0.1, name: "tiny" } as any).shift([0, 3, 0]));
+    await this.wait(0.6);
+    await this.moveCamera({ phi: 1 }, { runTime: 0.5 });
+    await this.moveCamera({ theta: 0.5 }, { runTime: 0.5 });
+    await this.wait(0.2);
+  }
+}
+
+export class OnlyMove extends ThreeDScene {
+  async construct() {
+    this.add(new Sphere({ radius: 1 }));
+    await this.moveCamera({ phi: 1 }, { runTime: 0.5 });
+  }
+}

@@ -259,7 +259,7 @@ Render service:
 Inspect (layout checks without rendering):
   inspect <file> [scene]     Run the scene with no encoding and check what is on screen:
                              cut, off-screen, text-overlap, small-text, crossing, covered
-  -t, --times <list>         Sample at these scene times, e.g. 1.5,8,end (default: the end of every play/wait)
+  -t, --times <list>         Sample at these scene times, e.g. 1.5,8,end (default: the end of every play/wait/moveCamera)
       --every-frame          Check every frame (exact, slow; also reports jitter, abrupt moves, side flips)
       --from <s> --to <s>    Limit to a scene-time window
       --fps <n>              Frames per second (default 30)
@@ -640,7 +640,7 @@ async function cmdInspect(): Promise<number> {
   const failOn = (flag["fail-on"] as string | undefined) ?? "error";
   if (!["error", "warning", "note"].includes(failOn)) return fail(`--fail-on must be error, warning or note`);
   if (flag["storyboard"] !== undefined && (typeof flag["storyboard"] !== "string" || !flag["storyboard"])) return fail("--storyboard needs a directory to write the sheets to");
-  if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait, or the -t times");
+  if (flag["storyboard"] !== undefined && flag["every-frame"]) return fail("--storyboard and --every-frame cannot be combined: a storyboard shows the end of each play/wait/moveCamera, or the -t times");
   for (const k of ["no-marks", "before", "before-scene"]) if (flag[k] !== undefined && flag["storyboard"] === undefined) return fail(`--${k} needs --storyboard <dir>`);
   if (flag["before"] !== undefined && !flag["before"]) return fail("--before needs a scene file");
   if (flag["before-scene"] !== undefined && !flag["before-scene"]) return fail("--before-scene needs a scene name");
@@ -707,6 +707,7 @@ async function cmdInspect(): Promise<number> {
       sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `${stem}-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
     };
     const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+    const nameOf = (f: any): string => `${f.move ? "camera " : ""}#${f.index}`;
     const note3D = (frames: string[]): void => {
       if (frames.length) console.error(`  3D: ${frames.join(", ")}: the places in the picture were checked, but not what is in front of what. Look at the picture for that.`);
     };
@@ -722,7 +723,7 @@ async function cmdInspect(): Promise<number> {
       const drawn = made.pairs.filter((p: any) => p.sheet !== null);
       const same = made.pairs.length - drawn.length;
       console.error(`Wrote ${plural(made.sheets.length, "before/after sheet")} (${plural(drawn.length, "pair")}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
-      const tag = (p: any): string => `#${(p.after ?? p.before).index}`;
+      const tag = (p: any): string => nameOf(p.after ?? p.before);
       for (const p of made.problems) {
         const on = drawn.filter((d: any) => [d.before, d.after].some((s: any) => s?.problems.some((q: any) => q.number === p.number))).map(tag);
         const key = p.after?.key ?? p.before.key;
@@ -743,10 +744,10 @@ async function cmdInspect(): Promise<number> {
     console.error(`Wrote ${board.sheets.length} storyboard sheet${board.sheets.length === 1 ? "" : "s"} (${shown} frame${shown === 1 ? "" : "s"}${same ? `, ${same} identical to the one before left out` : ""}) -> ${flag["storyboard"]}`);
     // Which number is which problem: its place in the report, and its key in the JSON.
     report.problems.forEach((p: any, i: number) => {
-      const on = board.frames.filter((f: any) => f.sheet !== null && f.problems.some((q: any) => q.number === i + 1)).map((f: any) => `#${f.index}`);
+      const on = board.frames.filter((f: any) => f.sheet !== null && f.problems.some((q: any) => q.number === i + 1)).map(nameOf);
       console.error(`  ${i + 1}  ${p.check} ${p.key}  ${on.length ? `on ${on.join(", ")}` : "not on a drawn frame"}`);
     });
-    note3D(board.frames.filter((f: any) => f.sheet !== null && f.threeD).map((f: any) => `#${f.index}`));
+    note3D(board.frames.filter((f: any) => f.sheet !== null && f.threeD).map(nameOf));
   }
   return measure.inspectExitCode(report, failOn);
 }

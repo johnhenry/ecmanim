@@ -75,7 +75,7 @@ function describeSampling(r: MotionReport): string {
   const s = r.sampling;
   switch (s.mode) {
     case "exact": return "every frame";
-    case "segments": return "end of each play/wait";
+    case "segments": return "end of each play/wait/moveCamera";
     case "stride": return `every ${s.stride} frames`;
     case "interval": return `about every ${s.seconds}s`;
     case "times": return `at ${s.times.join(", ")}${s.end ? (s.times.length ? ", end" : "end") : ""}`;

@@ -22,7 +22,7 @@ import "./scene/known_classes.ts";
 import { backgroundAlpha } from "./core/background.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
-import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
+import { contactSheets, contactSheetLayout, storyboardCaption, storyboardName, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
 import type { ContactSheet, ContactSheetBox, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
 import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
@@ -510,7 +510,7 @@ export async function renderStoryboardComparison(
         const named = (f ?? pair[side === "before" ? "after" : "before"])!;
         pictures.push(null);
         parts.push(null);
-        tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : `#${named.index}`}: no such frame` });
+        tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : storyboardName(named)}: no such frame` });
         continue;
       }
       const picture = { data: await seeker.renderFrameRGBA(f.frame), width: seeker.pixelWidth, height: seeker.pixelHeight };

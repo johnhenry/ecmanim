@@ -14,7 +14,7 @@
 // nothing is invented.
 
 import type { Mobject } from "../mobject/Mobject.ts";
-import type { Scene } from "../scene/Scene.ts";
+import type { Scene, SceneMoveStart } from "../scene/Scene.ts";
 import { mobjectId } from "./geometry.ts";
 
 const OWN_DIR = (() => {
@@ -47,8 +47,9 @@ export function callerLocation(stack: string | undefined | null, cwd?: string): 
 }
 
 export interface CapturedSegment {
+  /** The number of the play() or wait(), as `-n` counts them. A `move`, a moveCamera(), has no such number: it has its own among the moves. */
   index: number;
-  kind: "play" | "wait";
+  kind: "play" | "wait" | "move";
   startFrame: number;
   time: number;
   /** `file:line` of the author's call, or null when it could not be read. */
@@ -88,22 +89,25 @@ export function captureSources(scene: Scene, opts: { ids?: (m: Mobject) => strin
       }
     }
   };
+  const start = (info: SceneMoveStart, kind: CapturedSegment["kind"]): void => {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 64;
+    let stack: string | undefined;
+    try { stack = new Error().stack; } finally { Error.stackTraceLimit = limit; }
+    current = callerLocation(stack, opts.cwd);
+    segments.push({
+      index: info.index, kind, startFrame: info.startFrame, time: info.time, source: current,
+      animations: (info.animations ?? []).map((a) => describeAnimation(a, idOf)),
+    });
+    credit(scene.mobjects);
+    credit((info.animations ?? []).map((a: any) => a?.mobject).filter(Boolean));
+  };
   const detach = scene.observe({
     priority: 900,
-    segmentStart(info) {
-      const limit = Error.stackTraceLimit;
-      Error.stackTraceLimit = 64;
-      let stack: string | undefined;
-      try { stack = new Error().stack; } finally { Error.stackTraceLimit = limit; }
-      current = callerLocation(stack, opts.cwd);
-      segments.push({
-        index: info.index, kind: info.kind, startFrame: info.startFrame, time: info.time, source: current,
-        animations: (info.animations ?? []).map((a) => describeAnimation(a, idOf)),
-      });
-      credit(scene.mobjects);
-      credit((info.animations ?? []).map((a: any) => a?.mobject).filter(Boolean));
-    },
+    segmentStart(info) { start(info, info.kind); },
     segmentEnd() { credit(scene.mobjects); },
+    moveStart(info) { start(info, "move"); },
+    moveEnd() { credit(scene.mobjects); },
   });
   return { locations, segments, detach };
 }
