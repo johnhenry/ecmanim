@@ -44,7 +44,9 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
+- A scene that brings its own camera, such as a `ThreeDScene`, is seen through it in a page and in Studio too: `Player`, `<manim-player>`, `play()` and the recorders drew it flat, as if seen from above. The same in WebGL with `mode: "2d"`. A camera object as the `camera` option is used as it is, as in Node.
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
+- Studio: an edit of a mobject's own `update()` leads to the step where it is, not to the one after it.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
