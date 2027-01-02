@@ -11,7 +11,14 @@ const t = [
  ["\\begin{description}\\item[Point] no size\\item[Line] no width\\end{description}", [3.4, -2.4, 0]],
 ] as any;
 class S extends Scene { async construct() { for (const [s, p] of t) this.add(new Tex(s, { fontSize: 0.4 }).moveTo(p)); await this.wait(0.1); } }
-await render(S as any, { output: "dbg-out/text.png", lastFrame: true, width: 1280, height: 720, verbose: false } as any);
+await render(S as any, { output: "dbg-out/text.mp4", width: 1280, height: 720, verbose: false } as any);
 T
-node dbg-s.ts; rm dbg-s.ts
+node dbg-s.ts; ffmpeg -v error -y -i dbg-out/text.mp4 -frames:v 1 dbg-out/text.png; rm dbg-s.ts
+cat > dbg-c.ts <<'T'
+import { Tex, MathTex, initMathTex } from "./src/node.ts";
+await initMathTex();
+for (const x of ["5\\% \\$3", "5\\%", "50% off", "\\$3", "\\textbf{5%} 3", "a\\&b"]) console.log(JSON.stringify(x), new Tex(x).glyphs().length);
+for (const x of ["\\text{5% }\\$", "\\text{5\\% }\\$", "\\text{5\\% a}"]) console.log(JSON.stringify(x), new MathTex(x).glyphs().length);
+T
+node dbg-c.ts; rm dbg-c.ts
 npm test > dbg-all.txt 2>&1; grep -A100000 "failing tests" dbg-all.txt | grep -E "^test at|^✖|rror" | head -60; grep -E "^. (tests|pass|fail)" dbg-all.txt
