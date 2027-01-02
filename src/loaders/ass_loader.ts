@@ -727,27 +727,20 @@ function normalizeKaraokeKind(tagName: string): "k" | "kf" | "ko" {
   return "k";
 }
 
+export const isKaraokeTag = (name: string): boolean => name === "k" || name === "K" || name === "kf" || name === "ko";
+
+/** One syllable for each \k tag, with all the text up to the next one. Text before the first belongs to none. */
 export function extractKaraokeSyllables(tokens: ASSToken[]): KaraokeSyllable[] {
   const out: KaraokeSyllable[] = [];
-  let pendingDur = 0;
-  let pendingKind: "k" | "kf" | "ko" = "k";
-  let haveK = false;
   for (const tok of tokens) {
-    if (tok.type === "tag" && (tok.name === "k" || tok.name === "K" || tok.name === "kf" || tok.name === "ko")) {
-      if (haveK) out.push({ durCs: pendingDur, text: "", kind: pendingKind }); // no text arrived before the next \k -- empty syllable
-      pendingDur = parseInt(tok.args.replace(/[()]/g, ""), 10) || 0;
-      pendingKind = normalizeKaraokeKind(tok.name);
-      haveK = true;
-    } else if (tok.type === "text" && haveK) {
-      out.push({ durCs: pendingDur, text: tok.text, kind: pendingKind });
-      haveK = false;
-    }
+    if (tok.type === "text") { if (out.length) out[out.length - 1].text += tok.text; }
+    else if (isKaraokeTag(tok.name)) out.push({ durCs: parseInt(tok.args.replace(/[()]/g, ""), 10) || 0, text: "", kind: normalizeKaraokeKind(tok.name) });
   }
   return out;
 }
 
 export function hasKaraokeTags(tokens: ASSToken[]): boolean {
-  return tokens.some((t) => t.type === "tag" && (t.name === "k" || t.name === "K" || t.name === "kf" || t.name === "ko"));
+  return tokens.some((t) => t.type === "tag" && isKaraokeTag(t.name));
 }
 
 // ---------------------------------------------------------------------------
