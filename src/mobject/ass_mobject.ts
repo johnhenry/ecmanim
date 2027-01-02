@@ -55,6 +55,7 @@ import {
   evalKaraoke,
   extractKaraokeSyllables,
   hasKaraokeTags,
+  isKaraokeTag,
   alignmentAnchorFraction,
   parseDrawingCommands,
 } from "../loaders/ass_loader.ts";

@@ -29,8 +29,6 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
-## Unreleased
-
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
