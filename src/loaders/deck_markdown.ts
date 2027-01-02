@@ -24,6 +24,7 @@
 // hand-adapted onto this dialect (or onto the Scene API directly), not fed
 // through this loader as a literal converter.
 
+import { measureText } from "../measure/text_metrics.ts";
 import { Scene } from "../scene/Scene.ts";
 import { Text } from "../mobject/text/Text.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -228,7 +229,7 @@ export function deckFromMarkdown(md: string, config: DeckConfig = {}): (scene: S
         let y = 3;
         /** Put `t` in the next row. A text that wraps takes more room: what comes after it goes down by that. */
         const put = (t: Text, step: number): void => {
-          const more = Math.max(0, t.getHeight() - new Text("•Ág", { fontSize: t.fontSize }).getHeight());
+          const more = (measureText(t).lineCount - 1) * t.fontSize * t.lineSpacing;
           t.moveTo([0, y - more / 2, 0]);
           y -= step + more;
         };
