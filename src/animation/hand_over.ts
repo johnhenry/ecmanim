@@ -8,6 +8,7 @@ import { counterparts, invisible, isVectorFamily } from "./align_families.ts";
 import { belongsTo, familyDrawn, findDrawn, madeFrom, partsDrawn, Rest, forgetSaved, savedAs } from "../core/drawn_parts.ts";
 import type { Change } from "../core/drawn_parts.ts";
 import { preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.ts";
+import { work } from "../core/work.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Faded } from "./Animation.ts";
 
@@ -116,7 +117,81 @@ export function noteList(scene: any): void { belongsTo(scene.mobjects, restOf(sc
 export const shownFamily = (scene: any, m: Mobject): Mobject[] => familyDrawn(m, restOf(scene));
 
 /** Everything the scene draws. */
-export const shown = (scene: any): Set<Mobject> => new Set(scene.mobjects.flatMap((m: Mobject) => shownFamily(scene, m)));
+export function shown(scene: any): Set<Mobject> {
+  const all = new Set<Mobject>();
+  for (const m of scene.mobjects) for (const part of shownFamily(scene, m)) all.add(part);
+  if (work) work.mobjectsSearched += all.size;
+  return all;
+}
+
+/**
+ * What the scene draws, kept while many mobjects come in one after the other, so that it is not looked up for each of
+ * them. It is made anew when the scene or what it remembers has changed in another way than by {@link Drawn.came}.
+ * It does not see it when `submobjects` is changed by hand. So it lives only as long as nobody else can do that, or is
+ * checked at the end: see {@link together}.
+ */
+class Drawn {
+  private readonly scene: any;
+  private set: Set<Mobject> | null = null;
+  private list: readonly Mobject[] = [];
+  private length = 0;
+  private version = 0;
+
+  constructor(scene: any) { this.scene = scene; }
+
+  get all(): Set<Mobject> {
+    if (!this.set || !this.isCurrent) {
+      this.set = shown(this.scene);
+      this.stamp();
+    }
+    return this.set;
+  }
+
+  /** Whether it has `m`, without looking anything up. */
+  claims(m: Mobject): boolean { return this.isCurrent && !!this.set?.has(m); }
+
+  private get isCurrent(): boolean {
+    return this.list === this.scene.mobjects && this.length === this.list.length && this.version === restOf(this.scene).version;
+  }
+
+  /** `family` was not drawn, and is the last in the scene now. */
+  came(family: Mobject[]): void {
+    for (const m of family) this.set?.add(m);
+    this.stamp();
+  }
+
+  private stamp(): void {
+    this.list = this.scene.mobjects;
+    this.length = this.list.length;
+    this.version = restOf(this.scene).version;
+  }
+}
+
+/** The animations of one `play()` while they begin, or while they end. */
+interface Together { drawn: Drawn; came: Array<{ m: Mobject; onTop: boolean }> }
+const togethers = new WeakMap<object, Together>();
+
+/**
+ * Run `fn`, in which the animations of one `play()` begin or end. What they bring in is looked up in one {@link Drawn}.
+ * An animation can change `submobjects` by itself when it begins, so at the end everything that came is looked up once
+ * more in what is really drawn.
+ */
+export function together(scene: any, fn: () => void): void {
+  if (togethers.has(scene)) { fn(); return; }
+  const now: Together = { drawn: new Drawn(scene), came: [] };
+  togethers.set(scene, now);
+  try { fn(); } finally { togethers.delete(scene); }
+  if (!now.came.length) return;
+  const times = new Map<Mobject, number>();
+  for (const top of scene.mobjects) for (const m of shownFamily(scene, top)) times.set(m, (times.get(m) ?? 0) + 1);
+  if (work) work.mobjectsSearched += times.size;
+  // It was in a group already, and stays there. Or it is nowhere, where an animation did not take it out again.
+  const wrong = now.came.filter(({ m, onTop }) => (onTop ? shownFamily(scene, m) : [m]).some((x) => (times.get(x) ?? (now.drawn.claims(x) ? 0 : 1)) !== 1));
+  for (const { m, onTop } of wrong) {
+    if (onTop) offTop(scene, [m]);
+    comeWith(scene, [m]);
+  }
+}
 
 const isShown = (scene: any, m: Mobject): boolean => scene.mobjects.includes(m) || !!findDrawn(restOf(scene), (x) => x === m);
 
@@ -132,7 +207,9 @@ export function hiddenText(scene: any): string {
 
 /** Take mobjects out where they are in the scene themselves. Where they are part of a group they stay, unlike with `scene.remove()`. */
 export function offTop(scene: any, mobjects: Mobject[]): void {
-  if (mobjects.length) setList(scene, scene.mobjects.filter((m: Mobject) => !mobjects.includes(m)));
+  if (!mobjects.length) return;
+  const going = new Set(mobjects);
+  setList(scene, scene.mobjects.filter((m: Mobject) => !going.has(m)));
 }
 
 /** Whether the mobject shows something besides its members, or changes how they are drawn. Such a one is not split. */
@@ -238,19 +315,33 @@ export async function cameIn(scene: any, run: () => unknown): Promise<Set<Mobjec
  * Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top.
  * What of it is drawn somewhere else goes with it: 7 of the rule.
  */
-export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void {
+export function comeIn(scene: any, m: Mobject, there?: Set<Mobject>, drawn?: Drawn): void {
   watched.get(scene)?.add(m);
   if (comeBack(scene, m, there)) return;
-  if (drawsSome(scene, m)) takeOut(scene, m);
+  const family = drawn && shownFamily(scene, m), all = drawn?.all;
+  const some = family ? family.some((part) => all!.has(part)) : drawsSome(scene, m);
+  if (some) takeOut(scene, m);
   scene.mobjects.push(m);
+  if (family && !some) drawn!.came(family);
 }
 
 /** Several mobjects come in. The parts of a group all leave it, also when it falls apart with the first of them. */
 export function comeInAll(scene: any, mobjects: Mobject[]): void {
-  const parts = mobjects.length > 1 ? new Set(mobjects.filter((m) => !scene.mobjects.includes(m))) : undefined;
+  if (mobjects.length < 2) { for (const m of mobjects) comeIn(scene, m); return; }
+  const tops = new Set(scene.mobjects), rest = restOf(scene), coming = mobjects.filter((m) => !tops.has(m));
+  // When the scene remembers nothing of them, and they have nothing in common, they come in all at once.
+  const families = mobjects.flatMap(familyOf);
+  if (new Set(families).size === families.length && mobjects.every((m) => !rest.get("split", m) && !rest.get("back", m)) &&
+      !(rest.any && families.some((m) => rest.wasOut(m) || rest.out(m)))) {
+    if (rest.any) mobjects.forEach(forgetSaved);
+    for (const m of mobjects) watched.get(scene)?.add(m);
+    if (coming.length) bringTo(scene, "front", coming);
+    return;
+  }
+  const parts = new Set(coming), drawn = new Drawn(scene);
   for (const m of mobjects) {
-    if (parts?.has(m) && scene.mobjects.includes(m)) bringTo(scene, "front", [m]);
-    else comeIn(scene, m);
+    if (parts.has(m) && scene.mobjects.includes(m)) bringTo(scene, "front", [m]);
+    else comeIn(scene, m, undefined, drawn);
   }
 }
 
@@ -258,11 +349,12 @@ export function comeInAll(scene: any, mobjects: Mobject[]): void {
 function comeWith(scene: any, coming: Mobject[], together: Mobject[] = []): void {
   if (!coming.length) return;
   comeInAll(scene, coming.filter((m) => together.includes(m)));
-  const there = coming.length > 1 ? shown(scene) : undefined;
+  const now = togethers.get(scene), drawn = now?.drawn ?? (coming.length > 1 ? new Drawn(scene) : undefined);
   for (const m of coming) {
-    if (there ? there.has(m) : isShown(scene, m)) { if (makeWhole(scene, m)) onlyIn(scene, m); }
-    else comeIn(scene, m);
-    if (there) for (const x of shownFamily(scene, m)) there.add(x);
+    const is = drawn ? drawn.all.has(m) : isShown(scene, m);
+    if (is) { if (makeWhole(scene, m)) onlyIn(scene, m); }
+    else comeIn(scene, m, undefined, drawn);
+    now?.came.push({ m, onTop: !is });
   }
   scene._restackForeground();
 }
@@ -349,7 +441,11 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   takeOut(scene, next);
   swap(place, next, scene.mobjects);
   const i = list?.indexOf(place) ?? -1;
-  if (i >= 0) list![i] = next;
+  if (i >= 0) {
+    list![i] = next;
+    // It was a member of the same group: it has one place there.
+    for (let k = list!.length - 1; k >= 0; k--) if (k !== i && list![k] === next) list!.splice(k, 1);
+  }
   return true;
 }
 
@@ -386,6 +482,7 @@ export function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>, e
     return left;
   };
   const list: Mobject[] = scene.mobjects, next: Mobject[] = [];
+  if (work) work.mobjectsSearched += list.length;
   let changed = false, tops: Set<Mobject> | undefined;
   for (const m of list) {
     if (!going.has(m) && !m.submobjects?.length) { next.push(m); continue; }

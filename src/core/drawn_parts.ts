@@ -52,6 +52,8 @@
 // goes down with partsDrawn() where it would take `submobjects`. Which scene a
 // list belongs to is known by the list itself, as a mobject can be in two.
 
+import { work } from "./work.ts";
+
 type Facts = {
   /** By shape: the parts that are out of it. A set that is kept somewhere else is never changed, only replaced. */
   hidden: ReadonlySet<any>;
@@ -70,6 +72,8 @@ export interface Change<K extends Kind = Kind> { kind: K; key: object; before: F
 export class Rest {
   /** Whether a part was ever out. When not, there is nothing to look for. */
   any = false;
+  /** Another number whenever something that is remembered changes. */
+  version = 0;
   private readonly facts: { [K in Kind]: WeakMap<object, Facts[K]> } = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
   private readonly parts = new WeakSet<object>();
   /** The sets that only this holds. To copy a set for each of its many parts takes long. */
@@ -91,6 +95,7 @@ export class Rest {
   set<K extends Kind>(kind: K, key: object, value: Facts[K] | undefined): void {
     const before = this.get(kind, key);
     if (before === value) return;
+    this.version++;
     this.noteBefore(kind, key, before);
     if (value === undefined) this.facts[kind].delete(key);
     else this.facts[kind].set(key, value);
@@ -139,6 +144,7 @@ export class Rest {
     if (out) this.noteBefore("hidden", shape, out);
     const own = !!out && this.ours.has(out), set = own ? out as Set<any> : new Set(out);
     this.ours.add(set);
+    this.version++;
     fn(set);
     if (!own || !set.size) this.set("hidden", shape, set.size ? set : undefined);
   }
@@ -227,6 +233,7 @@ export function findDrawn(rest: Rest, test: (m: any) => boolean): any {
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
       if (out?.has(m)) continue;
+      if (work) work.mobjectsSearched++;
       if (test(m)) return m;
       if (!m.submobjects?.length) continue;
       const found = walk(m.submobjects, rest.any ? rest.out(m) : undefined);

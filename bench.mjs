@@ -1,4 +1,4 @@
-import { Scene, VGroup, Square, FadeIn, AnimationGroup, FadeOut, Create } from "./src/index.ts";
+import { Scene, VGroup, Square, FadeIn, AnimationGroup, FadeOut, Create, LaggedStart, ReplacementTransform } from "./src/index.ts";
 const sq = () => new Square({ sideLength: 0.1 });
 const many = (n) => Array.from({ length: n }, sq);
 const scene = () => { const s = new Scene({ fps: 2 }); s.frameHandler = () => {}; return s; };
@@ -14,6 +14,11 @@ const cases = {
   "a FadeIn for each part of a group": (n) => { const s = scene(), m = many(n); s.add(new VGroup(...m)); return () => s.play(...m.map((x) => new FadeIn(x))); },
   "a FadeIn for each new one": (n) => { const s = scene(), m = many(n); return () => s.play(...m.map((x) => new FadeIn(x))); },
   "a FadeIn for each part that is out": (n) => { const s = scene(), m = many(n), b = sq(); b.add(...m); s.add(b); s.remove(...m); return () => s.play(...m.map((x) => new FadeIn(x))); },
+  "AnimationGroup of a FadeIn for each": (n) => { const s = scene(), m = many(n); return () => s.play(new AnimationGroup(...m.map((x) => new FadeIn(x)))); },
+  "LaggedStart of a FadeIn for each part": (n) => { const s = scene(), m = many(n); s.add(new VGroup(...m)); return () => s.play(new LaggedStart(...m.map((x) => new FadeIn(x)))); },
+  "a Create for each new one": (n) => { const s = scene(), m = many(n); return () => s.play(...m.map((x) => new Create(x))); },
+  "a ReplacementTransform for each": (n) => { const s = scene(), m = many(n), t = many(n); s.add(...m); return () => s.play(...m.map((x, i) => new ReplacementTransform(x, t[i]))); },
+  ".animate for each new one": (n) => { const s = scene(), m = many(n); return () => s.play(...m.map((x) => x.animate.shift([1, 0, 0]))); },
   "a FadeOut for each part of a group": (n) => { const s = scene(), m = many(n); s.add(new VGroup(...m)); return () => s.play(...m.map((x) => new FadeOut(x))); },
   "a FadeOut for each part of a shape": (n) => { const s = scene(), m = many(n), b = sq(); b.add(...m); s.add(b); return () => s.play(...m.map((x) => new FadeOut(x))); },
 };
