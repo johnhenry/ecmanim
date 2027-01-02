@@ -1063,6 +1063,15 @@ A function of your own gets `(vertices, edges, scale, layout_config)` and return
 or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
 d3 uses and that networkx writes with `node_link_data()`.
 
+The edges are below the vertices and their labels. An arrow of a `DiGraph` goes from
+outline to outline, less the `buff` in `edge_config` (default 0), also after `updateEdges()`.
+A label that is larger than its vertex counts as part of the outline.
+In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
+a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
+edges below everything else.
+
+`"kamada_kawai"` is slow for large graphs: about 1 second for 200 vertices and 5 for 400.
+
 Two of the names are not what networkx does:
 
 - **`"planar"` is the spring layout.** No planar embedding is computed, so edges can

@@ -9,6 +9,7 @@ import { VMobject } from "./VMobject.ts";
 import { Dot, Line, Arrow } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { Mobject } from "./Mobject.ts";
+import { outermostPoint } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { mulberry32 } from "../core/noise.ts";
 
@@ -22,6 +23,7 @@ const DEFAULT_LAYOUT_SEED = 0x5eed;
 export type VertexId = any;
 export type EdgeTuple = [VertexId, VertexId];
 
+const LAYOUTS = ["spring", "circular", "random", "planar", "shell", "spiral", "partite", "tree", "spectral", "kamada_kawai"] as const;
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell" | "spiral" | "partite" | "tree" | "spectral" | "kamada_kawai";
 
 /** A layout of your own. It returns where each vertex goes, by its id, with `scale` applied already. */
@@ -275,6 +277,7 @@ function neighborsOf(keys: string[], edges: EdgeTuple[]): Map<string, string[]> 
 function treeLayout(keys: string[], edges: EdgeTuple[], config: Record<string, any>): number[][] {
   if (config.root_vertex == null) throw new Error('Graph: the "tree" layout needs layout_config.root_vertex');
   const root = String(config.root_vertex), near = neighborsOf(keys, edges);
+  for (const e of edges) for (const key of e.map(String)) if (!keys.includes(key)) throw new Error(`Graph: the edge ${e.map(String).join(" - ")} names vertex ${key}, which is not in the graph`);
   if (!near.has(root)) throw new Error(`Graph: layout_config.root_vertex ${root} is not in the graph`);
   // From the root down; an array and not recursion, as a tree can be one long chain.
   const order = [root], depth = new Map([[root, 0]]), children = new Map<string, string[]>();
@@ -318,28 +321,35 @@ function treePlaces(keys: string[], edges: EdgeTuple[], config: Record<string, a
 function spectralLayout(keys: string[], edges: EdgeTuple[]): Record<string, number[]> {
   const n = keys.length, at = new Map(keys.map((key, i) => [key, i]));
   if (n < 3) return rescaled(keys, keys.map((_, i) => [i, 0]));
-  const A = keys.map(() => new Array<number>(n).fill(0)), vectors = keys.map((_, i) => keys.map((_, j) => +(i === j)));
+  const A = keys.map(() => new Float64Array(n)), vectors = keys.map((_, i) => new Float64Array(n).fill(1, i, i + 1)); // one vector a row
   for (const [u, v] of edges) {
     const i = at.get(String(u)), j = at.get(String(v));
     if (i === undefined || j === undefined || i === j) continue;
     A[i][j] = A[j][i] = -1;
   }
   A.forEach((row, i) => { row[i] = -row.reduce((sum, value) => sum + value, 0); });
-  // Jacobi: turn two axes at a time until the matrix is diagonal.
+  // Jacobi: turn two axes at a time until the matrix is diagonal. It is symmetric, so each column is written from its row.
+  const turn = (a: Float64Array, b: Float64Array, c: number, s: number): void => {
+    for (let k = 0; k < n; k++) { const x = a[k], y = b[k]; a[k] = c * x - s * y; b[k] = s * x + c * y; }
+  };
   for (let sweep = 0; sweep < 60; sweep++) {
     let off = 0;
-    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
-      if (Math.abs(A[p][q]) < 1e-14) continue;
-      off += A[p][q] ** 2;
-      const theta = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (theta < 0 ? -1 : 1) / (Math.abs(theta) + Math.hypot(theta, 1)), c = 1 / Math.hypot(t, 1), s = t * c;
-      for (let k = 0; k < n; k++) [A[k][p], A[k][q]] = [c * A[k][p] - s * A[k][q], s * A[k][p] + c * A[k][q]];
-      for (let k = 0; k < n; k++) [A[p][k], A[q][k]] = [c * A[p][k] - s * A[q][k], s * A[p][k] + c * A[q][k]];
-      for (let k = 0; k < n; k++) [vectors[k][p], vectors[k][q]] = [c * vectors[k][p] - s * vectors[k][q], s * vectors[k][p] + c * vectors[k][q]];
-    }
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += A[p][q] ** 2;
     if (off < 1e-20) break;
+    const least = sweep < 4 ? Math.sqrt(off) / (5 * n) : 1e-14; // the large ones first
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const P = A[p], Q = A[q], pq = P[q];
+      if (Math.abs(pq) < least) continue;
+      const theta = (Q[q] - P[p]) / (2 * pq), t = (theta < 0 ? -1 : 1) / (Math.abs(theta) + Math.hypot(theta, 1)), c = 1 / Math.hypot(t, 1), s = t * c;
+      const pp = P[p] - t * pq, qq = Q[q] + t * pq;
+      turn(P, Q, c, s);
+      P[p] = pp; Q[q] = qq; P[q] = Q[p] = 0;
+      for (let k = 0; k < n; k++) { A[k][p] = P[k]; A[k][q] = Q[k]; }
+      turn(vectors[p], vectors[q], c, s);
+    }
   }
   const [, x, y] = keys.map((_, i) => i).sort((i, j) => A[i][i] - A[j][j]);
-  return rescaled(keys, vectors.map((row) => [row[x], row[y]]));
+  return rescaled(keys, keys.map((_, i) => [vectors[x][i], vectors[y][i]]));
 }
 
 /** Kamada and Kawai: the distance of two vertices is as near as it can be to the one that is wanted, by default the number of edges between them. */
@@ -358,7 +368,8 @@ function kamadaKawaiLayout(keys: string[], edges: EdgeTuple[], config: Record<st
   } else for (const [u, v] of edges) set(u, v, 1);
   // A distance that was not given is the shortest way there.
   for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) far[i][j] = Math.min(far[i][j], far[i][k] + far[k][j]);
-  const most = Math.max(1, ...far.flat().filter(Number.isFinite));
+  let most = 1;
+  for (const row of far) for (const d of row) if (d > most && d < Infinity) most = d;
   for (const row of far) row.forEach((d, j) => { if (d === Infinity) row[j] = most + 1; });
   // Each vertex in turn goes to where the others want it on average, a near one counting more (stress majorization).
   const start = circularLayout(keys), points = keys.map((key) => [start[key][0] * most / 2, start[key][1] * most / 2]);
@@ -441,8 +452,9 @@ function unitLayout(
     // divergences").
     case "spring":
     case "planar":
-    default:
       return springLayout(vertices, edges, layoutConfig);
+    default:
+      throw new Error(`Graph: there is no layout ${JSON.stringify(layout)}. There are ${LAYOUTS.join(", ")}, an object with the places, and a function`);
   }
 }
 
@@ -536,29 +548,39 @@ export class GenericGraph extends VMobject {
   }
 
   _makeEdge(u: VertexId, v: VertexId): any {
-    const start = this._vertexCenter(u);
-    const end = this._vertexCenter(v);
+    const [start, end] = this._edgeEnds(String(u), String(v));
     const EdgeType = this._config.edge_type ?? (this._directed ? Arrow : Line);
-    const cfg = this._config.edge_config ?? {};
-    const key = GenericGraph.edgeKey(u, v);
-    const perEdge = (cfg as any)[key] ?? cfg;
-    return new EdgeType(start, end, { ...perEdge });
+    return new EdgeType(start, end, this._edgeConfig(GenericGraph.edgeKey(u, v)));
+  }
+
+  private _edgeConfig(key: string): Record<string, any> {
+    const cfg: Record<string, any> = this._config.edge_config ?? {}, own = cfg[key] ?? cfg;
+    return this._directed ? { buff: 0, ...own } : { ...own };
+  }
+
+  /**
+   * Where an edge starts and ends: in the middle of the vertices. In a directed graph on their outline, as in Manim,
+   * since an arrow's tip would be below the vertex otherwise. `buff` is cut off there.
+   */
+  private _edgeEnds(u: string, v: string, buff = 0): [number[], number[]] {
+    const start = this._centerOfKey(u), end = this._centerOfKey(v), from = this.vertices.get(u), to = this.vertices.get(v);
+    if (!this._directed || !from || !to || from === to) return [start, end];
+    const way = V.normalize(V.sub(end, start)), back = V.scale(way, -1);
+    const a = V.add(outermostPoint(from, way), V.scale(way, buff)), b = V.add(outermostPoint(to, back), V.scale(back, buff));
+    return V.dot(V.sub(b, a), way) > 1e-6 ? [a, b] : [start, end]; // one vertex covers the other
   }
 
   _buildEdge(u: VertexId, v: VertexId): any {
     const key = GenericGraph.edgeKey(u, v);
     const edge = this._makeEdge(u, v);
     edge._graphEndpoints = [String(u), String(v)];
+    const vertices = new Set(this.vertices.values());
     // The edges come before the vertices, so a line does not cross a vertex and its label. Manim gives them a lower
     // z-index for that, which also puts them below what is behind the whole graph.
-    this.insert(this.edges.size, edge);
+    const first = this.submobjects.findIndex((m) => vertices.has(m));
+    this.insert(first < 0 ? this.submobjects.length : first, edge);
     this.edges.set(key, edge);
     return edge;
-  }
-
-  _vertexCenter(id: VertexId): number[] {
-    const mob = this.vertices.get(String(id));
-    return mob ? mob.getCenter() : this._position(id);
   }
 
   // -- public API ----------------------------------------------------------
@@ -575,12 +597,11 @@ export class GenericGraph extends VMobject {
     return this.updateEdges();
   }
 
-  /** Reposition every edge so its endpoints follow the current vertex centers. */
+  /** Lay every edge again between its vertices: from middle to middle, and an arrow from outline to outline. */
   updateEdges(): this {
-    for (const edge of this.edges.values()) {
+    for (const [key, edge] of this.edges) {
       const [uk, vk] = edge._graphEndpoints as [string, string];
-      const start = this._centerOfKey(uk);
-      const end = this._centerOfKey(vk);
+      const [start, end] = this._edgeEnds(uk, vk, this._directed ? this._edgeConfig(key).buff : 0);
       if (typeof edge.putStartAndEndOn === "function") {
         edge.putStartAndEndOn(start, end);
         // The arrow moves its tip along at the same size. An edge of a directed

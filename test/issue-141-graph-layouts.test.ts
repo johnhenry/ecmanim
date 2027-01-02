@@ -102,7 +102,12 @@ test("changeLayout moves vertices and edges, also as an animation", async () => 
   for (const Kind of [Graph, DiGraph] as any[]) {
     const g = new Kind(V1, E1, { layout: "circular" }), wanted = places(new Kind(V1, E1, { layout: "partite", layout_scale: 3, layout_config: { partitions: [[1, 2], [3, 4], [5, 6]] } }));
     const change = ["partite", { layout_scale: 3, layout_config: { partitions: [[1, 2], [3, 4], [5, 6]] } }], scene = new Scene({ fps: 10 });
-    const onEdges = (): void => { for (const [key, edge] of g.edges) { const [u, v] = key.split(","); near([edge.getStart(), edge.getEnd()].map((p, i) => (Kind === Graph ? p : [Math.sign(p[0] - g.vertices.get([u, v][i]).getCenter()[0]) * 0, 0])), Kind === Graph ? [g.vertices.get(u).getCenter(), g.vertices.get(v).getCenter()] : [[0, 0], [0, 0]]); } };
+    const onEdges = (): void => {
+      for (const edge of g.edges.values()) for (const [point, key] of [[edge.getStart(), edge._graphEndpoints[0]], [edge.getEnd(), edge._graphEndpoints[1]]]) {
+        const middle = g.vertices.get(key).getCenter(), wanted = Kind === Graph ? 0 : g.vertices.get(key).getWidth() / 2;
+        assert.ok(Math.abs(Math.hypot(point[0] - middle[0], point[1] - middle[1]) - wanted) < 1e-3, `${edge._graphEndpoints}`);
+      }
+    };
     scene.add(g);
     await scene.play(g.animate.changeLayout(...change));
     near(places(g), wanted);
@@ -118,4 +123,17 @@ test("Graph.from reads the data of d3 and networkx", () => {
   assert.ok(g instanceof Graph && g.getEdge("a", "b") && g.getEdge("b", "c"));
   const d = DiGraph.from({ nodes: ["a", 2], edges: [["a", 2]] });
   assert.ok(d instanceof DiGraph && d.vertices.size === 2 && d.getEdge("a", 2));
+});
+
+test("what does not fit is an error that says so", () => {
+  assert.throws(() => new Graph([1, 2], [[1, 3]], { layout: "tree", layout_config: { root_vertex: 1 } }), /the edge 1 - 3 names vertex 3, which is not in the graph/);
+  assert.throws(() => new Graph([1, 2], [[1, 2]], { layout: "sprong" as any }), /no layout "sprong". There are spring, circular/);
+});
+
+test("large graphs: kamada_kawai and spectral", () => {
+  const ids = Array.from({ length: 400 }, (_, i) => i), ring = ids.map((i): [number, number] => [i, (i + 1) % 400]);
+  for (const layout of ["kamada_kawai", "spectral"] as const) {
+    const places = [...new Graph(ids.slice(0, layout === "spectral" ? 120 : 400), ring.filter(([a, b]) => layout !== "spectral" || (a < 119 && b < 120)), { layout }).vertices.values()].map((v) => v.getCenter());
+    assert.ok(places.every((p) => p.every(Number.isFinite)), layout);
+  }
 });
