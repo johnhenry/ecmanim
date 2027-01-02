@@ -15,9 +15,10 @@
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { drawing } from "./core/drawn_parts.ts";
-import { makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { adoptSceneCamera, cameraFor, makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { knowsClasses } from "./scene/fingerprint.ts";
+import { snapshotCamera } from "./scene/seek.ts";
 import type { SceneState } from "./scene/scene_state.ts";
 
 /** The canvas's size on one axis when the host set it explicitly, else undefined (so the quality preset applies). */
@@ -311,13 +312,12 @@ export class Player {
   }
 
   private _newScene(sceneOrConstruct: any, props: any): { scene: Scene; camera: Camera } {
-    const camera = new Camera({
-      pixelWidth: this.pixelWidth,
-      pixelHeight: this.pixelHeight,
-      background: this.background,
-      ...this.cameraConfig,
-    });
-    return { scene: makeScene(sceneOrConstruct, { fps: this.fps, camera, props }), camera };
+    const { pixelWidth, pixelHeight, background, cameraConfig } = this, size = { pixelWidth, pixelHeight, background };
+    // A copy of a camera that was given: a recording moves it, and the next one begins where this one did.
+    const camera = cameraFor(cameraConfig instanceof Camera ? snapshotCamera(cameraConfig) : cameraConfig, size);
+    const scene = makeScene(sceneOrConstruct, { fps: this.fps, camera, props });
+    adoptSceneCamera(scene, camera, size);
+    return { scene, camera: scene.camera ?? camera };
   }
 
   /** Run the scene without drawing, and let go of the pictures that it does not have any more, before new ones are made. */

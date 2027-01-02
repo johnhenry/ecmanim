@@ -36,13 +36,13 @@ import { inSceneRun } from "./core/noise.ts";
 import { checkSeed, startRandom, startRandomOfFields } from "./core/random.ts";
 import { config as manimConfig, renderConfig } from "./_config.ts";
 import { muteWarnOnce } from "./core/warn_once.ts";
-import { sceneExport } from "./scene/orchestrate.ts";
+import { adoptSceneCamera, sceneExport } from "./scene/orchestrate.ts";
 import { discoverScene, partitionSegments } from "./scene/render_frame.ts";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.ts";
 import { notANumber } from "./core/number_arg.ts";
-import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
+import { fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { snapshotCamera } from "./scene/seek.ts";
 import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.ts";
 import { hasTempFilesIn, isTemporary } from "./renderer/leftovers.ts";
