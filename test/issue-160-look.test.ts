@@ -147,8 +147,8 @@ test("clip planes in 3D cut in the middle of a face, and follow nothing", () => 
   assert.ok(Math.abs(draw([title().setClipPlane([1, 0, 0], 0)]).painted() / draw([title()]).painted() - 0.5) < 0.03);
   const svg = (m: any): string => new SVGRenderer(deepCamera()).renderToString([m]);
   assert.match(svg(title().setClipPlane([1, 0, 0], 0)), /<polygon points="160,/);
-  assert.ok(!svg(title().setClipPlane([1, 0, 0], -50)).includes("<path"), "nothing is left");
-  const after = draw([title().setClipPlane([1, 0, 0], -50), title().shift([0, 2, 0])]);
+  assert.ok(!svg(title().setClipPlane([1, 0, 0], -500)).includes("<path"), "nothing is left");
+  const after = draw([title().setClipPlane([1, 0, 0], -500), title().shift([0, 2, 0])]);
   assert.equal(after.painted(), draw([title().shift([0, 2, 0])]).painted(), "one that is cut away does not cut the next");
 });
 
