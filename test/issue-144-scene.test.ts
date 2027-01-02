@@ -1,10 +1,10 @@
 // What Manim's Scene has and ours did not: subcaptions, updaters, background, skip() (#144).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Camera, Color, Create, FadeIn, parseSrt, Scene, Square, ThreeDScene, ValueTracker } from "../src/index.ts";
+import { Camera, Color, Create, Cube, FadeIn, parseSrt, Rectangle, Scene, Square, Text, ThreeDScene, ValueTracker, VGroup } from "../src/index.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
 import { render } from "../src/node.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
@@ -117,9 +117,9 @@ test("subcaptionOffset is looked at before the animation plays", async () => {
 
 test("setBackgroundColor() takes what other colors take, and no text that is none", () => {
   const { scene } = make(), now = (color: any): string => { scene.setBackgroundColor(color); return scene.camera!.background; };
-  assert.deepEqual([now(Color.parse("#ff8800")), now("navy"), now("RED"), now("#abc"), now("#11223380"), now("rgb(255, 0, 0)"), now([0, 1, 0]), now("transparent")],
-    ["#ff8800", "#000080", Color.parse("RED").toHex(), "#aabbcc", "#11223380", "#ff0000", "#00ff00", "transparent"]);
-  for (const bad of ["navvy", "", "#12345", "#gg0000", undefined, null, 3]) assert.throws(() => now(bad), /is not a color/, String(bad));
+  assert.deepEqual([now(Color.parse("#ff8800")), now("navy"), now("RED"), now("#abc"), now(" #abc "), now(" navy "), now("rgb(100% 0% 0% / 50%)"), now("#11223380"), now("rgb(255, 0, 0)"), now([0, 1, 0]), now("transparent")],
+    ["#ff8800", "#000080", Color.parse("RED").toHex(), "#aabbcc", "#aabbcc", "#000080", "#ff000080", "#11223380", "#ff0000", "#00ff00", "transparent"]);
+  for (const bad of ["navvy", "", "#12345", "#gg0000", "rgb(1, 2)", "rgb(a, b, c)", "hsl()", undefined, null, 3]) assert.throws(() => now(bad), /is not a color/, String(bad));
   assert.equal(scene.camera!.background, "transparent");
 });
 
@@ -180,6 +180,9 @@ test("a render writes the .srt and draws the new background", { skip: !canvas &&
     assert.deepEqual(await lines({}), [["middle", 1000, 2000], ["late", 1500, 2000], ["after the end", 4000, 5000]]);
     assert.deepEqual(await lines({ fromAnimationNumber: 1 }), [["middle", 0, 1000], ["late", 500, 1000], ["after the end", 3000, 4000]]);
     assert.deepEqual(await lines({ fromAnimationNumber: 1, uptoAnimationNumber: 1 }), [["middle", 0, 1000], ["late", 500, 1000]]);
+    rmSync(join(dir, "range.srt"));
+    await render(spoken, { output: join(dir, "range.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false, fromAnimationNumber: 50 } as any);
+    assert.equal(existsSync(join(dir, "range.srt")), false, "a range after the end has no lines");
     class Deep extends ThreeDScene { async construct(): Promise<void> { await this.wait(0.1); this.setBackgroundColor("#ff8800"); await this.wait(0.1); } }
     await render(Deep, { output: join(dir, "deep.svg"), format: "svg", background: "#102030", pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
     assert.deepEqual([0, 1].map((n) => /<rect[^>]*fill="([^"]*)"/.exec(readFileSync(join(dir, "deep_svg", `frame_00000${n}.svg`), "utf8"))![1]), ["#102030", "#ff8800"]);
@@ -192,5 +195,47 @@ test("a render writes the .srt and draws the new background", { skip: !canvas &&
     assert.notEqual(await seen(0), await seen(1));
     await render(async (s: Scene) => { await s.wait(0.2); }, { output: join(dir, "none.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
     assert.equal(existsSync(join(dir, "none.srt")), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a 3D scene as SVG: what is fixed is where the canvas has it, upright and on top", { skip: !canvas && "@napi-rs/canvas not available" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecm-144-fixed-"));
+  try {
+    const [W, H] = [480, 270], paint = (color: string) => ({ fillColor: color, fillOpacity: 1, strokeWidth: 0 });
+    class Fixed extends ThreeDScene {
+      async construct(): Promise<void> {
+        this.setCameraOrientation({ phi: 1.1, theta: 0.6 });
+        const label = new VGroup(new Rectangle({ width: 1.6, height: 0.5, ...paint("#ffff00") }), new Rectangle({ width: 0.4, height: 0.2, ...paint("#00ffff") }).shift([0.9, 0.5, 0])).shift([2, 2, 1]);
+        const title = new Text("A title", { fontSize: 0.7, color: "#ff00ff" }).moveTo([-4, 3, 0]), square = new Square({ sideLength: 1, ...paint("#ff0000") });
+        this.addFixedInFrameMobjects(title, square, new Rectangle({ width: 2, height: 0.5, ...paint("#00ff00") }).moveTo([5, 3, 0]));
+        this.addFixedOrientationMobjects(label);
+        this.add(new Cube({ sideLength: 2, fillColor: "#3366aa", fillOpacity: 1 }));
+        await this.wait(0.1);
+      }
+    }
+    const { loadImage, createCanvas } = (await loadNapiCanvas())!;
+    // By color: how many pixels have it, and the edges of them.
+    const look = async (format: string): Promise<Record<string, number[]>> => {
+      const file = join(dir, `fixed.${format}`);
+      await render(Fixed, { output: file, format, saveLastFrame: true, pixelWidth: W, pixelHeight: H, fps: 10, verbose: false } as any);
+      const ctx = createCanvas(W, H).getContext("2d"), found: Record<string, number[]> = {};
+      ctx.drawImage(await loadImage(file), 0, 0, W, H);
+      const { data } = ctx.getImageData(0, 0, W, H);
+      for (let i = 0; i < data.length; i += 4) {
+        const key = [0, 1, 2].map((c) => (data[i + c] > 200 ? "1" : data[i + c] < 55 ? "0" : "-")).join("");
+        if (key.includes("-") || key === "000") continue;
+        const x = (i / 4) % W, y = Math.floor(i / 4 / W), f = found[key] ?? [0, W, H, 0, 0];
+        found[key] = [f[0] + 1, Math.min(f[1], x), Math.min(f[2], y), Math.max(f[3], x), Math.max(f[4], y)];
+      }
+      return found;
+    };
+    const [png, svg] = [await look("png"), await look("svg")];
+    if (process.env.PICTURES) for (const format of ["png", "svg"]) copyFileSync(join(dir, `fixed.${format}`), join(process.env.PICTURES, `fixed.${format}`));
+    for (const [name, key] of [["red square in front of the cube", "100"], ["green bar", "010"], ["yellow label", "110"], ["cyan part of the label", "011"], ["title", "101"]]) {
+      const [a, b] = [png[key], svg[key]];
+      assert.ok(a && b, `${name} is there`);
+      for (let k = 1; k < 5; k++) assert.ok(Math.abs(a[k] - b[k]) <= (name === "title" ? 4 : 1), `${name}: ${b} in the SVG, ${a} on the canvas`);
+      if (name !== "title") assert.ok(Math.abs(a[0] - b[0]) < 0.06 * a[0] + 40, `${name}: ${b[0]} pixels, ${a[0]} on the canvas`);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
