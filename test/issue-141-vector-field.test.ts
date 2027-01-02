@@ -1,7 +1,7 @@
 // Manim CE's methods of a vector field, and a graph that grows with .animate (#141).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ArrowVectorField, Axes, DiGraph, Dot, FadeIn, Graph, Scene, Square, StreamLines, VectorField } from "../src/index.ts";
+import { ArrowVectorField, Axes, DiGraph, Dot, FadeIn, Graph, Scene, Square, StreamLines, VGroup, VectorField } from "../src/index.ts";
 
 const swirl = ([x, y]: number[]): number[] => [-y, x, 0];
 const near = (a: number[], b: number[], by = 1e-6): void => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) <= by, `${a} ~ ${b}`));
@@ -79,4 +79,36 @@ for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: .animate.addVe
   assert.throws(() => g.animate.shift([1, 0, 0]).addVertices(9), /cannot be chained/);
   assert.throws(() => g.animate.addVertices(9).shift([1, 0, 0]), /cannot be chained/);
   assert.equal(g.getVertex(9), undefined);
+});
+
+for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: .animate.addVertices() and the others add the graph when it is not there`, async () => {
+  for (const [name, args] of [["addVertices", [4]], ["addEdges", [[3, 1]]], ["removeVertices", [1]], ["removeEdges", [[1, 2]]]] as Array<[string, any[]]>) for (const how of ["alone", "left out with -n", "skip()", "in a group"]) {
+    const g = new Kind([1, 2, 3], [[1, 2], [2, 3]], { layout: "circular", labels: false }), group = new VGroup(new Square(), g);
+    const scene = new Scene({ fps: 10 }) as any;
+    if (how === "left out with -n") scene.onSegment = () => ({ skip: true });
+    if (how === "in a group") scene.add(group);
+    const old = g.submobjects.slice(), top = how === "in a group" ? group : g, seen: boolean[] = [];
+    scene.frameHandler = async (mobjects: any[]) => {
+      const drawn = mobjects.flatMap((m) => m.getFamily());
+      seen.push(mobjects.length === 1 && old.every((m: any) => drawn.filter((x) => x === m).length === 1));
+    };
+    if (how === "skip()") await scene.skip(() => scene.play(g.animate[name](...args)));
+    else await scene.play(g.animate[name](...args));
+    assert.ok(seen.every(Boolean) && (seen.length > 0) === !(how === "left out with -n" || how === "skip()"), `${name}, ${how}: all of the graph is there once`);
+    assert.deepEqual([scene.mobjects.length, scene.mobjects[0] === top], [1, true], `${name}, ${how}`);
+    assert.deepEqual(g.submobjects, [...g.getEdgeMobjects(), ...g.getVertexMobjects()]);
+  }
+});
+
+test("a new vertex goes to its position, its place in the layout, or the middle of the graph", () => {
+  const at = (g: any, id: number, place: number[]): void => near(g.getVertex(id).getCenter(), place, 1e-6);
+  const g = new Graph([1, 2], [[1, 2]], { layout: { 1: [-1, 0, 0], 2: [1, 0, 0], 3: [0, 1, 0] }, layout_scale: 1 }).shift([3, 0, 0]) as any;
+  g.addVertices(3, 4, 5, { positions: { 4: [0, -2, 0] } });
+  at(g, 3, [3, 1, 0]); at(g, 4, [0, -2, 0]); at(g, 5, [3, 0, 0]);
+  const c = new Graph([1, 2], [], { layout: "circular" }).shift([0, 2, 0]) as any, middle = c.getCenter();
+  c.addEdges([1, 7], [2, 8], { positions: { 8: [5, 5] } });
+  at(c, 7, middle); at(c, 8, [5, 5, 0]);
+  const empty = new Graph([], []) as any;
+  empty.addVertices(1);
+  at(empty, 1, [0, 0, 0]);
 });

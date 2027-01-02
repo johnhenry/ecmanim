@@ -13,7 +13,7 @@ import { Mobject } from "./Mobject.ts";
 import { wayOut } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { mulberry32 } from "../core/noise.ts";
-import { Create, Uncreate } from "../animation/Animation.ts";
+import { Animation, Create, Uncreate } from "../animation/Animation.ts";
 import { AnimationGroup } from "../animation/composition.ts";
 
 /** Default PRNG seed for layouts; override via layout_config.seed. */
@@ -25,6 +25,8 @@ const DEFAULT_LAYOUT_SEED = 0x5eed;
 
 export type VertexId = any;
 export type EdgeTuple = [VertexId, VertexId];
+/** Places for new vertices, by their ids. */
+interface NewPlaces { positions?: Record<string, number[]> }
 
 const LAYOUTS = ["spring", "circular", "random", "planar", "shell", "spiral", "partite", "tree", "spectral", "kamada_kawai"] as const;
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell" | "spiral" | "partite" | "tree" | "spectral" | "kamada_kawai";
@@ -479,6 +481,7 @@ export class GenericGraph extends VMobject {
   _edgeTuples: EdgeTuple[];
   _layout: Record<string, number[]>;
   _layoutScale: number | number[];
+  private _usedLayout: NonNullable<GraphConfig["layout"]>;
   _config: GraphConfig;
   _directed: boolean;
   _labelsById: Map<string, Mobject>;
@@ -499,7 +502,7 @@ export class GenericGraph extends VMobject {
     this._directed = directed;
     this._layoutScale = config.layout_scale ?? 2;
 
-    const layout = config.layout ?? "spring";
+    const layout = this._usedLayout = config.layout ?? "spring";
     this._layout = computeLayout(
       this._vertexIds,
       this._edgeTuples,
@@ -593,6 +596,7 @@ export class GenericGraph extends VMobject {
    */
   changeLayout(layout: NonNullable<GraphConfig["layout"]> = "spring", config: Pick<GraphConfig, "layout_scale" | "layout_config"> = {}): this {
     this._layoutScale = config.layout_scale ?? 2;
+    this._usedLayout = layout;
     this._layout = computeLayout(this._vertexIds, this._edgeTuples, layout, config.layout_config ?? {}, this._layoutScale);
     for (const [key, vertex] of this.vertices) vertex.moveTo(this._layout[key]);
     return this.updateEdges();
@@ -629,13 +633,30 @@ export class GenericGraph extends VMobject {
     return mob ? mob.getCenter() : (this._layout[key] ?? [0, 0, 0]);
   }
 
-  /** Add one or more vertices (with optional positions in layout_config.positions). */
-  addVertices(...ids: VertexId[]): Mobject[] {
-    const added: Mobject[] = [];
+  /**
+   * Where a new vertex goes: to its place in a `layout` that is an object, moved as far as the whole graph has been
+   * moved, and otherwise to the middle of the graph.
+   */
+  private _newPlace(id: VertexId, middle: number[]): number[] {
+    const layout = this._usedLayout, key = String(id);
+    if (typeof layout !== "object" || !(layout as Record<string, number[]>)[key]) return middle;
+    const place = computeLayout([id], [], layout, {}, this._layoutScale)[key];
+    const [moved = [0, 0, 0], ...others] = [...this.vertices].map(([k, m]) => V.sub(m.getCenter(), this._layout[k]));
+    return others.every((other) => V.distance(other, moved) < 1e-6) ? V.add(place, moved) : place;
+  }
+
+  /**
+   * Add one or more vertices. One goes to its place in `positions`, in the last argument, or to the one that the
+   * `layout` of the graph has for it, and otherwise to the middle of the graph, as in Manim:
+   * `graph.addVertices(4, 5, { positions: { 4: [1, 2, 0] } })`.
+   */
+  addVertices(...ids: Array<VertexId | NewPlaces>): Mobject[] {
+    const added: Mobject[] = [], { positions = {} } = ids.find((x) => typeof x === "object") ?? {}, middle = this.vertices.size ? this.getCenter() : [0, 0, 0];
     for (const id of ids) {
-      const key = String(id);
+      if (typeof id === "object") continue;
+      const key = String(id), at = positions[key];
       if (this.vertices.has(key)) continue;
-      if (!(key in this._layout)) this._layout[key] = [0, 0, 0];
+      this._layout[key] = at ? [at[0], at[1], at[2] ?? 0] : this._newPlace(id, middle);
       this._vertexIds.push(id);
       added.push(this._buildVertex(id));
     }
@@ -665,15 +686,17 @@ export class GenericGraph extends VMobject {
     return this;
   }
 
-  /** Add one or more edges given as [u, v] pairs. */
-  addEdges(...edges: EdgeTuple[]): any[] {
-    const added: any[] = [];
-    for (const [u, v] of edges) {
+  /** Add one or more edges given as [u, v] pairs. A vertex that is not there is added, as in {@link addVertices}. */
+  addEdges(...edges: Array<EdgeTuple | NewPlaces>): any[] {
+    const added: any[] = [], places = edges.filter((e) => !Array.isArray(e)) as NewPlaces[];
+    for (const edge of edges) {
+      if (!Array.isArray(edge)) continue;
+      const [u, v] = edge;
       const key = GenericGraph.edgeKey(u, v);
       if (this.edges.has(key)) continue;
       // Ensure endpoints exist.
-      if (!this.vertices.has(String(u))) this.addVertices(u);
-      if (!this.vertices.has(String(v))) this.addVertices(v);
+      if (!this.vertices.has(String(u))) this.addVertices(u, ...places);
+      if (!this.vertices.has(String(v))) this.addVertices(v, ...places);
       this._edgeTuples.push([u, v]);
       added.push(this._buildEdge(u, v));
     }
@@ -704,11 +727,13 @@ export class GenericGraph extends VMobject {
     return (args, { animation = adds ? Create : Uncreate, ...config }) => {
       const before = [...this.submobjects];
       (this as any)[name](...args);
-      if (adds) return new AnimationGroup(this.submobjects.filter((m) => !before.includes(m)).map((m) => new animation(m, config)));
+      // The graph is part of it, so the play adds it when it is not there, as for any other animation (CE `group=self`).
+      const all = (parts: Animation[]): AnimationGroup => new AnimationGroup([new Animation(this, { runTime: Math.max(0, ...parts.map((a) => a.runTime)) || 1, introducer: true }), ...parts]);
+      if (adds) return all(this.submobjects.filter((m) => !before.includes(m)).map((m) => new animation(m, config)));
       // What goes is drawn until the end.
       const gone = before.filter((m) => !this.submobjects.includes(m));
       this.submobjects = before;
-      const group = new AnimationGroup(gone.map((m) => Object.assign(new animation(m, config), { remover: false }))), finish = group.finish;
+      const group = all(gone.map((m) => Object.assign(new animation(m, config), { remover: false }))), finish = group.finish;
       group.finish = () => {
         finish.call(group);
         this.submobjects = this.submobjects.filter((m) => !gone.includes(m));

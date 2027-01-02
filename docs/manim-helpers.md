@@ -1142,7 +1142,10 @@ await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
 
 `graph.animate.addVertices(4)`, `addEdges([1, 4])`, `removeVertices(2)` and `removeEdges([1, 3])` draw what is new
 with `Create` and take away what goes with `Uncreate`; `graph.animate({ animation: FadeIn, runTime: 2 })` changes
-that. Each has to be the only method in its `.animate`.
+that. Each has to be the only method in its `.animate`. The play adds the graph when it is not there yet.
+
+A new vertex goes to its place in `{ positions: { 4: [1, 2, 0] } }`, given as the last argument, or to the one that a
+`layout` with places has for it, and otherwise to the middle of the graph.
 
 `changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
 edges along. The children of a vertex in a tree stand from left to right in the order of
