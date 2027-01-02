@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { averageHash } from "./_perceptual_hash.ts";
+import { averageHash, hamming } from "./_perceptual_hash.ts";
 import { PARITY_TOLERANCE } from "./_parity_snapshot_util.ts";
 import { decodePNG, diffRGBA, encodePNG, type DiffResult } from "./_snapshot_util.ts";
 
