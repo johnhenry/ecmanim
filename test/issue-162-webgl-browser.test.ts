@@ -15,7 +15,7 @@ const W = ${W}, H = ${H};
 Object.assign(window, { E, THREE, ThreeRenderer });
 const dot = (x) => new E.DotCloud([[x, 0, 0]], { radius: 1.2, color: "#58C4DD" });
 const bar = ([x, y], [u, v], color, w = 0.1) => { const l = Math.hypot(u - x, v - y), a = -(v - y) / l * w, b = (u - x) / l * w;
-  return new E.Polygon([x + a, y + b, 0], [u + a, v + b, 0], [u - a, v - b, 0], [x - a, y - b, 0], { fillOpacity: 1, fillColor: color, strokeWidth: 0 }); };
+  return new E.Polygon([[x + a, y + b, 0], [u + a, v + b, 0], [u - a, v - b, 0], [x - a, y - b, 0]], { fillOpacity: 1, fillColor: color, strokeWidth: 0 }); };
 const picture = Object.assign(document.createElement("canvas"), { width: 8, height: 8 });
 picture.getContext("2d").fillStyle = "#00ff00"; picture.getContext("2d").fillRect(0, 0, 8, 8);
 /** A fill, one that is half transparent, and an image, each from the middle of a dot to its outside. */
