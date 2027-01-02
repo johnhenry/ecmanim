@@ -48,6 +48,10 @@ compatibility rules" section of `AGENTS.md`.
 - The arrows of a `DiGraph` go from the outline of one vertex to the outline of the other, on the line between their middles, also after `updateEdges()` and for large vertices (#141). Before, they ended 0.25 from the middle. A label that is larger than its vertex counts as part of it. For a gap: `edge_config: { buff: 0.1 }`.
 - A `layout` name that `Graph` does not know is an error. Before, it gave the spring layout (#141).
 
+### Changed
+
+- A `Text` with the same words as one before is made about five times as fast, also in another color or size (#171).
+
 ### Fixed
 
 - `submit --webhook-secret` is sent to the server (#543). Only `--webhook_secret` was. Without `--webhook` it is an error.

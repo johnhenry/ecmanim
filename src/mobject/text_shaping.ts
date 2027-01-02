@@ -16,6 +16,7 @@
 
 import { VMobject } from "./VMobject.ts";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.ts";
+import { work } from "../core/work.ts";
 
 export const UNITS_PER_WORLD = 100; // opentype path uses px; scaled to world after.
 
@@ -127,6 +128,36 @@ function graphemeClusters(line: string): string[] {
   return Array.from(line);
 }
 
+// --- memo of laid-out lines (#171) -------------------------------------------
+// Most of the time of a Text goes into the outlines of its glyphs, and a scene often has the same text more than once.
+// The outlines of a line depend on the font, the line, `px` and the kerning only. They are kept as read from the font,
+// and each Text makes points of its own from them, so nothing is shared. Emptied as a whole when it is full.
+interface LineRecord { clusters: Array<{ subpaths: number[][][]; length: number }>; endX: number }
+const MEMO_LINES = 512, MEMO_POINTS = 200_000;
+let _lines = new WeakMap<object, Map<string, LineRecord>>(), _lineCount = 0, _pointCount = 0;
+
+/** @internal How much the memo of laid-out lines holds, for the tests. */
+export function textMemoSize(): { lines: number; points: number } {
+  return { lines: _lineCount, points: _pointCount };
+}
+
+/** @internal */
+export function clearTextMemo(): void {
+  _lines = new WeakMap();
+  _lineCount = _pointCount = 0;
+}
+
+function remember(font: object, key: string, record: LineRecord): void {
+  const points = record.clusters.reduce((sum, c) => c.subpaths.reduce((n, subpath) => n + subpath.length, sum), 0);
+  if (points > MEMO_POINTS / 4) return;
+  if (_lineCount >= MEMO_LINES || _pointCount + points > MEMO_POINTS) clearTextMemo();
+  let own = _lines.get(font);
+  if (!own) _lines.set(font, (own = new Map()));
+  own.set(key, record);
+  _lineCount++;
+  _pointCount += points;
+}
+
 /**
  * Build one VMobject per grapheme cluster in `line`, laid out left-to-right
  * starting at pen position (0,0) in opentype px space. Callers position the
@@ -148,8 +179,23 @@ export function buildGlyphRun(line: string, opts: BuildGlyphRunOptions): GlyphRu
   const kerning = opts.kerning ?? true;
   const scaleFactor = px / font.unitsPerEm;
 
+  const shape = (subpaths: number[][][]): VMobject => {
+    const mob = new VMobject();
+    if (subpaths.length) subpathsToVMobject(mob, subpaths, { scale: scaleToWorld, translate: [0, 0, 0], flipY: true });
+    return mob;
+  };
+  const key = `${px}|${kerning}|${line}`, known = _lines.get(font)?.get(key);
+  if (known) {
+    let sourceStart = 0;
+    const entries = known.clusters.map(({ subpaths, length }): GlyphRunEntry => {
+      sourceStart += length;
+      return { mob: shape(subpaths), sourceStart: sourceStart - length, clusterLength: length };
+    });
+    return { entries, endX: known.endX };
+  }
+
   const clusters = graphemeClusters(line);
-  const entries: GlyphRunEntry[] = [];
+  const entries: GlyphRunEntry[] = [], record: LineRecord = { clusters: [], endX: 0 };
   let x = 0;
   let sourceStart = 0;
   let prevGlyph: any = null;
@@ -164,23 +210,22 @@ export function buildGlyphRun(line: string, opts: BuildGlyphRunOptions): GlyphRu
       if (kern) x += kern * scaleFactor;
     }
 
-    const mob = new VMobject();
     const allSubs: number[][][] = [];
     for (const glyph of glyphs) {
       const gp = glyph.getPath(x, 0, px);
       const d = glyphPathData(gp);
+      if (work) work.outlinesRead++;
       if (d && d.length) allSubs.push(...parsePathToSubpaths(d));
     }
-    if (allSubs.length) {
-      subpathsToVMobject(mob, allSubs, { scale: scaleToWorld, translate: [0, 0, 0], flipY: true });
-    }
-
-    entries.push({ mob, sourceStart, clusterLength: cluster.length });
+    entries.push({ mob: shape(allSubs), sourceStart, clusterLength: cluster.length });
+    record.clusters.push({ subpaths: allSubs, length: cluster.length });
     prevGlyph = firstGlyph;
     sourceStart += cluster.length;
     x += (firstGlyph?.advanceWidth ?? font.unitsPerEm * 0.5) * scaleFactor;
   }
 
+  record.endX = x;
+  remember(font, key, record);
   return { entries, endX: x };
 }
 
