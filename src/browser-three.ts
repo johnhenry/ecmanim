@@ -115,7 +115,9 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); live?.input.detach(); }, { once: true });
 
   try {
+    const firstBackground = camera.background;
     do {
+      camera.background = firstBackground; // a round before may have changed it
       const scene = makeScene(sceneOrConstruct, { fps, camera });
       live?.begin(scene);
       let start = performance.now();

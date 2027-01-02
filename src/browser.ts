@@ -109,7 +109,9 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const live = options.input ? liveInput(canvas, (mobjects) => renderer.renderScene(mobjects)) : null;
   signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); live?.input.detach(); }, { once: true });
 
+  const firstBackground = camera.background;
   try { do {
+    camera.background = firstBackground; // a round before may have changed it
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     live?.begin(scene);
     let start = performance.now();

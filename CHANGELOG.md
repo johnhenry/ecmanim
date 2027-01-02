@@ -31,12 +31,18 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - Mouse and keyboard in the browser (#166). `play(Scene, { canvas, input: true })`, `<manim-player input>`, `new Player({ canvas, input: true })` and Studio call the listeners of `scene.on()`, which nothing did before. `attachSceneInput()` does it for a page of your own.
 - `mobject.on("click" | "pointerenter" | "pointerleave" | "drag", handler)` and `mobject.off()` (#166).
 
 ### Changed
 
 - Studio: a press on a mobject with a `click` or `drag` listener goes to the mobject, and the camera stays. Scenes without such listeners are as before.
+
+### Fixed
+
+- `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
 
 ## 0.31.0 — 2027-01-02
 
