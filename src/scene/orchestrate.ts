@@ -5,6 +5,7 @@
 // section-based features saw a dangling open section.
 
 import { Scene, runAndDispose } from "./Scene.ts";
+import { Camera } from "../renderer/CanvasRenderer.ts";
 import { inSceneRun } from "../core/noise.ts";
 import { startRandom } from "../core/random.ts";
 
@@ -44,6 +45,30 @@ export function makeScene(sceneOrConstruct: any, config: any): Scene {
     return new sceneOrConstruct(config);
   }
   return new Scene(config);
+}
+
+/** The camera for a scene: the one that was given, when it is a camera and not just options for one. */
+export function cameraFor(given: any, size: { pixelWidth: number; pixelHeight: number; background: string }): Camera {
+  if (!(given instanceof Camera)) return new Camera({ ...size, ...given });
+  given.pixelWidth = size.pixelWidth;
+  given.pixelHeight = size.pixelHeight;
+  given.background ||= size.background;
+  return given;
+}
+
+/**
+ * A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene
+ * swaps in a ThreeDCamera), while the renderer is bound to the camera the scene
+ * was built with: without this, 3D scenes render with no projection. Points the
+ * renderer at the scene's camera and gives that the size and background. Every
+ * backend calls it after makeScene().
+ */
+export function adoptSceneCamera(scene: any, camera: any, size: { pixelWidth: number; pixelHeight: number; background: string }, renderer?: any): void {
+  if (!scene.camera || scene.camera === camera) return;
+  scene.camera.pixelWidth = size.pixelWidth;
+  scene.camera.pixelHeight = size.pixelHeight;
+  if (!scene.camera.background) scene.camera.background = size.background;
+  if (renderer) renderer.camera = scene.camera;
 }
 
 /**
