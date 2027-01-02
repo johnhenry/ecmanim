@@ -16,6 +16,7 @@ import { TransformMatchingTex } from "../animation/transform_matching.ts";
 import { sceneOf } from "../animation/composition.ts";
 import { Color, WHITE } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
+import { texTextMode } from "./tex_text_mode.ts";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.ts";
 import type { ColorLike } from "../core/types.ts";
 import type { TexTemplate } from "./tex_template.ts";
@@ -874,7 +875,7 @@ export class MathTex extends VGroup {
     // 5. Scale + position (was previously done inside texToVGroup).
     const fontSize = config.fontSize ?? 0.7, natural = this.getHeight();
     naturalHeights.set(this, natural);
-    if (natural > 1e-9) this.setHeight(fontSize);
+    if (natural > 1e-9) this.setHeight(fontSize * this.linesHigh(natural, renderConfig));
     this._fontSizeValue = fontSize;
     if (config.point) this.moveTo(config.point);
     else this.center();
@@ -883,6 +884,11 @@ export class MathTex extends VGroup {
     if (Object.keys(this.texToColorMap).length) {
       this.setColorByTexToColorMap(this.texToColorMap);
     }
+  }
+
+  /** How many times as high it is as its highest line. Only a `Tex` has lines. */
+  protected linesHigh(_natural: number, _config: MathTexConfig): number {
+    return 1;
   }
 
   // Overridden by Tex (text mode) to wrap prose in \text{...}.
@@ -1034,6 +1040,14 @@ export class Tex extends MathTex {
   protected preprocessTex(tex: string): string {
     return toTextMode(tex);
   }
+
+  // `fontSize` is the height of the highest line, so that a second line does not make the letters smaller.
+  protected linesHigh(natural: number, config: MathTexConfig): number {
+    const lines = texTextMode(this.tex)?.lines ?? [];
+    if (lines.length < 2) return 1;
+    const highest = Math.max(...lines.map((line) => new VGroup(...texToGlyphList(line, config)).getHeight()));
+    return highest > 1e-9 ? natural / highest : 1;
+  }
 }
 
 /**
@@ -1074,6 +1088,8 @@ function wrapProse(run: string): string {
 // runs.
 function toTextMode(tex: string): string {
   if (tex.length === 0) return tex;
+  const text = texTextMode(tex);
+  if (text) return text.tex;
   if (/^\s*\\(text|mathrm|mbox|textrm)\s*\{/.test(tex)) return tex;
 
   if (!tex.includes("$")) {
