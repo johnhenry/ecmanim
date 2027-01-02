@@ -120,7 +120,7 @@ export function mountSteps({ player: target, container, isTyped, doc = (globalTh
     stopText.textContent = p.stopAfterStep == null ? " stop after this step" : ` stop after step ${p.stopAfterStep + 1}`;
     stop.checked = p.stopAfterStep != null;
     follow();
-    const next = selectNext ? steps.findLast(selectNext)?.index ?? null : selected;
+    const next = selectNext ? [...steps].reverse().find(selectNext)?.index ?? null : selected;
     selectNext = null;
     pick(next !== null && next < steps.length ? next : null);
   };
