@@ -1063,9 +1063,11 @@ A function of your own gets `(vertices, edges, scale, layout_config)` and return
 or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
 d3 uses and that networkx writes with `node_link_data()`.
 
-The edges are below the vertices and their labels. An arrow of a `DiGraph` goes from
-outline to outline, less the `buff` in `edge_config` (default 0), also after `updateEdges()`.
-A label that is larger than its vertex counts as part of the outline.
+The edges are below the vertices and their labels. An arrow of a `DiGraph` lies on the line
+between the middles of its vertices and goes from outline to outline, less the `buff` in
+`edge_config` (default 0), also after `updateEdges()`. A text counts by its box, and a label
+that is larger than its vertex counts too. With words as labels `edge_config: { buff: 0.1 }`
+leaves a gap.
 In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
 a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
 edges below everything else.
