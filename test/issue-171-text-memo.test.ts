@@ -44,3 +44,7 @@ test("the memo stays small", () => {
   assert.equal(most, 512);
   for (let i = 0; i < 60; i++) { new Text(`${i} ${"large @ text & more ".repeat(12)}`); assert.ok(textMemoSize().points <= 200_000); }
 });
+
+test("an empty text with something that is no font is an empty text", () => {
+  for (const font of [5, true] as any[]) assert.equal(new Text("", { font }).chars.submobjects.length, 0);
+});
