@@ -112,3 +112,49 @@ test("a new vertex goes to its position, its place in the layout, or the middle 
   empty.addVertices(1);
   at(empty, 1, [0, 0, 0]);
 });
+
+test("a vertex can be a pair or an object, and only options at the end are options", async () => {
+  const make = (): any => new Graph([[0, 0], [0, 1]], [[[0, 0], [0, 1]]], { layout: "circular" });
+  const ids = (g: any): string[] => [...g.vertices.keys()];
+  const g = make();
+  assert.equal(g.addVertices([1, 1], [2, 2], { positions: { "2,2": [5, 5, 0] } }).length, 2);
+  assert.deepEqual(ids(g), ["0,0", "0,1", "1,1", "2,2"]);
+  near(g.getVertex([2, 2]).getCenter(), [5, 5, 0], 1e-6);
+  assert.equal(g.addEdges([[0, 1], [3, 3]], [[3, 3], [1, 1]]).length, 2);
+  assert.ok(g.getVertex([3, 3]), "an edge brings its vertex");
+  near(g.getEdge([0, 1], [3, 3]).getEnd(), g.getVertex([3, 3]).getCenter(), 1e-6);
+  g.removeVertices([3, 3]);
+  assert.deepEqual([ids(g).length, g.edges.size], [4, 1]);
+
+  class Town { name: string; constructor(name: string) { this.name = name; } toString(): string { return this.name; } }
+  const own = { positions: [1, 2], toString: () => "own" }, bare = Object.assign(Object.create(null), { positions: { 9: [1, 2, 0] } });
+  const t = new Graph([], []) as any;
+  assert.equal(t.addVertices(new Town("Ulm"), own).length, 2);
+  assert.deepEqual(ids(t), ["Ulm", "own"]);
+  t.addVertices(9, bare);
+  near(t.getVertex(9).getCenter(), [1, 2, 0], 1e-6);
+
+  const scene = new Scene({ renderer: null, fps: 10 } as any), a = make();
+  await scene.play(a.animate.addVertices([1, 1]));
+  assert.ok(a.getVertex([1, 1]));
+  await scene.play(a.animate.addEdges([[0, 1], [1, 1]]));
+  assert.ok(a.getEdge([0, 1], [1, 1]));
+  await scene.play(a.animate.removeVertices([1, 1]));
+  assert.deepEqual([ids(a), a.edges.size], [["0,0", "0,1"], 1]);
+});
+
+test("a vertex that was removed comes back to its place, also in a graph that was moved, scaled or turned", () => {
+  for (const change of [(_: any) => {}, (g: any) => g.shift([1, 2, 0]), (g: any) => g.scale(2).shift([1, 2, 0]), (g: any) => g.rotate(0.7).scale(0.5)]) {
+    for (const layout of ["circular", { 1: [-1, 0, 0], 2: [1, 0, 0], 3: [0, 1, 0], 4: [0, -3, 0] }] as any[]) {
+      const g = new Graph([1, 2, 3, 4], [[1, 2]], { layout }) as any;
+      change(g);
+      const was = g.getVertex(3).getCenter(), other = g.getVertex(4).getCenter();
+      g.removeVertices(3, 4);
+      g.addVertices(9);
+      g.addVertices(3);
+      g.addVertices(4);
+      near(g.getVertex(3).getCenter(), was, 1e-6);
+      near(g.getVertex(4).getCenter(), other, 1e-6);
+    }
+  }
+});

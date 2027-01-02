@@ -28,6 +28,13 @@ export type EdgeTuple = [VertexId, VertexId];
 /** Places for new vertices, by their ids. */
 interface NewPlaces { positions?: Record<string, number[]> }
 
+/** The options at the end of a list of vertices or edges, and the rest. A vertex can be an object or a pair itself. */
+function withPlaces(args: any[]): [any[], Record<string, number[]>] {
+  const last = args.at(-1), proto = last !== null && typeof last === "object" ? Object.getPrototypeOf(last) : undefined;
+  const options = (proto === null || proto === Object.prototype) && "positions" in last && !Object.hasOwn(last, "toString");
+  return options ? [args.slice(0, -1), last.positions ?? {}] : [args, {}];
+}
+
 const LAYOUTS = ["spring", "circular", "random", "planar", "shell", "spiral", "partite", "tree", "spectral", "kamada_kawai"] as const;
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell" | "spiral" | "partite" | "tree" | "spectral" | "kamada_kawai";
 
@@ -527,7 +534,7 @@ export class GenericGraph extends VMobject {
     return p ? [p[0], p[1], p[2]] : [0, 0, 0];
   }
 
-  _buildVertex(id: VertexId): Mobject {
+  _buildVertex(id: VertexId, place = this._position(id)): Mobject {
     const key = String(id);
     const cfg = this._config.vertex_config ?? {};
     const perVertex = (cfg as any)[key] ?? cfg;
@@ -537,11 +544,11 @@ export class GenericGraph extends VMobject {
     const Type = this._config.vertex_type, holds = Type === LabeledDot || Type?.prototype instanceof LabeledDot;
     const around = holds || (label && !Type && !(entry instanceof Mobject));
     const mob: Mobject = around ? new (holds ? Type! : LabeledDot)(label ?? (perVertex as any).label ?? "", { ...perVertex }) : new (Type ?? Dot)({ ...perVertex });
-    mob.moveTo(this._position(id));
+    mob.moveTo(place);
     this.vertices.set(key, mob);
     this.add(mob);
     if (label) {
-      label.moveTo(this._position(id));
+      label.moveTo(place);
       this._labelsById.set(key, label);
       if (!around) mob.add(label);
     }
@@ -634,31 +641,47 @@ export class GenericGraph extends VMobject {
   }
 
   /**
-   * Where a new vertex goes: to its place in a `layout` that is an object, moved as far as the whole graph has been
-   * moved, and otherwise to the middle of the graph.
+   * From a place in the layout to one in the graph as it is now, moved, scaled and turned in the plane, and back.
+   * When its vertices were moved one by one there is no such way, and a place stays what it is.
    */
-  private _newPlace(id: VertexId, middle: number[]): number[] {
-    const layout = this._usedLayout, key = String(id);
-    if (typeof layout !== "object" || !(layout as Record<string, number[]>)[key]) return middle;
-    const place = computeLayout([id], [], layout, {}, this._layoutScale)[key];
-    const [moved = [0, 0, 0], ...others] = [...this.vertices].map(([k, m]) => V.sub(m.getCenter(), this._layout[k]));
-    return others.every((other) => V.distance(other, moved) < 1e-6) ? V.add(place, moved) : place;
+  private _fromLayout(): { to: (p: number[]) => number[]; back: (p: number[]) => number[] } {
+    const pairs = [...this.vertices].map(([key, m]) => [this._layout[key], m.getCenter()]), same = (p: number[]): number[] => [p[0], p[1], p[2] ?? 0];
+    if (!pairs.length) return { to: same, back: same };
+    const [a, b] = [0, 1].map((k) => V.centerOfMass(pairs.map((pair) => pair[k])));
+    let re = 0, im = 0, sum = 0;
+    for (const [from, now] of pairs) {
+      const [x, y] = V.sub(from, a), [X, Y] = V.sub(now, b);
+      re += x * X + y * Y; im += x * Y - y * X; sum += x * x + y * y;
+    }
+    [re, im] = sum > 1e-12 ? [re / sum, im / sum] : [1, 0];
+    const size = re * re + im * im;
+    const turn = ([x, y, z = 0]: number[], c: number, s: number): number[] => [x * c - y * s, x * s + y * c, z];
+    const to = (p: number[]): number[] => V.add(b, turn(V.sub(same(p), a), re, im));
+    if (size < 1e-12 || pairs.some(([from, now]) => V.distance(to(from), now) > 1e-6)) return { to: same, back: same };
+    return { to, back: (p) => V.add(a, turn(V.sub(same(p), b), re / size, -im / size)) };
   }
 
   /**
-   * Add one or more vertices. One goes to its place in `positions`, in the last argument, or to the one that the
-   * `layout` of the graph has for it, and otherwise to the middle of the graph, as in Manim:
+   * Add one or more vertices. One goes to its place in `positions`, in the last argument, or to the one that it had
+   * or that the `layout` of the graph has for it, and otherwise to the middle of the graph, as in Manim:
    * `graph.addVertices(4, 5, { positions: { 4: [1, 2, 0] } })`.
    */
-  addVertices(...ids: Array<VertexId | NewPlaces>): Mobject[] {
-    const added: Mobject[] = [], { positions = {} } = ids.find((x) => typeof x === "object") ?? {}, middle = this.vertices.size ? this.getCenter() : [0, 0, 0];
+  addVertices(...args: Array<VertexId | NewPlaces>): Mobject[] {
+    const [ids, positions] = withPlaces(args);
+    return this._addVertices(ids, positions);
+  }
+
+  private _addVertices(ids: VertexId[], positions: Record<string, number[]>): Mobject[] {
+    const added: Mobject[] = [], layout = this._usedLayout, { to, back } = this._fromLayout(), middle = back(this.vertices.size ? this.getCenter() : [0, 0, 0]);
     for (const id of ids) {
-      if (typeof id === "object") continue;
-      const key = String(id), at = positions[key];
+      const key = String(id);
       if (this.vertices.has(key)) continue;
-      this._layout[key] = at ? [at[0], at[1], at[2] ?? 0] : this._newPlace(id, middle);
+      if (Object.hasOwn(positions, key)) this._layout[key] = back(positions[key]);
+      else if (!Object.hasOwn(this._layout, key)) {
+        this._layout[key] = typeof layout === "object" && Object.hasOwn(layout, key) ? computeLayout([id], [], layout, {}, this._layoutScale)[key] : middle;
+      }
       this._vertexIds.push(id);
-      added.push(this._buildVertex(id));
+      added.push(this._buildVertex(id, to(this._layout[key])));
     }
     return added;
   }
@@ -688,15 +711,13 @@ export class GenericGraph extends VMobject {
 
   /** Add one or more edges given as [u, v] pairs. A vertex that is not there is added, as in {@link addVertices}. */
   addEdges(...edges: Array<EdgeTuple | NewPlaces>): any[] {
-    const added: any[] = [], places = edges.filter((e) => !Array.isArray(e)) as NewPlaces[];
-    for (const edge of edges) {
-      if (!Array.isArray(edge)) continue;
-      const [u, v] = edge;
+    const added: any[] = [], [pairs, positions] = withPlaces(edges);
+    for (const [u, v] of pairs as EdgeTuple[]) {
       const key = GenericGraph.edgeKey(u, v);
       if (this.edges.has(key)) continue;
       // Ensure endpoints exist.
-      if (!this.vertices.has(String(u))) this.addVertices(u, ...places);
-      if (!this.vertices.has(String(v))) this.addVertices(v, ...places);
+      if (!this.vertices.has(String(u))) this._addVertices([u], positions);
+      if (!this.vertices.has(String(v))) this._addVertices([v], positions);
       this._edgeTuples.push([u, v]);
       added.push(this._buildEdge(u, v));
     }

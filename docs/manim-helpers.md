@@ -1144,7 +1144,7 @@ await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
 with `Create` and take away what goes with `Uncreate`; `graph.animate({ animation: FadeIn, runTime: 2 })` changes
 that. Each has to be the only method in its `.animate`. The play adds the graph when it is not there yet.
 
-A new vertex goes to its place in `{ positions: { 4: [1, 2, 0] } }`, given as the last argument, or to the one that a
+A new vertex goes to its place in `{ positions: { 4: [1, 2, 0] } }`, given as the last argument, or to the one that it had or that a
 `layout` with places has for it, and otherwise to the middle of the graph.
 
 `changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
