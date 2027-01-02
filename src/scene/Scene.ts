@@ -3,6 +3,7 @@
 // list of top-level mobjects once per frame) and awaits `render()`.
 
 import { numberArg } from "../core/number_arg.ts";
+import type { Caption } from "../captions/captions.ts";
 import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
@@ -452,6 +453,7 @@ export class Scene {
   protected _segmentFrames(duration: number, atLeast = 0): number {
     const anchored = this._anchorFrames;
     this._anchorFrames = null;
+    if (this._skipping) return 0;
     if (anchored != null) return anchored;
     if (this.frameRounding !== "grid") return Math.max(1, Math.round(duration * this.fps));
     return Math.max(atLeast, Math.round((this.time + duration) * this.fps) - this.frameCount);
@@ -479,6 +481,7 @@ export class Scene {
     // clock): move the clock without drawing a frame.
     this.updateMobjects(gap);
     this._tickTasks(gap);
+    this._updateSelf(gap);
     this.time += gap;
   }
 
@@ -807,6 +810,7 @@ export class Scene {
         }
       }
     }
+    if (this.updaters.length) parts.push(`updaters:${print.functions(this.updaters, "an updater of the scene")}`);
     const own = this._stateFingerprint(print);
     if (own) parts.push(`state:${own}`);
     // Overrides of the frame loop, and generators that run beside it.
@@ -843,6 +847,72 @@ export class Scene {
   // them live during playback.
   addSound(file: string, { timeOffset, gain = 1 }: { timeOffset?: number; gain?: number } = {}): this {
     this.sounds.push({ file, time: timeOffset ?? this.time, gain });
+    return this;
+  }
+
+  /** The subcaptions of the scene, in the order in which they were added. A render writes them beside the video, as `<name>.srt`. */
+  subcaptions: Caption[] = [];
+
+  /**
+   * A line of text for the `.srt` file beside the video, from now on for `duration` seconds (CE `add_subcaption`).
+   * `offset` moves its start. Players show such a file over the video; it is not drawn into the picture.
+   * `play(..., { subcaption: "..." })` does the same for the time of one play.
+   */
+  addSubcaption(content: string, { duration = 1, offset = 0 }: { duration?: number; offset?: number } = {}): this {
+    numberArg(duration, "addSubcaption(): duration");
+    if (!Number.isFinite(offset)) throw new TypeError(`addSubcaption(): offset must be a number, got ${String(offset)}`);
+    const startMs = Math.max(0, (this.time + offset) * 1000), endMs = Math.max(startMs, (this.time + offset + duration) * 1000);
+    // An empty line ends an entry of an .srt file.
+    const text = String(content).replace(/\r\n?/g, "\n").replace(/\n\s*\n/g, "\n").trim();
+    if (text) this.subcaptions.push({ text, startMs, endMs, timestampMs: null, confidence: null });
+    return this;
+  }
+
+  /** What `addUpdater()` added, in that order. */
+  updaters: ((dt: number) => void)[] = [];
+
+  /**
+   * Call `fn(dt)` in every frame, after the updaters of the mobjects (CE `Scene.add_updater`). A scene that has one
+   * draws every frame, also while it waits, and keeps none of them for the next render, unless `fn.hashExtra()` says
+   * what it does, as for `Mobject.addUpdater()`. To move one mobject, its own updater is better.
+   */
+  addUpdater(fn: (dt: number) => void): this {
+    this.updaters.push(fn);
+    return this;
+  }
+
+  /** Take an updater out again (CE `Scene.remove_updater`). */
+  removeUpdater(fn: (dt: number) => void): this {
+    this.updaters = this.updaters.filter((f) => f !== fn);
+    return this;
+  }
+
+  /** Another background from the next frame on, as a color or as `#rrggbbaa`. Without a camera there is none to change. */
+  setBackgroundColor(color: string): this {
+    if (this.camera) this.camera.background = color;
+    return this;
+  }
+
+  private _skipping = false;
+  /**
+   * Run what `fn` plays at once: every animation goes to its end, nothing is drawn, and the clock stands afterwards
+   * where it was (ManimGL's `temp_skip`). Sounds and subcaptions that `fn` adds are left out. For the part of a scene
+   * that you have finished and do not want to see each time.
+   *
+   * ```ts
+   * await scene.skip(async () => { await scene.play(new Create(square)); await scene.wait(3); });
+   * ```
+   */
+  async skip(fn: () => unknown): Promise<this> {
+    if (this._skipping) { await fn(); return this; }
+    const { time } = this, sounds = this.sounds.length, subcaptions = this.subcaptions.length;
+    this._skipping = true;
+    try { await fn(); } finally {
+      this._skipping = false;
+      this.time = time;
+      this.sounds.length = Math.min(sounds, this.sounds.length);
+      this.subcaptions.length = Math.min(subcaptions, this.subcaptions.length);
+    }
     return this;
   }
 
@@ -973,6 +1043,11 @@ export class Scene {
     return [...shown(this)];
   }
 
+  /** A copy of each mobject of the scene, in draw order (ManimGL's `get_mobject_copies`). */
+  getMobjectCopies(): Mobject[] {
+    return this.mobjects.map((m) => m.copy());
+  }
+
   clear(): this {
     setList(this, []);
     return this;
@@ -1054,6 +1129,7 @@ export class Scene {
     this.playRecords.length = Math.min(this.playRecords.length, st._lengths.playRecords);
     this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
     this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
+    this.subcaptions.length = Math.min(this.subcaptions.length, st._lengths.subcaptions);
     this._anchorFrames = null;
   }
 
@@ -1150,6 +1226,7 @@ export class Scene {
   async construct(): Promise<void> {}
 
   async emitFrame(repeatPrevious = false): Promise<void> {
+    if (this._skipping) return;
     // Camera motion effects are pure functions of absolute scene time (seek /
     // parallel safe). No-op for a camera without effects.
     this.camera?.setEffectTime?.(this.time);
@@ -1168,8 +1245,12 @@ export class Scene {
     for (const m of this.mobjects) m.update(dt);
   }
 
+  protected _updateSelf(dt: number): void {
+    for (const fn of this.updaters.slice()) fn(dt);
+  }
+
   hasUpdaters(): boolean {
-    return this.mobjects.some((m) => m.hasUpdaters());
+    return this.updaters.length > 0 || this.mobjects.some((m) => m.hasUpdaters());
   }
 
   /**
@@ -1178,7 +1259,8 @@ export class Scene {
    * unless the animation removes it (`FadeOut`). A plain object as
    * the last argument sets options for this play: `runTime`, `rateFunc` (a
    * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
-   * and `until`.
+   * and `until`. `subcaption`, with `subcaptionDuration` and `subcaptionOffset`, is a
+   * line for the `.srt` file: see {@link Scene.addSubcaption}.
    *
    * As in CE, the first three are set on every animation given here, in
    * place of its own, and stay set on it. A group (`AnimationGroup`,
@@ -1232,6 +1314,7 @@ export class Scene {
     const lagRatio = config.lagRatio ?? undefined;
     if (lagRatio !== undefined && !Number.isFinite(lagRatio)) throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
     if (runTimeOverride != null) numberArg(runTimeOverride, "play(): runTime");
+    if (config.subcaptionDuration != null) numberArg(config.subcaptionDuration, "play(): subcaptionDuration");
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1293,6 +1376,7 @@ export class Scene {
       }
       this.updateMobjects(dt);
       this._tickTasks(dt);
+      this._updateSelf(dt);
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
       else await this._emitSegmentFrame();
@@ -1302,12 +1386,14 @@ export class Scene {
       // animations; the clock and the updaters still get the whole time.
       this.updateMobjects(totalTime);
       this._tickTasks(totalTime);
+      this._updateSelf(totalTime);
       this.time += totalTime;
     }
 
     const playRecord: PlayRecord = { index: playIndex, kind: "play", hash, startFrame, endFrame: this.frameCount };
     if (uncached) playRecord.uncached = true;
     this.playRecords.push(playRecord);
+    if (config.subcaption) this.addSubcaption(config.subcaption, { duration: config.subcaptionDuration ?? totalTime, offset: (config.subcaptionOffset ?? 0) - totalTime });
     this._notifySegmentEnd(playRecord);
 
     together(this, () => { for (const a of anims) {
@@ -1349,7 +1435,7 @@ export class Scene {
   private canRepeatWaitFrame(): boolean {
     if (!this.frameHandler.repeat || this.emitFrame !== Scene.prototype.emitFrame ||
         this.updateMobjects !== Scene.prototype.updateMobjects || this._tasks.some(t => !t.done) ||
-        this.functionTracks.length > 0 || this._observers.some((o) => o.editsGeometry)) return false;
+        this.functionTracks.length > 0 || this.updaters.length > 0 || this._observers.some((o) => o.editsGeometry)) return false;
     const camera = this.camera;
     if (camera && (Object.getPrototypeOf(camera) !== Camera.prototype || camera.frame ||
         camera.effects?.length || camera.frameEffects?.length ||
@@ -1424,6 +1510,7 @@ export class Scene {
       if (!frozen) {
         this.updateMobjects(dt);
         this._tickTasks(dt);
+        this._updateSelf(dt);
       }
       this.time += dt;
       if (skip) { this._clockTick(true); this.frameCount++; }
@@ -1437,6 +1524,7 @@ export class Scene {
       if (!frozen) {
         this.updateMobjects(duration);
         this._tickTasks(duration);
+        this._updateSelf(duration);
       }
       this.time += duration;
     }

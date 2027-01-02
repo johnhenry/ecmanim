@@ -1472,6 +1472,28 @@ until it is added again. `getMobjectFamilyMembers()` leaves it out. If you draw
 a scene yourself, give the renderer `scene.mobjects` itself, not a copy of the
 list: the list knows which parts are out.
 
+## Subcaptions, updaters and background of a scene, `skip()`
+
+```ts
+scene.addSubcaption("Hello square!", { duration: 2 });   // from now on, for 2 seconds
+await scene.play(new Create(square), { subcaption: "It is drawn." }); // for as long as the play
+```
+
+`render()` writes them beside the video as `<name>.srt`, which players show over it when asked
+to. `subcaptionDuration` and `subcaptionOffset` change the time, and `scene.subcaptions` is the
+list, in the form that `serializeSrt()` takes. They are not drawn into the picture; for that see
+[captions](captions-audio.md).
+
+- `scene.addUpdater((dt) => ...)` runs in every frame, after the updaters of the mobjects.
+  `scene.removeUpdater(fn)` takes it out. Such a scene draws every frame of a `wait()` and keeps
+  none for the next render, unless the function has a `hashExtra`.
+- `scene.setBackgroundColor("#123456")` changes the background from the next frame on. Whether
+  the video has transparency is decided before the scene runs, by `background` or `transparent`.
+- `await scene.skip(async () => { ... })` runs the plays in it at once: every animation goes to
+  its end, nothing is drawn, and the clock does not move. Sounds and subcaptions that it adds are
+  left out.
+- `scene.getMobjectCopies()` gives a copy of each mobject of the scene.
+
 ## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
 
 ```js
