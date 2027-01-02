@@ -284,9 +284,16 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
 
   const records: any[] = [];
 
-  function walk(node: any, transform: Affine, clip: number[] | null) {
+  function walk(node: any, transform: Affine, fill: string | null, clip: number[] | null) {
     const kind = adaptor.kind(node);
     if (kind.startsWith("#")) return; // text/comment nodes: no attrs, no children
+    const own = node === svgNode ? null : adaptor.getAttribute(node, "fill");
+    if (own && own !== "currentColor" && own !== "none") fill = own; // \color and \textcolor
+    if (kind === "text") {
+      const t = String(adaptor.textContent?.(node) ?? "").trim();
+      if (t) warnOnce(`MathTex: MathJax's font has no shape for ${JSON.stringify(t)}, so it is not drawn. Text draws it with any font that has it.`);
+      return;
+    }
     // Accumulate this node's own transform (present on <g> and sometimes <use>).
     let m = transform;
     const tAttr = adaptor.getAttribute(node, "transform");
@@ -312,19 +319,19 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
       if (href) {
         const id = href.replace(/^#/, "");
         const d = defs[id];
-        if (d) records.push({ type: "path", d, m, ...(clip ? { clip } : {}) });
+        if (d) records.push({ type: "path", d, m, ...(fill ? { fill } : {}), ...(clip ? { clip } : {}) });
       }
     } else if (kind === "rect") {
       const x = Number(adaptor.getAttribute(node, "x") || 0);
       const y = Number(adaptor.getAttribute(node, "y") || 0);
       const w = Number(adaptor.getAttribute(node, "width") || 0);
       const h = Number(adaptor.getAttribute(node, "height") || 0);
-      records.push({ type: "rect", x, y, w, h, m });
+      records.push({ type: "rect", x, y, w, h, m, ...(fill ? { fill } : {}) });
     }
 
-    for (const child of kids(node)) walk(child, m, clip);
+    for (const child of kids(node)) walk(child, m, fill, clip);
   }
-  walk(svgNode, IDENTITY, null);
+  walk(svgNode, IDENTITY, null, null);
   return records;
 }
 
@@ -356,6 +363,7 @@ export const domAdaptor = {
   kind: (n: any): string | undefined => (n?.tagName ? String(n.tagName).toLowerCase() : undefined),
   getAttribute: (n: any, name: string): string | null => n?.getAttribute?.(name) ?? null,
   childNodes: (n: any): any[] => Array.from(n?.children ?? []),
+  textContent: (n: any): string => n?.textContent ?? "",
 };
 
 // --- environment wrapping ----------------------------------------------------
@@ -438,7 +446,9 @@ function recordsToGlyphs(records: any[], config: MathTexConfig): VMobject[] {
       }
     }
     if (mob.points.length) {
-      styleGlyph(mob, fillColor, strokeColor, fillOpacity, strokeWidth, strokeOpacity);
+      let own = fillColor;
+      if (rec.fill) try { own = Color.parse(rec.fill); } catch { /* a color that only the browser knows */ }
+      styleGlyph(mob, own, strokeColor, fillOpacity, strokeWidth, strokeOpacity);
       glyphs.push(mob);
     }
   }
