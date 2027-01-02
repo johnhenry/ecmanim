@@ -4,7 +4,7 @@
 
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
-import { makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { adoptSceneCamera, cameraFor, makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.ts";
@@ -23,6 +23,7 @@ async function loadMp4Muxer(): Promise<any> {
 }
 
 export * from "./index.ts";
+export { registerLibrary } from "./scene/register_library.ts";
 
 // The <manim-player> Web Component wraps the Player. It references HTMLElement,
 // so it lives on the browser entry only (never index.ts). Import is Node-safe:
@@ -96,7 +97,7 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   canvas.height = pixelHeight;
 
   const ctx = canvas.getContext("2d");
-  const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
+  const camera = cameraFor(options.camera, { pixelWidth, pixelHeight, background });
   const renderer = new CanvasRenderer(ctx, camera);
 
   const audio: HTMLAudioElement[] = [];
@@ -106,6 +107,7 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   do {
     camera.background = firstBackground; // a round before may have changed it
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
     let start = performance.now();
     // Waiting for a voiceover clip is not scene time: go on from here instead
     // of racing the picture ahead of the clip to catch up.
@@ -175,11 +177,12 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const ctx = canvas.getContext("2d");
-  const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
+  const camera = cameraFor(options.camera, { pixelWidth, pixelHeight, background });
   const renderer = new CanvasRenderer(ctx, camera);
 
   if (options.audio) {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
     scene.acceptsEvents = options.liveInput === true;
     return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
       canvas, fps, mimeType: options.mimeType, bitrate: options.bitrate, render: (mobjects) => renderer.renderScene(mobjects),
@@ -201,6 +204,7 @@ export async function record(sceneOrConstruct: any, options: BrowserOptions = {}
 
   const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
   scene.acceptsEvents = options.liveInput === true;
   // MediaRecorder timestamps captured frames by real wall-clock time (there is
   // no way to hand it a synthetic per-frame duration), so each frame must be
@@ -274,11 +278,12 @@ async function driveFrames(
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
   const ctx = canvas.getContext("2d");
-  const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
+  const camera = cameraFor(options.camera, { pixelWidth, pixelHeight, background });
   const renderer = new CanvasRenderer(ctx, camera);
 
   let frame = 0;
   const scene = makeScene(sceneOrConstruct, { fps, camera });
+  adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
   scene.acceptsEvents = options.liveInput === true;
   scene.writingFrames = true; // every frame is handed to onFrame: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {

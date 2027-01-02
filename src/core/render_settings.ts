@@ -101,17 +101,3 @@ export async function resolveRenderSettings(sceneOrConstruct: any, options: Reco
   }
   return { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont: options.vectorFont ?? stylePreset?.font };
 }
-
-/**
- * A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene
- * swaps in a ThreeDCamera), while the renderer is bound to the camera the scene
- * was built with: without this, 3D scenes render with no projection. Points the
- * renderer at the scene's camera and gives that the size and background.
- */
-export function adoptSceneCamera(scene: any, camera: any, size: { pixelWidth: number; pixelHeight: number; background: string }, renderer?: any): void {
-  if (!scene.camera || scene.camera === camera) return;
-  scene.camera.pixelWidth = size.pixelWidth;
-  scene.camera.pixelHeight = size.pixelHeight;
-  if (!scene.camera.background) scene.camera.background = size.background;
-  if (renderer) renderer.camera = scene.camera;
-}
