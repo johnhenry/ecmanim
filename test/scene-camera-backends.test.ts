@@ -99,7 +99,7 @@ test("in a page: play(), the recorders, the player, and WebGL, also in its 2D mo
   window.ways = {
     "play()": on((canvas) => E.play(Tilt, { ...size, canvas })),
     "record()": on((canvas) => E.record(Tilt, { ...size, canvas })),
-    "recordWith()": on((canvas) => E.recordWith(Tilt, { ...size, canvas })),
+    "recordZip()": on((canvas) => E.recordZip(Tilt, { ...size, canvas })),
     "<manim-player>'s Player": async () => { const p = new E.Player(size); await p.record(Tilt); const c = blank(); p.drawFrameTo(c.getContext("2d"), p.frames.length - 1); return read(c); },
     "WebGL": three({}),
     "WebGL, mode 2d": three({ mode: "2d" }),
