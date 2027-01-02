@@ -102,6 +102,22 @@ test("a step with an updater is drawn each time, and counts as the change only w
   assert.equal(p.firstChange, 5);
 });
 
+test("an edit inside an updater is the change, not the step after it", { skip }, async () => {
+  const make = (speed: number, end: number) => async (s: Scene): Promise<void> => {
+    const a = new Square();
+    s.add(a);
+    await s.wait(0.2);
+    a.addUpdater(speed === 1 ? (m: any, dt: number) => { m.shift([dt, 0, 0]); } : (m: any, dt: number) => { m.shift([2 * dt, 0, 0]); });
+    await s.wait(0.3);
+    a.clearUpdaters();
+    await s.wait(end);
+  };
+  const p = player();
+  await p.record(make(1, 0.2));
+  await p.record(make(2, 0.4));
+  assert.equal(p.firstChange, 2);
+});
+
 test("two recordings at once: the later one counts", { skip }, async () => {
   const p = player();
   await p.record(scene("#00ff00"));

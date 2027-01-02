@@ -117,3 +117,11 @@ test("UpdateFromFunc and UpdateFromAlphaFunc drive mobjects during play", async 
   await scene.play(new UpdateFromAlphaFunc(a, (_m: any, alpha: number) => alphas.push(alpha)), { runTime: 0.3 });
   assert.ok(alphas.length > 1 && alphas[alphas.length - 1] === 1, "alpha swept to 1");
 });
+
+test("WebGL names what it cannot draw of a ZoomedScene", async () => {
+  const { ThreeRenderer } = await import("../src/renderer/ThreeRenderer.ts");
+  const scene = new ZoomedScene({ camera: new Camera({}) } as any) as any;
+  await scene.activateZooming();
+  const bare = Object.assign(Object.create(ThreeRenderer.prototype), { _warnedUnsupported: new WeakSet(), _warnedShaderTypes: new Set() });
+  assert.throws(() => bare._warnUnsupported(scene.mobjects), /cannot draw the display of a ZoomedScene/);
+});
