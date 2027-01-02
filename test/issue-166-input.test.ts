@@ -1,14 +1,14 @@
 // Mouse and keyboard of scenes and mobjects (#166).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Circle, Dot, Group, Line, Scene, Square, ThreeDScene, VGroup } from "../src/index.ts";
+import { Camera, Circle, Dot, Group, Line, Scene, Square, ThreeDScene, VGroup } from "../src/index.ts";
 import { launchBrowser, startSourceServer } from "./_browser_util.ts";
 
 const at = (scene: any, point: number[]): any => ({ pixel: scene.camera.toPixel(point), point });
 const near = (a: readonly number[], b: readonly number[], by = 1e-6): void => assert.ok(a.every((v, i) => Math.abs(v - b[i]) < by), `${a} is not ${b}`);
 
 test("click, enter and leave: the one in front is told, and only those that listen count", () => {
-  const scene = new Scene(), log: string[] = [];
+  const scene = new Scene({ camera: new Camera() }), log: string[] = [];
   const low = new Square({ sideLength: 2 }), high = new Circle({ radius: 0.5 }), cover = new Square({ sideLength: 6 });
   scene.add(low, high, cover);
   for (const [name, m] of [["low", low], ["high", high]] as const) for (const type of ["click", "pointerenter", "pointerleave"] as const) m.on(type, (e) => { assert.equal(e.mobject, m); log.push(`${name} ${e.type}`); });
@@ -31,7 +31,7 @@ test("click, enter and leave: the one in front is told, and only those that list
 });
 
 test("drag: the mobject stays under the pointer, and there is no click", () => {
-  const scene = new Scene(), dot = new Dot(), log: string[] = [];
+  const scene = new Scene({ camera: new Camera() }), dot = new Dot(), log: string[] = [];
   const group = new VGroup(dot);
   scene.add(group);
   dot.on("drag", (e) => { dot.shift(e.delta!); });
@@ -48,7 +48,7 @@ test("drag: the mobject stays under the pointer, and there is no click", () => {
 });
 
 test("a thin line can be hit, listeners go away, mistakes are named, a copy has none", () => {
-  const scene = new Scene(), line = new Line([-1, 0, 0], [1, 0, 0]), log: number[] = [];
+  const scene = new Scene({ camera: new Camera() }), line = new Line([-1, 0, 0], [1, 0, 0]), log: number[] = [];
   scene.add(line);
   const off = line.on("click", () => { log.push(1); });
   line.on("click", () => { log.push(2); });
@@ -65,7 +65,7 @@ test("a thin line can be hit, listeners go away, mistakes are named, a copy has 
 });
 
 test("an error in one listener does not keep the others from running; a recording takes none", () => {
-  const scene = new Scene(), dot = new Dot(), log: string[] = [];
+  const scene = new Scene({ camera: new Camera() }), dot = new Dot(), log: string[] = [];
   scene.add(dot);
   dot.on("click", () => { throw new Error("mine"); });
   dot.on("click", () => { log.push("second"); });
@@ -96,7 +96,7 @@ test("3D: a dragged mobject stays under the pointer, and so does one that is fix
 });
 
 test("a group listens with the box of its members", () => {
-  const scene = new Scene(), group = new Group(new Dot({ point: [-1, 0, 0] }), new Dot({ point: [1, 0, 0] }));
+  const scene = new Scene({ camera: new Camera() }), group = new Group(new Dot({ point: [-1, 0, 0] }), new Dot({ point: [1, 0, 0] }));
   scene.add(group);
   let n = 0;
   group.on("click", () => { n++; });

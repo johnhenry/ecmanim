@@ -101,6 +101,7 @@ export function mobjectDeliveries(scene: Scene, event: SceneEvent): Array<() => 
 
 /** The mobject drawn last at a pixel, of those that listen for one of `types`. Its bounding box counts. */
 function spotAt(scene: Scene, pixel: readonly number[], types: string[]): Spot | null {
+  if (!scene.camera) return null; // nothing is shown
   const found: Array<Spot & { z: number }> = [];
   const walk = (m: any, z: number, fixed: boolean): void => {
     z = m.zIndex ?? z;
