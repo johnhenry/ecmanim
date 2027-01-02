@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Scene, Square } from "../src/index.ts";
+import { parseSrt, Scene, Square } from "../src/index.ts";
 import { render } from "../src/node.ts";
 import { soundsOfFrames } from "../src/renderer/finish_video.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
@@ -73,6 +73,21 @@ test("the sounds and the sections of an animation range", { skip, timeout: 120_0
     assert.equal(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", late], { encoding: "utf8" }).trim(), "", "a sound after the range");
     const all = listen(await run("all.mp4", [[beep, 2.5]], { fromAnimationNumber: null, uptoAnimationNumber: null }));
     assert.deepEqual(all.loud.slice(0, 6), [false, false, false, false, false, true]);
+
+    // A range with everything: a sound, a line of text and sections.
+    const output = join(dir, "both.mp4");
+    await render(async (s: Scene) => {
+      s.addSubcaption("over", { duration: 0.5 });
+      s.addSubcaption("seen", { duration: 0.5, offset: 2.5 });
+      await scene([[beep, 0], [beep, 2.5]])(s);
+    }, { output, pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false, fromAnimationNumber: 1, uptoAnimationNumber: 2, saveSections: true });
+    const both = listen(output);
+    assert.deepEqual(both.loud.slice(0, 4), [false, false, false, true]);
+    assert.ok(Math.abs(both.seconds - 2) < 0.15, `${both.seconds} s`);
+    assert.deepEqual(parseSrt(readFileSync(join(dir, "both.srt"), "utf8")).map((c) => [c.text, c.startMs, c.endMs]), [["seen", 1500, 2000]]);
+    const parts = JSON.parse(readFileSync(join(dir, "sections", "both.json"), "utf8"));
+    assert.deepEqual(parts.map((s: any) => s.name), ["part1", "part2"]);
+    for (const { video } of parts) assert.ok(Math.abs(lengthOf(join(dir, "sections", video)) - 1) < 0.15, video);
 
     await run("parts.mp4", [], { saveSections: true });
     const index = JSON.parse(readFileSync(join(dir, "sections", "parts.json"), "utf8"));

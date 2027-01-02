@@ -32,6 +32,8 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+- `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 
 ### Changed (breaking)
 
@@ -47,6 +49,7 @@ compatibility rules" section of `AGENTS.md`.
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
+- `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
 - `Graph` and `DiGraph`: `vertex_type: LabeledDot` puts the label into the dot, as in Manim. It was an error.
 - A render of some animations (`-n 3,5`, `fromAnimationNumber`, `uptoAnimationNumber`) has its sounds at the right pictures. They were as late as in the whole video, so most excerpts were silent or much too long. A sound that began earlier goes on in the middle, and the sound ends with the picture. With `saveSections`, each section has its own pictures, and sections outside the range are left out.
 

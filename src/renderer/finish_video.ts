@@ -14,6 +14,7 @@ import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
 import { giveName, keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 import { isTemporary } from "./leftovers.ts";
+import { serializeSrt } from "../captions/captions.ts";
 import { logMessage } from "../core/log.ts";
 
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
@@ -22,9 +23,12 @@ const hasAlpha = (scene: Scene): boolean => backgroundAlpha((scene.camera as any
 /**
  * In this order; the watermark is not in the section files. `flattened`: the
  * frames were blended over the background (frameEncoding().flatten). `frames`:
- * the numbers of the scene's frames that are in the video, when only some are.
+ * the numbers of the scene's frames that are in the video, when only some are, and
+ * `span`: the part of the scene they are from.
  */
-export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; flattened: boolean; verbose: boolean; frames?: number[] }): Promise<void> {
+export async function addSoundAndSections(scene: Scene, outPath: string, options: { format: string; saveSections: boolean; watermark?: WatermarkConfig; flattened: boolean; verbose: boolean; frames?: number[]; span?: { from: number; to: number } }): Promise<void> {
+  /** The part of the scene that is in the video, in seconds of the scene. */
+  const { from, to } = options.span ?? { from: 0, to: Infinity };
   const { format, saveSections, watermark, flattened, verbose, frames } = options;
   if (format === "gif" && flattened && hasAlpha(scene)) {
     logMessage("WARNING", "warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
@@ -35,6 +39,17 @@ export async function addSoundAndSections(scene: Scene, outPath: string, options
       const sounds = frames ? soundsOfFrames(scene.sounds, frames, scene.fps) : scene.sounds;
       if (sounds.length) await muxAudio(outPath, sounds, format, verbose, frames && frames.length / scene.fps);
     }
+  }
+  // In the order of their time, and only what is seen: a player can stop reading at an entry without length.
+  const startMs = from * 1000, lengthMs = (to - from) * 1000;
+  const lines = (scene.subcaptions ?? [])
+    .map((c) => ({ ...c, startMs: Math.max(0, c.startMs - startMs), endMs: Math.min(lengthMs, c.endMs - startMs) }))
+    .filter((c) => Math.round(c.endMs) > Math.round(c.startMs))
+    .sort((a, b) => a.startMs - b.startMs);
+  if (lines.length) {
+    const path = outPath.replace(/\.[^./\\]+$/, "") + ".srt";
+    writeFileSync(path, serializeSrt(lines));
+    logMessage("INFO", `✓ Wrote ${lines.length} subcaption(s) -> ${path}`, verbose);
   }
   if (saveSections) await writeSections(scene, outPath, format, verbose, frames);
   if (watermark) await applyWatermark(outPath, watermark, { transparent: hasAlpha(scene) });
