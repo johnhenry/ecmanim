@@ -212,6 +212,47 @@ punctuation, a number the provider splits (`3.14` as `3` and `14`) or spells out
 word that follows the bookmark. A bookmark after the last word fires when that
 word ends.
 
+## `say()`: one animation for each part of the script
+
+`say(scene, script, animations, options)` speaks a script and plays one animation for each part in
+brackets. Each one begins when its part is spoken, and lasts as long as the part or its own run
+time, whichever is longer:
+
+```js
+import { say } from "@johnhenry/ecmanim/node";
+
+await say(this, "[This side] is a, [this one] is b, and [here] is c.",
+  [new Create(a), new Create(b), new Create(c)], { provider: "system" });
+```
+
+- There must be as many animations as parts. An animation may be `mob.animate…`, or a group.
+- Without brackets, all the animations run during the whole narration.
+- `\\[` in a JavaScript string is a bracket that is read as part of the text.
+- The options are those of `voiceover()`. How exact the times are depends on the provider, as for
+  bookmarks. The result is the tracker.
+- For anything else, such as several animations after each other in one part, use `voiceover()`.
+
+Underneath, `parseSpans(script)` returns `{ text, spans }`, and the tracker has
+`timeOfCharRange(start, end)`: the scene times at which those characters of `tracker.text` are
+spoken. Use them to follow the words yourself:
+
+```js
+await voiceover(this, "The mitochondrion is the powerhouse of the cell.", async (vt) => {
+  const at = vt.text.indexOf("powerhouse");
+  const { start, end } = vt.timeOfCharRange(at, at + "powerhouse".length);
+  await this.wait(start - this.time);
+  await this.play(new Indicate(word, { runTime: end - start }));
+});
+```
+
+## Subtitles
+
+With `subcaptions: true`, `voiceover()` puts the narration in the `.srt` file beside the video, as
+`scene.addSubcaption()` does. `say()` does so unless you pass `false`. A number is the longest
+line, in characters (default 70). Lines end after a sentence or between words.
+`tracker.captions()` returns the same lines, for `serializeSrt()` or to draw them yourself. Without
+word timings from the provider, their times are estimates.
+
 ## Voiceover in the browser (live speech)
 
 `@johnhenry/ecmanim/browser` and `@johnhenry/ecmanim/browser-three` export
