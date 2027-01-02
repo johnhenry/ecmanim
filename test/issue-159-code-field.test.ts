@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { endOfConstruct, endOfStatement, offsetOf, withoutComment } from "../src/studio/scene_source.ts";
 import { startStudio } from "../src/studio.ts";
-import { launchBrowser } from "./helpers/webgl.ts";
+import { launchBrowser } from "./_browser_util.ts";
 
 test("the end of a statement, from a call in it", () => {
   const end = (src: string, call = "play"): string => src.slice(0, endOfStatement(src, src.indexOf(call)));
