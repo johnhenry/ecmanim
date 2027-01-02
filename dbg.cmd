@@ -1,1 +1,1 @@
-node --test test/laws.test.ts test/issue-171-text-memo.test.ts 2>&1 | grep -vE '^ +at ' | tail -40;  npm test > dbg-all.txt 2>&1; grep -A100000 'failing tests' dbg-all.txt | grep -vE '^ +at .*node:' | head -80; grep -E '^. (tests|pass|fail)' dbg-all.txt
+echo T this; node --no-warnings prof.mjs; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- src; echo T main; node --no-warnings prof.mjs
