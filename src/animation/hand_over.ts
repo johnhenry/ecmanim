@@ -678,7 +678,7 @@ function movedBy(anim: any): Mobject[] {
   const a = inner(anim), swap = swapOf(a);
   if (!a || swap) return !swap || swap.own ? [] : [swap.source];
   if (a.animations) return firstParts(a).flatMap(movedBy);
-  return a.introducer || typeof a.mobject?.getFamily !== "function" ? [] : [a.mobject];
+  return a.introducer || typeof a.mobject?.interpolate !== "function" ? [] : [a.mobject]; // a tween of a signal has nothing to draw
 }
 
 /** What the animation puts in the scene, at its start or at its end. */
