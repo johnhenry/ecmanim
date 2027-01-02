@@ -1,4 +1,7 @@
 import { Color } from "./color.ts";
+import type { ColorLike } from "./types.ts";
+import { CSS_NAMED_COLORS } from "./css_colors.ts";
+import { registry } from "../plugins/registry.ts";
 
 /** The red, green and blue of a background colour, 0 to 255. Black for "transparent". */
 export function backgroundRgb(background: any): [number, number, number] {
@@ -12,4 +15,17 @@ export function backgroundAlpha(background: any): number {
   if (typeof background === "string" && background.trim().toLowerCase() === "transparent") return 0;
   const { a } = Color.parse(background ?? "#000000");
   return Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
+}
+
+/** A background color as a text that every renderer reads. A text that is no color is an error, and not black. */
+export function backgroundText(color: ColorLike | Color): string {
+  if (typeof color === "string") {
+    const text = color.trim();
+    if (text.toLowerCase() === "transparent") return "transparent";
+    const known = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text) || /^(rgb|hsl)a?\([^)]*\)$/i.test(text) ||
+      registry.colors.get(color) != null || Object.hasOwn(CSS_NAMED_COLORS, color.toLowerCase());
+    if (!known) throw new TypeError(`${JSON.stringify(color)} is not a color: take a name such as "navy", "#rrggbb", or "#rrggbbaa" for one with an opacity`);
+  } else if (color == null || typeof color !== "object") throw new TypeError(`${String(color)} is not a color`);
+  const c = Color.parse(color);
+  return c.toHex(c.a < 1);
 }
