@@ -4073,6 +4073,7 @@
         "ikHandles": "function",
         "motionPathSegments": "function",
         "mountCorrectionPanel": "function",
+        "mountSteps": "function",
         "onionFrames": "function",
         "onionOffsets": "function",
         "onionTimes": "function",
