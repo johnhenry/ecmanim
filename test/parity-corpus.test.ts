@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { GOLDEN_PARITY_DEMOS } from "./golden-parity-demos.ts";
 import { encodePNG, loadNapiCanvas } from "./_snapshot_util.ts";
 import {
-  CORPUS, VERDICTS, acceptCapture, buildCase, casePath, caseProblems, goldenPath, readCase, readReview,
+  CORPUS, TIMELINE_AT, VERDICTS, acceptCapture, acceptTimeline, buildCase, buildTimeline, timelineProblems, casePath, caseProblems, goldenPath, readCase, readReview,
   readUnreviewed, recordCase, reviewState, unreviewedPath, writeReview, type CorpusPaths,
 } from "./_parity_corpus.ts";
 
@@ -28,6 +28,15 @@ test("every parity golden has a case.json that matches the committed demo source
 
 test("case.json holds exactly what the generator writes", { skip: SKIP }, async () => {
   for (const name of NAMES) assert.deepEqual(readCase(name), await buildCase(name), name);
+});
+
+test("every case.json has the timeline of its video", () => {
+  for (const name of NAMES) {
+    const timeline = readCase(name)?.timeline;
+    assert.ok(timeline && timeline.seconds > 0, `${name}: npm run corpus -- render ${name}`);
+    assert.deepEqual(timeline.frames.map((f) => f.at), TIMELINE_AT, name);
+    for (const f of timeline.frames) assert.match(f.perceptualHash, /^[0-9a-f]{64}$/, name);
+  }
 });
 
 test("an optional ce record has the documented shape", () => {
@@ -102,6 +111,22 @@ test("record: writes case.json once, keeps a ce entry, and staleness follows the
 
   writeFileSync(goldenPath(name, at), await encodePNG(frame(() => 90)));
   assert.deepEqual(caseProblems(name, at), ["golden changed since it was recorded"]);
+}));
+
+test("timeline: a longer video or another picture beside the golden is a problem, a small difference is not", { skip: SKIP }, () => withCorpus(async (at, name) => {
+  const rows = frame((_x, y) => (y < H / 2 ? 0 : 200)), make = (seconds: number, late = halves) => buildTimeline(seconds, async (part) => (part > 0.5 ? late : halves));
+  await recordCase(name, at);
+  const first = await make(4);
+  assert.equal(await acceptTimeline(name, first, at), true);
+  assert.deepEqual(readCase(name, at)!.timeline, first);
+  assert.equal(await recordCase(name, at), false, "record keeps it");
+  assert.equal(await acceptTimeline(name, await make(4.02, frame((x) => (x < W / 2 ? 9 : 191))), at), false, "within the tolerance");
+
+  assert.deepEqual(timelineProblems(first, await make(4.5)), ["it takes 4.5 s instead of 4 s"]);
+  assert.deepEqual(timelineProblems(first, await make(4, rows)), [70, 90].map((p) => `the frame at ${p}% differs in 128 of 256 bits, at most 16`));
+  assert.equal(await acceptTimeline(name, await make(4, rows), at), true);
+  assert.notDeepEqual(readCase(name, at)!.timeline, first);
+  assert.deepEqual(caseProblems(name, at), []);
 }));
 
 test("render: a frame within the tolerance leaves the golden's bytes alone; one beyond it rewrites it", { skip: SKIP }, () => withCorpus(async (at, name) => {
