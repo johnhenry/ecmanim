@@ -1,0 +1,1 @@
+node --test test/range-sounds.test.ts test/issue-461-short-sound.test.ts test/issue-480-sound-channels.test.ts test/issue-343-config-file.test.ts test/timeline-range-workers.test.ts 2>&1 | grep -E "^ *✖|ssert|rror|^ *[+-] |is not|: |^. (pass|fail)" | head -60
