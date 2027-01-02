@@ -22,7 +22,7 @@ import { warnOnce } from "../core/warn_once.ts";
 import { logMessage } from "../core/log.ts";
 import type { LogLevel } from "../core/log.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { addAnimated, bringTo, comeIn, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
+import { addAnimated, bringTo, comeIn, comeInAll, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, together, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { dropHidden } from "../core/drawn_parts.ts";
 import { config as manimConfig } from "../_config.ts";
@@ -855,9 +855,7 @@ export class Scene {
   }
 
   add(...mobs: (Mobject | Mobject[])[]): this {
-    for (const m of mobs.flat()) {
-      if (m) comeIn(this, m);
-    }
+    comeInAll(this, mobs.flat().filter(Boolean));
     this._restackForeground();
     return this;
   }
@@ -959,8 +957,7 @@ export class Scene {
    */
   replace(oldMobject: Mobject, newMobject: Mobject): this {
     if (!putInPlace(this, oldMobject, newMobject)) throw new Error("replace(): the mobject to replace is not in the scene");
-    const fg = this._foreground.indexOf(oldMobject);
-    if (fg >= 0) this._foreground[fg] = newMobject;
+    this._foreground = [...new Set(this._foreground.map((m) => (m === oldMobject ? newMobject : m)))];
     return this;
   }
 
@@ -1247,7 +1244,7 @@ export class Scene {
 
     addAnimated(this, anims);
     for (const a of anims) a._enterScene?.(this);
-    for (const a of anims) {
+    together(this, () => { for (const a of anims) {
       if (runTimeOverride != null) a.runTime = runTimeOverride;
       if (rateFunc) { if (typeof a.setRateFunc === "function") a.setRateFunc(rateFunc); else a.rateFunc = rateFunc; }
       if (lagRatio !== undefined) { a.lagRatio = lagRatio; warnIfNotStaggered(a); }
@@ -1263,7 +1260,7 @@ export class Scene {
       if (a.suspendMobjectUpdating !== false) a.mobject?.suspendUpdating?.();
       a.begin();
       enterScene(this, a);
-    }
+    } });
 
     // Notify a backend that a play() segment is starting (for caching / ranges).
     const startFrame = this.frameCount;
@@ -1313,12 +1310,12 @@ export class Scene {
     this.playRecords.push(playRecord);
     this._notifySegmentEnd(playRecord);
 
-    for (const a of anims) {
+    together(this, () => { for (const a of anims) {
       a.finish();
       // Resume updaters that were suspended for the duration of the animation.
       if (a.suspendMobjectUpdating !== false) a.mobject?.resumeUpdating?.();
       leaveScene(this, a);
-    }
+    } });
     this._settle();
     return this;
   }
@@ -1425,7 +1422,8 @@ export class Scene {
 
     for (let f = 0; f < nFrames; f++) {
       if (!frozen) {
-        this.updateMobjects(dt);
+        // When the frame can be repeated nothing has an updater: there is no need to look again for each frame.
+        if (!repeat || f === 0) this.updateMobjects(dt);
         this._tickTasks(dt);
       }
       this.time += dt;

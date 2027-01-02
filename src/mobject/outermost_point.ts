@@ -202,3 +202,73 @@ function sideShift(pieces: Piece[], start: XY): XY | undefined {
   }
   return moved;
 }
+
+/**
+ * How far a line from `middle` in `direction` (a unit vector) goes until it is outside of `mobject`, all parts of it.
+ * A shape counts by its outline. A text, a formula, a picture and any other group count by their box, so that the
+ * line ends next to a word and not between its letters. A group in which one shape is around the rest counts by that
+ * shape.
+ */
+export function wayOut(mobject: Mobject, middle: number[], direction: number[]): number {
+  const boxOf = (m: Mobject): Box => { const { min, max } = m.getBoundingBox(); return { min, max }; };
+  // The points of a text without a vector font are the corners of its box.
+  const hasOutline = (m: Mobject): m is VMobject => m instanceof VMobject && m.points.length >= 4 && !(m as any)._isText;
+  if (hasOutline(mobject)) {
+    const own = outlineOut(mobject, middle, direction) ?? boxOut({ min: least(mobject.points, Math.min), max: least(mobject.points, Math.max) }, middle, direction);
+    return mobject.submobjects.reduce((far, m) => Math.max(far, wayOut(m, middle, direction)), own);
+  }
+  const box = boxOf(mobject);
+  for (const m of mobject.submobjects) {
+    if (!hasOutline(m)) continue;
+    const own = boxOf(m), around = [0, 1].every((i) => own.min[i] <= box.min[i] + 1e-9 && own.max[i] >= box.max[i] - 1e-9);
+    const far = around ? outlineOut(m, middle, direction) : undefined;
+    if (far !== undefined) return far;
+  }
+  return boxOut(box, middle, direction);
+}
+
+interface Box { min: number[]; max: number[] }
+
+const least = (points: number[][], pick: (a: number, b: number) => number): number[] =>
+  [0, 1, 2].map((i) => points.reduce((v, p) => pick(v, p[i] ?? 0), pick === Math.min ? Infinity : -Infinity));
+
+/** Where the line leaves a box; 0 when it does not meet it. */
+function boxOut({ min, max }: Box, middle: number[], direction: number[]): number {
+  let near = -Infinity, far = Infinity;
+  for (const i of [0, 1, 2]) {
+    const d = direction[i] ?? 0, from = min[i] - (middle[i] ?? 0), to = max[i] - (middle[i] ?? 0);
+    if (Math.abs(d) < 1e-9) { if (from > 1e-6 || to < -1e-6) return 0; continue; }
+    near = Math.max(near, Math.min(from / d, to / d));
+    far = Math.min(far, Math.max(from / d, to / d));
+  }
+  return near <= far && Number.isFinite(far) ? Math.max(0, far) : 0;
+}
+
+/** The last crossing of the line with the own curves of a shape. In 3D, where the two can miss each other, how far the shape reaches. */
+function outlineOut(mobject: VMobject, middle: number[], [dx, dy, dz = 0]: number[]): number | undefined {
+  const z = middle[2] ?? 0;
+  if (Math.abs(dz) > 1e-9 || mobject.points.some((p) => Math.abs((p[2] ?? 0) - z) > 1e-6)) {
+    return Math.max(0, mobject.points.reduce((far, p) => Math.max(far, V.dot(V.sub(p, middle), [dx, dy, dz])), 0));
+  }
+  let far: number | undefined;
+  for (const path of mobject.getSubpaths()) {
+    for (let i = 0; i + 3 < path.length; i += 3) {
+      const curve = path.slice(i, i + 4).map((p) => [(p[0] - middle[0]) * dx + (p[1] - middle[1]) * dy, (p[1] - middle[1]) * dx - (p[0] - middle[0]) * dy]);
+      const [a, b, c, d] = curve;
+      // All of it on one side of the line, or not as far as what was found.
+      if (Math.min(a[1], b[1], c[1], d[1]) > 0 || Math.max(a[1], b[1], c[1], d[1]) < 0 || Math.max(a[0], b[0], c[0], d[0]) < (far ?? 0)) continue;
+      for (let k = 0; k < SAMPLES; k++) {
+        let low = k / SAMPLES, high = (k + 1) / SAMPLES;
+        const from = pointAt(curve, low), to = pointAt(curve, high);
+        if (from[1] * to[1] > 0) continue;
+        if (from[1] !== to[1]) for (let round = 0; round < 40; round++) {
+          const half = (low + high) / 2;
+          if (from[1] !== 0 && pointAt(curve, half)[1] * from[1] > 0) low = half; else high = half;
+        }
+        const at = pointAt(curve, from[1] === to[1] ? (from[0] > to[0] ? low : high) : high)[0];
+        if (at >= 0 && at > (far ?? -1)) far = at;
+      }
+    }
+  }
+  return far;
+}

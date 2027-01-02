@@ -1,1 +1,2 @@
-(timeout 900 npm test > dbg-all.txt 2>&1; echo END >> dbg-all.txt) & for i in $(seq 1 85); do sleep 10; grep -q '^END' dbg-all.txt && break; done; ps -eo pid,ppid,etimes,args | grep -E 'node|ffmpeg|chrom' | grep -v grep | cut -c1-220; grep -A100000 'failing tests' dbg-all.txt | grep -vE '^ +at .*node:' | head -80; grep -E '^. (tests|pass|fail)' dbg-all.txt; tail -3 dbg-all.txt
+npx playwright-core install --with-deps chromium > /dev/null 2>&1; ls dist/browser.js || npm run build >/dev/null
+timeout 1500 node --no-warnings mb.mjs 2>&1 | grep -a "^Z\|rror" | cut -c1-200

@@ -4,7 +4,7 @@
 
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Scene } from "../scene/Scene.ts";
 import { backgroundAlpha } from "../core/background.ts";
@@ -12,7 +12,7 @@ import { filterNumber } from "../core/ffmpeg_args.ts";
 import { applyWatermark } from "../core/watermark.ts";
 import type { WatermarkConfig } from "../core/watermark.ts";
 import { partialExtension } from "../core/render_format.ts";
-import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
+import { giveName, keepAlphaArgs, runFfmpeg } from "./ffmpeg.ts";
 import { isTemporary } from "./leftovers.ts";
 import { logMessage } from "../core/log.ts";
 
@@ -117,5 +117,5 @@ async function muxAudio(videoPath: string, sounds: any[], format: string, verbos
     ff.on("close", (code: number) => (code === 0 ? res() : rej(new Error("ffmpeg audio mux exited " + code))));
     ff.on("error", rej);
   });
-  renameSync(tmp, videoPath);
+  await giveName(tmp, videoPath);
 }

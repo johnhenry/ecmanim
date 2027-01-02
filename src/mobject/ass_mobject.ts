@@ -42,6 +42,7 @@
 import { Group, CompositeGroup } from "./Mobject.ts";
 import type { Mobject } from "./Mobject.ts";
 import { Text } from "./text/Text.ts";
+import { measureText } from "../measure/text_metrics.ts";
 import { Rectangle } from "./geometry.ts";
 import { VMobject } from "./VMobject.ts";
 import { subpathsToVMobject } from "./svg_path.ts";
@@ -342,7 +343,7 @@ export class ASSMobject extends Group {
     // every word's mobject at the origin first, measure its REAL
     // getWidth()/getHeight(), compute layout from those real numbers, then
     // moveTo() each into its final position.
-    interface Placed { word: Word; mob: Mobject; w: number; h: number; spaceAfter: number }
+    interface Placed { word: Word; mob: Mobject; w: number; h: number; baseline: number; spaceAfter: number }
     // Per-word-size space width, not one shared style-default width: a
     // mid-line \fs/\fscx override changes THAT word's own rendered size, and
     // reusing the line's base style size for the gap after it silently
@@ -357,11 +358,11 @@ export class ASSMobject extends Group {
     const placedLines: Placed[][] = lines.map((line) =>
       line.map((word) => {
         const mob = this._buildRunText(word.text, word.style, [0, 0, 0]);
-        return { word, mob, w: mob.getWidth(), h: mob.getHeight(), spaceAfter: spaceWFor(this._worldFontSize(word.style)) };
+        return { word, mob, w: mob.getWidth(), h: mob.getHeight(), baseline: this._pen(mob, word.style)?.baseline ?? 0, spaceAfter: spaceWFor(this._worldFontSize(word.style)) };
       }),
     );
     const baseFs = this._worldFontSize({ fontSize: baseStyle.fontSize });
-    const lineHeights = placedLines.map((line) => (line.length ? Math.max(...line.map((p) => p.h)) * 1.2 : baseFs * 1.2));
+    const inks = placedLines.map(inkOfLine), lineHeights = inks.map(({ top, bottom }) => (top - bottom) * 1.2 || baseFs * 1.2);
     const blockH = lineHeights.reduce((a, b) => a + b, 0) || baseFs * 1.2;
 
     const [ax, ay] = alignmentAnchorFraction(alignment);
@@ -380,13 +381,14 @@ export class ASSMobject extends Group {
 
     const mobs: Mobject[] = [];
     let rowTop = topEdge;
-    placedLines.forEach((line) => {
-      const lh = line.length ? Math.max(...line.map((p) => p.h)) * 1.2 : baseFs * 1.2;
-      const rowCenterY = rowTop - lh / 2;
+    placedLines.forEach((line, k) => {
+      const lh = lineHeights[k];
+      // The words stand on one line, and the row is in the middle of its place.
+      const baselineY = rowTop - lh / 2 - (inks[k].top + inks[k].bottom) / 2;
       const totalW = line.reduce((s, p, i) => s + p.w + (i < line.length - 1 ? p.spaceAfter : 0), 0);
       let x = this._lineLeftX(anchorX, totalW, ax);
       for (const p of line) {
-        p.mob.moveTo([x + p.w / 2, rowCenterY, 0]);
+        p.mob.moveTo([x + p.w / 2, baselineY - p.baseline, 0]);
         this._applyOrgTransform(p.mob, p.word.style);
         mobs.push(p.mob);
         x += p.w + p.spaceAfter;
@@ -437,6 +439,17 @@ export class ASSMobject extends Group {
       mobs.push(vm);
     }
     return mobs;
+  }
+
+  // Where the pen starts in a run that was built at the origin, how far it goes, spaces at the ends included, and the
+  // height of the baseline. Not for a run that is turned or sheared, or drawn without a vector font: that one is
+  // placed by its box.
+  private _pen(mob: Mobject, style: ResolvedRunStyle): { start: number; advance: number; baseline: number } | null {
+    const text = mob instanceof Text ? mob : mob.submobjects[0];
+    if (!(text instanceof Text) || !text._layoutRecord || style.angle || style.shearX || style.shearY) return null;
+    const [line] = measureText(text).lines, [cx, cy] = mob.getCenter();
+    if (line?.advance == null || line.baseline == null) return null;
+    return { start: text._layoutRecord.origin[0] - cx, advance: line.advance, baseline: line.baseline - cy };
   }
 
   // \org(x,y)-pivoted rotation/shear: must run AFTER the mobject's final
@@ -527,9 +540,16 @@ export class ASSMobject extends Group {
     const [anchorX, anchorY] = this._marginAnchor(cue.event, cue.style, style.alignment);
     const [ax] = alignmentAnchorFraction(style.alignment);
 
+    // The spaces at the ends of the line do not count.
+    const ends = (i: number, text: string): string => {
+      if (i === 0) text = text.trimStart() || text;
+      return i === syllables.length - 1 ? text.trimEnd() || text : text;
+    };
+    const texts = syllables.map((syl, i) => ends(i, syl.text));
+
     // Same measure-then-position discipline as _renderRuns: build each
-    // syllable's mobject at the origin, measure its REAL width, then place
-    // syllables flush against each other -- NO extra injected gap. Real ASS
+    // syllable's mobject at the origin, measure how far its pen goes, then
+    // place them one after the other on one baseline -- NO extra injected gap. Real ASS
     // karaoke syllables carry their own spacing in the syllable text itself
     // when a word boundary needs one (e.g. "{\k30}one {\k40}two"); a
     // word-internal syllable split (e.g. "{\k50}ka{\k50}ra") has none on
@@ -552,11 +572,11 @@ export class ASSMobject extends Group {
     // tMs, so `fraction` IS that sampled value).
     const built = syllables.map((syl, i) => {
       if (i === activeIndex && syl.kind === "kf") {
-        const base = this._buildRunText(syl.text, { ...style, primary: style.secondary }, [0, 0, 0]);
+        const base = this._buildRunText(texts[i], { ...style, primary: style.secondary }, [0, 0, 0]);
         const w = base.getWidth();
-        if (fraction <= 0) return { mob: base, w };
-        const overlay = this._buildRunText(syl.text, { ...style, primary: style.primary }, [0, 0, 0]);
-        if (fraction >= 1) return { mob: overlay, w };
+        if (fraction <= 0) return { mob: base, text: base, w };
+        const overlay = this._buildRunText(texts[i], { ...style, primary: style.primary }, [0, 0, 0]);
+        if (fraction >= 1) return { mob: overlay, text: overlay, w };
         const h = overlay.getHeight();
         const sweepW = w * fraction;
         const mask = new Rectangle({
@@ -566,25 +586,34 @@ export class ASSMobject extends Group {
         });
         mask.compositeOperation = "destination-in";
         const clippedOverlay = new CompositeGroup(overlay, mask);
-        return { mob: new Group(base, clippedOverlay), w };
+        return { mob: new Group(base, clippedOverlay), text: base, w };
       }
       const active = i <= activeIndex;
       const color = active ? style.primary : style.secondary;
-      const mob = this._buildRunText(syl.text, { ...style, primary: color }, [0, 0, 0]);
-      return { mob, w: mob.getWidth() };
+      const mob = this._buildRunText(texts[i], { ...style, primary: color }, [0, 0, 0]);
+      return { mob, text: mob, w: mob.getWidth() };
+    }).map((b) => {
+      const h = b.text.getHeight(), pen = this._pen(b.text, style);
+      return { ...b, h, baseline: pen?.baseline ?? 0, start: pen?.start ?? -b.w / 2, w: pen?.advance ?? b.w };
     });
+    const ink = inkOfLine(built), baselineY = anchorY - (ink.top + ink.bottom) / 2;
     const totalW = built.reduce((s, b) => s + b.w, 0);
     let x = this._lineLeftX(anchorX, totalW, ax);
 
     const mobs: Mobject[] = [];
     for (const b of built) {
-      b.mob.moveTo([x + b.w / 2, anchorY, 0]);
+      b.mob.moveTo([x - b.start, baselineY - b.baseline, 0]);
       this._applyOrgTransform(b.mob, style);
       mobs.push(b.mob);
       x += b.w;
     }
     return mobs;
   }
+}
+
+/** How far the pieces of a line go above and below its baseline. `baseline` counts from the middle of a piece, `h` is its height. */
+function inkOfLine(line: Array<{ h: number; baseline: number }>): { top: number; bottom: number } {
+  return line.length ? { top: Math.max(...line.map((p) => p.h / 2 - p.baseline)), bottom: Math.min(...line.map((p) => -p.h / 2 - p.baseline)) } : { top: 0, bottom: 0 };
 }
 
 function fmtMs(ms: number): string {

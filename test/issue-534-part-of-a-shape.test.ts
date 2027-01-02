@@ -185,6 +185,9 @@ test("the cache key says which parts are out", () => {
 test("slideTransition() keeps a part of an old group that the new content uses again (#535)", async () => {
   const [title, one, two] = [box("#ff0000", -3), box("#00ff00"), box("#0000ff", 3)], scene = new Scene({ fps: 10 });
   scene.add(new VGroup(title, one));
+  const seen: number[][] = [];
+  scene.frameHandler = async () => { assert.equal(drawn(scene).length, 3); seen.push([x(title), x(one)]); };
   await slideTransition(scene, Direction.Left, () => { scene.add(title, two); });
   assert.deepEqual([drawn(scene), x(title), x(two)], [[title, two], -3, 3]);
+  assert.ok(seen[2][0] < -3 && seen[2][1] > 0, "the old content goes, the new comes, and the title is a part of the new");
 });
