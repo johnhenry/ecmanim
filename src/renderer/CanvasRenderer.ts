@@ -530,8 +530,8 @@ export class CanvasRenderer {
         this._warnShader(m);
       } else if (m.points && m.points.length) {
         const flat = m._isText || m._isImage || m._isParticles || m._isDotCloud;
-        if (!fif && m._clipPlanes && (fo || flat) && isCutAway(m._clipPlanes, (fo ?? m).getCenter())) {
-          // what is not drawn in depth is kept or cut as one piece, by its center
+        if (!fif && m._clipPlanes && (fo || (flat && !m._isDotCloud)) && isCutAway(m._clipPlanes, (fo ?? m).getCenter())) {
+          // what is not drawn in depth is kept or cut as one piece, by its center, and a cloud by the center of each dot
         } else if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, label: fo });
         else if (flat) overlay.push(m);
         else if (m._depthTest === false) over.push(m);
@@ -768,7 +768,7 @@ export class CanvasRenderer {
       if (op) this.ctx.globalCompositeOperation = op;
       const planes: number[][] | undefined = mob._clipPlanes?.length ? mob._clipPlanes : undefined;
       try {
-        if (planes && !(camera3d ? !isCutAway(planes, centroid(mob.points)) : this._clipTo(planes))) continue;
+        if (planes && !(camera3d ? mob._isDotCloud || !isCutAway(planes, centroid(mob.points)) : this._clipTo(planes))) continue;
         if (mob._isCompositeGroup) this.drawCompositeGroup(mob);
         else if (effects?.length) this._drawWithEffects(mob, effects);
         else if (mob._isZoomedDisplay) this.drawZoomedDisplay(mob);

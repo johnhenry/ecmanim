@@ -414,7 +414,7 @@ ball.setMaterial({ roughness: 0.2, metalness: 0.5 }); // with `lit: true` only
 | `setShading()`, 3D camera | fills, one color for each corner | the same colors, and `Mesh3D`. With `lit: true` the lights shade instead, and only `gloss` counts: it makes the surface less rough | not used |
 | `setMaterial()` | not used | fills and `Mesh3D` with `lit: true`; otherwise a warning | not used |
 | Clip planes, 2D camera | everything | everything | everything |
-| Clip planes, 3D camera | fills and lines are cut. Text, images, particles and dots are kept or left out as a whole, by their center | fills, lines, images and `Mesh3D` are cut. Text is kept or left out as a whole | each shape is kept or left out as a whole, by its center |
+| Clip planes, 3D camera | fills and lines are cut. A dot of a `DotCloud` is kept or left out by its center, and text, images and particles as a whole | fills, lines, images, dots and `Mesh3D` are cut. Text is kept or left out as a whole | each shape and each dot is kept or left out as a whole, by its center |
 | `deactivateDepthTest()`, 3D camera | drawn after everything with a depth | the same | not used |
 
 - A surface without `setShading()` keeps the light of its own options (`lightDirection`, `shade`), as before.

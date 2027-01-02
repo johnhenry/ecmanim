@@ -267,7 +267,7 @@ export class SVGRenderer {
 
   /** Only what the clip planes keep. Under a 3D camera a shape is kept or left out as a whole, by its center. */
   private _clipped(el: string, mob: any, deep: boolean): string | null {
-    if (deep) return isCutAway(mob._clipPlanes, centroid(mob.points)) ? null : el;
+    if (deep) return !mob._isDotCloud && isCutAway(mob._clipPlanes, centroid(mob.points)) ? null : el;
     const part = visiblePart(this.camera, mob._clipPlanes);
     if (!part.length) return null;
     const points = part.map((p) => this.camera.toPixel(p).map((v) => this.n(v)).join(",")).join(" ");
