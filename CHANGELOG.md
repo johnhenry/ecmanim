@@ -39,6 +39,7 @@ compatibility rules" section of `AGENTS.md`.
 | Studio on this computer, opened under another name than `localhost`, `127.0.0.1` or `[::1]` | open | refused | `host: "0.0.0.0"`, or the name as `host` |
 | Files and folders that begin with a dot, in Studio and `renderGL()` | served | not served | none; give them another name |
 | Vertices of `Graph` and `DiGraph` with text labels | a small dot | big enough for the label | `vertex_type: Dot` |
+| A new vertex from `graph.addVertices()` or `addEdges()` | at [0, 0, 0] | in the middle of the graph, or in its place in the `layout` | `addVertices(4, { positions: { 4: [0, 0, 0] } })` |
 | `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow | filled | outlines | `ArrowTriangleFilledTip` and the like |
 
 ### Added
@@ -48,6 +49,9 @@ compatibility rules" section of `AGENTS.md`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - Documentation for every exported name (#222). New pages: [Layouts and shapes for data](docs/data-layouts.md), [Templates, transitions and tweens](docs/transitions-and-tweens.md) and [Building blocks for tools](docs/building-blocks.md).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `VectorField`, `ArrowVectorField` and `StreamLines`: `nudge()`, `nudgeSubmobjects()`, `getNudgeUpdater()`, `startSubmobjectMovement()` and `stopSubmobjectMovement()`, `fitToCoordinateSystem()`, `VectorField.shiftFunc()` and `scaleFunc()`, and the options `color` and, for arrows, `zRange`, as in Manim CE (#141).
+- `graph.animate.addVertices()`, `addEdges()`, `removeVertices()` and `removeEdges()` draw what is new and take away what goes, as in Manim CE (#141). Before, the new parts were in the picture only during the animation.
+- `graph.addVertices()` and `addEdges()` put a new vertex in the middle of the graph, as Manim CE does, or in its place in a `layout` with places (a vertex that was there before goes back to its own), and take `{ positions }` as the last argument. It went to [0, 0, 0], also in a graph that was moved.
 - Studio has a line to type code into (#159). It runs after the selected step or at the end, with the variables of the scene, and is not in the file until "Add to file". It is only there on the computer that Studio runs on; `startStudio({ code: false })` leaves it out.
 - `Player.sourceUrl`, and `site` in `stepList()`: where in its file the scene calls each `play()`, `wait()` and `moveCamera()` (#159).
 - `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
