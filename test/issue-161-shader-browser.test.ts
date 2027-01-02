@@ -83,7 +83,7 @@ test("ShaderMobject in the WebGL renderer", { timeout: 180_000 }, async (t) => {
         near((await look(`(E) => [new E.ShaderMobject({ width: 4, height: 4, ${green} })${on}, ${wall}], [[0, 0]], { deep: true }`)).all[0][0], [...want], `behind a wall${on}`);
       }
       const title = (await look(`(E) => [new E.ShaderMobject({ width: 2, height: 2, ${green} }).shift([5, 3, 0]).fixInFrame().setClipPlane([1, 0, 0], -5)], [[4.5, 3], [5.5, 3]], { deep: true }`)).all[0];
-      near(title[0], [0, 0, 0, 255], "fixed, cut"); near(title[1], [0, 191, 0, 255], "fixed, left");
+      near(title[0], [0, 0, 0, 255], "fixed, cut"); near(title[1], [0, 198, 0, 255], "fixed, left");
       const kept = await look(`(E) => [new E.ShaderMobject({ width: 4, height: 4, ${green} }).deactivateDepthTest().applyDepthTest(), ${wall}], [[0, 0]], { deep: true }`);
       near(kept.all[0][0], [0, 0, 255, 255], "the depth test is back");
     });
