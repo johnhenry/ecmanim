@@ -82,8 +82,8 @@ export type { ProbeResult } from "./renderer/ffmpeg.ts";
 export { applyWatermark } from "./core/watermark.ts";
 export type { WatermarkConfig, WatermarkPosition } from "./core/watermark.ts";
 // Voiceover / TTS-synced narration (Phase 3).
-export { voiceover, parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
-export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { voiceover, say, parseBookmarks, parseSpans, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark, NarrationSpan } from "./voiceover/voiceover.ts";
 export {
   registerTTSProvider, getTTSProvider, listTTSProviders, resolveTTSProvider,
   audioDurationSeconds, silentProvider, systemProvider, openaiProvider, elevenLabsProvider,
@@ -1014,10 +1014,16 @@ async function renderPrepared(
 
   // --- Single-stream path (caching disabled or range filtering active). ---
   const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba", encoderSettings });
-  scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
+  const draw = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
     emitted++;
     await encoder.write(frame);
   }, undefined, encoding.flatten);
+  // With a range, which frames are in the video: the sounds and the sections go with them.
+  const frames: number[] | undefined = fromNum != null || uptoNum != null ? [] : undefined;
+  scene.frameHandler = !frames ? draw : Object.assign(
+    async (mobjects: any[], frame: number, time: number) => { frames.push(frame); await draw(mobjects, frame, time); },
+    { repeat: async (mobjects: any[], frame: number, time: number) => { frames.push(frame); await draw.repeat!(mobjects, frame, time); } },
+  );
 
   try {
     await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
@@ -1028,7 +1034,7 @@ async function renderPrepared(
     throw err;
   }
 
-  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, span: spanSeen() });
+  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, frames, span: spanSeen() });
 
   logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`, verbose);
   return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
