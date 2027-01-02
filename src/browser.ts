@@ -45,12 +45,12 @@ export type {
 // Voiceover in the browser: live speech through the Web Speech API (spoken, not
 // recorded: never part of record()/recordMp4()/... output), and OpenAI or
 // ElevenLabs clips as Blob URLs, which `audio: true` puts into a recording.
-export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
+export { browserSay as say, browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
 export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
 export { openaiBlobProvider, elevenLabsBlobProvider } from "./voiceover/blob-tts.ts";
 export type { BlobTTSProvider, BlobTTSProviderOptions, BlobTTSResult } from "./voiceover/blob-tts.ts";
-export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
-export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { parseBookmarks, parseSpans, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark, NarrationSpan } from "./voiceover/voiceover.ts";
 export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
 export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
 
@@ -102,7 +102,9 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const audio: HTMLAudioElement[] = [];
   signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); }, { once: true });
 
+  const firstBackground = camera.background;
   do {
+    camera.background = firstBackground; // a round before may have changed it
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     let start = performance.now();
     // Waiting for a voiceover clip is not scene time: go on from here instead
