@@ -41,7 +41,6 @@ compatibility rules" section of `AGENTS.md`.
 
 - `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
 - A negative number that is rounded to zero is shown as `0.00`, as in Manim. It was `-0.00` (#136).
-- The background rectangle of a `DecimalNumber` gets as wide as the number when its value changes (#136).
 
 ## 0.31.0 — 2027-01-02
 

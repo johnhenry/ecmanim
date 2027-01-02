@@ -312,9 +312,9 @@ export class DecimalNumber extends VectorDecimalNumber {
     return this.setValue({ re: this.value + re, im: (this.imag ?? 0) + im });
   }
 
-  /** @internal Lay out `text` where the number is: `edgeToFix` pinned across, the baseline kept. A background rectangle keeps its margin. */
+  /** @internal Lay out `text` where the number is: `edgeToFix` pinned across, the baseline kept. The rectangle of `includeBackgroundRectangle` follows. */
   _show(text: string, keepScale: boolean): void {
-    const rect = this.backgroundRectangle, at = rect ? this.submobjects.indexOf(rect) : -1;
+    const rect = (this._cfg as DecimalNumberConfig).includeBackgroundRectangle ? this.backgroundRectangle : undefined, at = rect ? this.submobjects.indexOf(rect) : -1;
     if (!rect || at < 0) return this._place(text, keepScale);
     this.submobjects.splice(at, 1);
     const was = this.getBoundingBox(), around = rect.getBoundingBox();

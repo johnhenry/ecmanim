@@ -142,7 +142,7 @@ export class VectorDecimalNumber extends VGroup {
 
   /** The sign as it is drawn: a real minus, "−", where the font has one. `getTex()` keeps the "-" of TeX. */
   private _drawn(text: string): string {
-    return text.startsWith("-") && this._font.charToGlyph("\u2212")?.index ? "\u2212" + text.slice(1) : text;
+    return text.includes("-") && this._font.charToGlyph("\u2212")?.index ? text.replace(/^-|(?<=\d)-(?=[\d,.]+i)/g, "\u2212") : text;
   }
 
   // Build one glyph VMobject per character and arrange left→right (reuses the

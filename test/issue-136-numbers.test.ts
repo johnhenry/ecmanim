@@ -81,10 +81,9 @@ test("includeBackgroundRectangle: behind the number, and as wide as it", () => {
   n.fontSize *= 2;
   n.setValue(1);
   same(box(rect), digits(), "larger");
-  const wide = new DecimalNumber(5).addBackgroundRectangle({ buff: 0.3 }) as DecimalNumber;
-  const gap = (): number => wide.submobjects[1].getLeft()[0] - wide.backgroundRectangle!.getLeft()[0];
-  near(gap(), 0.3, "margin");
-  near((wide.setValue(777), gap()), 0.3, "margin after");
+  const own = new DecimalNumber(5).addBackgroundRectangle(), first = box(own.backgroundRectangle!);
+  own.setValue(777);
+  same(box(own.backgroundRectangle!), first, "one that was added later stays as it is");
 });
 
 test("mobClass: another class sets the characters, as large as those of the font", () => {
@@ -92,9 +91,9 @@ test("mobClass: another class sets the characters, as large as those of the font
   for (const Class of [MathTex, Text] as any[]) {
     near(new DecimalNumber(0, { numDecimalPlaces: 0, mobClass: Class }).getHeight(), plain.getHeight(), Class.name, 0.02);
     const n = new DecimalNumber(-1234.5, { mobClass: Class, numDecimalPlaces: 1, showEllipsis: Class === MathTex });
-    assert.equal(n.submobjects.length, Class === MathTex ? 11 : 8);
+    assert.equal(n.submobjects.length, Class === MathTex ? 9 : 8);
     n.setValue(7);
-    assert.equal(n.submobjects.length, Class === MathTex ? 6 : 3);
+    assert.equal(n.submobjects.length, Class === MathTex ? 4 : 3);
   }
   const unit = new DecimalNumber(3, { mobClass: MathTex, unit: "\\,\\text{cm}^2" });
   assert.equal(unit.submobjects.length, 7);
