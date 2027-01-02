@@ -86,6 +86,8 @@ export interface VectorFieldConfig {
   minColorScheme?: number;
   maxColorScheme?: number;
   colors?: ColorLike[];
+  /** One color for the whole field, in place of `colors` (CE `color`). */
+  color?: ColorLike;
   [key: string]: any;
 }
 
@@ -95,6 +97,7 @@ export class VectorField extends VGroup {
   minColorScheme: number;
   maxColorScheme: number;
   colorScheme: (point: number[]) => number;
+  private _movement: ((mob: Mobject, dt: number) => void) | null = null;
 
   constructor(funcXY: FieldFunc, config: VectorFieldConfig = {}) {
     super();
@@ -104,7 +107,8 @@ export class VectorField extends VGroup {
       const out = funcXY([p[0], p[1] ?? 0, p[2] ?? 0]);
       return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
     };
-    this.colors = config.colors ?? DEFAULT_COLORS;
+    Object.assign(this.func, { hashExtra: (print: Pick<Fingerprinter, "value">) => print.value(funcXY, "func") });
+    this.colors = config.colors ?? (config.color != null ? [config.color] : DEFAULT_COLORS);
     // By default color by vector magnitude at a point.
     this.colorScheme = config.colorScheme ?? ((p: number[]) => V.length(this.func(p)));
     this.minColorScheme = config.minColorScheme ?? 0;
@@ -132,11 +136,79 @@ export class VectorField extends VGroup {
     vec.shift(V.sub(p, vec.getStart()));
     return vec;
   }
+
+  /** CE `shift_func`: `func` moved by `shiftVector`. */
+  static shiftFunc(func: FieldFunc, shiftVector: number[]): FieldFunc {
+    return (p: number[]) => func(V.sub(p, shiftVector));
+  }
+
+  /** CE `scale_func`: `func` of `scalar` times the point, so 2 makes the field half as large. */
+  static scaleFunc(func: FieldFunc, scalar: number): FieldFunc {
+    return (p: number[]) => func(V.scale(p, scalar));
+  }
+
+  /** CE `fit_to_coordinate_system`: every point of the field is read as coordinates of `coordinateSystem`, and goes there. */
+  fitToCoordinateSystem(coordinateSystem: Pick<FieldCoordinateSystem, "coordsToPoint">): this {
+    return this.applyFunction((p) => coordinateSystem.coordsToPoint(p[0], p[1], p[2]));
+  }
+
+  /**
+   * CE `nudge`: move `mob` along the field for `dt` seconds, in `substeps` steps of Runge-Kutta. With `pointwise`
+   * each of its points flows, so that its shape changes. Where the field has no finite value nothing moves.
+   */
+  nudge(mob: Mobject, dt = 1, substeps = 1, pointwise = false): this {
+    if (!Number.isFinite(dt)) throw new RangeError(`nudge(): dt must be a finite number, got ${dt}`);
+    if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError(`nudge(): substeps must be a whole number from 1, got ${substeps}`);
+    const size = dt / substeps;
+    const step = (p: number[]): number[] => {
+      const k1 = this.func(p), k2 = this.func(V.add(p, V.scale(k1, size / 2))), k3 = this.func(V.add(p, V.scale(k2, size / 2))), k4 = this.func(V.add(p, V.scale(k3, size)));
+      const by = p.map((_, i) => (size / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+      return by.every(Number.isFinite) ? by : [0, 0, 0];
+    };
+    for (let i = 0; i < substeps; i++) {
+      if (pointwise) mob.applyFunction((p) => V.add(p, step(p)));
+      else mob.shift(step(mob.getCenter()));
+    }
+    return this;
+  }
+
+  /** CE `nudge_submobjects`: {@link nudge} each arrow or line of the field along the field. */
+  nudgeSubmobjects(dt = 1, substeps = 1, pointwise = false): this {
+    for (const mob of [...this.submobjects]) this.nudge(mob, dt, substeps, pointwise);
+    return this;
+  }
+
+  /**
+   * CE `get_nudge_updater`: an updater that moves the mobject it is added to along this field.
+   * `dot.addUpdater(field.getNudgeUpdater())`. The place depends on every earlier frame.
+   */
+  getNudgeUpdater(speed = 1, pointwise = false): (mob: Mobject, dt: number) => void {
+    return Object.assign((mob: Mobject, dt: number) => { this.nudge(mob, dt * speed, 1, pointwise); }, {
+      hashExtra: (print: Pick<Fingerprinter, "value"> = new Fingerprinter()) => `nudge:${speed}:${pointwise}:${print.value(this.func, "func")}`,
+    });
+  }
+
+  /** CE `start_submobject_movement`: the arrows or lines move along the field from now on, `speed` times as fast. */
+  startSubmobjectMovement(speed = 1, pointwise = false): this {
+    this.stopSubmobjectMovement();
+    const nudge = this.getNudgeUpdater(speed, pointwise) as ReturnType<VectorField["getNudgeUpdater"]> & { hashExtra: () => string };
+    this._movement = Object.assign((m: Mobject, dt: number) => { for (const mob of [...m.submobjects]) nudge(mob, dt); }, { hashExtra: nudge.hashExtra });
+    return this.addUpdater(this._movement);
+  }
+
+  /** CE `stop_submobject_movement`. */
+  stopSubmobjectMovement(): this {
+    if (this._movement) this.removeUpdater(this._movement);
+    this._movement = null;
+    return this;
+  }
 }
 
 export interface ArrowVectorFieldConfig extends VectorFieldConfig {
   xRange?: number[];
   yRange?: number[];
+  /** Arrows in depth too (CE `z_range`). Default one layer at z = 0. */
+  zRange?: number[];
   step?: number;
   lengthFunc?: (norm: number) => number;
   minColor?: ColorLike;
@@ -155,6 +227,7 @@ function defaultLengthFunc(norm: number): number {
 export class ArrowVectorField extends VectorField {
   xRange: number[];
   yRange: number[];
+  zRange: number[];
   step: number;
   lengthFunc: (norm: number) => number;
 
@@ -174,6 +247,9 @@ export class ArrowVectorField extends VectorField {
     if (this.yRange[2] == null) this.yRange = [this.yRange[0], this.yRange[1], this.step];
     rangeArg("ArrowVectorField: xRange", this.xRange);
     rangeArg("ArrowVectorField: yRange", this.yRange);
+    this.zRange = config.zRange ?? [0, 0];
+    if (this.zRange[2] == null) this.zRange = [this.zRange[0], this.zRange[1], this.step];
+    rangeArg("ArrowVectorField: zRange", this.zRange);
     this.lengthFunc = config.lengthFunc ?? defaultLengthFunc;
 
     this._buildArrows(config);
@@ -182,10 +258,11 @@ export class ArrowVectorField extends VectorField {
   private _buildArrows(config: ArrowVectorFieldConfig): void {
     const [x0, x1, dx] = this.xRange;
     const [y0, y1, dy] = this.yRange;
+    const [z0, z1, dz] = this.zRange;
     const eps = 1e-9;
     for (let x = x0; x <= x1 + eps; x += dx) {
       for (let y = y0; y <= y1 + eps; y += dy) {
-        this.add(this._arrowAt([x, y, 0], config));
+        for (let z = z0; z <= z1 + eps; z += dz) this.add(this._arrowAt([x, y, z], config));
       }
     }
   }
@@ -193,7 +270,7 @@ export class ArrowVectorField extends VectorField {
   /** Build the arrow for one grid point from the field's current function. */
   protected _arrowAt(point: Vec3, config: ArrowVectorFieldConfig): Arrow {
     const eps = 1e-9;
-    const [x, y] = point;
+    const [x, y, z] = point;
     const v = this.func(point);
     const norm = V.length(v);
     const color = this.colorForPoint(point).toHex();
@@ -206,7 +283,7 @@ export class ArrowVectorField extends VectorField {
       const targetLen = this.lengthFunc(norm);
       drawn = V.scale(V.normalize(v), targetLen);
     }
-    const end: Vec3 = [x + drawn[0], y + drawn[1], drawn[2]];
+    const end: Vec3 = [x + drawn[0], y + drawn[1], z + drawn[2]];
 
     const arrow = new Arrow(point, end, {
       color,

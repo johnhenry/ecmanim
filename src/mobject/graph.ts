@@ -12,6 +12,8 @@ import { Mobject } from "./Mobject.ts";
 import { wayOut } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { mulberry32 } from "../core/noise.ts";
+import { Create, Uncreate } from "../animation/Animation.ts";
+import { AnimationGroup } from "../animation/composition.ts";
 
 /** Default PRNG seed for layouts; override via layout_config.seed. */
 const DEFAULT_LAYOUT_SEED = 0x5eed;
@@ -691,6 +693,30 @@ export class GenericGraph extends VMobject {
       );
     }
     return this;
+  }
+
+  /**
+   * @internal `graph.animate.addVertices(4)` and the like, as in CE: the new parts are drawn with `Create`, or with
+   * the `animation` given in `graph.animate({ animation: FadeIn })`, and removed ones go with `Uncreate`.
+   */
+  _ownAnimation(name: string): ((args: any[], config: any) => AnimationGroup) | undefined {
+    if (!["addVertices", "addEdges", "removeVertices", "removeEdges"].includes(name)) return undefined;
+    const adds = name.startsWith("add");
+    return (args, { animation = adds ? Create : Uncreate, ...config }) => {
+      const before = [...this.submobjects];
+      (this as any)[name](...args);
+      if (adds) return new AnimationGroup(this.submobjects.filter((m) => !before.includes(m)).map((m) => new animation(m, config)));
+      // What goes is drawn until the end.
+      const gone = before.filter((m) => !this.submobjects.includes(m));
+      this.submobjects = before;
+      const group = new AnimationGroup(gone.map((m) => Object.assign(new animation(m, config), { remover: false }))), finish = group.finish;
+      group.finish = () => {
+        finish.call(group);
+        this.submobjects = this.submobjects.filter((m) => !gone.includes(m));
+        return group;
+      };
+      return group;
+    };
   }
 
   /** All vertex mobjects, in insertion order. */
