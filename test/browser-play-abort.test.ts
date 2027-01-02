@@ -37,6 +37,19 @@ test("aborting stops a looping play() and rejects with the signal's reason", () 
   assert.equal(cleanedUp, runs);
 }));
 
+test("a looping play() starts every round on the first background", () => withRaf(true, async () => {
+  const ac = new AbortController(), seen: string[] = [];
+  await assert.rejects(play(async (scene: Scene) => {
+    seen.push(scene.camera!.background);
+    if (seen.length === 3) ac.abort();
+    await scene.wait(0.05);
+    scene.setBackgroundColor("#ff8800");
+    await scene.wait(0.05);
+    seen.push(scene.camera!.background);
+  }, { canvas: canvas(), fps: 60, loop: true, signal: ac.signal, background: "#102030" }), { name: "AbortError" });
+  assert.deepEqual(seen, ["#102030", "#ff8800", "#102030"]);
+}));
+
 test("aborting settles play() even when no further animation frame arrives", () => withRaf(false, async () => {
   const ac = new AbortController();
   const done = play(Waits, { canvas: canvas(), fps: 60, signal: ac.signal });

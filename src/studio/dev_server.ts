@@ -56,10 +56,10 @@ export interface StudioOptions {
 }
 
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
-export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; edit?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
+export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; skeletalUrl?: string; edit?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
-<script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"}}</script></head>
+<script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"${opts.skeletalUrl ? `,"@johnhenry/ecmanim/skeletal":"${opts.skeletalUrl}","ecmanim/skeletal":"${opts.skeletalUrl}","fflate":"/node_modules/fflate/esm/browser.js"` : ""}}}</script></head>
 <body>
 <div id="bar">ecmanim Studio — editing <code>${opts.sceneExport}</code> · saves hot-reload${opts.interactive ? " · drag to pan/orbit, scroll to zoom" : ""}</div>
 <pre id="error" role="alert" hidden style="margin:0;max-width:96vw;white-space:pre-wrap;color:#ff8f8f"></pre>
@@ -75,7 +75,9 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
   const el = document.getElementById("p");
   const sceneUrl = new URL(${JSON.stringify(opts.sceneModuleUrl)}, location.href).href;
   const errorBox = document.getElementById("error");
+  let failed = false; // the last load or run of the scene file
   function showError(e) {
+    failed = true;
     // The line in the scene file, when the error says it. A syntax error does not.
     const at = String(e?.stack ?? "").split("\\n").find((l) => l.includes(sceneUrl + "?"));
     const line = at && /:(\\d+):\\d+\\)?$/.exec(at.trim());
@@ -83,9 +85,12 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
     errorBox.hidden = false;
   }
   el.addEventListener("error", (e) => showError(e.detail?.error));
-  el.addEventListener("ready", () => { errorBox.hidden = true; });
+  el.addEventListener("ready", () => { if (!failed) errorBox.hidden = true; }); // one that was still drawing can end after a mistake
   ${opts.steps ? `
   const { mountSteps } = await import("@johnhenry/ecmanim/studio");
+  // So that an edit of a class in the scene file is seen.
+  const library = await import("@johnhenry/ecmanim/browser");
+  library.registerLibrary(library${opts.skeletalUrl ? `, await import("@johnhenry/ecmanim/skeletal").catch(() => ({}))` : ""});
   mountSteps({ player: el, container: document.getElementById("steps") });` : ""}
   ${opts.edit ? `
   // What the editor and the correction panel change is undone in one order.
@@ -220,11 +225,15 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
     mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider${opts.edit ? ", history" : ""} });
     window.__ecmanimCorrections = mountedCorrections;
   });` : ""}
+  let loads = 0;
   async function load() {
+    const n = ++loads;
     try {
       const mod = await import("${opts.sceneModuleUrl}?t=" + Date.now()); // cache-bust
+      if (n !== loads) return;
+      failed = false;
       el.scene = mod["${opts.sceneExport}"] ?? mod.default;
-    } catch (e) { showError(e); }
+    } catch (e) { if (n === loads) showError(e); }
   }
   load();
   const es = new EventSource("/__studio_events");
@@ -270,7 +279,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const server = http.createServer((req: any, res: any) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (url === "/" || url === "/index.html") {
-      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, edit, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
+      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, skeletalUrl: "/dist/skeletal.js", edit, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
       res.writeHead(200, { "content-type": "text/html" });
       res.end(html);
       return;

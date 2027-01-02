@@ -31,11 +31,27 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
-- Studio: an "Edit" button. Select, move, resize, color, copy, delete and group mobjects with the pointer, undo it, and copy the code that does the same. For your own page: `createEditor()`, `mountEditor()`, `createEditHistory()` and `cameraAsCode()` (#158).
+- `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+- `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
-- `Player`: `reuse`, `stopAfterStep`, `firstChange` and `stepList()`; `scene.checkpointSteps()` (#159).
+- `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
+- Studio: an "Edit" button. Select, move, resize, color, copy, delete and group mobjects with the pointer, undo it, and copy the code that does the same. For your own page: `createEditor()`, `mountEditor()`, `createEditHistory()` and `cameraAsCode()` (#158).
 
-## 0.31.0 — 2027-01-01
+### Fixed
+
+- `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
+- `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
+- `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
+- `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
+- `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
+- `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
+- `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
+- `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
+- A render of some animations (`-n`) leaves out the `moveCamera()` of a `ThreeDScene` outside the range. It was in every excerpt, in full. A `moveCamera()` belongs to the `play()` or `wait()` before it.
+
+## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
 

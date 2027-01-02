@@ -89,8 +89,9 @@ function buildElementClass(): any {
       if (oldValue === newValue) return;
       if (!this._canvas) return; // not connected yet; connectedCallback handles it
       // Re-setup with new options, preserving the scene.
+      const { reuse = false, stopAfterStep = null } = this._player ?? {};
       this._teardown();
-      this._setup();
+      this._setup({ reuse, stopAfterStep });
     }
 
     // --- Public imperative API ---------------------------------------------
@@ -258,7 +259,7 @@ function buildElementClass(): any {
       return opts;
     }
 
-    _setup(): void {
+    _setup(keep: Partial<Player> = {}): void {
       const doc = G.document;
       if (!doc) return;
 
@@ -270,7 +271,7 @@ function buildElementClass(): any {
 
       const opts = this._readOptions();
       opts.canvas = this._canvas;
-      this._player = new Player(opts);
+      this._player = Object.assign(new Player(opts), keep);
       // Apply presenter attributes.
       if (this.hasAttribute?.("presenter")) this._player.presenterMode = true;
       const pr = this.getAttribute?.("playback-rate"); if (pr) this._player.setPlaybackRate(Number(pr));
@@ -291,7 +292,7 @@ function buildElementClass(): any {
       }
 
       if (this._scene != null) {
-        this._record();
+        this._record(this._props);
       }
 
       // If the user set metadata before we had a DOM, inject it now that we do.
@@ -336,8 +337,13 @@ function buildElementClass(): any {
       this._ready = false;
       this._props = props;
       const scene = this._scene;
-      const rec = this._player
-        .record(scene, { props })
+      this._follow(this._player.record(scene, { props }));
+    }
+
+    /** Say what becomes of a recording, unless another one takes its place. */
+    _follow(recording: Promise<void>): void {
+      const player = this._player;
+      const rec = recording
         .then(() => {
           if (rec !== this._recording) return; // another recording has taken its place
           this._ready = true;
@@ -361,6 +367,7 @@ function buildElementClass(): any {
         .catch((err: any) => {
           if (rec !== this._recording) return;
           this._dispatch("error", { error: err });
+          if (player?.resumed) this._follow(player.resumed);
         });
       this._recording = rec;
     }
