@@ -85,7 +85,7 @@ export function mountCodeField({ player, steps, container, key, show, doc = (glo
 
   const draw = (): void => {
     list.replaceChildren(...lines.map((line) => {
-      const item = make("li", {}, make("code", { textContent: line.text }), make("span", { textContent: line.error ? "not in the file, and not run" : `not in the file; runs in row ${line.row}` }));
+      const item = make("li", {}, make("code", { textContent: line.text }), make("span", { textContent: line.error ? "not in the file, and not run" : `not in the file; runs after row ${line.row}` }));
       if (line.error) { const why = make("span", { textContent: line.error }); why.setAttribute("role", "alert"); item.append(why); }
       const button = (text: string, label: string, work: () => Promise<void>): any => {
         const b = make("button", { type: "button", textContent: text });
