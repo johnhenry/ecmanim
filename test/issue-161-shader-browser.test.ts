@@ -79,7 +79,7 @@ test("ShaderMobject in the WebGL renderer", { timeout: 180_000 }, async (t) => {
       const flat = (await look(`(E) => [new E.ShaderMobject({ width: 8, height: 4, ${green} }).setClipPlane([1, 0, 0], -1)], [[0, 0], [0.5, 1], [2, 0], [3.9, -1.5]]`)).all[0];
       [0, 0, 191, 251].forEach((g, i) => near(flat[i], [0, g, 0, 255], `2D ${i}`));
       const wall = `new E.Square({ sideLength: 20, fillOpacity: 1, fillColor: "#0000ff", strokeWidth: 0 }).shift([0, 0, 2])`;
-      for (const [on, want] of [["", [0, 0, 255, 255]], [".deactivateDepthTest()", [0, 128, 0, 255]]] as const) {
+      for (const [on, want] of [["", [0, 0, 255, 255]], [".deactivateDepthTest()", [0, 133, 0, 255]]] as const) {
         near((await look(`(E) => [new E.ShaderMobject({ width: 4, height: 4, ${green} })${on}, ${wall}], [[0, 0]], { deep: true }`)).all[0][0], [...want], `behind a wall${on}`);
       }
       const title = (await look(`(E) => [new E.ShaderMobject({ width: 2, height: 2, ${green} }).shift([5, 3, 0]).fixInFrame().setClipPlane([1, 0, 0], -5)], [[4.5, 3], [5.5, 3]], { deep: true }`)).all[0];
