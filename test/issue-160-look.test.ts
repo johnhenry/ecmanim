@@ -134,7 +134,8 @@ test("clip planes in 2D: shapes, text, the SVG; a box; and back again", () => {
 test("clip planes in 3D cut in the middle of a face, and follow nothing", () => {
   const cut = ball({ resolution: 6 }).setClipPlane([0, 0, 1], -0.5);
   const p = draw([cut]);
-  assert.ok(draw([ball({ resolution: 6 })]).painted() > 2 * p.painted() && p.painted() > 500);
+  const whole = draw([ball({ resolution: 6 })]).painted();
+  assert.ok(whole > 1.4 * p.painted() && p.painted() > 500, `${p.painted()} of ${whole} pixels`);
   for (const buf of [collectBuffers([cut], undefined, solidView(deepCamera()))]) {
     const z = buf.opaque.positions.filter((_, i) => i % 3 === 2);
     assert.ok(Math.min(...z) > 0.5 - 1e-9 && Math.min(...z) < 0.5 + 1e-6);

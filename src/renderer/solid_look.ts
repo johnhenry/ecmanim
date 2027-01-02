@@ -17,7 +17,7 @@ export interface SolidView {
 
 /** The view of a 3D camera; null for a 2D one, where nothing is shaded. */
 export function solidView(camera: any, lit = false): SolidView | null {
-  if (typeof camera?.projectionDepth !== "function") return null;
+  if (typeof camera?.projectionDepth !== "function" || typeof camera.rayFromPixel !== "function") return null;
   const { origin, direction } = camera.rayFromPixel([camera.pixelWidth / 2, camera.pixelHeight / 2]);
   return {
     eye: V.sub(origin, V.scale(direction, camera.focalDistance)), light: camera.lightSource ?? [-7, -9, 10],
