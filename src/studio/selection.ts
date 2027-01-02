@@ -7,8 +7,7 @@
 // tested against each mobject's screen-space bounding box, the same test
 // `pickAt()` makes. The caller wires pointer events and redraws.
 //
-// Not here yet: moving the selection (drag, arrow-key nudge) as undoable
-// steps, resize handles, colour palette, group/ungroup (see docs/authoring-studio.md).
+// Moving, resizing, coloring, copying and grouping what is selected is in editor.ts.
 
 import type { Camera } from "../renderer/CanvasRenderer.ts";
 import { pickAt } from "./interactive.ts";
@@ -116,6 +115,12 @@ function explicitName(m: any): string | null {
   return name !== m?.constructor?.name ? name : null;
 }
 
+/** Whether the mobject has a name of its own that can stand for it in code. */
+export const isCodeName = (m: any): boolean => {
+  const name = explicitName(m);
+  return name !== null && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) && !RESERVED.has(name);
+};
+
 const centerOf = (m: any): number[] | null => {
   if (typeof m?.getCenter !== "function") return null;
   const c = m.getCenter();
@@ -215,7 +220,7 @@ export function createSelection(opts: SelectionOptions): SelectionSession {
         const index = list.indexOf(m);
         const where = index >= 0 ? `mobjects[${index}]` : "not in the scene's list";
         const name = explicitName(m);
-        const usable = name != null && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) && !RESERVED.has(name) && (nameCount.get(name) ?? 1) === 1;
+        const usable = name != null && isCodeName(m) && (nameCount.get(name) ?? 1) === 1;
         if (usable) lines.push(`${name}.${call};`);
         else {
           const why = name == null ? "" : nameCount.get(name)! > 1 ? `, name ${JSON.stringify(name)} is shared` : `, name ${JSON.stringify(name)} is not an identifier`;

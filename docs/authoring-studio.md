@@ -490,10 +490,45 @@ mob.moveTo([-3, 2, 0]); // Square, mobjects[0]
 `renderSelectionOverlay(ctx, selection, { color?, lineWidth?, padding?, dash? })` strokes
 the boxes on a 2D context in canvas pixels.
 
-Not built yet: moving the selection (drag, arrow-key nudge) as undoable steps, resize
-handles, the colour palette, copy/paste, delete, group/ungroup and camera-framing copy
-([#158](https://github.com/johnhenry/ecmanim/issues/158)). The selection moves nothing by
-itself: `copyAsCode()` reports moves your own code made.
+## Editing a picture with the pointer (`mountEditor`)
+
+Studio has an **Edit** button below the player (`startStudio({ edit: false })` leaves it out). While it is on,
+you change the picture itself, and Studio shows the code that does the same, for you to paste into
+`construct()`. Your file is never changed.
+
+To edit the picture after an earlier `play()`, go to that step first: the scene then stops there, and the code
+belongs after that `play()`.
+
+| | |
+|---|---|
+| Click, Shift+click | select, add to the selection or take out of it |
+| Drag from an empty place | select what the rectangle touches |
+| Drag something selected | move it. Hold `h` to keep it level, `v` to keep it upright |
+| Drag a yellow corner | resize; the opposite corner stays. Hold `t` and drag anywhere: the center stays |
+| Arrow keys | move by 0.05, with Shift by 0.5 |
+| Ctrl+Z, Ctrl+Shift+Z | undo, redo; also for what the correction panel did |
+| Ctrl+C, Ctrl+V | copy, paste |
+| Ctrl+G, Ctrl+Shift+G | group, ungroup |
+| Delete, Escape | delete, give up a drag or the selection |
+| Ctrl+A | select everything |
+
+On a Mac, Cmd works like Ctrl. **Copy view** gives the code for the place of the camera, which is useful with
+`interactive: true`.
+
+```js
+// mob0: Square, mobjects[0]
+sun.shift([1.5, -0.25, 0]);
+mob0.scale(1.5, { aboutPoint: [-5, -1, 0] });
+```
+
+A mobject is called by the `name` that the scene gave it, as in [copy-as-code](#selection-and-copy-as-code-createselection).
+One without a name is called `mob0`, `mob1` and so on, and a comment says which one it is. After a save, or when
+the scene is drawn again for another reason, the editor starts anew: copy the code first.
+
+To build a page of your own, `createEditor({ mobjects, camera, history?, onChange? })` does all of this without
+a page: `moveBy`, `nudge`, `scaleBy`, `setColor`, `remove`, `copy`, `paste`, `group`, `ungroup`, `grab` / `dragTo` / `drop`,
+`undo`, `redo` and `code()`. `createEditHistory()` makes a list of steps that several parts can share, and
+`cameraAsCode(camera)` is the text of "Copy view".
 
 ## Studio helper reference
 

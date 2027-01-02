@@ -37,6 +37,11 @@ export interface StudioOptions {
    */
   steps?: boolean;
   /**
+   * An "Edit" button below the player (#158): select, move, resize, color, copy, delete and group with the pointer,
+   * and copy the code that does the same. Default true.
+   */
+  edit?: boolean;
+  /**
    * Mount the placement-correction panel (#208) next to the player: diagnostics from `inspectFrame` over the
    * displayed frame, a detail view, pin/exclude, accept/undo/redo/reset, and the proposed-versus-authored overlay
    * drawn on the frame. Inspection works with no provider. Default false.
@@ -51,7 +56,7 @@ export interface StudioOptions {
 }
 
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
-export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
+export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; edit?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
 <script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"}}</script></head>
@@ -60,6 +65,7 @@ export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: 
 <pre id="error" role="alert" hidden style="margin:0;max-width:96vw;white-space:pre-wrap;color:#ff8f8f"></pre>
 <manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
 ${opts.steps ? `<div id="steps" style="max-width:96vw"></div>` : ""}
+${opts.edit ? `<div id="edit" style="max-width:96vw"></div>` : ""}
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
 ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}
@@ -81,6 +87,12 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
   ${opts.steps ? `
   const { mountSteps } = await import("@johnhenry/ecmanim/studio");
   mountSteps({ player: el, container: document.getElementById("steps") });` : ""}
+  ${opts.edit ? `
+  // What the editor and the correction panel change is undone in one order.
+  const { mountEditor, createEditHistory } = await import("@johnhenry/ecmanim/studio");
+  let history = createEditHistory();
+  el.addEventListener("ready", () => { history = createEditHistory(); });
+  mountEditor({ player: el, container: document.getElementById("edit"), history: () => history });` : ""}
   ${opts.interactive ? `
   let detachInteractive = null;
   el.addEventListener("ready", async () => {
@@ -205,7 +217,7 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
       provider = typeof p === "function" ? p : null;
       if (!provider) correctionsHost.textContent = "correction provider module has no solver export";
     } catch (e) { correctionsHost.textContent = "correction provider failed to load: " + e.message; }` : ""}
-    mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider });
+    mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider${opts.edit ? ", history" : ""} });
     window.__ecmanimCorrections = mountedCorrections;
   });` : ""}
   async function load() {
@@ -246,6 +258,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const waveform = options.waveform ?? false;
   const props = options.props ?? false;
   const steps = options.steps ?? true;
+  const edit = options.edit ?? true;
   const corrections = options.corrections ?? false;
   const [providerModule, providerExport] = (options.correctionProvider ?? "").split("#");
   const providerUrl = providerModule ? "/" + path.relative(root, path.resolve(root, providerModule)).split(path.sep).join("/") : undefined;
@@ -257,7 +270,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const server = http.createServer((req: any, res: any) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (url === "/" || url === "/index.html") {
-      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
+      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, edit, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
       res.writeHead(200, { "content-type": "text/html" });
       res.end(html);
       return;

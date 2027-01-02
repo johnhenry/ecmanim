@@ -31,6 +31,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- Studio: an "Edit" button. Select, move, resize, color, copy, delete and group mobjects with the pointer, undo it, and copy the code that does the same. For your own page: `createEditor()`, `mountEditor()`, `createEditHistory()` and `cameraAsCode()` (#158).
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
 - `Player`: `reuse`, `stopAfterStep`, `firstChange` and `stepList()`; `scene.checkpointSteps()` (#159).
 

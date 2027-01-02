@@ -342,7 +342,8 @@ export class Player {
         if (!reuse) { steps.length = Math.min(steps.length, index); steps.push({ hash: "", uncached: false, name: "", seconds: 0, state: "drawn" }); }
         Object.assign(steps[index] ?? {}, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime });
       },
-      segmentEnd: ({ hash }) => {
+      segmentEnd: ({ hash, index }) => {
+        if (index === stop && run === this._run) this._keepLive(scene, camera);
         if (reuse && keep && run === this._run) this._kept.set(hash, frames.slice(start));
       },
     });
@@ -371,6 +372,15 @@ export class Player {
     }
     // Show the first frame, or what has changed, if we have a display surface.
     if (frames.length) this.seek(reuse && before.length ? this.firstChange ?? shownBefore : 0);
+  }
+
+  /** The scene as it is at the end of the step where the recording stops: what comes after it changes the originals. */
+  private _keepLive(scene: Scene, camera: Camera): void {
+    this._lastMobjects = scene.mobjects.map((m) => m.copy());
+    const view: Camera = Object.assign(Object.create(Object.getPrototypeOf(camera)), camera);
+    if (camera.frame) view.frame = camera.frame.copy();
+    this._camera = view;
+    if (this.ctx) this._liveRenderer = new CanvasRenderer(this.ctx, view);
   }
 
   /** The `play()`s and `wait()`s of the last recording, with what they do and whether they were drawn in it. */
