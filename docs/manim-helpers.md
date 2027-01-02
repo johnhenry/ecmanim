@@ -315,13 +315,29 @@ The radius is in scene units. Under a 3D camera a dot further away is drawn smal
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
 number of `Dot`s.
 
-- Canvas and SVG draw it. In a 3D scene the cloud is drawn over the surfaces, as text and
-  particles are: a surface in front does not hide it.
-- The Three.js renderer does not draw it yet and warns once.
-- A `Transform` between clouds with different numbers of dots does not match the dots up.
+- Canvas and SVG draw it, and the Three.js renderer with one instanced quad. In a 3D scene, Canvas
+  and SVG draw the cloud over the surfaces, as text and particles are: a surface in front does not
+  hide it. The Three.js renderer hides dots behind surfaces. It shades the dots of `make3d()` with
+  ManimGL's own formula, so they look slightly different from those of Canvas.
+- In a `Transform` between clouds with different numbers of dots, each dot of the smaller one
+  stands for several, which part or meet on the way. Dots that see through look denser while they
+  lie on each other.
 - `inspectFrame()`, `measureBounds()` and `pickAt()` count the dots with their radii. A glowing
   dot counts up to its rim, where the glow has faded out.
-- CE's `PMobject` family is not built.
+
+CE's point clouds are there too. They are `DotCloud`s whose points have a `strokeWidth` (default 4)
+instead of a radius, and it stays when the cloud is scaled:
+
+```ts
+const disc = new PointCloudDot({ radius: 1, density: 20, color: RED }).thinOut(3);
+disc.setColorsByRadialGradient({ innerColor: WHITE, outerColor: BLUE, radius: 1 });
+const lines = new Mobject1D({ density: 10 }).addLine([-2, 0, 0], [2, 0, 0], YELLOW);
+new PMobject().addPoints([[0, 0, 0], [1, 1, 0]], { colors: [RED, GREEN] });
+const both = new PGroup(disc, lines);
+```
+
+`PMobject` has `sortPoints()`, `filterOut()`, `thinOut()`, `setColorByGradient()`, `matchColors()`
+and `ingestSubmobjects()` as well. The points are round here; CE draws squares.
 
 ## Updaters
 
@@ -1008,11 +1024,90 @@ numbers are given: the real axis's ticks, then the imaginary axis's non-zero tic
 number of values is unchanged, so references to the bars stay valid and
 `chart.animate.changeBarValues(values)` interpolates the heights. `updateColors`
 re-applies `barColors`. A different number of values rebuilds the bar group.
+`updateColors()` does only that.
+
+```js
+import { BarChart } from "@johnhenry/ecmanim";
+
+const chart = new BarChart([5, -2, 3], {
+  yRange: [-4, 6, 2],
+  barNames: ["one", "two", "three"],
+  includeBarNames: true,                    // write them at the x axis, as Manim does
+  barWidth: 0.8,                            // Manim's name for barWidthRatio
+  yAxisConfig: { includeNumbers: true },    // Manim has the numbers unless told otherwise
+});
+scene.add(chart, chart.getBarValueLabels());
+```
+
+The names stand below the axis, and above it for a negative bar. `getBarValueLabels()`
+is Manim's `get_bar_labels()`: the value of each bar, in the colour of the bar.
+`getBarLabels()` is something else here: the names, as a group of its own.
+`labelConstructor: (text) => new MathTex(text)` makes the labels in another way.
+
+## SampleSpace
+
+```js
+import { SampleSpace, initMathTex } from "@johnhenry/ecmanim";
+
+await initMathTex();
+const space = new SampleSpace();
+space.divideHorizontally(space.completePList(0.3));          // 0.3 and the rest, 0.7
+space.getSideBracesAndLabels(["P(A)", "P(\\bar A)"]);
+space.addBracesAndLabels();
+scene.add(space);
+```
+
+`getSideBracesAndLabels(labels, direction = LEFT)` is for the parts of
+`divideHorizontally()`, `getTopBracesAndLabels(labels)` and `getBottomBracesAndLabels(labels)`
+for those of `divideVertically()`. Each returns a group of the braces and the labels, and
+`addBracesAndLabels()` adds what was made last for each of the two. A label is a string, set
+as a formula, or a mobject. Unlike in Manim, a list of probabilities is not completed by
+itself: without `completePList()` its parts fill the whole space.
 
 ## Graph layouts
 
-`Graph` and `DiGraph` take `layout: "spring" | "circular" | "random" | "planar" | "shell"`
-or an explicit `{ id: [x, y, z] }` object. Two of the names are not what networkx does:
+`Graph` and `DiGraph` take the name of a layout, an explicit `{ id: [x, y, z] }` object, or
+a function. These names need or take something in `layout_config`:
+
+| `layout` | `layout_config` |
+| --- | --- |
+| `"tree"` | `root_vertex` (needed), `orientation: "up"` with the root at the bottom, `vertex_spacing: [x, y]` instead of the scale |
+| `"partite"` | `partitions` (needed): one array of vertices for each column, from the bottom up; `align: "horizontal"` makes rows |
+| `"kamada_kawai"` | `dist: { u: { v: 3 } }`, the distances that are wanted; otherwise the number of edges on the way |
+| `"spiral"` | `resolution` (default 0.35), `equidistant` |
+| `"spring"`, `"random"` | `seed`; `"spring"` also `iterations` and `k` |
+| `"spectral"`, `"circular"` | nothing |
+
+```js
+import { Graph } from "@johnhenry/ecmanim";
+
+const tree = new Graph([1, 2, 3, 4, 5], [[1, 2], [1, 3], [2, 4], [2, 5]], {
+  layout: "tree", layout_config: { root_vertex: 1 }, labels: true,
+});
+scene.add(tree);
+await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
+```
+
+`changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
+edges along. The children of a vertex in a tree stand from left to right in the order of
+the edges. `layout_scale` can be one number for each axis, as `[4, 2]`.
+
+A function of your own gets `(vertices, edges, scale, layout_config)` and returns an object
+or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
+d3 uses and that networkx writes with `node_link_data()`.
+
+The edges are below the vertices and their labels. An arrow of a `DiGraph` lies on the line
+between the middles of its vertices and goes from outline to outline, less the `buff` in
+`edge_config` (default 0), also after `updateEdges()`. A text counts by its box, and a label
+that is larger than its vertex counts too. With words as labels `edge_config: { buff: 0.1 }`
+leaves a gap.
+In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
+a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
+edges below everything else.
+
+`"kamada_kawai"` is slow for large graphs: about 1 second for 200 vertices and 5 for 400.
+
+Two of the names are not what networkx does:
 
 - **`"planar"` is the spring layout.** No planar embedding is computed, so edges can
   cross even when the graph is planar.
@@ -1034,9 +1129,6 @@ With `nlist`, ring radii step by `1 / nlist.length` of `layout_scale` (the first
 is at the centre when it holds one vertex), and each ring starts `rotate` radians
 further round than the one inside it (default `pi / nlist.length`), as networkx
 does. `nlist` must name every vertex exactly once; otherwise the constructor throws.
-The other CE layouts (`kamada_kawai`, `spectral`, `spiral`, `tree`, `partite`) and
-`changeLayout` are not ported yet
-([#141](https://github.com/johnhenry/ecmanim/issues/141)).
 
 ## Colour: HSL, invert, integer, contrast
 

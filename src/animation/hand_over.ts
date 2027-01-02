@@ -451,8 +451,8 @@ export function putInPlace(scene: any, old: Mobject, next: Mobject): boolean {
   place = { submobjects: [], getFamily: () => [place] };
   const list = swap(old, place, scene.mobjects);
   takeOut(scene, next);
-  swap(place, next, scene.mobjects);
   const i = list?.indexOf(place) ?? -1;
+  swap(place, next, scene.mobjects);
   if (i >= 0) {
     list![i] = next;
     // It was a member of the same group: it has one place there.

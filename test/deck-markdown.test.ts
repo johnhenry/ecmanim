@@ -200,3 +200,17 @@ test("deckFromMarkdown: autoAnimate:true uses autoAnimateToNextSection for slide
   assert.equal(scene.sections.length, 2);
   assert.equal(scene.sections[1].name, "B");
 });
+
+test("deckFromMarkdown: a text that wraps does not overlap the next one", async () => {
+  const long = "Vector shapes, text, and LaTeX as true Bezier paths, and a few more words to fill the row";
+  const scene = new Scene();
+  await deckFromMarkdown(`# A heading that is so long that it needs two rows\n\n${long}\n\n- ${long}\n- ${long}\n- short`, { holdTime: 0.01, fragmentRunTime: 0.01 })(scene);
+  const boxes = (scene.mobjects as any[]).filter((m) => m.text).map((m) => m.getBoundingBox());
+  assert.equal(boxes.length, 5);
+  for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].max[1] < boxes[i - 1].min[1], `text ${i} begins at ${boxes[i].max[1]}, above ${boxes[i - 1].min[1]}`);
+
+  // Where nothing wraps the rows are where they were.
+  const plain = new Scene();
+  await deckFromMarkdown("# One\n- first\n- second", { holdTime: 0.01, fragmentRunTime: 0.01 })(plain);
+  assert.deepEqual((plain.mobjects as any[]).map((m) => Math.round(m.getCenter()[1] * 1000) / 1000), [3, 1.9, 1.3]);
+});
