@@ -23,5 +23,6 @@ const res = await renderGL({
   format: "mp4",
   quality: "medium",
   fps: 30,
+  capture: "webcodecs", // one picture for each frame, also where the shaders are slow
 });
 console.log(`GL render (${res.renderer}) -> ${res.output} (${res.bytes} bytes)`);
