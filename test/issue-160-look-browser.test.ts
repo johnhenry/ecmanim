@@ -59,6 +59,17 @@ test("shading, clip planes and the depth test in the WebGL renderer", { timeout:
       same(r, "2D"); near(r[0][0], [255, 255, 255], "inside"); near(r[0][1], [0, 0, 0], "outside");
     });
 
+    await t.test("clip planes: a DotCloud, and a cloud between cut shapes in 2D", async () => {
+      const cloud = (r: number) => `new E.DotCloud([[-2, 0, 0], [0, 0, 0], [2, 0, 0]], { radius: ${r}, color: "#ffffff" })`;
+      for (const deep of [true, false]) {
+        const r = await look(`(E) => [${cloud(0.4)}.setClipPlane([1, 0, 0], 1)], [[-2, 0, 0], [0, 0, 0], [2, 0, 0]], { deep: ${deep}, phi: 0, theta: -Math.PI / 2 }`);
+        same(r, `cloud, deep: ${deep}`); near(r[0][0], [0, 0, 0], "cut"); near(r[0][2], [255, 255, 255], "kept");
+      }
+      const plate = (color: string) => `new E.Rectangle({ width: 10, height: 6, fillColor: "${color}", fillOpacity: 1, strokeWidth: 0 })`;
+      const r = await look(`(E) => [${plate("#800000")}, ${cloud(0.8)}, ${plate("#000080")}.setClipPlane([1, 0, 0], -1)], [[-2, 0, 0], [-1, 1, 0], [0, 0, 0], [2, 0, 0]], { deep: false }`);
+      same(r, "layers"); near(r[0][1], [128, 0, 0], "below"); near(r[0][2], [255, 255, 255], "cloud"); near(r[0][3], [0, 0, 128], "above");
+    });
+
     await t.test("no depth test", async () => {
       const r = await look(`(E) => [new E.Circle({ radius: 1, fillColor: "#ff0000", fillOpacity: 0.5, strokeWidth: 0 }).deactivateDepthTest(),
         new E.Square({ sideLength: 4, fillColor: "#ffffff", fillOpacity: 1, strokeWidth: 0 }).shift([0, 0, 1])], [[0, 0, 0], [0.4, 0.3, 0], [1.5, 0, 0]], { phi: 0, theta: -Math.PI / 2 }`);
