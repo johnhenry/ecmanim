@@ -44,9 +44,9 @@ export interface Editor {
   copy(): void;
   /** Add copies of what was remembered, a little lower and to the right, and select them. */
   paste(): void;
-  /** Make one group of the selection, where its topmost mobject is. */
+  /** Make one group of the selection. It is drawn in front of the rest, as `scene.add()` would. */
   group(): void;
-  /** Put the parts of each selected group into the scene, in its place. */
+  /** Put the parts of each selected group into the scene, in front of the rest. */
   ungroup(): void;
   /**
    * Begin to drag at a canvas pixel: "move", or "resize" away from the opposite corner of the selection
@@ -202,9 +202,9 @@ export function createEditor(opts: EditorOptions): Editor {
       const group = on[0]._makeGroup(on);
       names.set(group, unique("group1"));
       commit({ kind: "group", on, group }, [...on, group], () => {
-        const all = scene(), top = all.indexOf(on.at(-1));
-        all.splice(top, 1, group);
-        for (const m of on.slice(0, -1)) all.splice(all.indexOf(m), 1);
+        const all = scene();
+        for (const m of on) all.splice(all.indexOf(m), 1);
+        all.push(group);
         selection.select(group);
       });
     },
@@ -214,7 +214,7 @@ export function createEditor(opts: EditorOptions): Editor {
       for (const g of on) g.submobjects.forEach((m: any, i: number) => { if (!names.has(m)) names.set(m, `${nameOf(g)}.submobjects[${i}]`); });
       commit({ kind: "ungroup", on }, on, () => {
         const all = scene();
-        for (const g of on) all.splice(all.indexOf(g), 1, ...g.submobjects);
+        for (const g of on) { all.splice(all.indexOf(g), 1); all.push(...g.submobjects); }
         selection.select(on.flatMap((g) => g.submobjects));
       });
     },

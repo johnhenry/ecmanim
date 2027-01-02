@@ -195,7 +195,7 @@ test("startStudio({ corrections }) mounts the placement-correction panel in the 
     assert.ok(!/mountCorrectionPanel|id="corrections"/.test(off), "no panel unless asked for");
     const html = await fetch(on.url).then((r) => r.text());
     assert.match(html, /id="corrections"/);
-    assert.match(html, /mountCorrectionPanel\(\{ player, container: correctionsHost, doc: document, provider \}\)/);
+    assert.match(html, /mountCorrectionPanel\(\{ player, container: correctionsHost, doc: document, provider, history \}\)/);
     assert.match(html, /import\("\/lib\/solver\.js" \+ "\?t=" \+ Date\.now\(\)\)/, "the provider module is imported (cache-busted) from the root");
     assert.match(html, /pm\["solver"\]/, "and its named export is the solver");
     const bare = await fetch(noProvider.url).then((r) => r.text());
