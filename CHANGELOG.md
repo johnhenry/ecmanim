@@ -36,6 +36,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `MANIM_JS_VERSION`, and with it the provenance in `toVideoObject()` and `toIIIFManifest()`, named version 1.6.0. Now it is that of the package.
+- A transition or another animation of everything in the scene after `tweenSignal()`, `tween()` or `springTween()` failed with "interpolate is not a function".
 
 ## 0.31.0 — 2027-01-01
 
