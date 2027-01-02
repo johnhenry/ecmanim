@@ -328,8 +328,8 @@ ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--every-frame] [--json]
 Runs the scene with no encoding (`inspectMotion`) and prints one block per
 problem, repeated findings folded into first/last/worst, naming objects by
 `mob.name` (else the class and numeric ID) and by the `file:line` of the
-play()/wait() that first showed them. Default sampling is the settled state at the
-end of every play and wait (`{ mode: "segments" }`); `-t` takes scene times and
+call that first showed them. Default sampling is the settled state at the
+end of every play, wait and moveCamera (`{ mode: "segments" }`); `-t` takes scene times and
 `end` for the last frame and stops after the last requested time; `--every-frame`
 checks every frame and adds the temporal checks (it cannot be combined with `-t`).
 The state after the scene's last statement is always one more sample (marked `final`
@@ -349,13 +349,14 @@ each tile 960 by 540 with a caption strip, `#idx t=1.50 file:line`. Every sheet
 is the same size however many frames it holds (2912 by 1184 with the default
 layout), so each one costs a vision model the same.
 
-Which frames: the last frame of every play() and wait(), with a frame left out
+Which frames: the last frame of every play(), wait() and moveCamera(), with a frame left out
 when its pixels equal those of the frame before it (the end of a still wait);
 with `-t`, exactly the frames at those times, none left out. With `--from` and
 `--to` (or `renderStoryboard`'s `window: { from, to }`), only the frames whose
-time is inside the window, ends included. `idx` is the index
-of the segment in the report's `segments`, and `file:line` is that segment's
-play()/wait() call.
+time is inside the window, ends included. `idx` is the number of the play() or
+wait(), as `-n` counts them, and `file:line` is its call. The moveCamera() calls
+of a 3D scene have numbers of their own, `camera #0` and so on; in the report's
+`segments` they have `kind: "move"`.
 
 Each problem the report saw at a frame is boxed in red there, one box per
 measured rectangle, tagged with the problem's number: its place in the report,
@@ -378,13 +379,13 @@ board.sheets.forEach((sheet, i) => writeFileSync(`storyboard-${i + 1}.png`, shee
 
 | Export | From | What it does |
 |---|---|---|
-| `segmentEnds(segments, sceneDuration?, lastFrame?)` | `./measure` | A report's `segments` record where each play()/wait() starts. This returns where each ends: `{ index, kind, time, frame, frames, source, animations }`, the end being the next segment's start, or `sceneDuration` for the last. Without a duration the last segment is left out. `frames` is 0, and `frame` null, for a segment that produced no frame |
+| `segmentEnds(segments, sceneDuration?, lastFrame?)` | `./measure` | A report's `segments` record where each play(), wait() or moveCamera() starts. This returns where each ends: `{ index, kind, time, frame, frames, source, animations }`, the end being the next segment's start, or `sceneDuration` for the last. Without a duration the last segment is left out. `frames` is 0, and `frame` null, for a segment that produced no frame |
 | `storyboardFrames(report, window?)` | `./measure` | `{ explicit, frames }`: the frames a storyboard of the report shows, each `{ index, frame, time, source }`. `explicit` is true when the report sampled `times`. `window` (`{ from?, to? }`, seconds) keeps only the frames inside it |
 | `problemsAtFrame(report, frame)` | `./measure` | The problems the report saw at a frame: `[{ number, key, check, severity, bounds }]`, `number` being the place in `report.problems` from 1 |
 | `renderStoryboard(scene, report, options?)` | `./node` | Runs the scene once more at the report's fps, draws only those frames and tiles them. Resolves to `{ sheets, frames, fps, pixelWidth, pixelHeight }`; every entry of `frames` has its `caption`, its `sheet` and `tile` (the rectangle it occupies), or `dropped: "identical"`. Options are `render()`'s, plus `sheet` (the layout below), `dropIdentical`, `window`, and `marks: false` for the pictures without boxes. Each entry's `problems` lists what the report saw there. Without `allOccurrences` in the report a problem is boxed only at its first, last and worst frames. Renders at the tile size unless a size or quality is given. Writes no files |
 | `contactSheets(frames, options?)` | `./node` | Tiles any RGBA frames, `{ data, width, height, caption?, boxes? }` (`boxes`: outlines in frame pixels, `{ x, y, width, height, label? }`), onto sheets and resolves to `[{ png, width, height, tiles }]`. A frame of another shape than the tile is fitted inside and centred. Options: `columns` (3), `rows` (2), `tileWidth` (960), `tileHeight` (540), `captionHeight` (40), `gap` (8), `background`, `captionColor`, `captionFontSize`, `captionFontFamily`, `boxColor`, and `raw: true` to get each sheet's pixels as `data` as well |
 | `contactSheetLayout(count, options?)` | `./node` | The page size and tile rectangles `contactSheets` would use for `count` frames, without drawing |
-| `storyboardCaption({ index, time, source })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
+| `storyboardCaption({ index, time, source, move?, threeD? })` | `./node` | The caption text, `#3 t=1.50 scenes/intro.ts:42` |
 
 `contactSheets` and `renderStoryboard` draw with `@napi-rs/canvas`, an optional
 dependency, and reject with the install command when it is missing. The other
@@ -403,8 +404,8 @@ versions of a scene side by side, `out/before-after-01.png` and so on: a row for
 each moment, the earlier version on the left, three rows to a sheet, captions
 `before #3 t=1.50 ...` and `after #3 t=1.70 ...`.
 
-A moment is the end of the play() or wait() call with the same index, or with
-`-t` the same requested time. Adding or removing a call shifts the pairs after
+A moment is the end of the play() or wait() call with the same index (the same for
+moveCamera()), or with `-t` the same requested time. Adding or removing a call shifts the pairs after
 it. A side that has no such frame is an empty tile captioned "no such frame". A
 pair is left out when both pictures equal those of the pair before it.
 
@@ -446,14 +447,19 @@ const { sheets, pairs, problems } = await renderStoryboardComparison(
 | `storyboardPairs(before, after, window?)` | `./measure` | `{ explicit, pairs }`: which frames of two reports show the same moment |
 | `comparedProblemsAtFrame(problems, side, frame)` | `./measure` | `problemsAtFrame` for one side of `compareProblems`' result, with its numbers |
 
-3D scenes have no storyboard support of their own yet (#173).
+#### 3D scenes
+
+A storyboard of a 3D scene has the same pictures and boxes. The checks look at the places in the picture:
+what is cut at the edge, text over text, text that is too small. They do not know what is in front of what,
+so the caption of such a frame has `3D` after the time, its entry has `threeD: true`, and stderr names the
+frames. Look at those pictures for hidden objects.
 
 Structural fixtures for other libraries (for Constrain) live in
 `test/fixtures/inspect/shared/inspect-cases.json`: camera-space rectangles by object
 name and the problems ecmanim reports. `test/inspect-shared-fixtures.test.ts` pins it.
 
 Source locations come from `Error().stack` at each segment start (`captureSources`).
-They name the author's play() or wait() call, not the line that constructed an
+They name the author's play(), wait() or moveCamera() call, not the line that constructed an
 object, and an object added before the first play is credited to that play. A
 stack that cannot be read (a minified bundle) gives `null`; nothing is invented.
 `ecmanim plan --sources` (`toPlanIR(scene, { sources: true })`) adds the same

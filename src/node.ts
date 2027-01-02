@@ -22,7 +22,7 @@ import "./scene/known_classes.ts";
 import { backgroundAlpha } from "./core/background.ts";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.ts";
 import type { EncoderPreset } from "./core/encoder_settings.ts";
-import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
+import { contactSheets, contactSheetLayout, storyboardCaption, storyboardName, loadContactSheetCanvas } from "./measure/contact_sheet.ts";
 import type { ContactSheet, ContactSheetBox, ContactSheetFrame, ContactSheetOptions, ContactSheetTile } from "./measure/contact_sheet.ts";
 import { problemsAtFrame, storyboardFrames } from "./measure/motion.ts";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.ts";
@@ -320,6 +320,8 @@ export interface StoryboardEntry extends StoryboardFrame {
   tile: ContactSheetTile | null;
   /** The report's problems at this frame, by number (their place in `report.problems`, from 1). Boxed on the tile unless `marks` is false. */
   problems: NumberedProblem[];
+  /** A 3D camera shows it: the checks saw the picture, and not what is in front of what. */
+  threeD?: true;
   /** Why it is not on a sheet: its pixels equal the previous frame's and it shows no further problem, or the scene has no such frame. */
   dropped?: "identical" | "no-such-frame";
 }
@@ -374,12 +376,14 @@ export async function renderStoryboard(
     entries.push(entry);
     if (f.frame >= seeker.frameCount) { entry.dropped = "no-such-frame"; continue; }
     const data = await seeker.renderFrameRGBA(f.frame);
+    const camera = seeker.recording.snapshot(f.frame)?.camera;
+    if (camera && isThreeDCamera(camera)) { entry.threeD = true; entry.caption = storyboardCaption(entry); }
     // An equal picture that shows a problem the last one did not is kept: dropping it would hide the problem.
     const nothingNew = !marks || problems.every((p) => previousProblems.has(p.number));
     if (drop && previous && nothingNew && sameBytes(previous, data)) { entry.dropped = "identical"; continue; }
     previous = data;
     previousProblems = new Set(problems.map((p) => p.number));
-    const boxes = marks ? problemBoxes(problems, seeker.recording.snapshot(f.frame)?.camera, seeker.pixelWidth, seeker.pixelHeight) : [];
+    const boxes = marks ? problemBoxes(problems, camera, seeker.pixelWidth, seeker.pixelHeight) : [];
     shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption, ...(boxes.length ? { boxes } : {}) });
     shownEntries.push(entry);
   }
@@ -506,14 +510,14 @@ export async function renderStoryboardComparison(
         const named = (f ?? pair[side === "before" ? "after" : "before"])!;
         pictures.push(null);
         parts.push(null);
-        tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : `#${named.index}`}: no such frame` });
+        tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : storyboardName(named)}: no such frame` });
         continue;
       }
       const picture = { data: await seeker.renderFrameRGBA(f.frame), width: seeker.pixelWidth, height: seeker.pixelHeight };
       const camera = seeker.recording.snapshot(f.frame)?.camera ?? null;
       const seen = comparedProblemsAtFrame(problems, side, f.frame);
       const boxes = marks ? problemBoxes(seen, camera, picture.width, picture.height) : [];
-      const caption = `${side} ${storyboardCaption(f)}`;
+      const caption = `${side} ${storyboardCaption({ ...f, threeD: !!camera && isThreeDCamera(camera) })}`;
       pictures.push(picture);
       parts.push({ ...f, caption, tile: null, problems: seen, camera: camera && cameraView(camera) });
       tiles.push({ ...picture, caption, ...(boxes.length ? { boxes } : {}) });

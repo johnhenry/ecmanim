@@ -8,6 +8,8 @@
 // "openai"/"elevenlabs" HTTP adapters used only when an API key is present.
 // Register your own with registerTTSProvider().
 
+import { logMessage } from "../core/log.ts";
+
 export interface WordBoundary { word: string; startMs: number; endMs: number; }
 
 export interface TTSResult {
@@ -49,6 +51,8 @@ export interface TTSProvider {
 }
 
 const providers = new Map<string, TTSProvider>();
+/** Names that a warning was given for. */
+const unknown = new Set<string>();
 
 export function registerTTSProvider(p: TTSProvider): void { providers.set(p.name, p); }
 export function getTTSProvider(name: string): TTSProvider | undefined { return providers.get(name); }
@@ -56,6 +60,10 @@ export function listTTSProviders(): string[] { return Array.from(providers.keys(
 
 /** Pick the first available provider from `preferred` (falls back to "silent"). */
 export async function resolveTTSProvider(preferred?: string): Promise<TTSProvider> {
+  if (preferred && !providers.has(preferred) && !unknown.has(preferred)) {
+    unknown.add(preferred);
+    logMessage("WARNING", `[ecmanim] voiceover: there is no provider ${JSON.stringify(preferred)}, so the first available one is used. Known: ${listTTSProviders().join(", ")}.`);
+  }
   const order = [preferred, "system", "openai", "elevenlabs", "silent"].filter(Boolean) as string[];
   for (const name of order) {
     const p = providers.get(name);

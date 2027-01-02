@@ -41,7 +41,7 @@ export type MotionSampling =
   | { mode: "interval"; seconds: number }
   /** The first frame at or after each listed time. `end: true` also measures the scene's final frame and runs to the end. */
   | { mode: "times"; times: ReadonlyArray<number>; end?: boolean }
-  /** The last frame of every play() and wait() segment (the settled state between calls). */
+  /** The last frame of every play(), wait() and moveCamera() (the settled state between calls). */
   | { mode: "segments" };
 
 export interface MotionExemption {
@@ -159,7 +159,7 @@ export interface MotionReport {
   /** Items or per-item checks that could not be evaluated on some samples. */
   skippedItems: Array<SkippedItem & { samples: number }>;
   notes: string[];
-  /** play()/wait() segments with their authoring `file:line` and animation descriptions (when `sources` is on). */
+  /** play(), wait() and moveCamera() calls with their authoring `file:line` and animation descriptions (when `sources` is on). */
   segments?: CapturedSegment[];
   proof: {
     /** Every frame in the range was measured. */
@@ -506,7 +506,7 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
         fps = s.fps;
         // Last in line: sees the frame after updaters, tracks and placement hooks, never edits it.
         if (opts.sources !== false && !opts.locations) capture = captureSources(s, { ids: opts.ids });
-        s.observe({ priority: 1000, frame: onFrame, segmentEnd: onSegmentEnd });
+        s.observe({ priority: 1000, frame: onFrame, segmentEnd: onSegmentEnd, moveEnd: onSegmentEnd });
       },
     });
     completed = true;
@@ -544,11 +544,11 @@ export async function inspectMotion(sceneOrConstruct: any, opts: MotionOptions =
   });
 }
 
-/** Where one play()/wait() segment ends. */
+/** Where one play(), wait() or moveCamera() ends. */
 export interface SegmentEnd {
   /** The segment's index, as in `MotionReport.segments`. */
   index: number;
-  kind: "play" | "wait";
+  kind: "play" | "wait" | "move";
   /** Scene time at which the segment ends: the next segment's start, or the scene's duration for the last one. */
   time: number;
   /** The segment's last frame, or null when it has none (see `frames`) or its end is not known. */
@@ -590,6 +590,8 @@ export function segmentEnds(
 export interface StoryboardFrame {
   /** Index of the play()/wait() segment the frame belongs to (-1 when the report has no segments). */
   index: number;
+  /** It belongs to a moveCamera(), and `index` counts those. */
+  move?: true;
   frame: number;
   time: number;
   /** `file:line` of that segment's play()/wait() call, or null when it is not known. */
@@ -599,7 +601,7 @@ export interface StoryboardFrame {
 /**
  * The frames a storyboard of `report` shows. With `times` sampling (`-t`) it
  * is the sampled frames, as asked for (`explicit: true`). Otherwise it is the
- * last frame of every play() and wait() segment, which needs the report's
+ * last frame of every play(), wait() and moveCamera(), which needs the report's
  * `segments` (`sources` on, the default). A state that has no frame of its own
  * (something add()ed after the last play/wait, reported as a `final` sample)
  * cannot be drawn and is left out. `window` keeps only the frames whose time
@@ -627,7 +629,7 @@ export function storyboardFrames(
       explicit: report.sampling.mode === "times",
       frames: drawn.map((s) => {
         const seg = containing(s.frame);
-        return { index: seg ? seg.index : -1, frame: s.frame, time: s.time, source: seg?.source ?? null };
+        return { index: seg ? seg.index : -1, ...(seg?.kind === "move" ? { move: true as const } : {}), frame: s.frame, time: s.time, source: seg?.source ?? null };
       }),
     };
   }
@@ -637,8 +639,10 @@ export function storyboardFrames(
   for (const end of segmentEnds(segments, report.sceneDuration, last?.frame)) {
     if (end.frame == null) continue;
     // The clock time of the frame itself: the sample's when it was measured, else the segment's end.
-    const sample = drawn.find((s) => s.frame === end.frame);
-    frames.push({ index: end.index, frame: end.frame, time: sample ? sample.time : end.time, source: end.source });
+    // With `segments` it is the one that was checked: scene.emitFrame() can have added frames after it.
+    const first = end.frame - end.frames! + 1;
+    const sample = report.sampling.mode === "segments" ? drawn.filter((s) => s.frame >= first && s.frame <= end.frame!).at(-1) : drawn.find((s) => s.frame === end.frame);
+    frames.push({ index: end.index, ...(end.kind === "move" ? { move: true as const } : {}), frame: sample?.frame ?? end.frame, time: sample ? sample.time : end.time, source: end.source });
   }
   return { explicit: false, frames };
 }

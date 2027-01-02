@@ -115,9 +115,12 @@ export function contactSheetLayout(count: number, opts: ContactSheetOptions = {}
   return pages;
 }
 
-/** A storyboard caption: `#3 t=1.50 scenes/intro.ts:42` (the location is left out when it is not known). */
-export function storyboardCaption(frame: { index: number; time: number; source?: string | null }): string {
-  return `#${frame.index} t=${frame.time.toFixed(2)}${frame.source ? ` ${frame.source}` : ""}`;
+/** The name of a frame: `#3`, or `camera #0` at the end of a moveCamera(). */
+export const storyboardName = (frame: { index: number; move?: boolean }): string => `${frame.move ? "camera " : ""}#${frame.index}`;
+
+/** A storyboard caption: `#3 t=1.50 scenes/intro.ts:42` (the location is left out when it is not known), with `3D` after the time for a 3D camera, and `camera #0` for the end of the first moveCamera(). */
+export function storyboardCaption(frame: { index: number; move?: boolean; time: number; source?: string | null; threeD?: boolean }): string {
+  return `${storyboardName(frame)} t=${frame.time.toFixed(2)}${frame.threeD ? " 3D" : ""}${frame.source ? ` ${frame.source}` : ""}`;
 }
 
 /** Import `@napi-rs/canvas`, or fail saying what is missing and how to get it. */
@@ -142,7 +145,7 @@ const CAPTION_FAMILY = "ecmanim-caption";
 function fitCaption(ctx: any, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   // Keep the `#idx t=` head and the tail of the location: "#3 t=1.50 ...intro.ts:42", "before #3 t=1.50 ...intro.ts:42".
-  const time = /^(?:before |after )?#-?\d+ t=\S+ /.exec(text);
+  const time = /^(?:before |after )?(?:camera )?#-?\d+ t=\S+ (?:3D )?/.exec(text);
   const cut = time ? time[0].length - 1 : text.indexOf(" ", text.indexOf(" ") + 1);
   const head = cut > 0 ? text.slice(0, cut + 1) : "";
   let tail = cut > 0 ? text.slice(cut + 1) : text;

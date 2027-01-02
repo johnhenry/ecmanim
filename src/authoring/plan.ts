@@ -85,7 +85,7 @@ export async function toPlanIR(sceneOrConstruct: any, options: PlanOptions = {})
   const segments: PlanSegment[] = (scene.playRecords ?? []).map((r: any) => ({
     index: r.index, kind: r.kind, startFrame: r.startFrame, endFrame: r.endFrame, hash: r.hash,
     ...(capture ? (() => {
-      const c = capture.segments.find((x) => x.index === r.index);
+      const c = capture.segments.find((x) => x.kind !== "move" && x.index === r.index);
       return { source: c?.source ?? null, animations: c?.animations ?? [] };
     })() : {}),
   }));

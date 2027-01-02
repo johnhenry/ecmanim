@@ -208,7 +208,7 @@ export type _ShapePath = Expect<Pinned<
 export type _SampleSpec = Expect<IsEqual<SampleSpec["mode"], "segments" | "exact" | "times">>;
 export type _CapturedSegment = Expect<Pinned<
   CapturedSegment, "index" | "kind" | "source" | "animations",
-  { index: number; kind: "play" | "wait"; source: string | null; animations: string[] }
+  { index: number; kind: "play" | "wait" | "move"; source: string | null; animations: string[] }
 >>;
 export type _SourceCapture = Expect<Pinned<SourceCapture, "locations" | "segments" | "detach", { readonly locations: Map<string, string>; readonly segments: CapturedSegment[]; detach(): void }>>;
 

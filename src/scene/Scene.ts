@@ -292,7 +292,14 @@ export interface SceneObserver {
   segmentStart?(info: SceneSegmentStart): void;
   frame?(info: SceneFrameInfo): void;
   segmentEnd?(record: PlayRecord): void;
+  /** A `moveCamera()` starts. It is no segment: `index` counts the camera moves of the scene, from 0. */
+  moveStart?(info: SceneMoveStart): void;
+  /** The last frame of a `moveCamera()` was made. */
+  moveEnd?(info: { index: number; startFrame: number; endFrame: number }): void;
 }
+
+/** What a {@link SceneObserver} is told when a `moveCamera()` starts: see {@link SceneSegmentStart}. */
+export type SceneMoveStart = Omit<SceneSegmentStart, "kind" | "config">;
 
 // Internal background-task record: an iterator of animation steps advanced
 // dt-by-dt from the play()/wait() frame loops.
@@ -624,6 +631,14 @@ export class Scene {
   private _notifySegmentStart(info: SceneSegmentStart): void {
     if (this._observers.length === 0) return;
     for (const o of this._observers.slice()) o.segmentStart?.(info);
+  }
+
+  private _moves = 0;
+  /** @internal Tells the observers of a moveCamera(). Call the answer after its last frame. */
+  _notifyMove(info: Omit<SceneMoveStart, "index" | "startFrame" | "time">): () => void {
+    const index = this._moves++, startFrame = this.frameCount;
+    for (const o of this._observers.slice()) o.moveStart?.({ ...info, index, startFrame, time: this.time });
+    return () => { for (const o of this._observers.slice()) o.moveEnd?.({ index, startFrame, endFrame: this.frameCount }); };
   }
 
   private _notifySegmentEnd(record: PlayRecord): void {

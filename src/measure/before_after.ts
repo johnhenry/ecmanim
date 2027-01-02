@@ -23,8 +23,8 @@ const EPS = 1e-9;
  * The frames to show side by side for two reports of a scene, one before and
  * one after a change. With `times` sampling (`-t`) a pair is the frames at the
  * same requested time (`explicit: true`). Otherwise it is the ends of the
- * play()/wait() calls with the same index, so a call added or removed shifts
- * the ones after it. A moment only one scene has keeps its place with null on
+ * play()/wait() calls with the same index, and of the moveCamera() calls with the
+ * same number, so a call added or removed shifts the ones after it. A moment only one scene has keeps its place with null on
  * the other side. `window` keeps the pairs with a frame inside it on either
  * side.
  */
@@ -52,13 +52,22 @@ export function storyboardPairs(
       if ((pair.before || pair.after) && !again) pairs.push(pair);
     }
   } else {
-    const byIndex = (frames: StoryboardFrame[], i: number) => frames.find((f) => f.index === i) ?? null;
     if ([...b.frames, ...a.frames].some((f) => f.index < 0)) {
       // Reports without `segments`: all there is to go by is the order.
       for (let i = 0; i < Math.max(b.frames.length, a.frames.length); i++) pairs.push({ before: b.frames[i] ?? null, after: a.frames[i] ?? null });
     } else {
-      const indices = [...new Set([...b.frames, ...a.frames].map((f) => f.index))].sort((x, y) => x - y);
-      pairs = indices.map((i) => ({ before: byIndex(b.frames, i), after: byIndex(a.frames, i) }));
+      const named = (frames: StoryboardFrame[]) => new Map(frames.map((f) => [`${f.move ? "move" : ""}${f.index}`, f]));
+      const was = named(b.frames), is = named(a.frames);
+      // A move comes after the play() or wait() that it follows, in the second scene if it is there.
+      const place = (f: StoryboardFrame, r: FramesOf): number[] => {
+        if (!f.move) return [f.index, -1];
+        let last = -1;
+        for (const s of r.segments ?? []) { if (s.kind !== "move") last = s.index; else if (s.index === f.index) break; }
+        return [last, f.index];
+      };
+      pairs = [...new Set([...was.keys(), ...is.keys()])].map((name) => ({ before: was.get(name) ?? null, after: is.get(name) ?? null }))
+        .map((pair) => ({ pair, at: pair.after ? place(pair.after, after) : place(pair.before!, before) }))
+        .sort((x, y) => x.at[0] - y.at[0] || x.at[1] - y.at[1]).map(({ pair }) => pair);
     }
   }
   const from = window?.from ?? -Infinity, to = window?.to ?? Infinity;
