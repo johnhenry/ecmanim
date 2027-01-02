@@ -120,7 +120,7 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
       const played = new Set<PlacedSound>();
       scene.frameHandler = async (mobjects: any) => {
         signal?.throwIfAborted();
-        renderer.render(mobjects);
+        renderer.render(mobjects, 1 / fps, scene.time);
         if (options.audio) {
           for (const s of scene.sounds) {
             if (played.has(s) || (s.time ?? 0) > scene.time) continue;
@@ -166,7 +166,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     scene.acceptsEvents = options.liveInput === true;
     return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
-      canvas, fps, bitrate: options.bitrate, render: (mobjects) => renderer.render(mobjects),
+      canvas, fps, bitrate: options.bitrate, render: (mobjects) => renderer.render(mobjects, 1 / fps, scene.time),
     });
   }
 
@@ -195,7 +195,7 @@ export async function record(sceneOrConstruct: any, options: ThreeOptions = {}) 
   let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
   scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
   scene.frameHandler = async (mobjects: any) => {
-    renderer.render(mobjects);
+    renderer.render(mobjects, 1 / fps, scene.time);
     if (frame === 0) begin();
     capture();
     lastAt = performance.now();
@@ -251,7 +251,7 @@ export async function recordMp4(sceneOrConstruct: any, options: ThreeOptions = {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     scene.acceptsEvents = options.liveInput === true;
     scene.frameHandler = async (mobjects: any) => {
-      renderer.render(mobjects);
+      renderer.render(mobjects, 1 / fps, scene.time);
       // Read the canvas now, in the same task as the draw: a WebGL drawing
       // buffer is cleared once the page has presented it.
       await encoder.addFrame(canvas);

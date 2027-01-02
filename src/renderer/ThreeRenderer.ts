@@ -11,6 +11,7 @@ import { drawing, familyDrawn, partsDrawn } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { collectBuffers } from "./geometry_util.ts";
+import { setShaderUniforms, shaderErrorText, shaderGeometry, shaderMaterial } from "./shader_quad.ts";
 import { highlightPlaces } from "./fixed_with.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
@@ -76,7 +77,6 @@ export class ThreeRenderer {
   // the Three lights built from light mobjects (_syncLights).
   private _defaultLights: any[] = [];
   private _lightGroup: any = null;
-  private _warnedShaderTypes = new Set<string>();
 
   constructor(THREE: any, opts: ThreeRendererOptions = {}) {
     this.THREE = THREE;
@@ -265,7 +265,16 @@ export class ThreeRenderer {
     threeCamera.updateProjectionMatrix();
   }
 
-  render(mobjects: any[], dt = 1 / 60): void { drawing(mobjects, () => this._render(mobjects, dt)); }
+  /** `time`: the time of the scene in seconds, for `uTime` of a `ShaderMobject`. Without it, the sum of the `dt` so far. */
+  render(mobjects: any[], dt = 1 / 60, time?: number): void {
+    this._time = time ?? this._time;
+    drawing(mobjects, () => this._render(mobjects, dt));
+    if (time === undefined) this._time += dt;
+  }
+  private _time = 0;
+  /** The materials of the ShaderMobjects of the last frame: a new one would be compiled again. */
+  private _shaders = new Map<any, any>();
+  private _shadersUsed = new Set<any>();
 
   private _render(mobjects: any[], dt: number): void {
     this._warnUnsupported(mobjects);
@@ -299,9 +308,11 @@ export class ThreeRenderer {
     }
     for (const im of buf.images) { const p = this._imageQuad(im); if (p) this.group.add(p); }
     for (const mesh of buf.meshes) this.group.add(this._mesh3D(mesh));
+    buf.shaders.forEach(({ mob, below }, i) => this.group.add(this._shaderQuad(mob, below && !this.is3D(), i)));
 
     this.syncCamera();
     if (fixed) this._addFixed(fixed.entries);
+    this._dropShaders();
     if (this._post) {
       // scene/threeCamera identities are stable across frames (only `group`
       // is rebuilt above; syncCamera mutates threeCamera in place), so the
@@ -405,6 +416,10 @@ export class ThreeRenderer {
       if (mob._isImage) {
         const quad = this._imageQuad(proxy);
         if (quad) pieces.push({ kind: "object", object: quad });
+        continue;
+      }
+      if (mob._isShader) {
+        pieces.push({ kind: "object", object: this._shaderQuad(mob, false, 0, proxy.points) });
         continue;
       }
       const buf = collectBuffers([proxy]);
@@ -577,6 +592,54 @@ export class ThreeRenderer {
     return new THREE.Mesh(g, m);
   }
 
+  /** A ShaderMobject. `below`: under everything else, in the order of `index`. Otherwise on top in 2D, and by depth in 3D. */
+  _shaderQuad(mob: any, below: boolean, index: number, corners?: number[][]): any {
+    const { THREE, camera } = this;
+    const source = `${mob.fragmentShader}\0${mob.vertexShader}`;
+    let material = this._shaders.get(mob);
+    if (!material || material.userData.source !== source) {
+      material?.dispose();
+      this._watchShaderErrors();
+      material = shaderMaterial(THREE, mob);
+      material.userData = { keep: true, source };
+      this._shaders.set(mob, material);
+    }
+    this._shadersUsed.add(mob);
+    setShaderUniforms(material, mob, this._time, [camera.pixelWidth, camera.pixelHeight]);
+    // three draws what is not transparent first. With a blending of its own, that can still have an opacity.
+    material.transparent = !below;
+    Object.assign(material, below
+      ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }
+      : { blending: THREE.NormalBlending });
+    const quad = new THREE.Mesh(shaderGeometry(THREE, corners ?? mob.points, mob.points), material);
+    quad.renderOrder = below ? index - FIXED_RENDER_ORDER : this.is3D() ? 0 : index + 1;
+    quad.frustumCulled = false; // a vertex shader can move the corners
+    return quad;
+  }
+
+  private _dropShaders(): void {
+    for (const [mob, material] of this._shaders) {
+      if (this._shadersUsed.has(mob)) continue;
+      material.dispose();
+      this._shaders.delete(mob);
+    }
+    this._shadersUsed.clear();
+  }
+
+  /** An error in the shader of a ShaderMobject stops the render and names the line. three itself only writes to the console. */
+  private _watchShaderErrors(): void {
+    const debug = this.renderer.debug;
+    if (!debug || debug.onShaderError) return;
+    debug.onShaderError = (gl: any, program: any, vertex: any, fragment: any) => {
+      for (const shader of [vertex, fragment]) {
+        const log = gl.getShaderInfoLog(shader);
+        const text = log && !gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shaderErrorText(gl.getShaderSource(shader), log) : null;
+        if (text) throw new Error(text);
+      }
+      logMessage("ERROR", `[ecmanim] ThreeRenderer (WebGL): a shader does not compile.\n${[gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join("\n")}`);
+    };
+  }
+
   // Mesh3D (src/mobject/mesh3d.ts) -- the GPU tier for imported meshes. The
   // built BufferGeometry (position/normal/index) is cached ON THE MOBJECT
   // (mob._threeGeometryCache, shared across copy() clones -- read-only-safe,
@@ -640,17 +703,7 @@ export class ThreeRenderer {
         // Preset children (Aura/Explosion/...) share one warning, keyed on the preset.
         const owner = m._isParticles ? (m._presetOwner ?? m) : m;
         if (this._warnedUnsupported.has(owner)) continue;
-        if (m._isShader) {
-          this._warnedUnsupported.add(m);
-          const type = m.constructor?.name ?? "ShaderMobject";
-          if (!this._warnedShaderTypes.has(type)) {
-            this._warnedShaderTypes.add(type);
-            logMessage("WARNING",
-              `[ecmanim] ThreeRenderer (WebGL): ${type} is not drawn yet and will not render ` +
-              "(the shader quad is not implemented; see docs/renderers.md).",
-            );
-          }
-        } else if (m._isParticles) {
+        if (m._isParticles) {
           this._warnedUnsupported.add(owner);
           logMessage("WARNING",
             `[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +
@@ -679,7 +732,7 @@ export class ThreeRenderer {
   _clearGroup(): void {
     for (const child of this.group.children) {
       if (child.geometry) child.geometry.dispose();
-      if (child.material) {
+      if (child.material && !child.material.userData?.keep) {
         if (child.material.map) child.material.map.dispose();
         child.material.dispose();
       }
@@ -698,6 +751,7 @@ export class ThreeRenderer {
 
   dispose(): void {
     this._clearGroup();
+    this._dropShaders();
     this.disablePostProcessing();
     this.renderer.dispose();
   }

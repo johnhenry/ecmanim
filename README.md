@@ -561,9 +561,8 @@ Deeper module map, rendering pipeline, and registry mechanics:
   planar embedding is computed, so edges can cross) and `"shell"` without
   `layout_config.nlist` is the circular layout. `"shell"` with `nlist` is the real multi-ring
   layout. See [docs/manim-helpers.md](docs/manim-helpers.md#graph-layouts).
-- **`ShaderMobject` is not drawn yet.** It holds the shader source, uniforms and rectangle, but
-  no renderer draws it: Canvas and SVG never will (it needs a GPU) and the Three.js quad is not
-  built. Each renderer warns once. See [docs/renderers.md](docs/renderers.md#shadermobject).
+- **`ShaderMobject` needs WebGL.** The Canvas and SVG renderers draw nothing for it and warn
+  once. See [docs/renderers.md](docs/renderers.md#shadermobject).
 - **`DotCloud` is not drawn by the Three.js renderer yet** (it warns once), and in a 3D scene the
   Canvas renderer draws it over surfaces rather than depth-testing it. See
   [docs/manim-helpers.md](docs/manim-helpers.md#dotcloud).
