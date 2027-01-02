@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
+- `TexTemplate.texCompiler` takes a list of compilers, which run one after the other (#153).
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
