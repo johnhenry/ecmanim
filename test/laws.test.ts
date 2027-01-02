@@ -51,12 +51,6 @@ async function hold(seconds: number, backend: "repeat" | "per-frame", setup: (sc
   return { work: counted, written, last };
 }
 
-/** The counters the stillness law covers: everything but the per-frame family walk. */
-function lawful(counters: WorkCounters): Omit<WorkCounters, "mobjectsVisited"> {
-  const { mobjectsVisited: _walk, ...rest } = counters;
-  return rest;
-}
-
 test("work counting is off unless a test turns it on, and is off again afterwards", async () => {
   assert.equal(work, null);
   const live = startWorkCount();
@@ -114,30 +108,21 @@ test("stillness law (a backend with hold reuse): a still 30 s hold costs the sam
   const long = await hold(30, "repeat");
   assert.equal(short.written, 1 * FPS);
   assert.equal(long.written, 30 * FPS, "every frame is still written out");
-  // mobjectsVisited is not part of the law: see the known-cost test below.
-  assert.deepEqual(lawful(long.work), lawful(short.work), "the work does not grow with the length of the hold");
+  assert.deepEqual(long.work, short.work, "the work does not grow with the length of the hold");
   assert.equal(short.work.framesRasterized, 1, "one frame is drawn, the rest repeat it");
   assert.equal(short.work.drawCalls, 3);
+  assert.equal(short.work.mobjectsVisited, 4, "nothing has an updater, so they are visited once");
   assert.equal(short.work.mobjectUpdates, 0);
   assert.equal(short.work.pointsComputed, 0);
   assert.ok(short.work.bytesHashed > 0, "the hold is fingerprinted once");
   assert.ok(long.last!.equals(short.last!), "and the picture is the same");
 });
 
-test("known cost, not a law: the update walk visits the whole family on every frame of a still hold", async () => {
-  // Nothing in the still scene has an updater, yet Scene.updateMobjects walks
-  // all 4 mobjects (the square, the group and its two circles) once per frame.
-  // This pins today's cost so a short-circuit has a number to move; when it
-  // drops to a constant, move mobjectsVisited into the stillness law above.
-  const FAMILY = 4;
-  const short = await hold(1, "repeat");
-  const long = await hold(30, "repeat");
-  assert.equal(short.work.mobjectsVisited, 1 * FPS * FAMILY);
-  assert.equal(long.work.mobjectsVisited, 30 * FPS * FAMILY);
-  assert.equal(long.work.mobjectUpdates, 0, "and not one updater runs");
-  // The same on a backend without hold reuse: the walk does not depend on the frame handler.
+test("a backend without hold reuse looks for updaters in every frame", async () => {
+  // A known cost, not a law: the 4 mobjects (the square, the group and its two circles) are visited in each of the 30 frames.
   const perFrame = await hold(1, "per-frame");
-  assert.equal(perFrame.work.mobjectsVisited, short.work.mobjectsVisited);
+  assert.equal(perFrame.work.mobjectsVisited, 1 * FPS * 4);
+  assert.equal(perFrame.work.mobjectUpdates, 0, "and not one updater runs");
 });
 
 test("the walk stops at a mobject whose updating is suspended", async () => {
@@ -272,10 +257,10 @@ test("growth law: the still-hold fingerprint is linear in the number of mobjects
 });
 
 test("the growth check itself fails on quadratic work", () => {
-  const quadratic = SIZES.map((n) => ({ mobjectUpdates: n * n, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 }));
+  const quadratic = SIZES.map((n) => ({ mobjectUpdates: n * n, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, outlinesRead: 0, framesRasterized: 0 }));
   assert.throws(() => assertGrowth("quadratic", quadratic, ["mobjectUpdates"]), /grew 4\.000x from size 8 to 16/);
   assertGrowth("quadratic, declared as p = 2", quadratic, ["mobjectUpdates"], 2);
-  const flat = SIZES.map(() => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 }));
+  const flat = SIZES.map(() => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, outlinesRead: 0, framesRasterized: 0 }));
   assert.throws(() => assertGrowth("uncounted", flat, ["mobjectUpdates"]), /is counted at size 8/);
 });
 

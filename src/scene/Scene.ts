@@ -1425,7 +1425,8 @@ export class Scene {
 
     for (let f = 0; f < nFrames; f++) {
       if (!frozen) {
-        this.updateMobjects(dt);
+        // When the frame can be repeated nothing has an updater: there is no need to look again for each frame.
+        if (!repeat || f === 0) this.updateMobjects(dt);
         this._tickTasks(dt);
       }
       this.time += dt;
