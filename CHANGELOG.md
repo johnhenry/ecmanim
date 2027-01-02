@@ -31,11 +31,20 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
 - `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
 - The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
 
 ### Fixed
 
+- `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
+- `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
+- `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
+- `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
+- `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
+- `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
+- `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `Transform` between `DotCloud`s with different numbers of dots ends with all the dots of the target (#162). Before, it kept the number of the first one.
 
 ## 0.31.0 — 2027-01-02
