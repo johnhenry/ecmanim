@@ -177,6 +177,15 @@ const studio = await startStudio({ sceneModule: "scenes/demo.js", host: "0.0.0.0
 console.log(studio.urls); // e.g. ["http://127.0.0.1:PORT/", "http://192.168.1.42:PORT/"]
 ```
 
+On this computer only, Studio answers to `localhost`, `127.0.0.1` and `[::1]`, with any port, so an SSH tunnel works.
+Requests under another name get a 403: another site could read your files with one. Studio gives every file below
+`root` to who can reach it, without those whose name, or a folder above them, begins with a dot (`.env`, `.git`). In the
+folder of the scene itself, a dot in the folders above it does not matter. Links are followed, also out of `root`. On
+Windows, names with a `~` and a number, such as `GIT~1`, are left out too.
+
+With `host: "0.0.0.0"` there is no such check of the name. Everyone in your network can read the files, and so can a
+website that you visit meanwhile. Use it in a network you trust, for as long as you need it.
+
 **What Studio is today, honestly:** the hot-reload dev server, the strip of
 steps, the interactive
 camera controller, `<manim-chart>`, a rendered props panel (`{ props: true }`,

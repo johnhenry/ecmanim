@@ -16,7 +16,7 @@
 // out — the caller decides how to serialize/embed them.
 
 /** Version stamped into provenance. The version in package.json: a test compares them. */
-export const MANIM_JS_VERSION = "0.31.0";
+export const MANIM_JS_VERSION = "0.32.0";
 
 // A section boundary (structurally identical to Scene's SceneSection) — used to
 // derive chapters without importing the Scene module.

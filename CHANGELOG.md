@@ -29,6 +29,19 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.32.0 — 2027-01-02
+
+**This release fixes a security problem of the render service (`ecmanim serve`) and of Studio. Update if you use one of them.** Until then, give the service tokens (`ECMANIM_API_TOKEN` and `ECMANIM_WORKER_TOKEN`), and close Studio when you do not need it. Most scenes look the same. In short:
+
+| | Before | Now | Way back |
+|---|---|---|---|
+| Requests to the render service without a token | from everywhere | not from pages of other sites, and bodies only as `application/json` | set the tokens |
+| Studio on this computer, opened under another name than `localhost`, `127.0.0.1` or `[::1]` | open | refused | `host: "0.0.0.0"`, or the name as `host` |
+| Files and folders that begin with a dot, in Studio and `renderGL()` | served | not served | none; give them another name |
+| Vertices of `Graph` and `DiGraph` with text labels | a small dot | big enough for the label | `vertex_type: Dot` |
+| A new vertex from `graph.addVertices()` or `addEdges()` | at [0, 0, 0] | in the middle of the graph, or in its place in the `layout` | `addVertices(4, { positions: { 4: [0, 0, 0] } })` |
+| `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow | filled | outlines | `ArrowTriangleFilledTip` and the like |
+
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
@@ -55,6 +68,10 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- Security: the render service without a token (`ecmanim serve`) took jobs from every page open in a browser on the same computer, so that a website could make the worker run a script of the project. It refuses requests with an `Origin` other than its own, and a body that is not `application/json`. Programs that send jobs without a token have to set that type. With a token nothing changes, and a token is still recommended: with `--host 0.0.0.0` and no token the service stays open to your network, and to websites that you visit.
+- Security: the servers of Studio, `renderGL()` and the render service that listen on this computer answer only to `localhost`, `127.0.0.1`, `[::1]` and the name given as `host`. A page of another site could read the files of the served folder with a name of its own that points to 127.0.0.1. For another name, start Studio with `host: "0.0.0.0"`, or give the service a token.
+- Studio and `renderGL()` do not serve files and folders whose name begins with a dot, such as `.env` and `.git`, except for those in the folder of the scene. `renderGL()` does not serve files of a folder beside the one it serves.
+- Studio and the render service go on after an address that cannot be read, such as `/%` or `//`. It ended the process.
 - `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
 - `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.

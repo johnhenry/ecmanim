@@ -117,7 +117,7 @@ test("no key for a page under another name, with host 0.0.0.0, or with code: fal
   const s = await studioWith();
   try {
     const page = await send(s.studio.url, { method: "GET", path: "/", headers: { host: `evil.example:${s.studio.port}` } });
-    assert.equal(page.status, 200);
+    assert.equal(page.status, 403);
     assert.doesNotMatch(page.body, /mountCodeField\(|[0-9a-f]{64}/);
   } finally { s.done(); }
   for (const options of [{ host: "0.0.0.0" }, { code: false }, { steps: false }]) {
@@ -190,7 +190,7 @@ test("the key and the typed text are in no address, and no answer is kept", asyn
     assert.match(module, /^\/scene\.js\?t=\d+&copy=[0-9a-f]{32}$/);
     assert.ok(!JSON.stringify(ran.body).includes(s.key!) && !module.includes("secret"));
     // Another name does not get the copy, and the page gets it once.
-    assert.equal((await send(s.studio.url, { method: "GET", path: module, headers: { host: `evil.example:${s.studio.port}` } })).body, SCENE);
+    assert.equal((await send(s.studio.url, { method: "GET", path: module, headers: { host: `evil.example:${s.studio.port}` } })).status, 403);
     const first = await send(s.studio.url, { method: "GET", path: module });
     assert.equal(first.headers["cache-control"], "no-store");
     assert.match(first.body, /secret\(\)/);
