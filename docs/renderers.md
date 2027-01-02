@@ -414,7 +414,7 @@ ball.setMaterial({ roughness: 0.2, metalness: 0.5 }); // with `lit: true` only
 | `setShading()`, 3D camera | fills, one color for each corner | the same colors, and `Mesh3D`. With `lit: true` the lights shade instead, and only `gloss` counts: it makes the surface less rough | not used |
 | `setMaterial()` | not used | fills and `Mesh3D` with `lit: true`; otherwise a warning | not used |
 | Clip planes, 2D camera | everything | everything | everything |
-| Clip planes, 3D camera | fills and lines are cut. Text, images, particles and dots are kept or left out as a whole, by their center | fills, lines, images and `Mesh3D` are cut. Text is kept or left out as a whole | each shape is kept or left out as a whole, by its center |
+| Clip planes, 3D camera | fills and lines are cut. A dot of a `DotCloud` is kept or left out by its center, and text, images and particles as a whole | fills, lines, images, dots and `Mesh3D` are cut. Text is kept or left out as a whole | each shape and each dot is kept or left out as a whole, by its center |
 | `deactivateDepthTest()`, 3D camera | drawn after everything with a depth | the same | not used |
 
 - A surface without `setShading()` keeps the light of its own options (`lightDirection`, `shade`), as before.
@@ -524,8 +524,8 @@ The source can declare and use these, which are filled in:
   matrix), a `ValueTracker`, or a function of the time. `quad.animate.setUniform("zoom", 5)` moves
   from number to number.
 - With a `vertexShader` of your own, `vUv` and `vPoint` are yours to set.
-- In a 2D scene a shader that comes before everything else is drawn below it, and any other one on
-  top of everything. In a 3D scene the depth decides.
+- In a 2D scene a shader is over what came before it and under what comes after it, and `zIndex`
+  counts. In a 3D scene the depth decides.
 - Clip planes and `deactivateDepthTest()` work on it too. A `vertexShader` of your own gets the
   rectangle as it is after the cut.
 - A mistake in the GLSL stops the scene with an error that names the line of your source.
