@@ -36,7 +36,9 @@ compatibility rules" section of `AGENTS.md`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - Documentation for every exported name (#222). New pages: [Layouts and shapes for data](docs/data-layouts.md), [Templates, transitions and tweens](docs/transitions-and-tweens.md) and [Building blocks for tools](docs/building-blocks.md).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
 - `ecmanim inspect --storyboard`: the frames that a 3D camera shows are marked `3D`, as the checks do not know what is in front of what there (#173). `inspect` also checks and draws the end of each `moveCamera()`, as `camera #0` and so on. In the report it is one of the `segments`, with `kind: "move"`, and `scene.observe()` takes `moveStart` and `moveEnd`.
+- `TexTemplate.texCompiler` takes a list of compilers, which run one after the other (#153).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
 - `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
@@ -50,7 +52,6 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
-- `voiceover()`: an unknown name as `provider` gives a warning with the known ones. An error in its callback that the scene catches leaves no sound and no subtitles of it behind. `say()` puts a space between `[One][Two]`, and a line break in the script is a space in the subtitles (#174).
 - `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
@@ -62,6 +63,12 @@ compatibility rules" section of `AGENTS.md`.
 - `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
 - `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
 - `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
+- `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`, also inside a macro such as `\newcommand{\hl}[1]{\textcolor{red}{#1}}` and in the preamble of a `TexTemplate`. They did nothing (#153). A `\definecolor` counts for its own text. In a `Tex`, a macro of yours gets its argument as text, and only the argument: `a \hl{b} c`. For the same reason a command that MathJax does not know is red now.
+- `voiceover()`: an unknown name as `provider` gives a warning with the known ones. An error in its callback that the scene catches leaves no sound and no subtitles of it behind. `say()` puts a space between `[One][Two]`, and a line break in the script is a space in the subtitles (#174).
+- `MathTex` and `Tex`: TeX that MathJax cannot read gives a warning with its message. Before, a white bar was drawn without a word. `\grave` is as high as `\acute` (#153).
+- `Tex`: `&`, `_`, `^`, `%` and `#` in a text are drawn as they are. They gave a white bar, or cut off the text (#153).
+- `Tex`: letters with an accent, as in `café` or `caf\'e`, are drawn. They were missing. A sign that MathJax's font does not have is named in a warning (#153).
+- `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
 - `MANIM_JS_VERSION`, and with it the provenance in `toVideoObject()` and `toIIIFManifest()`, named version 1.6.0. Now it is that of the package.
 - A transition or another animation of everything in the scene after `tweenSignal()`, `tween()` or `springTween()` failed with "interpolate is not a function".
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
