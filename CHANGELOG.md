@@ -36,6 +36,10 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Changed (breaking)
 
+- A part of a group that is in the scene and comes in again is drawn once (#540). Before, it was drawn twice, so that the edges of a text looked too heavy, and a part that faded in was seen from the first frame.
+  - `FadeIn(part)`, `Create(part)` and the like leave it in its place in the group.
+  - `scene.add(part)`, `bringToFront(part)` and several in one `FadeIn(a, b)` put it on top. This takes a plain group apart, as `scene.remove(part)` does: its members are in the scene on their own then, and **the group's own updaters do not run any more**. `scene.add(group)` brings the group in again.
+  - `scene.replace()` and the transforms that put something in the place of something else take it away from where it was. `scene.replace(a, b)` with both in one group leaves `b` there once.
 - `render`, `plan`, `submit` and `serve` end with an error when a number cannot be used, before the scene is loaded (#546). These were ignored before: `-r 1920` gave the default size, `-n a,b` rendered the whole scene, and `--workers` without a number rendered without workers. `render()` and the other functions throw a `RangeError` that names the option. `-n 2,-1` renders to the end.
 - An option that a command does not have, or one without its value, is an error with exit code 1, or 2 for `inspect`, and the message names the closest option (#543). It was ignored before. An empty value is an error too, as in `--scene ""` from a shell variable that is not set. A scene that reads options of its own needs them after `--`: `ecmanim render scene.ts Intro -- --myopt`.
 
