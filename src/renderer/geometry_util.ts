@@ -5,6 +5,8 @@
 
 import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { bezier } from "../core/math/bezier.ts";
+import { clipSegment, hasSolidLook, prepareNormals, solidTriangles } from "./solid_look.ts";
+import type { SolidView } from "./solid_look.ts";
 
 interface VertexBuffer {
   positions: number[];
@@ -22,6 +24,8 @@ interface CollectedBuffers {
   texts: any[];
   images: any[];
   meshes: any[];
+  /** With lights: the fills that have a roughness and a metalness of their own. */
+  materials: Array<TransparentBuffer & { roughness: number; metalness: number }>;
 }
 
 // Flatten a VMobject's subpaths into world-space polygon loops.
@@ -53,17 +57,18 @@ const avg = (pts: number[][]): number[] => {
 //     lines:{positions,colors}, texts:[mob,...] }
 // `skip`: mobjects whose own geometry the caller draws some other way (their
 // submobjects are still visited). Omitted, every mobject is collected.
-export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
-  return drawing(mobjects, () => buffersOf(mobjects, skip));
+export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean }, view: SolidView | null = null): CollectedBuffers {
+  return drawing(mobjects, () => buffersOf(mobjects, skip, view));
 }
 
-function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
+function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, view: SolidView | null): CollectedBuffers {
   const opaque: VertexBuffer = { positions: [], colors: [] };
   const tBuckets = new Map<number, TransparentBuffer>(); // alpha(rounded) -> {alpha, positions, colors}
   const lines: VertexBuffer = { positions: [], colors: [] };
   const texts: any[] = [];
   const images: any[] = [];
   const meshes: any[] = [];
+  const materials = new Map<string, CollectedBuffers["materials"][number]>();
 
   const pushTri = (target: VertexBuffer, a: number[], b: number[], c: number[], ca: number[], cb: number[], cc: number[]): void => {
     target.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -105,20 +110,32 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
             if (!tBuckets.has(key)) tBuckets.set(key, { alpha: key, positions: [], colors: [] });
             target = tBuckets.get(key)!;
           }
-          const base = [m.fillColor.r, m.fillColor.g, m.fillColor.b];
-          const vc = m._vertexColors; // 0..255 per loop vertex, or undefined
-          for (const loop of loops) {
-            const n = loop.length;
-            if (n < 3) continue;
-            const center = avg(loop);
-            const colorAt = (i: number) => vc ? [vc[i][0] / 255, vc[i][1] / 255, vc[i][2] / 255] : base;
-            let cc = base;
-            if (vc) {
-              cc = [0, 0, 0];
-              for (let i = 0; i < n; i++) { cc[0] += vc[i][0] / 255 / n; cc[1] += vc[i][1] / 255 / n; cc[2] += vc[i][2] / 255 / n; }
+          if (hasSolidLook(m)) {
+            if (view?.lit && (m._material || m._shading)) {
+              // Gloss makes a surface less rough. The other two are what the lights do by themselves.
+              const roughness = m._material?.roughness ?? 0.6 * (1 - Math.min(1, Math.max(0, m._shading?.[1] ?? 0)));
+              const metalness = m._material?.metalness ?? 0, alpha = target === opaque ? 1 : (target as TransparentBuffer).alpha;
+              const key = [alpha, roughness, metalness].join();
+              if (!materials.has(key)) materials.set(key, { alpha, roughness, metalness, positions: [], colors: [] });
+              target = materials.get(key)!;
             }
-            for (let i = 0; i < n - 1; i++) {
-              pushTri(target, center, loop[i], loop[i + 1], cc, colorAt(i), colorAt(i + 1));
+            for (const [a, b, c] of solidTriangles(m, loops, view)) pushTri(target, a, b, c, a.slice(3), b.slice(3), c.slice(3));
+          } else {
+            const base = [m.fillColor.r, m.fillColor.g, m.fillColor.b];
+            const vc = m._vertexColors; // 0..255 per loop vertex, or undefined
+            for (const loop of loops) {
+              const n = loop.length;
+              if (n < 3) continue;
+              const center = avg(loop);
+              const colorAt = (i: number) => vc ? [vc[i][0] / 255, vc[i][1] / 255, vc[i][2] / 255] : base;
+              let cc = base;
+              if (vc) {
+                cc = [0, 0, 0];
+                for (let i = 0; i < n; i++) { cc[0] += vc[i][0] / 255 / n; cc[1] += vc[i][1] / 255 / n; cc[2] += vc[i][2] / 255 / n; }
+              }
+              for (let i = 0; i < n - 1; i++) {
+                pushTri(target, center, loop[i], loop[i + 1], cc, colorAt(i), colorAt(i + 1));
+              }
             }
           }
         }
@@ -128,7 +145,9 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
           const col = [m.strokeColor.r, m.strokeColor.g, m.strokeColor.b];
           for (const loop of loops) {
             for (let i = 0; i < loop.length - 1; i++) {
-              const a = loop[i], b = loop[i + 1];
+              const kept = m._clipPlanes ? clipSegment(loop[i], loop[i + 1], m._clipPlanes) : null;
+              if (m._clipPlanes && !kept) continue;
+              const [a, b] = kept ?? [loop[i], loop[i + 1]];
               lines.positions.push(a[0], a[1], a[2], b[0], b[1], b[2]);
               lines.colors.push(col[0], col[1], col[2], col[0], col[1], col[2]);
             }
@@ -136,9 +155,10 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
         }
       }
     }
+    if (m._shading) prepareNormals(m, view);
     for (const s of partsDrawn(m)) walk(s);
   };
 
   for (const m of mobjects) walk(m);
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes };
+  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, materials: [...materials.values()] };
 }
