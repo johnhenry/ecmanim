@@ -4072,6 +4072,7 @@
         "frameToPixel": "function",
         "ikHandles": "function",
         "motionPathSegments": "function",
+        "mountCodeField": "function",
         "mountCorrectionPanel": "function",
         "mountSteps": "function",
         "onionFrames": "function",

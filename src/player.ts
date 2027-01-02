@@ -133,6 +133,8 @@ export interface PlayerStep {
   state: "drawn" | "kept" | "left out";
   /** The names of `scene.checkpoint(name)` that were set just before it. */
   checkpoints: string[];
+  /** Where its call is in the file of the scene, from 1. Only with {@link Player.sourceUrl}. */
+  site?: { row: number; column: number };
 }
 
 /** `Write "Hello"`, `FadeOut Square + 2`. */
@@ -190,8 +192,11 @@ export class Player {
   /** With `reuse`: the frame where the last `record()` began to differ from the one before. null when nothing did, and for the first one. */
   firstChange: number | null = null;
 
+  /** The address of the scene's module without its query, so that {@link Player.stepList} can say where each step is in it. */
+  sourceUrl: string | null = null;
+
   private _kept = new Map<string, RecordedFrame[]>();
-  private _steps: Array<{ hash: string; uncached: boolean; name: string; seconds: number; state: PlayerStep["state"] }> = [];
+  private _steps: Array<{ hash: string; uncached: boolean; name: string; seconds: number; state: PlayerStep["state"]; site?: PlayerStep["site"] }> = [];
   private _run = 0;
   private _running: Promise<unknown> = Promise.resolve();
 
@@ -325,6 +330,7 @@ export class Player {
     this.firstChange = null;
     const old = new Set(this._kept.keys());
     let ended = false, keep = false, start = 0;
+    const siteOfCall = this._watchCalls(scene);
 
     const own = (rec: { index: number; hash: string; uncached?: boolean }): { skip: true } | undefined => {
       if (run !== this._run || rec.index > stop) ended = true;
@@ -340,7 +346,7 @@ export class Player {
     scene.observe({
       segmentStart: ({ kind, animations, runTime, index }) => {
         if (!reuse) { steps.length = Math.min(steps.length, index); steps.push({ hash: "", uncached: false, name: "", seconds: 0, state: "drawn" }); }
-        Object.assign(steps[index] ?? {}, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime });
+        Object.assign(steps[index] ?? {}, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime, site: siteOfCall() });
       },
       segmentEnd: ({ hash }) => {
         if (reuse && keep && run === this._run) this._kept.set(hash, frames.slice(start));
@@ -373,14 +379,31 @@ export class Player {
     if (frames.length) this.seek(reuse && before.length ? this.firstChange ?? shownBefore : 0);
   }
 
+  /** Note where the scene's file calls `play()` and `wait()`: the stack says it only during the call itself. */
+  private _watchCalls(scene: Scene): () => PlayerStep["site"] {
+    const url = this.sourceUrl;
+    if (url === null) return () => undefined;
+    let site: PlayerStep["site"];
+    for (const name of ["play", "wait"] as const) {
+      const call = (scene as any)[name];
+      (scene as any)[name] = function (...args: any[]) {
+        const row = String(new Error().stack).split("\n").find((l) => l.includes(`${url}?`)), at = row && /:(\d+):(\d+)\)?\s*$/.exec(row);
+        if (at) site = { row: +at[1], column: +at[2] };
+        return call.apply(this, args);
+      };
+    }
+    return () => site;
+  }
+
   /** The `play()`s and `wait()`s of the last recording, with what they do and whether they were drawn in it. */
   stepList(): PlayerStep[] {
     const records = this.scene?.playRecords ?? [], marks = this.scene?.checkpointSteps() ?? [];
     return records.map(({ index, kind, startFrame, endFrame }, i) => {
-      const { name, seconds, state } = this._steps[i] ?? { name: kind, seconds: 0, state: "drawn" };
+      const { name, seconds, state, site } = this._steps[i] ?? { name: kind, seconds: 0, state: "drawn", site: undefined };
       return {
         index, kind: kind as PlayerStep["kind"], name, seconds, startFrame, endFrame, state,
         checkpoints: marks.filter((m) => m.step === i).map((m) => m.name),
+        ...(site && { site }),
       };
     });
   }
