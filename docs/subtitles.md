@@ -93,14 +93,14 @@ nothing with no explanation.
 | `\fscx`/`\fscy`/`\fs` | Scale/font size |
 | `\fn` | Font name (fallback + warn if unresolved) |
 | `\b`/`\i`/`\u`/`\s` | Bold/italic/underline/strikeout |
-| `\frz`/`\fr` | Z rotation, pivoted at the run's own bbox center unless `\org` is set |
+| `\frz`/`\fr` | Z rotation, about the anchor of the line (`\pos`, or where its alignment puts it) unless `\org` is set. A line turns as one |
 | `\bord`/`\shad` | Outline width / shadow depth |
 | `\k`/`\kf`/`\K`/`\ko` | Karaoke (see below) |
 | `\r`/`\r[Name]` | Reset to base style or a named style |
 | `\N`/`\n` | Hard line break (`\n` only breaks under `WrapStyle 2`, otherwise a plain space) |
 | `\t(t1,t2[,accel],tags)` | Transform composition over numeric/color fields |
 | `\clip`/`\iclip(x1,y1,x2,y2)` | Rectangular clip/inverse-clip |
-| `\org(x,y)` | Explicit rotate/shear pivot (overrides the bbox-center default) |
+| `\org(x,y)` | Explicit rotate/shear pivot (instead of the anchor) |
 | `\fax`/`\fay` | Shear |
 | `\be`/`\blur` | Blur |
 | `\p<n>` | Drawing mode — the run's TEXT is drawing commands, not literal text (see below) |
