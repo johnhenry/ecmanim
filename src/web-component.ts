@@ -272,12 +272,8 @@ function buildElementClass(): any {
 
       const opts = this._readOptions();
       opts.canvas = this._canvas;
-<<<<<<< HEAD
       if (this.hasAttribute?.("input")) { opts.input = true; opts.inputKeys = this; }
-      this._player = new Player(opts);
-=======
       this._player = Object.assign(new Player(opts), keep);
->>>>>>> origin/main
       // Apply presenter attributes.
       if (this.hasAttribute?.("presenter")) this._player.presenterMode = true;
       const pr = this.getAttribute?.("playback-rate"); if (pr) this._player.setPlaybackRate(Number(pr));

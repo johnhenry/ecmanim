@@ -388,16 +388,12 @@ export class Player {
     this._lastMobjects = null;
 
     this.scene = scene;
-<<<<<<< HEAD
     this._recorded = this._changed = false;
-    this.frames = [];
-=======
     const frames: RecordedFrame[] = [], shownBefore = this._current, { reuse } = this;
     const before = this._complete, steps: RecordedStep[] = [];
     const stop = reuse ? this.stopAfterStep ?? Infinity : Infinity;
     this._steps = steps;
     this.frames = frames;
->>>>>>> origin/main
     this._current = 0;
     this.firstChange = null;
     const own = this._unfinished = reuse ? { scene: sceneOrConstruct, props } : null;
@@ -463,12 +459,7 @@ export class Player {
       this._lastMobjects = scene.mobjects;
     }
 
-<<<<<<< HEAD
-    if (this.scene === scene) this._recorded = true;
-
-    // Show the first frame if we have a display surface.
-    if (this.frames.length) this.seek(0);
-=======
+    this._recorded = true;
     if (reuse && before.length) {
       const last = Math.min(steps.length - 1, stop);
       let at = steps.findIndex((s, i) => i <= last && s.hash !== before[i]?.hash);
@@ -486,7 +477,6 @@ export class Player {
     const steps = this._steps, names = steps.map((): string[] => []);
     for (const { name, step, frame } of this.scene?.checkpointSteps() ?? []) names[steps.findIndex((s) => s.startFrame >= frame && (s.kind === "move" || s.play >= step))]?.push(name);
     return steps.map(({ kind, name, seconds, startFrame, endFrame, state }, index) => ({ index, kind, name, seconds, startFrame, endFrame, state, checkpoints: names[index] }));
->>>>>>> origin/main
   }
 
   /** Draw a stored frame to the display canvas and fire onFrame. */
