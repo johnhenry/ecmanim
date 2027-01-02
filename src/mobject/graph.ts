@@ -9,7 +9,7 @@ import { VMobject } from "./VMobject.ts";
 import { Dot, Line, Arrow } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
 import { Mobject } from "./Mobject.ts";
-import { outermostPoint } from "./outermost_point.ts";
+import { wayOut } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { mulberry32 } from "../core/noise.ts";
 
@@ -559,21 +559,24 @@ export class GenericGraph extends VMobject {
   }
 
   /**
-   * Where an edge starts and ends: in the middle of the vertices. In a directed graph on their outline, as in Manim,
-   * since an arrow's tip would be below the vertex otherwise. `buff` is cut off there.
+   * Where an edge starts and ends: in the middle of the vertices. In a directed graph where the line between the
+   * middles leaves the one vertex and comes to the other, labels included, since an arrow's tip would be below the
+   * vertex otherwise. `buff` is cut off there, if there is room for it.
    */
   private _edgeEnds(u: string, v: string, buff = 0): [number[], number[]] {
     const start = this._centerOfKey(u), end = this._centerOfKey(v), from = this.vertices.get(u), to = this.vertices.get(v);
     if (!this._directed || !from || !to || from === to) return [start, end];
     const way = V.normalize(V.sub(end, start)), back = V.scale(way, -1);
-    const a = V.add(outermostPoint(from, way), V.scale(way, buff)), b = V.add(outermostPoint(to, back), V.scale(back, buff));
-    return V.dot(V.sub(b, a), way) > 1e-6 ? [a, b] : [start, end]; // one vertex covers the other
+    let a = V.add(start, V.scale(way, wayOut(from, start, way))), b = V.add(end, V.scale(back, wayOut(to, end, back)));
+    if (V.dot(V.sub(b, a), way) <= 1e-6) [a, b] = [start, end]; // one vertex covers the other
+    return buff > 0 && V.distance(a, b) > 2 * buff ? [V.add(a, V.scale(way, buff)), V.add(b, V.scale(back, buff))] : [a, b];
   }
 
   _buildEdge(u: VertexId, v: VertexId): any {
     const key = GenericGraph.edgeKey(u, v);
     const edge = this._makeEdge(u, v);
     edge._graphEndpoints = [String(u), String(v)];
+    if (String(u) === String(v) && typeof edge.getStart === "function") edge._loopStart = V.sub(edge.getStart(), this._centerOfKey(String(u)));
     const vertices = new Set(this.vertices.values());
     // The edges come before the vertices, so a line does not cross a vertex and its label. Manim gives them a lower
     // z-index for that, which also puts them below what is behind the whole graph.
@@ -601,12 +604,18 @@ export class GenericGraph extends VMobject {
   updateEdges(): this {
     for (const [key, edge] of this.edges) {
       const [uk, vk] = edge._graphEndpoints as [string, string];
+      if (edge._loopStart) {
+        // From a vertex to itself: it keeps its shape.
+        edge.shift(V.sub(V.add(this._centerOfKey(uk), edge._loopStart), edge.getStart()));
+        continue;
+      }
       const [start, end] = this._edgeEnds(uk, vk, this._directed ? this._edgeConfig(key).buff : 0);
       if (typeof edge.putStartAndEndOn === "function") {
         edge.putStartAndEndOn(start, end);
         // The arrow moves its tip along at the same size. An edge of a directed
         // graph gets a new one, sized for the edge's new length.
         if (this._directed && typeof edge.buildTip === "function") edge.buildTip();
+        if (edge instanceof Arrow) edge._fitStroke();
       }
     }
     return this;

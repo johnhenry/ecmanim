@@ -2,7 +2,7 @@
 // ffmpeg. This is the "runs everywhere manim runs" path.
 
 /// <reference types="node" />
-import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.ts";
@@ -13,7 +13,7 @@ import type { KeepFrames, SceneRecording, SceneSnapshot } from "./scene/seek.ts"
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.ts";
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.ts";
 import { config as manimConfig, renderConfig, resolveConfig, loadConfigFile } from "./_config.ts";
-import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
+import { createFfmpegEncoder, giveName, joinPartials, tempPathFor } from "./renderer/ffmpeg.ts";
 import { stayAwake } from "./renderer/stay_awake.ts";
 import { addSoundAndSections } from "./renderer/finish_video.ts";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.ts";
@@ -924,7 +924,7 @@ async function renderPrepared(
     const tmp = tempPathFor(outPath);
     try {
       writeFileSync(tmp, enc.finish());
-      renameSync(tmp, outPath);
+      await giveName(tmp, outPath);
     } catch (err) {
       try { rmSync(tmp, { force: true }); } catch { /* never created */ }
       throw err;
