@@ -165,6 +165,18 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 
 With a tip, `getEnd()` and `getStart()` are the point of that tip.
 
+What a tip looks like is its `tipShape`, a class:
+`new Arrow(LEFT, RIGHT, { tipShape: StealthTip })`.
+
+| `tipShape` | |
+|---|---|
+| `ArrowTriangleFilledTip`, `ArrowTriangleTip` | A triangle, filled (the default) or as an outline |
+| `ArrowCircleFilledTip`, `ArrowCircleTip` | A circle |
+| `ArrowSquareFilledTip`, `ArrowSquareTip` | A square |
+| `StealthTip` | A narrow kite |
+
+Each also works alone: `new StealthTip({ tipLength: 0.5 })` points to the right.
+
 The dashes of a `DashedLine` are `dashLength` long (default 0.05, as in CE), or a little less, so
 a long line has more of them than a short one. `numDashes: 15` gives the look up to 0.28: that many dashes, however
 long the line is.
@@ -272,6 +284,26 @@ new ArcPolygonFromArcs([arc1, arc2], { fillOpacity: 1 });
   line, set the colour in `arcConfig` or hide the arcs there with `strokeWidth: 0`.
   `arcConfig` replaces `angle` and `radius`, so repeat them in it.
 - `ArcBetweenPoints` takes a negative `radius`, which bends the arc to the other side.
+
+Small marks and lines along a curve:
+
+| Class | |
+|---|---|
+| `new CurvedDoubleArrow(start, end, config)` | An arc with a tip at each end |
+| `new TangentLine(curve, alpha, { length = 1 })` | The line that touches a curve at a share `alpha` of its length |
+| `new Elbow({ width = 0.2, angle = 0 })` | A corner mark, as for a right angle |
+| `new AnnotationDot({ radius, point })` | A larger dot, blue with a white edge |
+| `new LabeledDot(label, { buff, radius })` | A dot around a text or a formula. Without `radius` it is as large as the label needs |
+
+## Curves and outlines from points
+
+| Class | |
+|---|---|
+| `new CubicBezier({ p0, p1, p2, p3 })`, `new QuadBezier({ p0, p1, p2 })` | One curve, with its control points |
+| `new PolyLine({ points, radius = 0, closed = false })` | Straight lines through the points, with round corners for a `radius` |
+| `new Path({ data, scale, flipY })` | The `d` of an SVG path |
+| `new ConvexHull(points, config)` | The smallest polygon without dents around the points |
+| `new Cutout(shape, ...holes)` | A shape with other shapes cut out of it |
 
 ## Labels
 
@@ -556,6 +588,20 @@ CE's options on the indication animations, with CE's defaults:
 run for 2 seconds. Still different from CE: `Wiggle` is linear in time (CE: `smooth`), and
 `FocusOn` starts from a circle of radius 2 (CE: from outside the frame).
 
+### Small animations by name
+
+| Animation | |
+|---|---|
+| `new ShowIncreasingSubsets(group)` | The members appear one after the other, at once and not faded |
+| `new ShowSubmobjectsOneByOne(group)` | Only one of them shows at a time, and the last one stays |
+| `new AddTextWordByWord(text, { timePerChar = 0.1 })` | Whole words, one after the other |
+| `new Untype(text)` | Takes letters away from the end |
+| `new Swap(a, b)`, `new CyclicReplace(a, b, c)` | Each goes to the place of the next one, in an arc (`pathArc`) |
+| `new CounterclockwiseTransform(a, b)` | A `Transform` in a half circle |
+| `new FadeTransformPieces(a, b)` | `FadeTransform` for each pair of members |
+| `new FadeToColor(mobject, color)`, `ScaleAnim(mobject, factor)` | The same as `.animate.setColor()` and `.animate.scale()` |
+| `new ShowPassingFlashWithThinningStrokeWidth(line, { timeWidth })` | A flash that runs along a line, and gets thinner at its ends |
+
 ### Letters that keep their shape in a Transform
 
 ```js
@@ -672,6 +718,9 @@ follows its documentation, not its output.
   `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
   `elementAlignmentCorner`, `elementToMobject`, `elementToMobjectConfig`. If both
   spellings are given the snake_case one is used.
+- `IntegerTable` and `DecimalTable` are tables of numbers, and `MobjectMatrix` is a matrix of mobjects that
+  you made. `matrix_to_mobject(rows)` is `new Matrix(rows)`. `get_det_text(matrix, determinant)`
+  returns the two bars around a matrix, and "= determinant" if you pass it.
 - `matrixToTexString(rows)` returns the LaTeX for a bracketed array (CE
   `matrix_to_tex_string`). `TexMatrix` is ManimGL's name for a matrix of TeX strings and is
   the same class as `Matrix`.
