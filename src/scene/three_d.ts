@@ -385,6 +385,7 @@ export class ThreeDScene extends Scene {
         anim.interpolate(localAlpha);
       }
       this.updateMobjects(dt);
+      this._updateSelf(dt);
       this.time += dt;
       if (frames > 0 && move?.skip) { this._clockTick(true); this.frameCount++; }
       else if (frames > 0) await this.emitFrame();
