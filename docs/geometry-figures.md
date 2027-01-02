@@ -118,7 +118,7 @@ For an editor, or to check what a model wrote, without drawing:
 | `planarLayout(spec)` | `{ vertices, names }`, counter-clockwise; `null` for solids |
 | `marksPlan(spec)` | Which sides and angles get ticks, arcs, arrows and right angles |
 | `shapePartNames(spec)` | The names of all parts |
-| `resolvePartName(spec, name)` | The proper name for another spelling (`CA` for `AC`), or `undefined` |
+| `resolvePartName(spec, name)` | The proper name for another spelling (`BA` for `AB`; a side of a triangle is `a`, `b` or `c`), or `undefined` |
 | `solidCounts(spec)` | `{ v, e, f }` of a solid; `null` for the others |
 
 ## Animations

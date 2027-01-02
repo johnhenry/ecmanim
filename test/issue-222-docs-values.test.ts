@@ -84,7 +84,7 @@ test("building-blocks and the pages that exist", async () => {
   assert.ok(E.isMarkerId("beat:12") && !E.isMarkerId("12"));
   assert.equal(E.SHAPE_ALIASES.diamond, "rhombus");
   const spec = { type: "right-triangle", a: 3, b: 4 } as any;
-  assert.equal(E.resolvePartName(spec, "CA"), "AC");
+  assert.deepEqual([E.resolvePartName(spec, "CA"), E.resolvePartName({ type: "kite", a: 2, b: 3, diagonal: 3 } as any, "BA")], ["b", "AB"]);
   assert.deepEqual([E.shapeCategory("kite"), E.solidCounts({ type: "cube" } as any), E.planarLayout({ type: "cube" } as any)], ["quadrilateral", { v: 8, e: 12, f: 6 }, null]);
   assert.equal(new E.Untype(new E.Text("ab"), {}).constructor.name, "Untype");
   const tip = new E.StealthTip({ tipLength: 0.5 });
