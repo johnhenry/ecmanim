@@ -58,6 +58,8 @@ export async function makeCodeServer({ root, file, url }: CodeServerOptions) {
   const target = async (): Promise<string> => {
     const real = await fs.realpath(file), top = await fs.realpath(root);
     if (!real.startsWith(top.endsWith(path.sep) ? top : top + path.sep)) throw new Refused("The scene file is outside of the folder that Studio serves, so the line is not added. Copy it instead.");
+    // A file that is replaced only needs a folder that can be written.
+    await fs.access(real, fs.constants.W_OK).catch(() => { throw new Refused("The scene file is read-only, so nothing was written."); });
     return real;
   };
   const read = async (): Promise<{ data: Uint8Array; source: string; hash: string }> => {
@@ -251,7 +253,8 @@ export async function makeCodeServer({ root, file, url }: CodeServerOptions) {
   return {
     /** The key for a page that is about to be sent; null for one that may not type code. */
     newPage(req: any): string | null {
-      if (!isHere(req)) return null;
+      // Only for a page in a tab, and not each time that another site loads this address, as a picture or in a frame.
+      if (!isHere(req) || !["document", undefined].includes(req.headers["sec-fetch-dest"])) return null;
       const key = randomBytes(32).toString("hex");
       sessions.push({ key, lines: [], nextId: 1, source: "", hash: "", copy: "", parts: [], undo: null });
       if (sessions.length > SESSIONS) sessions.shift();
@@ -273,11 +276,13 @@ export async function makeCodeServer({ root, file, url }: CodeServerOptions) {
       if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers["content-type"] ?? "")) return refuse(415, "Only JSON.");
       const parts: Uint8Array[] = [];
       let size = 0;
-      for await (const part of req) {
-        size += part.length;
-        if (size > LIMIT) { answer(res, 413, { error: "That is too long." }); req.destroy(); return; }
-        parts.push(part);
-      }
+      try {
+        for await (const part of req) {
+          size += part.length;
+          if (size > LIMIT) { answer(res, 413, { error: "That is too long." }); req.destroy(); return; }
+          parts.push(part);
+        }
+      } catch { return; } // it broke off in the middle
       let body: any;
       try { body = JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { return answer(res, 400, { error: "That is not JSON." }); }
       const given = Buffer.from(String(body?.key ?? ""));
@@ -286,7 +291,12 @@ export async function makeCodeServer({ root, file, url }: CodeServerOptions) {
       if (!Object.hasOwn(actions, body.action)) return answer(res, 400, { error: "Unknown action." });
       const turn = queue.then(() => actions[body.action](session, body));
       queue = turn.catch(() => {});
-      try { answer(res, 200, await turn); } catch (e) { answer(res, e instanceof Refused ? e.status : 500, { error: e instanceof Refused ? e.message : `Studio could not do this: ${(e as Error).message}` }); }
+      try { answer(res, 200, await turn); } catch (e) { 
+        const { code, message } = e as NodeJS.ErrnoException;
+        if (e instanceof Refused) answer(res, e.status, { error: message });
+        else if (code === "ENOENT") answer(res, 409, { error: "The scene file is not there any more." });
+        else answer(res, 500, { error: `Studio could not do this: ${code ?? message}` }); // the message of a code has the path
+      }
     },
   };
 }

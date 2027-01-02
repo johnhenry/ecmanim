@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { endOfConstruct, endOfStatement, offsetOf, withoutComment } from "../src/studio/scene_source.ts";
@@ -45,7 +46,7 @@ interface Sent { status: number; body: any; headers: any }
 /** A request with exactly these headers: fetch() sets Host and Origin itself. */
 const send = (url: string, { method = "POST", path = "/__studio_code", headers = {}, body }: { method?: string; path?: string; headers?: Record<string, string | undefined>; body?: unknown } = {}): Promise<Sent> => new Promise((done, fail) => {
   const at = new URL(url), all = { host: at.host, origin: at.origin, "content-type": "application/json", ...headers };
-  const req = request({ host: at.hostname, port: at.port, method, path, headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as any }, (res) => {
+  const req = request({ host: at.hostname.replace(/[[\]]/g, ""), port: at.port, method, path, headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as any }, (res) => {
     let text = "";
     res.setEncoding("utf8").on("data", (d) => { text += d; }).on("end", () => { let json: any = text; try { json = JSON.parse(text); } catch { /* a page */ } done({ status: res.statusCode!, body: json, headers: res.headers }); });
   });
@@ -64,9 +65,9 @@ const SCENE = `export default class S {
 `;
 /** A folder with a scene, its server, and the actions of a page. */
 async function studioWith(source: string | Uint8Array = SCENE, options: any = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "ecm-code-")), file = join(dir, "scene.js");
+  const name = options.sceneModule ?? "scene.js", dir = mkdtempSync(join(tmpdir(), "ecm-code-")), file = join(dir, name);
   writeFileSync(file, source);
-  const studio = await startStudio({ sceneModule: "scene.js", root: dir, ...options });
+  const studio = await startStudio({ sceneModule: name, root: dir, ...options });
   const key = /key: "([0-9a-f]{64})"/.exec((await send(studio.url, { method: "GET", path: "/" })).body)?.[1];
   const act = (action: string, body: object = {}): Promise<Sent> => send(studio.url, { body: { key, action, ...body } });
   const copy = async (module: string): Promise<string> => (await send(studio.url, { method: "GET", path: module })).body;
@@ -123,10 +124,57 @@ test("no key for a page under another name, with host 0.0.0.0, or with code: fal
     const open = await studioWith(SCENE, options);
     try {
       assert.equal(open.key, undefined);
+      const { body } = await send(`http://127.0.0.1:${open.studio.port}`, { method: "GET", path: "/" });
+      assert.equal(/can be reached from other computers/.test(body), "host" in options, "the page says why");
       const got = await send(`http://127.0.0.1:${open.studio.port}`, { body: { key: "", action: "open" } });
       assert.equal(got.status, 404);
     } finally { open.done(); }
   }
+});
+
+test("a key only for a page in a tab, which cannot be in a frame", async () => {
+  const s = await studioWith(), page = (dest?: string): Promise<Sent> => send(s.studio.url, { method: "GET", path: "/", headers: { "sec-fetch-dest": dest } });
+  try {
+    for (const dest of ["image", "iframe", "empty", "script"]) for (let i = 0; i < 20; i++) {
+      const got = await page(dest);
+      assert.doesNotMatch(got.body, /[0-9a-f]{64}/);
+      assert.match(got.body, /a tab of its own/);
+    }
+    assert.equal((await s.act("open")).status, 200, "the key of the open page still counts");
+    const got = await page("document");
+    assert.match(got.body, /key: "[0-9a-f]{64}"/);
+    assert.deepEqual([got.headers["x-frame-options"], got.headers["content-security-policy"]], ["DENY", "frame-ancestors 'none'"]);
+  } finally { s.done(); }
+});
+
+test("a request that breaks off in the middle does not end Studio", async () => {
+  const s = await studioWith();
+  try {
+    const { port } = s.studio;
+    await new Promise<void>((done) => {
+      const socket = connect(port, "127.0.0.1", () => {
+        socket.write(`POST /__studio_code HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{`);
+        setTimeout(() => socket.destroy(), 100);
+      }).on("close", () => done()).on("error", () => {});
+    });
+    await new Promise((done) => setTimeout(done, 100));
+    assert.equal((await s.act("open")).status, 200);
+  } finally { s.done(); }
+});
+
+test("a scene file with a # in its name, one that is gone, and the address ::1", async () => {
+  const s = await studioWith(SCENE, { sceneModule: "a #1%.js" });
+  try {
+    await s.act("open");
+    const got = await s.act("run", { text: "one()", at });
+    assert.match(got.body.module, /^\/a%20%231%25\.js\?t=/);
+    assert.match(await s.copy(got.body.module), /one\(\);/);
+    assert.equal(await s.copy("/a%20%231%25.js"), SCENE);
+    rmSync(s.file);
+    assert.deepEqual((await s.act("open")).body, { error: "The scene file is not there any more." });
+  } finally { s.done(); }
+  const six = await studioWith(SCENE, { host: "::1" }).catch((e) => { if (/EADDRNOTAVAIL|EAFNOSUPPORT/.test(e.code)) return null; throw e; });
+  try { if (six) assert.match(six.studio.url, /^http:\/\/\[::1\]:\d+\/$/); } finally { six?.done(); }
 });
 
 test("the key and the typed text are in no address, and no answer is kept", async () => {
@@ -260,6 +308,15 @@ test("add to file keeps row ends, signs, mode and a link, and stays in the folde
       assert.equal(readFileSync(far, "utf8"), SCENE);
     }
   } finally { s.done(); rmSync(outside, { recursive: true, force: true }); }
+  const fixed = await studioWith();
+  try {
+    chmodSync(fixed.file, 0o444);
+    if (process.getuid?.() !== 0) {
+      const got = await add(fixed);
+      assert.deepEqual([got.status, got.body.error], [409, "The scene file is read-only, so nothing was written."]);
+      assert.equal(readFileSync(fixed.file, "utf8"), SCENE);
+    }
+  } finally { chmodSync(fixed.file, 0o644); fixed.done(); }
   const bytes = await studioWith(Buffer.from([0xff, 0xfe, 0x41]));
   try { assert.match((await bytes.act("open")).body.error, /not UTF-8/); } finally { bytes.done(); }
 });

@@ -86,7 +86,6 @@ class RecordingDone {}
 
 const EPS = 1e-9;
 
-/** Copy a camera so later mutation of the live camera can't change the snapshot. */
 /** @internal Call the result before each round of a loop: from the second one on it puts `camera` back to where it is now. */
 export function cameraRounds(camera: any): () => void {
   const first = snapshotCamera(camera);
@@ -98,6 +97,7 @@ export function cameraRounds(camera: any): () => void {
   };
 }
 
+/** Copy a camera so later mutation of the live camera can't change the snapshot. */
 export function snapshotCamera(camera: any): any {
   if (!camera) return camera ?? null;
   const c = Object.create(Object.getPrototypeOf(camera));

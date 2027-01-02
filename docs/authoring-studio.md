@@ -223,7 +223,8 @@ step that you clicked, or at the end, and sees all variables of the scene there.
   is not there any more.
 
 The code is typed on your computer and runs in your page only. Studio's server takes it only from this computer and
-from a page that it has sent itself, and no address or link can hold code. With `host: "0.0.0.0"` the line is not
+from a page that it has sent itself, and no address or link can hold code. The page needs a tab of its own, not a frame,
+and a scene file that is read-only is not written. With `host: "0.0.0.0"` the line is not
 there. `startStudio({ code: false })` leaves it out. (`mountCodeField()` is the part of the page that shows it. It
 needs Studio's server.)
 

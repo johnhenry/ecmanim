@@ -58,7 +58,7 @@ export interface StudioOptions {
 }
 
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
-export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; skeletalUrl?: string; codeKey?: string | null; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
+export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; skeletalUrl?: string; codeKey?: string | null; codeNote?: string; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
 <script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"${opts.skeletalUrl ? `,"@johnhenry/ecmanim/skeletal":"${opts.skeletalUrl}","ecmanim/skeletal":"${opts.skeletalUrl}","fflate":"/node_modules/fflate/esm/browser.js"` : ""}}}</script></head>
@@ -67,7 +67,7 @@ export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: 
 <pre id="error" role="alert" hidden style="margin:0;max-width:96vw;white-space:pre-wrap;color:#ff8f8f"></pre>
 <manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
 ${opts.steps ? `<div id="steps" style="max-width:96vw"></div>` : ""}
-${opts.codeKey ? `<div id="code"></div>` : ""}
+${opts.codeKey ? `<div id="code"></div>` : opts.codeNote ? `<div id="code-note" style="opacity:.7;font-size:12px">${opts.codeNote}</div>` : ""}
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
 ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}
@@ -272,19 +272,24 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const [providerModule, providerExport] = (options.correctionProvider ?? "").split("#");
   const providerUrl = providerModule ? "/" + path.relative(root, path.resolve(root, providerModule)).split(path.sep).join("/") : undefined;
   const sceneUrlPath = "/" + path.relative(root, path.resolve(root, options.sceneModule)).split(path.sep).join("/");
+  const sceneUrl = sceneUrlPath.split("/").map(encodeURIComponent).join("/"); // a name can have a # in it
 
   const clients: any[] = [];
   const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".map": "application/json", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css" };
 
   const host = options.host ?? "127.0.0.1";
-  const codeServer = steps && (options.code ?? true) && ["127.0.0.1", "localhost", "::1"].includes(host)
-    ? await makeCodeServer({ root, file: path.resolve(root, options.sceneModule), url: sceneUrlPath }) : null;
+  const wantsCode = steps && (options.code ?? true);
+  const codeServer = wantsCode && ["127.0.0.1", "localhost", "::1"].includes(host)
+    ? await makeCodeServer({ root, file: path.resolve(root, options.sceneModule), url: sceneUrl }) : null;
+  const codeNote = !wantsCode ? undefined : codeServer ? "No line to type code into here: open this address in a tab of its own, as localhost."
+    : "No line to type code into: with this host, Studio can be reached from other computers.";
 
   const server = http.createServer((req: any, res: any) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (url === "/" || url === "/index.html") {
-      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, skeletalUrl: "/dist/skeletal.js", corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined, codeKey: codeServer?.newPage(req) });
-      res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
+      const codeKey = codeServer?.newPage(req);
+      const html = buildStudioHarness({ sceneModuleUrl: sceneUrl, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, skeletalUrl: "/dist/skeletal.js", corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined, codeKey, codeNote });
+      res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store", ...(codeKey && { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" }) });
       res.end(html);
       return;
     }
@@ -333,7 +338,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
     }
     urls = [`http://127.0.0.1:${port}/`, ...lan.map((ip) => `http://${ip}:${port}/`)];
   } else {
-    urls = [`http://${host}:${port}/`];
+    urls = [`http://${host.includes(":") ? `[${host}]` : host}:${port}/`];
   }
 
   // Watch for changes → notify SSE clients.
