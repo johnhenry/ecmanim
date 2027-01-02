@@ -105,12 +105,28 @@ an isosceles trapezoid has arrows on the bases, ticks on the legs and equal base
 `aim` is `"point"` for sides, vertices, lines and edges (aim at `anchor`) and `"box"` for the rest
 (aim at the nearest point of the box).
 
+## The spec as data
+
+For an editor, or to check what a model wrote, without drawing:
+
+| | |
+|---|---|
+| `SHAPE_TYPES` | All types: `TRIANGLE_TYPES`, `QUAD_TYPES`, `POLYGON_TYPES` and `SOLID_TYPES` together |
+| `SHAPE_ALIASES` | Other names, in lower case, and the type of each: `diamond` is `rhombus` |
+| `SHAPE_DEFAULTS` | The measures of each type when the spec has none |
+| `shapeCategory(type)` | `"triangle"`, `"quadrilateral"`, `"polygon"` or `"solid"` |
+| `planarLayout(spec)` | `{ vertices, names }`, counter-clockwise; `null` for solids |
+| `marksPlan(spec)` | Which sides and angles get ticks, arcs, arrows and right angles |
+| `shapePartNames(spec)` | The names of all parts |
+| `resolvePartName(spec, name)` | The proper name for another spelling (`BA` for `AB`; a side of a triangle is `a`, `b` or `c`), or `undefined` |
+| `solidCounts(spec)` | `{ v, e, f }` of a solid; `null` for the others |
+
 ## Animations
 
 - `fig.reveal()` returns a `GeometryReveal` (a `Succession`): the fill and outline first, then
   the marks, then the labels, then (triangles with squares) each square `GrowFromCenter` followed by its
   label. Solids fade in. The reveal introduces the figure itself; do not add its children separately.
-- `fig.highlight(part, { color?, runTime? })` flashes a part (restyled in place and restored, so it
+- `fig.highlight(part, { color?, runTime? })` flashes a part with the animation `HighlightPart` (restyled in place and restored, so it
   also works for parts that are not drawn by default, e.g. `angleA`). It does not pause the figure's updaters.
 
 ## Solids

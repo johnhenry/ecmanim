@@ -10,10 +10,11 @@
 // windows), so scene transitions and in-scene transitions stay consistent.
 
 import { Scene } from "./Scene.ts";
+import { numberOptions } from "../core/number_arg.ts";
 import { cameIn, setList, withdraw } from "../animation/hand_over.ts";
 import { Mobject, Group } from "../mobject/Mobject.ts";
 import { Transform, FadeOut } from "../animation/Animation.ts";
-import { crossFade, slide } from "../animation/transitions.ts";
+import { buildTransition, crossFade, slide } from "../animation/transitions.ts";
 import type { TransitionConfig } from "../animation/transitions.ts";
 import { AnimationGroup } from "../animation/composition.ts";
 
@@ -146,6 +147,7 @@ export async function zoomInTransition(
   incoming: IncomingContent,
   config: TransitionConfig = {},
 ): Promise<void> {
+  numberOptions("zoomInTransition", config, "runTime", "overlap", "fps");
   await runTransition(scene, incoming, (a, b) => {
     // Target = the incoming layout as authored; start = squeezed into area.
     const target = b.copy();
@@ -154,13 +156,7 @@ export async function zoomInTransition(
     const s = Math.min(area.width / w, area.height / h);
     b.scale(s);
     b.moveTo(area.center);
-    const grow = new Transform(b, target);
-    const out = new FadeOut(a);
-    const runTime = config.runTime ?? 1;
-    grow.runTime = runTime;
-    out.runTime = runTime;
-    if (config.rateFunc) { grow.setRateFunc(config.rateFunc); out.setRateFunc(config.rateFunc); }
-    return new AnimationGroup([out, grow], { runTime });
+    return buildTransition(new FadeOut(a), new Transform(b, target), config);
   });
 }
 
