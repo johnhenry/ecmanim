@@ -389,10 +389,10 @@ export function mountEditor({ player: target, container, doc = (globalThis as an
 
   const draw = (): void => {
     if (!editor) return;
-    const extra: any[] = [], box = (r: ScreenRect, color: string, width = 2): void => { extra.push(outline(r, p().camera, color, width)); };
+    const extra: any[] = [], box = (r: ScreenRect, color: string, width = 4): void => { extra.push(outline(r, p().camera, color, width)); };
     for (const { rect } of editor.selection.highlights()) box(rect, "#58C4DD");
     for (const h of editor.handles()) box({ x: h.x - HANDLE, y: h.y - HANDLE, width: 2 * HANDLE, height: 2 * HANDLE }, "#FFFF00");
-    if (band) box(band, "#CDD6F4", 1);
+    if (band) box(band, "#CDD6F4", 2);
     p().rerenderCurrentFrame(extra);
   };
   const refresh = (): void => {
