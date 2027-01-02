@@ -4,6 +4,8 @@
 // + node:fs.watch. The heavier Studio pieces (checkpoint replay, mouse camera, an
 // eval REPL, a schema-driven props panel) build on this foundation.
 
+import { makeCodeServer } from "./code_server.ts";
+
 export interface StudioOptions {
   /** Browser-importable ES module exporting the scene (relative to `root`). */
   sceneModule: string;
@@ -32,6 +34,16 @@ export interface StudioOptions {
    *  reload (default false). */
   props?: boolean;
   /**
+   * Show the steps of the scene below the player, and after a save draw only what changed and go there (#159).
+   * false: draw everything after each save, and start at the beginning. Default true.
+   */
+  steps?: boolean;
+  /**
+   * A line below the steps to type code into, which runs in this page only, and can be added to the scene file (#159).
+   * Only there with `steps`, when `host` is this computer, and for a page that is opened on it. Default true.
+   */
+  code?: boolean;
+  /**
    * Mount the placement-correction panel (#208) next to the player: diagnostics from `inspectFrame` over the
    * displayed frame, a detail view, pin/exclude, accept/undo/redo/reset, and the proposed-versus-authored overlay
    * drawn on the frame. Inspection works with no provider. Default false.
@@ -46,13 +58,16 @@ export interface StudioOptions {
 }
 
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
-export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
+export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; codeKey?: string | null; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
 <script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"}}</script></head>
 <body>
 <div id="bar">ecmanim Studio — editing <code>${opts.sceneExport}</code> · saves hot-reload${opts.interactive ? " · drag to pan/orbit, scroll to zoom" : ""}</div>
+<pre id="error" role="alert" hidden style="margin:0;max-width:96vw;white-space:pre-wrap;color:#ff8f8f"></pre>
 <manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
+${opts.steps ? `<div id="steps" style="max-width:96vw"></div>` : ""}
+${opts.codeKey ? `<div id="code"></div>` : ""}
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
 ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}
@@ -60,6 +75,24 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
   import { defineManimPlayer } from "@johnhenry/ecmanim/browser";
   defineManimPlayer();
   const el = document.getElementById("p");
+  const sceneUrl = new URL(${JSON.stringify(opts.sceneModuleUrl)}, location.href).href;
+  const errorBox = document.getElementById("error");
+  function showError(e) {
+    // The line in the scene file, when the error says it. A syntax error does not.
+    const at = String(e?.stack ?? "").split("\\n").find((l) => l.includes(sceneUrl + "?"));
+    const line = at && /:(\\d+):\\d+\\)?$/.exec(at.trim());
+    errorBox.textContent = (e?.message ?? String(e)) + (line ? " (" + sceneUrl.split("/").pop() + ", line " + line[1] + ")" : "");
+    errorBox.hidden = false;
+  }
+  el.addEventListener("error", (e) => showError(e.detail?.error));
+  el.addEventListener("ready", () => { errorBox.hidden = true; });
+  ${opts.steps ? `
+  const { mountSteps, mountCodeField } = await import("@johnhenry/ecmanim/studio");
+  let code = null;
+  const steps = mountSteps({ player: el, container: document.getElementById("steps")${opts.codeKey ? ", isTyped: (step) => !!code?.isTyped(step)" : ""} });` : ""}
+  ${opts.codeKey ? `
+  el.player.sourceUrl = sceneUrl;
+  code = mountCodeField({ player: el, steps, container: document.getElementById("code"), key: ${JSON.stringify(opts.codeKey)}, show });` : ""}
   ${opts.interactive ? `
   let detachInteractive = null;
   el.addEventListener("ready", async () => {
@@ -187,12 +220,13 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
     mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider });
     window.__ecmanimCorrections = mountedCorrections;
   });` : ""}
-  async function load() {
+  async function show(url) {
     try {
-      const mod = await import("${opts.sceneModuleUrl}?t=" + Date.now()); // cache-bust
+      const mod = await import(url);
       el.scene = mod["${opts.sceneExport}"] ?? mod.default;
-    } catch (e) { document.getElementById("bar").textContent = "error: " + e.message; }
+    } catch (e) { showError(e); }
   }
+  const load = () => ${opts.codeKey ? "code.open()" : `show(${JSON.stringify(opts.sceneModuleUrl)} + "?t=" + Date.now())`}; // cache-bust
   load();
   const es = new EventSource("/__studio_events");
   es.onmessage = () => load();  // re-import + re-render on file change
@@ -224,6 +258,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const interactive = options.interactive ?? false;
   const waveform = options.waveform ?? false;
   const props = options.props ?? false;
+  const steps = options.steps ?? true;
   const corrections = options.corrections ?? false;
   const [providerModule, providerExport] = (options.correctionProvider ?? "").split("#");
   const providerUrl = providerModule ? "/" + path.relative(root, path.resolve(root, providerModule)).split(path.sep).join("/") : undefined;
@@ -232,11 +267,15 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const clients: any[] = [];
   const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".map": "application/json", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css" };
 
+  const host = options.host ?? "127.0.0.1";
+  const codeServer = steps && (options.code ?? true) && ["127.0.0.1", "localhost", "::1"].includes(host)
+    ? await makeCodeServer({ root, file: path.resolve(root, options.sceneModule), url: sceneUrlPath }) : null;
+
   const server = http.createServer((req: any, res: any) => {
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (url === "/" || url === "/index.html") {
-      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
-      res.writeHead(200, { "content-type": "text/html" });
+      const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined, codeKey: codeServer?.newPage(req) });
+      res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
       res.end(html);
       return;
     }
@@ -245,6 +284,13 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
       res.write("\n");
       clients.push(res);
       req.on("close", () => { const i = clients.indexOf(res); if (i >= 0) clients.splice(i, 1); });
+      return;
+    }
+    if (url === "/__studio_code" && codeServer) { void codeServer.handle(req, res); return; }
+    const copy = url === sceneUrlPath ? codeServer?.takeCopy(req) : undefined;
+    if (copy !== undefined) {
+      res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
+      res.end(copy);
       return;
     }
     // static
@@ -259,7 +305,6 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
     res.end(fs.readFileSync(p));
   });
 
-  const host = options.host ?? "127.0.0.1";
   const port = await new Promise<number>((resolve) => {
     server.listen(options.port ?? 0, host, () => resolve((server.address() as any).port));
   });
