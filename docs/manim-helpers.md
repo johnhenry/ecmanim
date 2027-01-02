@@ -165,6 +165,18 @@ moved to `start`, as in CE, and a group or a 3D solid throws. Three classes have
 
 With a tip, `getEnd()` and `getStart()` are the point of that tip.
 
+What a tip looks like is its `tipShape`, a class:
+`new Arrow(LEFT, RIGHT, { tipShape: StealthTip })`.
+
+| `tipShape` | |
+|---|---|
+| `ArrowTriangleFilledTip`, `ArrowTriangleTip` | A triangle, filled (the default) or as an outline |
+| `ArrowCircleFilledTip`, `ArrowCircleTip` | A circle |
+| `ArrowSquareFilledTip`, `ArrowSquareTip` | A square |
+| `StealthTip` | A narrow kite |
+
+Each also works alone: `new StealthTip({ tipLength: 0.5 })` points to the right.
+
 The dashes of a `DashedLine` are `dashLength` long (default 0.05, as in CE), or a little less, so
 a long line has more of them than a short one. `numDashes: 15` gives the look up to 0.28: that many dashes, however
 long the line is.
@@ -272,6 +284,26 @@ new ArcPolygonFromArcs([arc1, arc2], { fillOpacity: 1 });
   line, set the colour in `arcConfig` or hide the arcs there with `strokeWidth: 0`.
   `arcConfig` replaces `angle` and `radius`, so repeat them in it.
 - `ArcBetweenPoints` takes a negative `radius`, which bends the arc to the other side.
+
+Small marks and lines along a curve:
+
+| Class | |
+|---|---|
+| `new CurvedDoubleArrow(start, end, config)` | An arc with a tip at each end |
+| `new TangentLine(curve, alpha, { length = 1 })` | The line that touches a curve at a share `alpha` of its length |
+| `new Elbow({ width = 0.2, angle = 0 })` | A corner mark, as for a right angle |
+| `new AnnotationDot({ radius, point })` | A larger dot, blue with a white edge |
+| `new LabeledDot(label, { buff, radius })` | A dot around a text or a formula. Without `radius` it is as large as the label needs |
+
+## Curves and outlines from points
+
+| Class | |
+|---|---|
+| `new CubicBezier({ p0, p1, p2, p3 })`, `new QuadBezier({ p0, p1, p2 })` | One curve, with its control points |
+| `new PolyLine({ points, radius = 0, closed = false })` | Straight lines through the points, with round corners for a `radius` |
+| `new Path({ data, scale, flipY })` | The `d` of an SVG path |
+| `new ConvexHull(points, config)` | The smallest polygon without dents around the points |
+| `new Cutout(shape, ...holes)` | A shape with other shapes cut out of it |
 
 ## Labels
 
@@ -556,6 +588,20 @@ CE's options on the indication animations, with CE's defaults:
 run for 2 seconds. Still different from CE: `Wiggle` is linear in time (CE: `smooth`), and
 `FocusOn` starts from a circle of radius 2 (CE: from outside the frame).
 
+### Small animations by name
+
+| Animation | |
+|---|---|
+| `new ShowIncreasingSubsets(group)` | The members appear one after the other, at once and not faded |
+| `new ShowSubmobjectsOneByOne(group)` | Only one of them shows at a time, and the last one stays |
+| `new AddTextWordByWord(text, { timePerChar = 0.1 })` | Whole words, one after the other |
+| `new Untype(text)` | Takes letters away from the end |
+| `new Swap(a, b)`, `new CyclicReplace(a, b, c)` | Each goes to the place of the next one, in an arc (`pathArc`) |
+| `new CounterclockwiseTransform(a, b)` | A `Transform` in a half circle |
+| `new FadeTransformPieces(a, b)` | `FadeTransform` for each pair of members |
+| `new FadeToColor(mobject, color)`, `ScaleAnim(mobject, factor)` | The same as `.animate.setColor()` and `.animate.scale()` |
+| `new ShowPassingFlashWithThinningStrokeWidth(line, { timeWidth })` | A flash that runs along a line, and gets thinner at its ends |
+
 ### Letters that keep their shape in a Transform
 
 ```js
@@ -672,6 +718,9 @@ follows its documentation, not its output.
   `lineConfig`, `bracketHBuff`, `bracketVBuff`, `leftBracket`, `rightBracket`,
   `elementAlignmentCorner`, `elementToMobject`, `elementToMobjectConfig`. If both
   spellings are given the snake_case one is used.
+- `IntegerTable` and `DecimalTable` are tables of numbers, and `MobjectMatrix` is a matrix of mobjects that
+  you made. `matrix_to_mobject(rows)` is `new Matrix(rows)`. `get_det_text(matrix, determinant)`
+  returns the two bars around a matrix, and "= determinant" if you pass it.
 - `matrixToTexString(rows)` returns the LaTeX for a bracketed array (CE
   `matrix_to_tex_string`). `TexMatrix` is ManimGL's name for a matrix of TeX strings and is
   the same class as `Matrix`.
@@ -1008,11 +1057,90 @@ numbers are given: the real axis's ticks, then the imaginary axis's non-zero tic
 number of values is unchanged, so references to the bars stay valid and
 `chart.animate.changeBarValues(values)` interpolates the heights. `updateColors`
 re-applies `barColors`. A different number of values rebuilds the bar group.
+`updateColors()` does only that.
+
+```js
+import { BarChart } from "@johnhenry/ecmanim";
+
+const chart = new BarChart([5, -2, 3], {
+  yRange: [-4, 6, 2],
+  barNames: ["one", "two", "three"],
+  includeBarNames: true,                    // write them at the x axis, as Manim does
+  barWidth: 0.8,                            // Manim's name for barWidthRatio
+  yAxisConfig: { includeNumbers: true },    // Manim has the numbers unless told otherwise
+});
+scene.add(chart, chart.getBarValueLabels());
+```
+
+The names stand below the axis, and above it for a negative bar. `getBarValueLabels()`
+is Manim's `get_bar_labels()`: the value of each bar, in the colour of the bar.
+`getBarLabels()` is something else here: the names, as a group of its own.
+`labelConstructor: (text) => new MathTex(text)` makes the labels in another way.
+
+## SampleSpace
+
+```js
+import { SampleSpace, initMathTex } from "@johnhenry/ecmanim";
+
+await initMathTex();
+const space = new SampleSpace();
+space.divideHorizontally(space.completePList(0.3));          // 0.3 and the rest, 0.7
+space.getSideBracesAndLabels(["P(A)", "P(\\bar A)"]);
+space.addBracesAndLabels();
+scene.add(space);
+```
+
+`getSideBracesAndLabels(labels, direction = LEFT)` is for the parts of
+`divideHorizontally()`, `getTopBracesAndLabels(labels)` and `getBottomBracesAndLabels(labels)`
+for those of `divideVertically()`. Each returns a group of the braces and the labels, and
+`addBracesAndLabels()` adds what was made last for each of the two. A label is a string, set
+as a formula, or a mobject. Unlike in Manim, a list of probabilities is not completed by
+itself: without `completePList()` its parts fill the whole space.
 
 ## Graph layouts
 
-`Graph` and `DiGraph` take `layout: "spring" | "circular" | "random" | "planar" | "shell"`
-or an explicit `{ id: [x, y, z] }` object. Two of the names are not what networkx does:
+`Graph` and `DiGraph` take the name of a layout, an explicit `{ id: [x, y, z] }` object, or
+a function. These names need or take something in `layout_config`:
+
+| `layout` | `layout_config` |
+| --- | --- |
+| `"tree"` | `root_vertex` (needed), `orientation: "up"` with the root at the bottom, `vertex_spacing: [x, y]` instead of the scale |
+| `"partite"` | `partitions` (needed): one array of vertices for each column, from the bottom up; `align: "horizontal"` makes rows |
+| `"kamada_kawai"` | `dist: { u: { v: 3 } }`, the distances that are wanted; otherwise the number of edges on the way |
+| `"spiral"` | `resolution` (default 0.35), `equidistant` |
+| `"spring"`, `"random"` | `seed`; `"spring"` also `iterations` and `k` |
+| `"spectral"`, `"circular"` | nothing |
+
+```js
+import { Graph } from "@johnhenry/ecmanim";
+
+const tree = new Graph([1, 2, 3, 4, 5], [[1, 2], [1, 3], [2, 4], [2, 5]], {
+  layout: "tree", layout_config: { root_vertex: 1 }, labels: true,
+});
+scene.add(tree);
+await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
+```
+
+`changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
+edges along. The children of a vertex in a tree stand from left to right in the order of
+the edges. `layout_scale` can be one number for each axis, as `[4, 2]`.
+
+A function of your own gets `(vertices, edges, scale, layout_config)` and returns an object
+or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
+d3 uses and that networkx writes with `node_link_data()`.
+
+The edges are below the vertices and their labels. An arrow of a `DiGraph` lies on the line
+between the middles of its vertices and goes from outline to outline, less the `buff` in
+`edge_config` (default 0), also after `updateEdges()`. A text counts by its box, and a label
+that is larger than its vertex counts too. With words as labels `edge_config: { buff: 0.1 }`
+leaves a gap.
+In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
+a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
+edges below everything else.
+
+`"kamada_kawai"` is slow for large graphs: about 1 second for 200 vertices and 5 for 400.
+
+Two of the names are not what networkx does:
 
 - **`"planar"` is the spring layout.** No planar embedding is computed, so edges can
   cross even when the graph is planar.
@@ -1034,9 +1162,6 @@ With `nlist`, ring radii step by `1 / nlist.length` of `layout_scale` (the first
 is at the centre when it holds one vertex), and each ring starts `rotate` radians
 further round than the one inside it (default `pi / nlist.length`), as networkx
 does. `nlist` must name every vertex exactly once; otherwise the constructor throws.
-The other CE layouts (`kamada_kawai`, `spectral`, `spiral`, `tree`, `partite`) and
-`changeLayout` are not ported yet
-([#141](https://github.com/johnhenry/ecmanim/issues/141)).
 
 ## Colour: HSL, invert, integer, contrast
 

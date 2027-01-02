@@ -102,6 +102,13 @@ Node reads the resolved URL through ffmpeg (local paths or remote http); remote
 URLs are cached by URL (no mtime). `resolveIIIFVideo(manifest)` is exported if
 you want the parsed `{ url, width, height, duration, chapters }` directly.
 
+## Parts of it
+
+`metaDuration(input)` is the length in seconds, from `durationSeconds` or from `frames` and `fps`. `toISODuration(90)` is
+`"PT1M30S"`. `chaptersFrom(input)` gives the chapters, from `chapters` or else from `sections`. `isIIIFManifest(value)` tells a
+manifest from other JSON. `IPTC_ALGORITHMIC_MEDIA` is the address that says "made by a program", and
+`MANIM_JS_VERSION` the version of ecmanim that the provenance names.
+
 ## Scope (honest limits)
 
 - **Export-first.** VideoObject + IIIF are generated from the render/scene; there

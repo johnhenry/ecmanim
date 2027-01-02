@@ -65,8 +65,8 @@ test("DiGraph updateEdges keeps the arrow tip at the target vertex", () => {
   const edge = g.getEdge(1, 2);
   g.getVertex(2)!.shift([3, 0, 0]);
   g.updateEdges();
-  // Tip apex is the first corner point of the tip triangle (= edge end).
-  assert.ok(V.distance(edge.getEnd(), g.getVertex(2)!.getCenter()) < 1e-6);
+  // The point of the tip is on the outline of the dot.
+  assert.ok(Math.abs(V.distance(edge.getEnd(), g.getVertex(2)!.getCenter()) - 0.08) < 1e-3);
 });
 
 test("labels:true adds a label centered on each vertex", () => {
