@@ -159,7 +159,11 @@ export function parseSpans(script: string): { text: string; spans: NarrationSpan
   for (let i = 0; i < script.length; i++) {
     const c = script[i];
     if (c === "\\" && (script[i + 1] === "[" || script[i + 1] === "]")) text += script[++i];
-    else if (c === "[") { if (open.length) fail("a bracket inside a bracket"); open.push(text.length); }
+    else if (c === "[") {
+      if (open.length) fail("a bracket inside a bracket");
+      if (found.at(-1)?.[1] === text.length && !/\s$/.test(text)) text += " "; // "[One][Two]": two words
+      open.push(text.length);
+    }
     else if (c === "]") {
       if (!open.length) fail("a ] without a [");
       const from = open.pop()!;
@@ -259,7 +263,7 @@ export class VoiceoverTracker {
     if (!(maxLength >= 1)) throw new RangeError(`voiceover: maxLength must be at least 1, got ${maxLength}`);
     return captionLines(this.text, Math.floor(maxLength)).map(({ start, end }) => {
       const at = this.timeOfCharRange(start, end), startMs = Math.round(at.start * 1000);
-      return { text: this.text.slice(start, end), startMs, endMs: Math.round(at.end * 1000), timestampMs: startMs, confidence: null };
+      return { text: this.text.slice(start, end).replace(/\s+/g, " "), startMs, endMs: Math.round(at.end * 1000), timestampMs: startMs, confidence: null };
     });
   }
 
@@ -323,7 +327,7 @@ export async function voiceover(
   const bookmarkTimes = new Map<string, number>();
   for (const b of bookmarks) bookmarkTimes.set(b.name, timeline.startAt(b.charIndex));
 
-  const startTime = scene.time;
+  const startTime = scene.time, soundsBefore = scene.sounds?.length ?? 0, linesBefore = scene.subcaptions?.length ?? 0;
   if (result.file) scene.addSound(result.file, { timeOffset: startTime, gain: options.gain ?? 1 });
 
   const timingSource = wordBoundaries?.length ? "word-boundaries" as const : "proportional" as const;
@@ -333,7 +337,12 @@ export async function voiceover(
       if (c.endMs > c.startMs) scene.addSubcaption(c.text, { duration: (c.endMs - c.startMs) / 1000, offset: c.startMs / 1000 - startTime });
     }
   }
-  await callback(tracker);
+  const sounds = scene.sounds?.slice(soundsBefore) ?? [], lines = scene.subcaptions?.slice(linesBefore) ?? [];
+  try { await callback(tracker); } catch (error) {
+    // For a scene that catches it: nothing of a narration that did not take place stays.
+    for (const [list, had] of [[scene.sounds, sounds], [scene.subcaptions, lines]]) for (const x of had) { const i = list.indexOf(x); if (i >= 0) list.splice(i, 1); }
+    throw error;
+  }
 
   const remaining = startTime + duration - scene.time;
   if (remaining > 1e-2) await scene.wait(remaining);

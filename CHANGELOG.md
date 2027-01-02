@@ -47,6 +47,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `voiceover()`: an unknown name as `provider` gives a warning with the known ones. An error in its callback that the scene catches leaves no sound and no subtitles of it behind. `say()` puts a space between `[One][Two]`, and a line break in the script is a space in the subtitles (#174).
 - `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".

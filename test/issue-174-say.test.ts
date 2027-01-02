@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseSpans, say, voiceover } from "../src/voiceover/voiceover.ts";
 import { browserSay } from "../src/voiceover/web-speech.ts";
-import { registerTTSProvider } from "../src/voiceover/providers.ts";
+import { registerTTSProvider, resolveTTSProvider } from "../src/voiceover/providers.ts";
 import type { WordBoundary } from "../src/voiceover/providers.ts";
 import { Create, FadeIn, LaggedStart, Scene, Square, serializeSrt } from "../src/index.ts";
 
@@ -114,4 +114,23 @@ test("the browser form takes its own voiceover()", async () => {
   await browserSay(scene, "[Go]", [new Create(a)], say174);
   near(scene.time, 1);
   assert.equal(scene.subcaptions.length, 1);
+});
+
+test("parts without a space, a script over several lines, an unknown provider, and an error in the scene", async () => {
+  assert.deepEqual(parseSpans("[One][Two], [Three] [Four]"), { text: "One Two, Three Four", spans: [{ start: 0, end: 3 }, { start: 4, end: 7 }, { start: 9, end: 14 }, { start: 15, end: 19 }] });
+  words = undefined; seconds = 1;
+  const scene = new Scene({ fps: 10 });
+  await voiceover(scene, "One line\n      and another", () => {}, { ...say174, subcaptions: true });
+  assert.deepEqual(scene.subcaptions.map((c) => c.text), ["One line and another"]);
+
+  const warn = console.warn, seen: string[] = [];
+  console.warn = (...a: any[]) => { seen.push(a.join(" ")); };
+  try { for (let i = 0; i < 2; i++) await resolveTTSProvider("sytem"); } finally { console.warn = warn; }
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /no provider "sytem".*Known: .*system.*174/);
+
+  registerTTSProvider({ name: "174 file", available: () => true, async synthesize() { return { file: "data:audio/wav;base64,", durationSeconds: 1 }; } });
+  scene.addSound("before.wav");
+  await assert.rejects(voiceover(scene, "Not to the end", () => { scene.addSound("mine.wav"); throw new Error("mine"); }, { provider: "174 file", subcaptions: true }), /mine/);
+  assert.deepEqual([scene.subcaptions.length, scene.sounds.map((s) => s.file)], [1, ["before.wav", "mine.wav"]]);
 });
