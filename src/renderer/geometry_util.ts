@@ -17,17 +17,17 @@ interface TransparentBuffer extends VertexBuffer {
   alpha: number;
 }
 
-interface CollectedBuffers {
+export interface CollectedBuffers {
   opaque: VertexBuffer;
   transparent: TransparentBuffer[];
   lines: VertexBuffer;
   texts: any[];
   images: any[];
   meshes: any[];
-  /** ShaderMobjects, and whether nothing comes before them: those are drawn below everything. */
-  shaders: Array<{ mob: any; below: boolean }>;
+  shaders: any[];
   /** With lights: the fills that have a roughness and a metalness of their own. */
   materials: Array<TransparentBuffer & { roughness: number; metalness: number }>;
+  clouds: any[];
 }
 
 // Flatten a VMobject's subpaths into world-space polygon loops.
@@ -63,15 +63,38 @@ export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean },
   return drawing(mobjects, () => buffersOf(mobjects, skip, view));
 }
 
-function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, view: SolidView | null): CollectedBuffers {
+/**
+ * What to draw in 2D around the DotClouds and ShaderMobjects of a scene, in the order of Canvas (`zIndex`, then the order in the scene):
+ * all that comes before the first one, that one, all that comes after it, and so on.
+ */
+export function layersInOrder(mobjects: any[], view: SolidView | null = null): CollectedBuffers[] {
+  const parts: Array<{ mob: any; z: number }> = [];
+  const walk = (mob: any, inherited: number): void => {
+    const z = mob.zIndex ?? inherited;
+    parts.push({ mob, z });
+    for (const s of partsDrawn(mob)) walk(s, z);
+  };
+  for (const m of mobjects) walk(m, 0);
+  parts.sort((a, b) => a.z - b.z);
+  const layers: any[][] = [[]];
+  for (const { mob } of parts) {
+    if (mob._isDotCloud || mob._isShader) layers.push([mob], []);
+    else layers[layers.length - 1].push(mob);
+  }
+  return layers.filter((l) => l.length).map((l) => buffersOf(l, undefined, view, false));
+}
+
+/** `deep`: with the submobjects. */
+function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, view: SolidView | null, deep = true): CollectedBuffers {
   const opaque: VertexBuffer = { positions: [], colors: [] };
   const tBuckets = new Map<number, TransparentBuffer>(); // alpha(rounded) -> {alpha, positions, colors}
   const lines: VertexBuffer = { positions: [], colors: [] };
   const texts: any[] = [];
   const images: any[] = [];
   const meshes: any[] = [];
-  const shaders: CollectedBuffers["shaders"] = [];
+  const shaders: any[] = [];
   const materials = new Map<string, CollectedBuffers["materials"][number]>();
+  const clouds: any[] = [];
 
   const pushTri = (target: VertexBuffer, a: number[], b: number[], c: number[], ca: number[], cb: number[], cc: number[]): void => {
     target.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -89,13 +112,11 @@ function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, 
       // box as if it were the actual mesh.
       meshes.push(m);
     } else if (m._isDotCloud) {
-      // A DotCloud's points are dot centres, not a path. The Three backend
-      // does not draw it yet (ThreeRenderer warns); skip it here so the
-      // centres are not triangulated as if they were an outline.
+      // A DotCloud's points are dot centres, not a path.
+      clouds.push(m);
     } else if (m._isShader) {
       // Its `points` are the corners of a rectangle, not a path.
-      const below = !(opaque.positions.length || tBuckets.size || lines.positions.length || texts.length || images.length || meshes.length);
-      shaders.push({ mob: m, below });
+      shaders.push(m);
     } else if (m.points && m.points.length) {
       if (m._isText) {
         texts.push(m);
@@ -159,9 +180,9 @@ function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, 
       }
     }
     if (m._shading) prepareNormals(m, view);
-    for (const s of partsDrawn(m)) walk(s);
+    if (deep) for (const s of partsDrawn(m)) walk(s);
   };
 
   for (const m of mobjects) walk(m);
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, shaders, materials: [...materials.values()] };
+  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, clouds, shaders, materials: [...materials.values()] };
 }

@@ -11,7 +11,7 @@ import { ComplexValueTracker } from "../src/mobject/complex_value_tracker.ts";
 import { shaderErrorText } from "../src/renderer/shader_quad.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
-import { collectBuffers } from "../src/renderer/geometry_util.ts";
+import { collectBuffers, layersInOrder } from "../src/renderer/geometry_util.ts";
 import { ThreeDCamera } from "../src/scene/three_d.ts";
 import { Square } from "../src/mobject/geometry.ts";
 import { VGroup } from "../src/mobject/VMobject.ts";
@@ -165,10 +165,12 @@ test("SVGRenderer writes nothing for it and warns once per mobject type", () => 
   assert.equal(withShader, without, "identical SVG");
 });
 
-test("the Three backend collects it, and knows what is drawn before it", () => {
-  const a = new ShaderMobject({ fragmentShader: FRAG }), b = a.copy(), c = a.copy();
-  const buf = collectBuffers([a, b, new Square(), c]);
-  assert.deepEqual(buf.shaders.map((s) => [s.mob === a || s.mob === b, s.below]), [[true, true], [true, true], [false, false]]);
+test("the Three backend collects it, and in 2D each one is a layer between what is before and after it", () => {
+  const a = new ShaderMobject({ fragmentShader: FRAG }), b = a.copy(), c = a.copy(), square = new Square({ fillOpacity: 1 });
+  assert.deepEqual(collectBuffers([a, b, square, c]).shaders, [a, b, c]);
+  const what = (mobs: any[]): string => layersInOrder(mobs).map((l) => l.shaders.length ? "shader" : l.opaque.positions.length ? "square" : "nothing").join(" ");
+  assert.equal(what([a, b, square, c]), "shader shader square shader");
+  assert.equal(what([a, b.setZIndex(2), square, c]), "shader square shader shader");
 });
 
 test("uniforms from a tracker and from the time, and between two states", () => {

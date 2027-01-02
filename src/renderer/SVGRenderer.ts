@@ -13,6 +13,7 @@ import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { partialBezier } from "../core/math/bezier.ts";
 import { logMessage } from "../core/log.ts";
 import { isCutAway, visiblePart } from "./solid_look.ts";
+import { drawFlat, highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
@@ -56,6 +57,8 @@ export class SVGRenderer {
   camera: Camera;
   precision: number;
   background: string | null;
+  // What the camera had at first. When a scene gives it another one, that is drawn.
+  private _firstBackground: unknown;
   // Per-renderToString-call gradient <defs>, so a gradient-filled VMobject
   // (mob.gradientColors, set e.g. by SVGMobject's <linearGradient> import or
   // VMobject.setColorByGradient) doesn't silently flatten to a solid color
@@ -74,6 +77,7 @@ export class SVGRenderer {
     this.camera = camera;
     this.precision = opts.precision ?? 2;
     this.background = opts.background ?? null;
+    this._firstBackground = camera?.background;
   }
 
   // Register a <linearGradient> def for `mob` (if it carries gradientColors)
@@ -148,9 +152,10 @@ export class SVGRenderer {
     this._filterCounter = 0;
 
     const body: string[] = [];
-    if (this.background != null) {
+    const background = camera.background !== this._firstBackground ? camera.background : this.background;
+    if (background != null) {
       body.push(
-        `<rect x="0" y="0" width="${this.n(W)}" height="${this.n(H)}" fill="${escapeXml(this.background)}"/>`,
+        `<rect x="0" y="0" width="${this.n(W)}" height="${this.n(H)}" fill="${escapeXml(String(background))}"/>`,
       );
     }
 
@@ -160,9 +165,12 @@ export class SVGRenderer {
     // no per-pixel z-buffer in vector mode) and break ties by painter depth.
     const camera3d = typeof (camera as any).projectionDepth === "function" ? camera : null;
     const flat: Array<{ mob: any; z: number; depth: number; seq: number }> = [];
+    // What a 3D scene keeps flat on the screen comes last, in the order of the tree, as in CanvasRenderer.
+    const fixed: Array<{ mob: any; label: any }> = [], about = camera3d && highlightPlaces(mobjects);
     let seq = 0;
-    const collect = (m: any, inheritedZ: number) => {
-      const z = m.zIndex ?? inheritedZ;
+    const collect = (m: any, inheritedZ: number, inFrame: boolean, outer: any) => {
+      const z = m.zIndex ?? inheritedZ, place = about?.get(m);
+      const frame = inFrame || !!m._fixedInFrame || !!place?.frame, label = outer ?? place?.label ?? (m._fixedOrientation ? m : null);
       if (m._isShader) {
         // A ShaderMobject needs a GPU: nothing is written for it. Warn once per type.
         const type = m.constructor?.name ?? "ShaderMobject";
@@ -173,16 +181,20 @@ export class SVGRenderer {
             "(a ShaderMobject needs a GPU backend; see docs/renderers.md).",
           );
         }
+      } else if (m.points && m.points.length && camera3d && (frame || label)) {
+        fixed.push({ mob: m, label: frame ? null : label });
       } else if (m.points && m.points.length) {
         const depth = camera3d ? (camera3d as any).projectionDepth(centroid(m.points)) : 0;
         flat.push({ mob: m, z, depth, seq: seq++ });
       }
-      for (const s of partsDrawn(m)) collect(s, z);
+      for (const s of partsDrawn(m)) collect(s, z, frame, label);
     };
-    for (const m of mobjects) collect(m, 0);
+    for (const m of mobjects) collect(m, 0, false, null);
     flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
 
-    for (const { mob } of flat) {
+    const centers = new Map<any, number[]>();
+    for (const { label } of fixed) if (label && !centers.has(label)) centers.set(label, label.getCenter());
+    for (const { mob, label } of [...flat.map(({ mob }) => ({ mob, label: undefined })), ...fixed]) {
       let el: string | null = null;
       if (mob._isParticles) {
         // Particles are Canvas-2D-tier: SVG has no per-particle output. Warn
@@ -198,10 +210,12 @@ export class SVGRenderer {
         }
       }
       try {
-        if (mob._isText) el = this.drawText(mob);
-        else if (mob._isImage) el = this.drawImage(mob);
-        else if (mob._isDotCloud) el = this.drawDotCloud(mob);
-        else el = this.drawVMobject(mob);
+        const draw = (): string | null => mob._isText ? this.drawText(mob) : mob._isImage ? this.drawImage(mob)
+          : mob._isDotCloud ? this.drawDotCloud(mob) : this.drawVMobject(mob);
+        el = label === undefined ? draw() : drawFlat(camera, label && centers.get(label)!, () => {
+          const flatEl = draw();
+          return flatEl && !label && mob._clipPlanes?.length ? this._clipped(flatEl, mob, false) : flatEl; // as CanvasRenderer does
+        });
       } catch {
         // Never throw on a single mobject — skip it and continue.
         el = null;
@@ -213,7 +227,7 @@ export class SVGRenderer {
         const ref = this.filterRef(mob.effects, mob);
         if (ref) el = `<g filter="${ref}">${el}</g>`;
       }
-      if (el && mob._clipPlanes?.length) el = this._clipped(el, mob, !!camera3d);
+      if (el && label === undefined && mob._clipPlanes?.length) el = this._clipped(el, mob, !!camera3d);
       if (el) body.push(el);
     }
 
@@ -253,7 +267,7 @@ export class SVGRenderer {
 
   /** Only what the clip planes keep. Under a 3D camera a shape is kept or left out as a whole, by its center. */
   private _clipped(el: string, mob: any, deep: boolean): string | null {
-    if (deep) return isCutAway(mob._clipPlanes, centroid(mob.points)) ? null : el;
+    if (deep) return !mob._isDotCloud && isCutAway(mob._clipPlanes, centroid(mob.points)) ? null : el;
     const part = visiblePart(this.camera, mob._clipPlanes);
     if (!part.length) return null;
     const points = part.map((p) => this.camera.toPixel(p).map((v) => this.n(v)).join(",")).join(" ");

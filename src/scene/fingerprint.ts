@@ -309,6 +309,11 @@ export class Fingerprinter {
     });
   }
 
+  /** Functions that run in every frame: what their `hashExtra` says. */
+  functions(list: any[], what: string): string {
+    return list.map((f) => (typeof f?.hashExtra === "function" ? this.described(f) : this.cannotRead(`${what} without hashExtra`))).join(";");
+  }
+
   // What the updaters that run on `m` do: `hashExtra` says it (see
   // Mobject.addUpdater()), and without that nothing outside the updater can.
   private updaters(m: any): string[] {
