@@ -55,6 +55,8 @@ export class SVGRenderer {
   camera: Camera;
   precision: number;
   background: string | null;
+  // What the camera had at first. When a scene gives it another one, that is drawn.
+  private _firstBackground: unknown;
   // Per-renderToString-call gradient <defs>, so a gradient-filled VMobject
   // (mob.gradientColors, set e.g. by SVGMobject's <linearGradient> import or
   // VMobject.setColorByGradient) doesn't silently flatten to a solid color
@@ -73,6 +75,7 @@ export class SVGRenderer {
     this.camera = camera;
     this.precision = opts.precision ?? 2;
     this.background = opts.background ?? null;
+    this._firstBackground = camera?.background;
   }
 
   // Register a <linearGradient> def for `mob` (if it carries gradientColors)
@@ -147,9 +150,10 @@ export class SVGRenderer {
     this._filterCounter = 0;
 
     const body: string[] = [];
-    if (this.background != null) {
+    const background = camera.background !== this._firstBackground ? camera.background : this.background;
+    if (background != null) {
       body.push(
-        `<rect x="0" y="0" width="${this.n(W)}" height="${this.n(H)}" fill="${escapeXml(this.background)}"/>`,
+        `<rect x="0" y="0" width="${this.n(W)}" height="${this.n(H)}" fill="${escapeXml(String(background))}"/>`,
       );
     }
 
