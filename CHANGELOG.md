@@ -34,7 +34,7 @@ compatibility rules" section of `AGENTS.md`.
 - Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
 - `Player`: `reuse`, `stopAfterStep`, `firstChange` and `stepList()`; `scene.checkpointSteps()` (#159).
 
-## 0.31.0 — 2027-01-01
+## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
 
