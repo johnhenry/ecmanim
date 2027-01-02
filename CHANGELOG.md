@@ -29,6 +29,18 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## 0.32.0 — 2027-01-02
+
+**This release fixes a security problem of the render service (`ecmanim serve`) and of Studio. Update if you use one of them.** Until then, give the service tokens (`ECMANIM_API_TOKEN` and `ECMANIM_WORKER_TOKEN`), and close Studio when you do not need it. Most scenes look the same. In short:
+
+| | Before | Now | Way back |
+|---|---|---|---|
+| Requests to the render service without a token | from everywhere | not from pages of other sites, and bodies only as `application/json` | set the tokens |
+| Studio on this computer, opened under another name than `localhost`, `127.0.0.1` or `[::1]` | open | refused | `host: "0.0.0.0"`, or the name as `host` |
+| Files and folders that begin with a dot, in Studio and `renderGL()` | served | not served | none; give them another name |
+| Vertices of `Graph` and `DiGraph` with text labels | a small dot | big enough for the label | `vertex_type: Dot` |
+| `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow | filled | outlines | `ArrowTriangleFilledTip` and the like |
+
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
