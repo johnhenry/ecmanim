@@ -230,7 +230,9 @@ await say(this, "[This side] is a, [this one] is b, and [here] is c.",
 - `\\[` in a JavaScript string is a bracket that is read as part of the text.
 - The options are those of `voiceover()`. How exact the times are depends on the provider, as for
   bookmarks. The result is the tracker.
-- For anything else, such as several animations after each other in one part, use `voiceover()`.
+- An object can only be in one part: with `a.animate.shift(…)` in one and `a.animate.scale(…)` in a
+  later one, the second begins where `a` was before the first. Use `voiceover()` with bookmarks for
+  that, and for several animations after each other in one part.
 
 Underneath, `parseSpans(script)` returns `{ text, spans }`, and the tracker has
 `timeOfCharRange(start, end)`: the scene times at which those characters of `tracker.text` are

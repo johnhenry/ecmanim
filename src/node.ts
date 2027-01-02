@@ -320,6 +320,8 @@ export interface StoryboardEntry extends StoryboardFrame {
   tile: ContactSheetTile | null;
   /** The report's problems at this frame, by number (their place in `report.problems`, from 1). Boxed on the tile unless `marks` is false. */
   problems: NumberedProblem[];
+  /** A 3D camera shows it: the checks saw the picture, and not what is in front of what. */
+  threeD?: true;
   /** Why it is not on a sheet: its pixels equal the previous frame's and it shows no further problem, or the scene has no such frame. */
   dropped?: "identical" | "no-such-frame";
 }
@@ -374,12 +376,14 @@ export async function renderStoryboard(
     entries.push(entry);
     if (f.frame >= seeker.frameCount) { entry.dropped = "no-such-frame"; continue; }
     const data = await seeker.renderFrameRGBA(f.frame);
+    const camera = seeker.recording.snapshot(f.frame)?.camera;
+    if (camera && isThreeDCamera(camera)) { entry.threeD = true; entry.caption = storyboardCaption(entry); }
     // An equal picture that shows a problem the last one did not is kept: dropping it would hide the problem.
     const nothingNew = !marks || problems.every((p) => previousProblems.has(p.number));
     if (drop && previous && nothingNew && sameBytes(previous, data)) { entry.dropped = "identical"; continue; }
     previous = data;
     previousProblems = new Set(problems.map((p) => p.number));
-    const boxes = marks ? problemBoxes(problems, seeker.recording.snapshot(f.frame)?.camera, seeker.pixelWidth, seeker.pixelHeight) : [];
+    const boxes = marks ? problemBoxes(problems, camera, seeker.pixelWidth, seeker.pixelHeight) : [];
     shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption, ...(boxes.length ? { boxes } : {}) });
     shownEntries.push(entry);
   }
@@ -513,7 +517,7 @@ export async function renderStoryboardComparison(
       const camera = seeker.recording.snapshot(f.frame)?.camera ?? null;
       const seen = comparedProblemsAtFrame(problems, side, f.frame);
       const boxes = marks ? problemBoxes(seen, camera, picture.width, picture.height) : [];
-      const caption = `${side} ${storyboardCaption(f)}`;
+      const caption = `${side} ${storyboardCaption({ ...f, threeD: !!camera && isThreeDCamera(camera) })}`;
       pictures.push(picture);
       parts.push({ ...f, caption, tile: null, problems: seen, camera: camera && cameraView(camera) });
       tiles.push({ ...picture, caption, ...(boxes.length ? { boxes } : {}) });

@@ -35,6 +35,7 @@ compatibility rules" section of `AGENTS.md`.
 - `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `ecmanim inspect --storyboard`: the frames that a 3D camera shows are marked `3D`, as the checks do not know what is in front of what there (#173).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
 - The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
@@ -46,6 +47,7 @@ compatibility rules" section of `AGENTS.md`.
 ### Fixed
 
 - `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `voiceover()`: an unknown name as `provider` gives a warning with the known ones. An error in its callback that the scene catches leaves no sound and no subtitles of it behind. `say()` puts a space between `[One][Two]`, and a line break in the script is a space in the subtitles (#174).
 - `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".

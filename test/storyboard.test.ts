@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetC
 import { renderStoryboard } from "../src/node.ts";
 import { Problems } from "./fixtures/inspect/problems.ts";
 import { Holds } from "./fixtures/inspect/holds.ts";
+import { Depth, Flat } from "./fixtures/inspect/depth.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "bin", "ecmanim.ts");
@@ -417,4 +418,26 @@ test("CLI: --storyboard names each number on stderr; the JSON report is the same
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- step 5: 3D scenes ----------------------------------------------------------------------------------------------
+
+test("a 3D scene has the pictures and the boxes, and says that depth was not checked", async () => {
+  const report = await inspectMotion(Depth, { sampling: { mode: "segments" }, allOccurrences: true });
+  const board = await renderStoryboard(Depth, report);
+  assert.deepEqual(board.frames.map((f) => [f.threeD, f.sheet]), [[true, 0], [true, 0]]);
+  for (const f of board.frames) assert.match(f.caption, /^#\d t=\d\.\d\d 3D \S+depth\.ts:\d+$/);
+  assert.ok(board.frames[0].problems.some((p) => p.check === "cut" || p.check === "off-screen"), JSON.stringify(report.problems));
+  if (process.env.STORYBOARD_PICTURE) writeFileSync(process.env.STORYBOARD_PICTURE, board.sheets[0].png);
+  const flat = await renderStoryboard(Flat, await inspectMotion(Flat, { sampling: { mode: "segments" } }));
+  assert.ok(!("threeD" in flat.frames[0]) && !/3D/.test(flat.frames[0].caption));
+
+  const dir = mkdtempSync(join(tmpdir(), "ecm-3d-"));
+  try {
+    for (const more of [[], ["--before", fx("depth.ts"), "--before-scene", "Depth"]]) {
+      const r = run(fx("depth.ts"), "Depth", "--storyboard", dir, ...more);
+      assert.match(r.stderr, /3D: #0, #1: the places in the picture were checked, but not what is in front of what/, r.stderr);
+    }
+    assert.doesNotMatch(run(fx("depth.ts"), "Flat", "--storyboard", dir).stderr, /3D/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
