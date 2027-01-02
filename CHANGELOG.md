@@ -34,6 +34,10 @@ compatibility rules" section of `AGENTS.md`.
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
+- Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
+- `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
+- Studio has a line to type code into (#159). It runs after the selected step or at the end, with the variables of the scene, and is not in the file until "Add to file". It is only there on the computer that Studio runs on; `startStudio({ code: false })` leaves it out.
+- `Player.sourceUrl`, and `site` in `stepList()`: where in its file the scene calls each `play()`, `wait()` and `moveCamera()` (#159).
 
 ### Fixed
 
@@ -46,6 +50,7 @@ compatibility rules" section of `AGENTS.md`.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
+- A render of some animations (`-n`) leaves out the `moveCamera()` of a `ThreeDScene` outside the range. It was in every excerpt, in full. A `moveCamera()` belongs to the `play()` or `wait()` before it.
 
 ## 0.31.0 — 2027-01-02
 

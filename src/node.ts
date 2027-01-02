@@ -805,13 +805,16 @@ async function renderPrepared(
   /** Nothing of the scene is in a range that begins after its end. */
   const spanSeen = (): { from: number; to: number } => fromNum != null && span.from == null ? { from: 0, to: 0 } : { from: span.from ?? 0, to: span.to ?? Infinity };
   if (fromNum != null || uptoNum != null) {
-    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => {
-      const below = fromNum != null && rec.index < fromNum;
-      const above = uptoNum != null && rec.index > uptoNum;
+    const outside = (index: number): boolean => {
+      const below = fromNum != null && index < fromNum;
+      const above = uptoNum != null && index > uptoNum;
       if (!below) span.from ??= scene.time;
       if (above) span.to ??= scene.time;
-      return (below || above) ? { skip: true } : undefined;
+      return below || above;
     };
+    scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => (outside(rec.index) ? { skip: true } : undefined);
+    // A moveCamera() has no number of its own. It goes with the one before it, or with the first.
+    scene._onMove = () => ({ skip: outside(Math.max(scene.playCount - 1, 0)), end() {} });
   }
 
   if (dryRun) {

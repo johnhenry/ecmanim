@@ -177,13 +177,55 @@ const studio = await startStudio({ sceneModule: "scenes/demo.js", host: "0.0.0.0
 console.log(studio.urls); // e.g. ["http://127.0.0.1:PORT/", "http://192.168.1.42:PORT/"]
 ```
 
-**What Studio is today, honestly:** the hot-reload dev server, the interactive
+**What Studio is today, honestly:** the hot-reload dev server, the strip of
+steps, the interactive
 camera controller, `<manim-chart>`, a rendered props panel (`{ props: true }`,
 wired to parameter-only re-render — see below), and a waveform strip
-(`{ waveform: true }`). Still **not implemented**: checkpoint replay (every
-save, and every props-panel edit, re-renders the whole scene from scratch —
-see the render-caching item for why that matters for scrub UX) and an
-in-page eval REPL.
+(`{ waveform: true }`), and a line to type code into.
+
+### Steps: draw only what changed
+
+Below the player is one button for each `play()`, `wait()` and `moveCamera()` of the scene, such as
+`Write "Hello"  1 s`. After a save, Studio draws from the first step that is different,
+goes there and plays; the steps before it keep their pictures.
+
+- Click a step, or use the left and right arrow keys, to go to its start.
+- "stop after this step" leaves out what comes after the step that is shown, while you work on it. It is
+  drawn when you take the tick away. A click on a step that was left out draws up to that one.
+- `scene.checkpoint("the graph is ready")` puts that name on the next step.
+- When the code fails, the message is shown, with the line in the scene file if the error has one, and the
+  pictures of the last good version stay. When that was still being drawn, it is drawn to its end first. A syntax
+  error has no line here; the console of the browser shows it. A mistake that shows only when the pictures are
+  drawn leaves those before it.
+
+Each save runs the code of the whole scene twice: once without drawing, to see what is different, and then to
+draw that. It is found as in the cache of `render()`, so a step with an updater that Studio cannot read is drawn
+again each time, and so is one with an animation or mobject class of your own that changes what is drawn. Random numbers from `Math.random()` make a step different each time; with a seed for the scene,
+ecmanim's own random functions do not. `startStudio({ steps: false })` draws everything after each save.
+
+In your own page, `player.reuse = true` does the same for `<manim-player>`. Call
+`ecmanim.registerLibrary(ecmanim)` before, with `import * as ecmanim from "@johnhenry/ecmanim/browser"`: it tells
+which classes are not yours, and without it every step is drawn each time. `player.stepList()` gives the steps, and `mountSteps({ player, container })` from `@johnhenry/ecmanim/studio` shows the strip.
+
+### Try a line of code
+
+Type a line below the steps, such as `await this.play(new Indicate(circle))`, and press Enter. It runs after the
+step that you clicked, or at the end, and sees all variables of the scene there. It is a step in the strip, marked
+"not in the file", and only what comes after it is drawn again.
+
+- A line without a `play()` or `wait()` is shown for half a second. That wait is not a part of your line.
+- The line goes after the whole statement of the step. In a loop with `{ }` it runs each time.
+- "×" takes a line back. All typed lines are gone when you close or reload the page.
+- "Copy" copies it. "Add to file…" shows the row where it goes, and "Write to scene.js" writes it there. When the
+  file has changed in the meantime, nothing is written. "Undo" takes the last one out again, as long as nobody
+  else has changed the file.
+- A line that never ends, such as `while (true);`, stops the page. Close the tab and open Studio again: the line
+  is not there any more.
+
+The code is typed on your computer and runs in your page only. Studio's server takes it only from this computer and
+from a page that it has sent itself, and no address or link can hold code. With `host: "0.0.0.0"` the line is not
+there. `startStudio({ code: false })` leaves it out. (`mountCodeField()` is the part of the page that shows it. It
+needs Studio's server.)
 
 ### Props panel + parameter-only re-render
 
