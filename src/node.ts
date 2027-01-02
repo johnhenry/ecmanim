@@ -801,8 +801,17 @@ async function renderPrepared(
   // Range filtering (from/upto animation number). When active we mark segments
   // outside the range as skipped so their frames are not emitted, but time still
   // advances so downstream mobject state is correct.
+  const span: { from?: number; to?: number } = {};
+  /** Nothing of the scene is in a range that begins after its end. */
+  const spanSeen = (): { from: number; to: number } => fromNum != null && span.from == null ? { from: 0, to: 0 } : { from: span.from ?? 0, to: span.to ?? Infinity };
   if (fromNum != null || uptoNum != null) {
-    const outside = (index: number): boolean => (fromNum != null && index < fromNum) || (uptoNum != null && index > uptoNum);
+    const outside = (index: number): boolean => {
+      const below = fromNum != null && index < fromNum;
+      const above = uptoNum != null && index > uptoNum;
+      if (!below) span.from ??= scene.time;
+      if (above) span.to ??= scene.time;
+      return below || above;
+    };
     scene.onSegment = (rec: { index: number; kind: string; hash: string; startFrame: number }) => (outside(rec.index) ? { skip: true } : undefined);
     // A moveCamera() has no number of its own. It goes with the one before it, or with the first.
     scene._onMove = () => ({ skip: outside(Math.max(scene.playCount - 1, 0)), end() {} });
@@ -842,7 +851,7 @@ async function renderPrepared(
   //     (same camera projection as canvas). See docs/renderers.md. ---
   if (format === "svg") {
     const { SVGRenderer } = await import("./renderer/SVGRenderer.ts");
-    const svg = new SVGRenderer(camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
+    const svg = new SVGRenderer(renderer.camera, { background: transparent && backgroundAlpha(background) === 0 ? null : (background as string) });
     if (saveLastFrame) {
       const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
       let last = "";
@@ -1000,7 +1009,7 @@ async function renderPrepared(
       if (pruned.removed.length) logMessage("INFO", `Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`, verbose);
     }
 
-    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
+    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, span: spanSeen() });
 
     logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`, verbose);
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
@@ -1022,7 +1031,7 @@ async function renderPrepared(
     throw err;
   }
 
-  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
+  await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose, span: spanSeen() });
 
   logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`, verbose);
   return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };

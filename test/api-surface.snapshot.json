@@ -1801,6 +1801,7 @@
         "registerComposition": "function",
         "registerFont": "function",
         "registerFontSync": "function",
+        "registerLibrary": "function",
         "registerStylePreset": "function",
         "registerTTSProvider": "function",
         "registry": "object",

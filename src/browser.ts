@@ -103,7 +103,9 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const audio: HTMLAudioElement[] = [];
   signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); }, { once: true });
 
+  const firstBackground = camera.background;
   do {
+    camera.background = firstBackground; // a round before may have changed it
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     let start = performance.now();
     // Waiting for a voiceover clip is not scene time: go on from here instead
