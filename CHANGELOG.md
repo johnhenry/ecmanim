@@ -32,6 +32,8 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+- `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
+- The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
 
 ### Fixed
 
@@ -43,6 +45,7 @@ compatibility rules" section of `AGENTS.md`.
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
+- `Transform` between `DotCloud`s with different numbers of dots ends with all the dots of the target (#162). Before, it kept the number of the first one.
 
 ## 0.31.0 — 2027-01-02
 
