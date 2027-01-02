@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Graph, DiGraph, GenericGraph } from "../src/mobject/graph.ts";
-import { Dot, Arrow } from "../src/mobject/geometry.ts";
+import { Dot, Arrow, LabeledDot, Square } from "../src/index.ts";
 import { Text } from "../src/mobject/text/Text.ts";
 import { loadVectorFont } from "../src/renderer/fonts-node.ts";
 
@@ -103,4 +103,18 @@ test("a vertex holds its label when that is a text; a mobject and a vertex_type 
   const more = new Graph(ids, edges, { labels: true }) as any;
   more.addVertices("new one");
   assert.ok(inside(more, "new one"));
+});
+
+test("vertex_type: LabeledDot, or a class made from it, holds the label", () => {
+  class Big extends LabeledDot {}
+  for (const Type of [LabeledDot, Big]) {
+    const star = new Square({ sideLength: 1 });
+    const g = new Graph(["a", "b", "c", "d"], [["a", "b"]], { vertex_type: Type as any, labels: { a: "a word", b: star }, vertex_config: { c: { label: "own" } } });
+    const dot = (id: string): any => g.vertices.get(id);
+    for (const id of ["a", "b", "c", "d"]) assert.ok(dot(id) instanceof Type, id);
+    assert.equal(dot("b").label, star);
+    assert.equal(dot("c").label.text, "own");
+    for (const id of ["a", "b", "c"]) assert.ok(dot(id).getWidth() > dot(id).label.getWidth(), id);
+    assert.ok(dot("d").getWidth() > 0);
+  }
 });

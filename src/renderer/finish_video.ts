@@ -109,12 +109,15 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
  * bit was lost, now and then, with exit code 0 (#461). `asetpts` gives such
  * silence its time: the number of samples before it.
  *
+ * `from`: a sound that is over before that gets silence first. Nothing would be left of it otherwise, and `amix`
+ * fails when one of its sounds is empty.
+ *
  * `endless`: silence after the last sound, for a video that is cut at its end.
  */
 export function soundFilters(sounds: any[], endless = false): { filter: string; label: string } {
   const filters = sounds.map((s, i) => {
     const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
-    const cut = s.from > 0 ? `atrim=start=${filterNumber("sound start", s.from)},asetpts=PTS-STARTPTS,` : "";
+    const cut = s.from > 0 ? `apad,atrim=start=${filterNumber("sound start", s.from)},asetpts=PTS-STARTPTS,` : "";
     return `[${i + 1}:a]${cut}adelay=${d}:all=1,asetpts='if(gt(PTS,-1e12),PTS,N/SR/TB)',volume=${filterNumber("sound gain", s.gain ?? 1)}${endless ? ",apad" : ""}[a${i}]`;
   });
   if (sounds.length === 1) return { filter: filters[0], label: "[a0]" };

@@ -74,7 +74,8 @@ export interface GraphConfig {
   edge_config?: Record<string, any>;
   /**
    * `true` for the names of the vertices, or `{ id: string | Mobject }`. A vertex with a text is a `LabeledDot`, big
-   * enough to hold it, unless there is a `vertex_type` or a `radius` in `vertex_config`. A mobject stays on its dot as it is.
+   * enough to hold it, unless there is a `vertex_type` or a `radius` in `vertex_config`. A mobject stays on its dot as it is,
+   * and with `vertex_type: LabeledDot` its dot holds it too.
    */
   labels?: boolean | Record<string, string | Mobject>;
 }
@@ -528,8 +529,9 @@ export class GenericGraph extends VMobject {
     const labels = this._config.labels, entry = labels === true ? String(id) : labels ? labels[key] : undefined;
     const label = entry == null || entry instanceof Mobject ? entry : new Text(String(entry), { fontSize: 0.3, color: "#000000" });
     // A name or a number is black, so the dot is made big enough to hold it, as in Manim.
-    const around = label && !this._config.vertex_type && !(entry instanceof Mobject);
-    const mob: Mobject = around ? new LabeledDot(label as Text, { ...perVertex }) : new (this._config.vertex_type ?? Dot)({ ...perVertex });
+    const Type = this._config.vertex_type, holds = Type === LabeledDot || Type?.prototype instanceof LabeledDot;
+    const around = holds || (label && !Type && !(entry instanceof Mobject));
+    const mob: Mobject = around ? new (holds ? Type! : LabeledDot)(label ?? (perVertex as any).label ?? "", { ...perVertex }) : new (Type ?? Dot)({ ...perVertex });
     mob.moveTo(this._position(id));
     this.vertices.set(key, mob);
     this.add(mob);
