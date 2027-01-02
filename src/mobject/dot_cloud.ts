@@ -420,7 +420,7 @@ export class DotCloud extends Mobject {
     }
     let uniformScale = -1;
     const out: ProjectedDot[] = [];
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < (order?.length ?? n); k++) {
       const i = order ? order[k] : k;
       const p = this.points[i];
       const [x, y] = camera.toPixel(p);
