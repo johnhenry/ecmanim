@@ -130,22 +130,23 @@ test("ass-mobject: malformed input never throws", { skip: !canvasAvailable && "@
   assert.doesNotThrow(() => loadASS(fixtureText("14-malformed-tolerant.ass"), { width: 10 }));
 });
 
-function alphaAt(cap: { data: Uint8ClampedArray; width: number }, x: number, y: number): number {
-  return cap.data[(y * cap.width + x) * 4 + 3];
+/** How many pixels from column `from` to `to` are not black. */
+function lit(cap: { data: Uint8ClampedArray; width: number }, from: number, to: number): number {
+  let n = 0;
+  for (let i = 0; i < cap.data.length; i += 4) if ((i / 4) % cap.width >= from && (i / 4) % cap.width < to && cap.data[i] + cap.data[i + 1] + cap.data[i + 2] > 0) n++;
+  return n;
 }
 
-// Rectangular \clip/\iclip: per the plan's verification guidance, confirm
-// the mask geometry itself (not just eyeball the golden) by sampling alpha=0
-// at a pixel that's unambiguously on the clipped-away side of the 960/1920
-// (PlayResX) split -- \clip(0,0,960,1080) keeps the LEFT half, \iclip(...)
-// keeps the RIGHT half.
+// Rectangular \clip/\iclip: also counted, not only looked at in the golden.
+// The cut is at 960 of 1920 (PlayResX): \clip(0,0,960,1080) keeps the LEFT
+// half, \iclip(...) the RIGHT half.
 test("ass-mobject: 16-clip-rect masks the correct half (sampled alpha)", { skip: !canvasAvailable && "@napi-rs/canvas not available" }, async () => {
   const scene = fixtureScene("16-clip-rect.ass", 4, 13);
   const caps = await captureFrames(scene, [frameAt(1), frameAt(3)], { width: 480, height: 270 });
   const clipCap = caps.get(frameAt(1))!;
   const iclipCap = caps.get(frameAt(3))!;
-  assert.equal(alphaAt(clipCap, 400, 135), 0, "\\clip(0,0,960,1080) must hide the right half");
-  assert.equal(alphaAt(iclipCap, 80, 135), 0, "\\iclip(0,0,960,1080) must hide the left half");
+  assert.deepEqual([lit(clipCap, 0, 240) > 50, lit(clipCap, 241, 480)], [true, 0], "\\clip(0,0,960,1080) must hide the right half");
+  assert.deepEqual([lit(iclipCap, 0, 239), lit(iclipCap, 240, 480) > 50], [0, true], "\\iclip(0,0,960,1080) must hide the left half");
 });
 
 // Vector-form \clip/\iclip (a drawing-command shape, not 4 numeric args) is a
