@@ -34,10 +34,11 @@ compatibility rules" section of `AGENTS.md`.
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
 - `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
 - `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
-- Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
-- `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
+- Documentation for every exported name (#222). New pages: [Layouts and shapes for data](docs/data-layouts.md), [Templates, transitions and tweens](docs/transitions-and-tweens.md) and [Building blocks for tools](docs/building-blocks.md).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
+- Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
+- `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
 - `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
 - The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
 
@@ -56,6 +57,11 @@ compatibility rules" section of `AGENTS.md`.
 - A scene that brings its own camera, such as a `ThreeDScene`, is seen through it in a page and in Studio too: `Player`, `<manim-player>`, `play()` and the recorders drew it flat, as if seen from above. The same in WebGL with `mode: "2d"`. A camera object as the `camera` option is used as it is, as in Node.
 - Studio: an edit of a mobject's own `update()` leads to the step where it is, not to the one after it.
 - A render of some animations (`-n`) leaves out the `moveCamera()` of a `ThreeDScene` outside the range. It was in every excerpt, in full. A `moveCamera()` belongs to the `play()` or `wait()` before it.
+- `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
+- `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
+- `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
+- `MANIM_JS_VERSION`, and with it the provenance in `toVideoObject()` and `toIIIFManifest()`, named version 1.6.0. Now it is that of the package.
+- A transition or another animation of everything in the scene after `tweenSignal()`, `tween()` or `springTween()` failed with "interpolate is not a function".
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.

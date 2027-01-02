@@ -620,8 +620,7 @@ export class Arrow extends Line {
     const tipLength = Math.min(this.tipLength, this.maxTipLengthToLengthRatio * V.distance(this.getStart(), this._shaftEnd()));
     const tip: ArrowTip = new TipClass({ tipLength }) as ArrowTip;
     this._builtTipLength = this.tipLength;
-    tip.setColor(this.strokeColor);
-    tip.fillOpacity = 1;
+    tip.setColor(this.strokeColor); // filled or an outline, as its class says
     const s = this._shaftStart();
     const e = this._shaftEnd();
     const dir = V.normalize(this._outward(false)); // along the shaft, also of a curved one
