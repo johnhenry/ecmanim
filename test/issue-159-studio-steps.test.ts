@@ -144,7 +144,7 @@ test("moveCamera() is a step: kept, left out, and gone to when it changes", { sk
   assert.deepEqual([fresh.stepList().map((s) => s.name), fresh.steps().length], [["Create Square", "moveCamera", "FadeOut Square"], 2]);
   p.seek(0); p.nextStep();
   assert.equal(p.currentFrame, 3);
-  for (const [stop, frames, want] of [[0, 3, "kll"], [1, 8, "kkl"]] as const) {
+  for (const [stop, frames, want] of [[0, 3, "kll"], [1, 8, "kdl"]] as const) {
     p.stopAfterStep = stop;
     await p.record(make(0.5));
     assert.deepEqual([states(p), p.frames.length], [want, frames]);
@@ -272,6 +272,8 @@ test("Studio: an edit in a class or a function of the scene file is seen; only t
       export default class extends Scene { async construct() { this.add(new Mine()); await this.wait(0.3); } }`,
     "the scene class": (k) => `export default class extends Scene { async construct() { this.a = new Square(); this.add(this.a); await this.wait(0.3); }
       updateMobjects(dt) { super.updateMobjects(dt); this.a.shift([dt * ${k}, 0, 0]); } }`,
+    "a mobject of ./skeletal": (k) => `import { Skeleton } from "@johnhenry/ecmanim/skeletal"; class Mine extends Skeleton { update(dt) { this.shift([dt * ${k}, 0, 0]); return this; } }
+      export default class extends Scene { async construct() { this.add(new Mine([{ id: "a", length: 2, angle: 1 }])); await this.wait(0.3); } }`,
     "a function and a constant": (k) => `const K = ${k}; const far = (a) => a * K;
       class Mine extends Animation { interpolateMobject(a) { this.mobject.moveTo([far(a), 0, 0]); } }
       export default class extends Scene { async construct() { await this.play(new Mine(new Square(), { runTime: 0.3 })); } }`,
