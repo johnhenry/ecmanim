@@ -30,7 +30,7 @@ const BULLETS = ["\\bullet ", "\\text{\u2013}", "\\ast ", "\\cdot "];
 /** What needs this file. Without any of it the text is set as it always was. */
 const NEEDED = new RegExp(
   `\\\\\\\\|\\\\[%&#_$ '"\`^~=.]|\\n\\s*\\n|--|~|\`\`|''|\\\\(?:${
-    [...Object.keys(SIZES), ...Object.keys(FONTS).filter((f) => !["text", "textrm", "mbox"].includes(f)), ...Object.keys(SWITCHES), ...Object.keys(ALIGNS), "emph", "em", "underline", "textcolor", "begin", "item", "par", "newline"].join("|")
+    [...Object.keys(SIZES), ...Object.keys(FONTS).filter((f) => !["text", "textrm", "mbox"].includes(f)), ...Object.keys(SWITCHES), ...Object.keys(ALIGNS), "emph", "em", "underline", "textcolor", "class", "begin", "item", "par", "newline"].join("|")
   })(?![a-zA-Z])`,
 );
 
@@ -210,6 +210,11 @@ class TextMode {
           const color = this.group(), t = this.group();
           flush();
           row += `{\\color{${color}}${this.one(t, look)}}`;
+          began = true;
+        } else if (name === "class") { // how MathTex marks the source of a part
+          const mark = this.group(), t = this.group();
+          flush();
+          row += `{\\class{${mark}}{${this.one(t, look)}}}`;
           began = true;
         } else if (name === "begin") {
           const env = this.group();

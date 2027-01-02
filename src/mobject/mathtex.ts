@@ -152,7 +152,8 @@ function loadCdnMathJax(
   return new Promise((resolve, reject) => {
     // Configure MathJax before the script evaluates (v3 reads window.MathJax).
     if (!w.MathJax) {
-      w.MathJax = { startup: { typeset: false } };
+      // "html" is for \class, which selectParts() needs at once, and not when MathJax has loaded it by itself.
+      w.MathJax = { startup: { typeset: false }, loader: { load: ["[tex]/html"] }, tex: { packages: { "[+]": ["html"] } } };
     }
     const finish = () => {
       const ready = w.MathJax?.startup?.promise ?? Promise.resolve();
@@ -259,6 +260,9 @@ function parseTransform(str: string): Affine {
 // --- lite-DOM walk ----------------------------------------------------------
 // Collect id -> path `d` from all <defs><path>, then instantiate every <use>
 // and <rect> under the accumulated transform. Emits {type, ...} draw records.
+/** The class around the glyphs of a part that is looked for by its place in the source. */
+const PART_MARK = "ecmanim-part";
+
 function collectGlyphs(adaptor: any, svgNode: any): any[] {
   const defs: Record<string, string> = {};
 
@@ -284,9 +288,11 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
 
   const records: any[] = [];
 
-  function walk(node: any, transform: Affine) {
+  function walk(node: any, transform: Affine, marked: boolean) {
     const kind = adaptor.kind(node);
     if (kind.startsWith("#")) return; // text/comment nodes: no attrs, no children
+    marked ||= String(adaptor.getAttribute(node, "class") ?? "").split(/\s+/).includes(PART_MARK);
+    const from = records.length;
     // Accumulate this node's own transform (present on <g> and sometimes <use>).
     let m = transform;
     const tAttr = adaptor.getAttribute(node, "transform");
@@ -310,10 +316,11 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
       const h = Number(adaptor.getAttribute(node, "height") || 0);
       records.push({ type: "rect", x, y, w, h, m });
     }
+    if (marked) for (const r of records.slice(from)) r.marked = true;
 
-    for (const child of kids(node)) walk(child, m);
+    for (const child of kids(node)) walk(child, m, marked);
   }
-  walk(svgNode, IDENTITY);
+  walk(svgNode, IDENTITY, false);
   return records;
 }
 
@@ -385,7 +392,8 @@ function styleGlyph(mob: VMobject, fill: Color, stroke: Color, fo: number, sw: n
 // real-DOM sourced -- the records are backend-agnostic {type, ...} shapes)
 // into styled VMobjects. Shared by both the Node/lite-adaptor and browser/CDN
 // paths in texToGlyphList() below, and independently unit-testable.
-function recordsToGlyphs(records: any[], config: MathTexConfig): VMobject[] {
+/** `marks`: gets for each glyph whether it is in the part that was looked for. */
+function recordsToGlyphs(records: any[], config: MathTexConfig, marks?: boolean[]): VMobject[] {
   const fillColor = Color.parse(config.color ?? config.fillColor ?? WHITE);
   const strokeColor = Color.parse(config.strokeColor ?? config.color ?? WHITE);
   const fillOpacity = config.fillOpacity ?? 1;
@@ -427,6 +435,7 @@ function recordsToGlyphs(records: any[], config: MathTexConfig): VMobject[] {
     if (mob.points.length) {
       styleGlyph(mob, fillColor, strokeColor, fillOpacity, strokeWidth, strokeOpacity);
       glyphs.push(mob);
+      marks?.push(!!rec.marked);
     }
   }
   return glyphs;
@@ -733,6 +742,9 @@ function countGlyphs(texString: string, config: MathTexConfig): number {
 /** What the `...ByTex` part selectors accept: a substring, a RegExp, or an array of either. */
 export type TexSelector = string | RegExp | ReadonlyArray<string | RegExp>;
 
+/** What `selectParts()` and the methods beside it accept: also a range `[start, end]` of the source, or an array of ranges. */
+export type TexPartSelector = TexSelector | readonly [number, number] | ReadonlyArray<string | RegExp | readonly [number, number]>;
+
 // How high a formula is before it is scaled to `fontSize`, in the units of the TeX
 // font. Beside the formulas, as their fields are part of the cache key.
 const naturalHeights = new WeakMap<object, number>();
@@ -754,6 +766,8 @@ export class MathTex extends VGroup {
   /** CE `tex_template`: the template given as `texTemplate`. Not set when none was given. */
   declare texTemplate?: TexTemplate;
   private _partTex: string[];
+  /** The place of each part in the source, once they were sorted in another way. */
+  declare private _partOrder?: number[];
   /** Backing value of {@link MathTex.fontSize}. */
   private _fontSizeValue!: number;
 
@@ -963,6 +977,95 @@ export class MathTex extends VGroup {
     return this;
   }
 
+  /**
+   * The parts of the formula that `selector` names in its source, `getTex()`, whether they were isolated or not
+   * (ManimGL's `select_parts`): every place of a text, every match of a RegExp, or a range `[start, end]`. Each
+   * is a `VGroup` of glyphs that are still those of the formula. A place inside the name of a command is left
+   * out; a range that cuts through a command is an error.
+   */
+  selectParts(selector: TexPartSelector): VGroup {
+    const out = new VGroup();
+    for (const [start, end, exact] of this._spans(selector)) {
+      const glyphs = this._glyphsOf(start, end);
+      if (glyphs?.length) out.add(new VGroup(...glyphs));
+      else if (exact && !glyphs) throw new Error(`MathTex.selectParts(): [${start}, ${end}] cuts through a command: ${JSON.stringify(this.tex.slice(start, end))} in ${JSON.stringify(this.tex)}`);
+    }
+    return out;
+  }
+
+  /** The part number `index` of `selectParts()`, or `null`. A negative index counts from the end. */
+  selectPart(selector: TexPartSelector, index = 0): VGroup | null {
+    return (this.selectParts(selector).submobjects.at(index) as VGroup | undefined) ?? null;
+  }
+
+  /** ManimGL's `select_unisolated_substring`. Here `selectParts()` needs no isolated texts either, so it is the same. */
+  selectUnisolatedSubstring(pattern: string | RegExp): VGroup {
+    return this.selectParts(pattern);
+  }
+
+  /** Color what `selector` names, as in {@link MathTex.selectParts}. */
+  setPartsColor(selector: TexPartSelector, color: ColorLike): this {
+    for (const part of this.selectParts(selector).submobjects) (part as VGroup).setColor(color);
+    return this;
+  }
+
+  /** `setPartsColor()` for each text of `map`. */
+  setPartsColorByDict(map: Record<string, ColorLike>): this {
+    for (const [tex, color] of Object.entries(map)) this.setPartsColor(tex, color);
+    return this;
+  }
+
+  /** The places in the source that a selector names, and whether each was given as a range. */
+  private _spans(selector: TexPartSelector): Array<[number, number, boolean]> {
+    const { tex } = this;
+    if (typeof selector === "string") {
+      const out: Array<[number, number, boolean]> = [];
+      if (selector) for (let i = tex.indexOf(selector); i >= 0; i = tex.indexOf(selector, i + selector.length)) out.push([i, i + selector.length, false]);
+      return out;
+    }
+    if (selector instanceof RegExp) {
+      return [...tex.matchAll(new RegExp(selector.source, selector.flags.replace(/[gy]/g, "") + "g"))].filter((m) => m[0]).map((m) => [m.index, m.index + m[0].length, false]);
+    }
+    const list = selector as readonly any[];
+    if (!Array.isArray(list)) throw new TypeError("MathTex.selectParts(): the selector is a text, a RegExp, a range [start, end], or an array of these");
+    if (list.length !== 2 || !list.every((n) => typeof n === "number")) return list.flatMap((s) => this._spans(s));
+    const [start, end] = list.map((n) => (n < 0 ? n + tex.length : n));
+    if (!(Number.isInteger(start) && Number.isInteger(end) && 0 <= start && start < end && end <= tex.length)) {
+      throw new RangeError(`MathTex.selectParts(): [${list}] is not a range of the source, which has ${tex.length} characters`);
+    }
+    return [[start, end, true]];
+  }
+
+  /**
+   * The glyphs of a range of the source: the formula is set once more, with a mark around the range, and only the
+   * numbers of the marked glyphs are taken, so nothing moves. `null` when the range is not a piece of its own.
+   */
+  private _glyphsOf(start: number, end: number): VMobject[] | null {
+    const { tex } = this, all = this._inSource();
+    for (const name of tex.matchAll(/\\([a-zA-Z]+|[^])/g)) {
+      const to = name.index + name[0].length;
+      if ((start > name.index && start < to) || (end > name.index && end < to)) return null;
+    }
+    const mark = `\\class{${PART_MARK}}{${tex.slice(start, end)}}`;
+    // In braces for a place that takes one thing, as in x^2. Without them first, as braces can take the space around a sign.
+    for (const piece of [mark, `{${mark}}`]) {
+      try {
+        const wrapped = wrapEnvironment(this.preprocessTex(tex.slice(0, start) + piece + tex.slice(end)), this.texEnvironment);
+        const marks: boolean[] = [];
+        recordsToGlyphs(texToRecords(String(wrapped), tex, this.texTemplate), {}, marks);
+        if (marks.length === all.length) return all.filter((_, i) => marks[i]);
+      } catch { /* not a piece of its own, in this way */ }
+    }
+    return null;
+  }
+
+  /** The glyphs in the order of the source, also after `sortAlphabetically()`. */
+  private _inSource(): VMobject[] {
+    const order = this._partOrder;
+    const parts = order ? this.parts.map((p, i) => ({ p, at: order[i] })).sort((a, b) => a.at - b.at).map((x) => x.p) : this.parts;
+    return parts.flatMap((p) => p.submobjects as VMobject[]);
+  }
+
   setOpacityByTex(tex: TexSelector, opacity = 0.5): this {
     for (const part of this.getPartsByTex(tex)) {
       (part as any).setOpacity(opacity);
@@ -972,10 +1075,11 @@ export class MathTex extends VGroup {
 
   sortAlphabetically(): this {
     const order = this.parts
-      .map((p, i) => ({ p, t: this._partTex[i] }))
+      .map((p, i) => ({ p, t: this._partTex[i], at: this._partOrder?.[i] ?? i }))
       .sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
     this.parts = order.map((o) => o.p);
     this._partTex = order.map((o) => o.t);
+    this._partOrder = order.map((o) => o.at);
     if (this.parts.length > 1) this.submobjects = this.parts.slice();
     return this;
   }
