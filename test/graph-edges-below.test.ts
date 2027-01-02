@@ -103,9 +103,9 @@ test("an arrow lies on the line between the middles, for round, wide, turned and
         for (const p of [s, e]) assert.ok(Math.abs((p[0] - from[0]) * u[1] - (p[1] - from[1]) * u[0]) < 1e-6, `${name}: off the line`);
         assert.ok(along(s, from) > 0 && along(s, from) <= size(a) + 1e-6, `${name}: starts ${along(s, from)} from the middle`);
         assert.ok(along(e, end) < 0 && -along(e, end) <= size(b) + 1e-6, `${name}: ends ${along(e, end)} from the middle`);
-        // Not below the vertex: nothing of it is further out on the line.
+        // Not below the vertex: nothing of it is further out on the line. A point 0.001 beside the line, on a side that is 15 degrees off, can be 0.004 further.
         for (const [m, p, sign] of [[a, s, 1], [b, e, -1]] as any[]) for (const q of onCurves(m)) {
-          if (Math.abs((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]) < 1e-3) assert.ok(sign * along(q, p) < 2e-3, `${name}: under the vertex`);
+          if (Math.abs((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]) < 1e-3) assert.ok(sign * along(q, p) < 6e-3, `${name}: under the vertex`);
         }
         b.shift([0.3, -0.2, 0]);
         g.updateEdges();
