@@ -52,7 +52,7 @@ export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: 
 <script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"}}</script></head>
 <body>
 <div id="bar">ecmanim Studio — editing <code>${opts.sceneExport}</code> · saves hot-reload${opts.interactive ? " · drag to pan/orbit, scroll to zoom" : ""}</div>
-<manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
+<manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls input></manim-player>
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
 ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}

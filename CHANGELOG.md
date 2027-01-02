@@ -29,6 +29,15 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- Mouse and keyboard in the browser (#166). `play(Scene, { canvas, input: true })`, `<manim-player input>`, `new Player({ canvas, input: true })` and Studio call the listeners of `scene.on()`, which nothing did before. `attachSceneInput()` does it for a page of your own.
+- `mobject.on("click" | "pointerenter" | "pointerleave" | "drag", handler)` and `mobject.off()` (#166).
+
+### Changed
+
+- Studio: a press on a mobject with a `click` or `drag` listener goes to the mobject, and the camera stays. Scenes without such listeners are as before.
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
