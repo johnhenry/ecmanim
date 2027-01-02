@@ -1,0 +1,82 @@
+// Manim CE's methods of a vector field, and a graph that grows with .animate (#141).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ArrowVectorField, Axes, DiGraph, Dot, FadeIn, Graph, Scene, Square, StreamLines, VectorField } from "../src/index.ts";
+
+const swirl = ([x, y]: number[]): number[] => [-y, x, 0];
+const near = (a: number[], b: number[], by = 1e-6): void => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) <= by, `${a} ~ ${b}`));
+
+test("nudge: Runge-Kutta along the field, as a whole or point by point", () => {
+  const field = new VectorField(swirl), dot = new Dot({ point: [1, 0, 0] });
+  // One step of CE's formula for dt = 1.
+  field.nudge(dot);
+  near(dot.getCenter(), [1 - 1 / 2 + 1 / 24, 1 - 1 / 6, 0]);
+  dot.moveTo([1, 0, 0]);
+  assert.equal(field.nudge(dot, Math.PI / 2, 200), field);
+  near(dot.getCenter(), [0, 1, 0], 1e-6);
+
+  const square = new Square({ sideLength: 1 }).moveTo([2, 0, 0]), whole = square.copy(), size = square.getWidth();
+  field.nudge(whole, Math.PI / 4, 50);
+  near([whole.getWidth()], [size]);
+  field.nudge(square, Math.PI / 4, 50, true);
+  near([square.getWidth()], [size * Math.SQRT2], 1e-3); // turned by 45 degrees
+  const still = new VectorField(() => [NaN, 1, 0]);
+  near(new Dot({ point: [1, 1, 0] }).getCenter(), (still.nudge(dot.moveTo([1, 1, 0])), dot.getCenter()));
+  assert.throws(() => field.nudge(dot, 1, 0), /substeps/);
+  assert.throws(() => field.nudge(dot, NaN), /dt/);
+});
+
+test("updaters: getNudgeUpdater, and the field's own arrows", async () => {
+  const field = new ArrowVectorField(() => [1, 0, 0], { xRange: [0, 1, 1], yRange: [0, 0, 1] }), dot = new Dot(), scene = new Scene({ fps: 10 });
+  dot.addUpdater(field.getNudgeUpdater(2));
+  scene.add(field, dot);
+  const before = field.submobjects.map((m) => m.getCenter()[0]);
+  field.startSubmobjectMovement();
+  field.startSubmobjectMovement(0.5); // in place of the first
+  await scene.wait(1);
+  near([dot.getCenter()[0]], [2], 1e-6);
+  near(field.submobjects.map((m) => m.getCenter()[0]), before.map((x) => x + 0.5), 1e-6);
+  field.stopSubmobjectMovement();
+  assert.equal(field.updaters.length, 0);
+  await scene.wait(1);
+  near(field.submobjects.map((m) => m.getCenter()[0]), before.map((x) => x + 0.5), 1e-6);
+});
+
+test("shiftFunc, scaleFunc, color, zRange and a coordinate system", () => {
+  near(VectorField.shiftFunc(swirl, [1, 0, 0])([2, 3, 0]), swirl([1, 3]));
+  near(VectorField.scaleFunc(swirl, 2)([2, 3, 0]), swirl([4, 6]));
+  const field: any = new ArrowVectorField(swirl, { xRange: [0, 2, 1], yRange: [0, 1, 1], zRange: [-1, 1], step: 1, color: "#00ff00" });
+  assert.equal(field.submobjects.length, 3 * 2 * 3);
+  assert.deepEqual([...new Set(field.submobjects.map((a: any) => a.fieldPoint[2]))], [-1, 0, 1]);
+  assert.ok(field.submobjects.every((a: any) => a.strokeColor.toHex().toLowerCase() === "#00ff00"));
+  const axes = new Axes({ xRange: [0, 10, 1], yRange: [0, 10, 1], xLength: 5, yLength: 5 }), lines = new StreamLines(() => [1, 0, 0], { xRange: [2, 3], yRange: [2, 3] });
+  const box = lines.getBoundingBox();
+  assert.equal(lines.fitToCoordinateSystem(axes), lines);
+  near(lines.getBoundingBox().min, axes.coordsToPoint(box.min[0], box.min[1]), 1e-6);
+});
+
+for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: .animate.addVertices() and the others`, async () => {
+  const g = new Kind([1, 2, 3], [[1, 2], [2, 3]], { layout: "circular", labels: false }), scene = new Scene({ fps: 10 });
+  scene.add(g);
+  const seen: number[] = [];
+  scene.frameHandler = async () => { const v = g.getVertex(4); if (v) seen.push(v.strokeEnd); };
+  await scene.play(g.animate.addVertices(4));
+  assert.deepEqual([g.vertices.size, scene.mobjects.length, scene.mobjects[0] === g], [4, 1, true]);
+  assert.ok(g.submobjects.includes(g.getVertex(4)) && seen[1] < 1, `${seen}`);
+  await scene.play(g.animate({ runTime: 0.5, animation: FadeIn }).addEdges([4, 5], [1, 3]));
+  assert.ok(Math.abs(scene.time - 1.5) < 1e-9);
+  assert.deepEqual([g.vertices.size, g.edges.size], [5, 4]);
+  assert.deepEqual(g.submobjects, [...g.getEdgeMobjects(), ...g.getVertexMobjects()]);
+
+  const gone = [g.getVertex(1), g.getEdge(1, 2), g.getEdge(1, 3)];
+  let drawn = 0;
+  scene.frameHandler = async () => { if (gone.every((m) => g.submobjects.includes(m))) drawn++; };
+  await scene.play(g.animate.removeVertices(1));
+  assert.ok(drawn > 5, "they are there until the end");
+  assert.ok(gone.every((m) => !g.getFamily().includes(m)) && g.vertices.size === 4 && g.edges.size === 2);
+  await scene.play(g.animate.removeEdges([2, 3]));
+  assert.deepEqual([g.edges.size, scene.mobjects.length, g.submobjects.length], [1, 1, 5]);
+  assert.throws(() => g.animate.shift([1, 0, 0]).addVertices(9), /cannot be chained/);
+  assert.throws(() => g.animate.addVertices(9).shift([1, 0, 0]), /cannot be chained/);
+  assert.equal(g.getVertex(9), undefined);
+});

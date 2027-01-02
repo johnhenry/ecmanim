@@ -29,6 +29,11 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `VectorField`, `ArrowVectorField` and `StreamLines`: `nudge()`, `nudgeSubmobjects()`, `getNudgeUpdater()`, `startSubmobjectMovement()` and `stopSubmobjectMovement()`, `fitToCoordinateSystem()`, `VectorField.shiftFunc()` and `scaleFunc()`, and the options `color` and, for arrows, `zRange`, as in Manim CE (#141).
+- `graph.animate.addVertices()`, `addEdges()`, `removeVertices()` and `removeEdges()` draw what is new and take away what goes, as in Manim CE (#141). Before, the new parts were in the picture only during the animation.
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
