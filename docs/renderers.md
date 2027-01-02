@@ -455,38 +455,58 @@ an SVG or WebGL export never drops particles with no signal. See
 
 ### ShaderMobject
 
-`ShaderMobject` (`src/mobject/shader_mobject.ts`) is a rectangle meant to be filled by
-your own fragment shader:
+`ShaderMobject` is a rectangle that your own fragment shader fills. It needs a GPU, so only the
+WebGL renderer draws it: `play()`, `record()` and `recordMp4()` of `browser-three`, and `renderGL()`.
 
 ```js
-import { ShaderMobject } from "@johnhenry/ecmanim";
+import { play, Scene, ShaderMobject, ValueTracker } from "@johnhenry/ecmanim/browser-three";
 
-const quad = new ShaderMobject({
-  fragmentShader: "uniform float uZoom; void main() { gl_FragColor = vec4(uZoom, 0.0, 0.0, 1.0); }",
-  uniforms: { uZoom: 1 },
-  width: 6,
-  height: 4,
-});
-quad.setUniform("uZoom", 2).shift([1, 0, 0]);
+await play(async (scene) => {
+  const zoom = new ValueTracker(1);
+  scene.add(new ShaderMobject({
+    width: 14.2, height: 8,
+    uniforms: { zoom, center: [-0.745, 0.113] },
+    fragmentShader: `
+      uniform float zoom; uniform vec2 center;
+      varying vec3 vPoint;
+      void main() {
+        vec2 c = center + vPoint.xy / (3.0 * zoom), z = vec2(0.0);
+        float n = 0.0;
+        for (int i = 0; i < 300; i++) {
+          z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+          if (dot(z, z) > 16.0) break;
+          n += 1.0;
+        }
+        gl_FragColor = vec4(n == 300.0 ? vec3(0.0) : 0.5 + 0.5 * cos(0.1 * n + vec3(3.0, 3.6, 4.2)), 1.0);
+      }`,
+  }));
+  await scene.play(zoom.animate.setValue(200), { runTime: 5 });
+}, { canvas });
 ```
 
-**No renderer draws it yet.** This is the data model only: the shader source
-(`fragmentShader`, optional `vertexShader`), the uniforms (`setUniform`,
-`setUniforms`, `getUniform`; a value is a finite number, a boolean or a flat array
-of numbers) and a `width` x `height` rectangle that moves, scales and is measured
-like any mobject.
+The source can declare and use these, which are filled in:
+
+| | |
+|---|---|
+| `uniform float uTime` | the time of the scene in seconds |
+| `uniform vec2 uResolution` | the size of the picture in pixels |
+| `varying vec2 vUv` | the place in the rectangle, 0 to 1 from the lower left |
+| `varying vec3 vPoint` | the point of the scene |
+| `uniform float uOpacity` | the opacity of the mobject. Without it, the opacity acts on `gl_FragColor` by itself, so `FadeIn` works. |
+
+- A uniform is a number, a boolean, a flat array of numbers (2 to 4 for a vector, 9 or 16 for a
+  matrix), a `ValueTracker`, or a function of the time. `quad.animate.setUniform("zoom", 5)` moves
+  from number to number.
+- With a `vertexShader` of your own, `vUv` and `vPoint` are yours to set.
+- In a 2D scene a shader that comes before everything else is drawn below it, and any other one on
+  top of everything. In a 3D scene the depth decides.
+- A mistake in the GLSL stops the scene with an error that names the line of your source.
 
 | Renderer | What happens |
 |---|---|
+| ThreeRenderer | draws it |
 | CanvasRenderer (2D and 3D) | draws nothing, warns once per mobject type |
 | SVGRenderer | writes nothing, warns once per mobject type |
-| ThreeRenderer | draws nothing yet, warns once per mobject type |
-
-The Canvas and SVG renderers will stay that way: a fragment shader needs a GPU, and,
-like `Mesh3D`, there is no CPU fallback and no placeholder box. The Three backend is
-where it will be drawn; the quad, the built-in time and resolution uniforms, animated
-uniforms and GLSL error reporting are tracked in
-[#161](https://github.com/johnhenry/ecmanim/issues/161).
 
 ### Light mobjects
 

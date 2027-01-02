@@ -1,6 +1,5 @@
-// #161 (slice 1): ShaderMobject is a data-only mobject. No renderer draws it
-// yet; the Canvas and SVG renderers (which never will: it needs a GPU) and the
-// Three backend each warn once per mobject type instead of dropping it silently.
+// #161: the data of a ShaderMobject, its uniforms and the messages of the compiler. The Canvas and SVG
+// renderers draw nothing for it and warn once per mobject type; the WebGL one is in issue-161-shader-browser.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +11,6 @@ import { ComplexValueTracker } from "../src/mobject/complex_value_tracker.ts";
 import { shaderErrorText } from "../src/renderer/shader_quad.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
-import { ThreeRenderer } from "../src/renderer/ThreeRenderer.ts";
 import { collectBuffers } from "../src/renderer/geometry_util.ts";
 import { ThreeDCamera } from "../src/scene/three_d.ts";
 import { Square } from "../src/mobject/geometry.ts";
@@ -79,7 +77,7 @@ test("setUniform / setUniforms / getUniform validate and copy values", () => {
   assert.deepEqual(s.getUniform("uColor"), [1, 0, 0, 1], "getUniform returns a copy");
   assert.equal(s.getUniform("missing"), undefined);
   assert.throws(() => s.setUniform("uTime", NaN), /must be finite/);
-  assert.throws(() => s.setUniform("uTime", "1" as any), /finite number, a boolean or a non-empty array/);
+  assert.throws(() => s.setUniform("uTime", "1" as any), /finite number, a boolean, a non-empty array/);
   assert.throws(() => s.setUniform("uV", [] as any), /non-empty array/);
   assert.throws(() => s.setUniform("uV", [1, "2"] as any), /non-empty array/);
   assert.throws(() => s.setUniform("", 1), /non-empty string/);

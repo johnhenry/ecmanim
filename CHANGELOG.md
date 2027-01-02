@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `ShaderMobject` is drawn by the WebGL renderer (`browser-three`, `renderGL()`). The source can use `uTime`, `uResolution`, `uOpacity`, `vUv` and `vPoint`; a uniform can be a `ValueTracker` or a function of the time, and `.animate.setUniform()` moves it. A mistake in the GLSL stops the scene and names the line (#161).
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
