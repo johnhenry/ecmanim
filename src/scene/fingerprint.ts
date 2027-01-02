@@ -127,7 +127,7 @@ export function foreignSource(v: any): string {
  */
 function overridden(v: any, print: Fingerprinter): string {
   if (!checkClasses) return "";
-  const unknown = (method: string) => print.cannotRead(`${method}, a method of the library that was replaced`);
+  const unknown = (method: string) => print.cannotRead(`${method}, a method of the library that was replaced`) + foreignSource(v); // not for the cache: an edit of it is seen
   const c = foreignClass(v);
   if (c.override && !c.described) return unknown(c.override);
   let said = "";
@@ -322,7 +322,7 @@ export class Fingerprinter {
     const texts = (m.updaters ?? []).filter((u: any) => !this.frozen || u?.stage === "after-placement").map((u: any) => typeof u?.hashExtra === "function"
       ? this.described(u) : this.cannotRead(`an updater of ${m.constructor?.name ?? "a mobject"} without hashExtra`));
     const owner = this.frozen || m._isMediaLayer || !m.update ? undefined : foreignOwner(m, "update");
-    if (owner) texts.push(this.cannotRead(`${owner}.update()`));
+    if (owner) texts.push(this.cannotRead(`${owner}.update()`) + foreignSource(m));
     for (const child of m.submobjects ?? []) texts.push(...this.updaters(child));
     return texts;
   }
