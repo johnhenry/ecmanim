@@ -1195,6 +1195,13 @@ scene.add(tree);
 await scene.play(tree.animate.changeLayout("circular", { layout_scale: 3 }));
 ```
 
+`graph.animate.addVertices(4)`, `addEdges([1, 4])`, `removeVertices(2)` and `removeEdges([1, 3])` draw what is new
+with `Create` and take away what goes with `Uncreate`; `graph.animate({ animation: FadeIn, runTime: 2 })` changes
+that. Each has to be the only method in its `.animate`. The play adds the graph when it is not there yet.
+
+A new vertex goes to its place in `{ positions: { 4: [1, 2, 0] } }`, given as the last argument, or to the one that it had or that a
+`layout` with places has for it, and otherwise to the middle of the graph.
+
 `changeLayout(layout, { layout_scale, layout_config })` moves the vertices and takes the
 edges along. The children of a vertex in a tree stand from left to right in the order of
 the edges. `layout_scale` can be one number for each axis, as `[4, 2]`.
@@ -2137,6 +2144,32 @@ time").
 - `copy()` gives the copy its own time and its own time updater.
 - ManimGL's constructor takes a coordinate system as its second argument; here
   the second argument is the `ArrowVectorField` options.
+
+## What a vector field can do
+
+`VectorField`, `ArrowVectorField` and `StreamLines` have the methods of Manim CE:
+
+```js
+import { ArrowVectorField, VectorField } from "@johnhenry/ecmanim";
+
+const swirl = ([x, y]) => [-y, x, 0];
+const field = new ArrowVectorField(swirl, { xRange: [-4, 4, 1], yRange: [-2, 2, 1] });
+
+field.nudge(dot, 0.5);                     // move the dot along the field for half a second
+dot.addUpdater(field.getNudgeUpdater());   // all the time; getNudgeUpdater(2) is twice as fast
+field.startSubmobjectMovement();           // the arrows themselves drift, until
+field.stopSubmobjectMovement();
+field.fitToCoordinateSystem(axes);         // its points are coordinates of the axes
+new ArrowVectorField(VectorField.shiftFunc(swirl, [1, 0, 0])); // the field moved by 1
+new ArrowVectorField(VectorField.scaleFunc(swirl, 2));         // swirl of 2 * point
+```
+
+- `nudge(mob, dt = 1, substeps = 1, pointwise = false)` takes `substeps` Runge-Kutta steps. With
+  `pointwise` every point flows, so the shape changes. `nudgeSubmobjects()` does it to each arrow.
+- `color` gives the whole field one color, and `zRange` more than one layer of arrows.
+- Different from CE: `colorScheme` gets the point, not the vector there; the arrows cover -3 to 3 unless
+  you give ranges, not the whole frame; and the default `lengthFunc` makes weak vectors shorter.
+  CE's is `(norm) => 0.45 / (1 + Math.exp(-norm))`.
 
 ## Moving along a vector field
 

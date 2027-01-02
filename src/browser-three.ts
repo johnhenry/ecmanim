@@ -12,6 +12,7 @@ import { Camera } from "./renderer/CanvasRenderer.ts";
 import { ThreeDCamera } from "./scene/three_d.ts";
 import { Scene } from "./scene/Scene.ts";
 import { adoptSceneCamera, makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { cameraRounds } from "./scene/seek.ts";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.ts";
 import type { PlacedSound } from "./scene_audio.ts";
 import { qualityOrMedium } from "./core/quality.ts";
@@ -111,9 +112,10 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); }, { once: true });
 
   try {
-    const firstBackground = camera.background;
+    const again = cameraRounds(camera); // a round before may have moved it
     do {
-      camera.background = firstBackground; // a round before may have changed it
+      again();
+      renderer.camera = camera;
       const scene = makeScene(sceneOrConstruct, { fps, camera });
       adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
       let start = performance.now();

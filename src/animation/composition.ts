@@ -348,6 +348,18 @@ export function makeAnimateBuilder(mob: any, config: AnimationConfig = {}): any 
   const proxy: any = new Proxy(call, {
     get(_t: any, prop: string | symbol) {
       if (prop in state) return state[prop];
+      // CE `override_animate`: a method with an animation of its own. It has to be the only one.
+      const own = typeof prop === "string" ? mob._ownAnimation?.(prop) : undefined;
+      if (own || state._own) {
+        return (...args: any[]) => {
+          if (edits.length || state._own) throw new Error(`.animate: ${String(state._own ?? prop)}() cannot be chained with another method`);
+          cannotPassArgs = true;
+          state._own = prop;
+          let made: any;
+          state.build = () => (made ??= own!(args, state._config));
+          return proxy;
+        };
+      }
       const value = target[prop];
       if (typeof value === "function") {
         return (...args: any[]) => {

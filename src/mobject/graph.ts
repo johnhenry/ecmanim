@@ -13,6 +13,8 @@ import { Mobject } from "./Mobject.ts";
 import { wayOut } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
 import { mulberry32 } from "../core/noise.ts";
+import { Animation, Create, Uncreate } from "../animation/Animation.ts";
+import { AnimationGroup } from "../animation/composition.ts";
 
 /** Default PRNG seed for layouts; override via layout_config.seed. */
 const DEFAULT_LAYOUT_SEED = 0x5eed;
@@ -23,6 +25,15 @@ const DEFAULT_LAYOUT_SEED = 0x5eed;
 
 export type VertexId = any;
 export type EdgeTuple = [VertexId, VertexId];
+/** Places for new vertices, by their ids. */
+interface NewPlaces { positions?: Record<string, number[]> }
+
+/** The options at the end of a list of vertices or edges, and the rest. A vertex can be an object or a pair itself. */
+function withPlaces(args: any[]): [any[], Record<string, number[]>] {
+  const last = args.at(-1), proto = last !== null && typeof last === "object" ? Object.getPrototypeOf(last) : undefined;
+  const options = (proto === null || proto === Object.prototype) && "positions" in last && !Object.hasOwn(last, "toString");
+  return options ? [args.slice(0, -1), last.positions ?? {}] : [args, {}];
+}
 
 const LAYOUTS = ["spring", "circular", "random", "planar", "shell", "spiral", "partite", "tree", "spectral", "kamada_kawai"] as const;
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell" | "spiral" | "partite" | "tree" | "spectral" | "kamada_kawai";
@@ -477,6 +488,9 @@ export class GenericGraph extends VMobject {
   _edgeTuples: EdgeTuple[];
   _layout: Record<string, number[]>;
   _layoutScale: number | number[];
+  /** How large each vertex was when it was made. */
+  private _sizes = new WeakMap<Mobject, number>();
+  private _usedLayout: NonNullable<GraphConfig["layout"]>;
   _config: GraphConfig;
   _directed: boolean;
   _labelsById: Map<string, Mobject>;
@@ -497,7 +511,7 @@ export class GenericGraph extends VMobject {
     this._directed = directed;
     this._layoutScale = config.layout_scale ?? 2;
 
-    const layout = config.layout ?? "spring";
+    const layout = this._usedLayout = config.layout ?? "spring";
     this._layout = computeLayout(
       this._vertexIds,
       this._edgeTuples,
@@ -522,7 +536,7 @@ export class GenericGraph extends VMobject {
     return p ? [p[0], p[1], p[2]] : [0, 0, 0];
   }
 
-  _buildVertex(id: VertexId): Mobject {
+  _buildVertex(id: VertexId, place = this._position(id)): Mobject {
     const key = String(id);
     const cfg = this._config.vertex_config ?? {};
     const perVertex = (cfg as any)[key] ?? cfg;
@@ -532,11 +546,12 @@ export class GenericGraph extends VMobject {
     const Type = this._config.vertex_type, holds = Type === LabeledDot || Type?.prototype instanceof LabeledDot;
     const around = holds || (label && !Type && !(entry instanceof Mobject));
     const mob: Mobject = around ? new (holds ? Type! : LabeledDot)(label ?? (perVertex as any).label ?? "", { ...perVertex }) : new (Type ?? Dot)({ ...perVertex });
-    mob.moveTo(this._position(id));
+    mob.moveTo(place);
     this.vertices.set(key, mob);
+    this._sizes.set(mob, reach(mob));
     this.add(mob);
     if (label) {
-      label.moveTo(this._position(id));
+      label.moveTo(place);
       this._labelsById.set(key, label);
       if (!around) mob.add(label);
     }
@@ -591,6 +606,7 @@ export class GenericGraph extends VMobject {
    */
   changeLayout(layout: NonNullable<GraphConfig["layout"]> = "spring", config: Pick<GraphConfig, "layout_scale" | "layout_config"> = {}): this {
     this._layoutScale = config.layout_scale ?? 2;
+    this._usedLayout = layout;
     this._layout = computeLayout(this._vertexIds, this._edgeTuples, layout, config.layout_config ?? {}, this._layoutScale);
     for (const [key, vertex] of this.vertices) vertex.moveTo(this._layout[key]);
     return this.updateEdges();
@@ -627,15 +643,51 @@ export class GenericGraph extends VMobject {
     return mob ? mob.getCenter() : (this._layout[key] ?? [0, 0, 0]);
   }
 
-  /** Add one or more vertices (with optional positions in layout_config.positions). */
-  addVertices(...ids: VertexId[]): Mobject[] {
-    const added: Mobject[] = [];
+  /**
+   * From a place in the layout to one in the graph as it is now, moved, scaled and turned in the plane, and back.
+   * When its vertices were moved one by one there is no such way, and a place stays what it is.
+   */
+  private _fromLayout(): { to: (p: number[]) => number[]; back: (p: number[]) => number[] } {
+    const pairs = [...this.vertices].map(([key, m]) => [this._layout[key], m.getCenter()]), same = (p: number[]): number[] => [p[0], p[1], p[2] ?? 0];
+    if (!pairs.length) return { to: same, back: same };
+    const [a, b] = [0, 1].map((k) => V.centerOfMass(pairs.map((pair) => pair[k])));
+    let re = 0, im = 0, sum = 0;
+    for (const [from, now] of pairs) {
+      const [x, y] = V.sub(from, a), [X, Y] = V.sub(now, b);
+      re += x * X + y * Y; im += x * Y - y * X; sum += x * x + y * y;
+    }
+    [re, im] = sum > 1e-12 ? [re / sum, im / sum] : [1, 0];
+    const size = re * re + im * im;
+    const turn = ([x, y, z = 0]: number[], c: number, s: number): number[] => [x * c - y * s, x * s + y * c, z];
+    const to = (p: number[]): number[] => V.add(b, turn(V.sub(same(p), a), re, im));
+    // Two vertices fit every time. When one was moved by hand, they are farther apart but not larger.
+    const [first] = this.vertices.values(), was = this._sizes.get(first) ?? 0;
+    if (pairs.length === 2 && was > 0 && Math.abs(reach(first) / was - Math.sqrt(size)) > 0.01 * Math.sqrt(size)) return { to: same, back: same };
+    if (size < 1e-12 || pairs.some(([from, now]) => V.distance(to(from), now) > 1e-6)) return { to: same, back: same };
+    return { to, back: (p) => V.add(a, turn(V.sub(same(p), b), re / size, -im / size)) };
+  }
+
+  /**
+   * Add one or more vertices. One goes to its place in `positions`, in the last argument, or to the one that it had
+   * or that the `layout` of the graph has for it, and otherwise to the middle of the graph, as in Manim:
+   * `graph.addVertices(4, 5, { positions: { 4: [1, 2, 0] } })`.
+   */
+  addVertices(...args: Array<VertexId | NewPlaces>): Mobject[] {
+    const [ids, positions] = withPlaces(args);
+    return this._addVertices(ids, positions);
+  }
+
+  private _addVertices(ids: VertexId[], positions: Record<string, number[]>): Mobject[] {
+    const added: Mobject[] = [], layout = this._usedLayout, { to, back } = this._fromLayout(), middle = back(this.vertices.size ? this.getCenter() : [0, 0, 0]);
     for (const id of ids) {
       const key = String(id);
       if (this.vertices.has(key)) continue;
-      if (!(key in this._layout)) this._layout[key] = [0, 0, 0];
+      if (Object.hasOwn(positions, key)) this._layout[key] = back(positions[key]);
+      else if (!Object.hasOwn(this._layout, key)) {
+        this._layout[key] = typeof layout === "object" && Object.hasOwn(layout, key) ? computeLayout([id], [], layout, {}, this._layoutScale)[key] : middle;
+      }
       this._vertexIds.push(id);
-      added.push(this._buildVertex(id));
+      added.push(this._buildVertex(id, to(this._layout[key])));
     }
     return added;
   }
@@ -663,15 +715,15 @@ export class GenericGraph extends VMobject {
     return this;
   }
 
-  /** Add one or more edges given as [u, v] pairs. */
-  addEdges(...edges: EdgeTuple[]): any[] {
-    const added: any[] = [];
-    for (const [u, v] of edges) {
+  /** Add one or more edges given as [u, v] pairs. A vertex that is not there is added, as in {@link addVertices}. */
+  addEdges(...edges: Array<EdgeTuple | NewPlaces>): any[] {
+    const added: any[] = [], [pairs, positions] = withPlaces(edges);
+    for (const [u, v] of pairs as EdgeTuple[]) {
       const key = GenericGraph.edgeKey(u, v);
       if (this.edges.has(key)) continue;
       // Ensure endpoints exist.
-      if (!this.vertices.has(String(u))) this.addVertices(u);
-      if (!this.vertices.has(String(v))) this.addVertices(v);
+      if (!this.vertices.has(String(u))) this._addVertices([u], positions);
+      if (!this.vertices.has(String(v))) this._addVertices([v], positions);
       this._edgeTuples.push([u, v]);
       added.push(this._buildEdge(u, v));
     }
@@ -690,6 +742,32 @@ export class GenericGraph extends VMobject {
       );
     }
     return this;
+  }
+
+  /**
+   * @internal `graph.animate.addVertices(4)` and the like, as in CE: the new parts are drawn with `Create`, or with
+   * the `animation` given in `graph.animate({ animation: FadeIn })`, and removed ones go with `Uncreate`.
+   */
+  _ownAnimation(name: string): ((args: any[], config: any) => AnimationGroup) | undefined {
+    if (!["addVertices", "addEdges", "removeVertices", "removeEdges"].includes(name)) return undefined;
+    const adds = name.startsWith("add");
+    return (args, { animation = adds ? Create : Uncreate, ...config }) => {
+      const before = [...this.submobjects];
+      (this as any)[name](...args);
+      // The graph is part of it, so the play adds it when it is not there, as for any other animation (CE `group=self`).
+      const all = (parts: Animation[]): AnimationGroup => new AnimationGroup([new Animation(this, { runTime: Math.max(0, ...parts.map((a) => a.runTime)) || 1, introducer: true }), ...parts]);
+      if (adds) return all(this.submobjects.filter((m) => !before.includes(m)).map((m) => new animation(m, config)));
+      // What goes is drawn until the end.
+      const gone = before.filter((m) => !this.submobjects.includes(m));
+      this.submobjects = before;
+      const group = all(gone.map((m) => Object.assign(new animation(m, config), { remover: false }))), finish = group.finish;
+      group.finish = () => {
+        finish.call(group);
+        this.submobjects = this.submobjects.filter((m) => !gone.includes(m));
+        return group;
+      };
+      return group;
+    };
   }
 
   /** All vertex mobjects, in insertion order. */
@@ -734,6 +812,12 @@ export class GenericGraph extends VMobject {
 function readData(data: GraphData): [VertexId[], EdgeTuple[]] {
   const edges = (data.edges ?? data.links ?? []).map((e): EdgeTuple => (Array.isArray(e) ? [e[0], e[1]] : [e.source, e.target]));
   return [data.nodes.map((node) => (node !== null && typeof node === "object" ? node.id : node)), edges];
+}
+
+/** How far the points of a mobject are from its first one: a size that stays the same when it is turned. */
+function reach(m: Mobject): number {
+  const points = [...m.allPoints()];
+  return points.reduce((far, p) => Math.max(far, V.distance(points[0], p)), 0);
 }
 
 /** Undirected graph (edges are Lines by default). */
