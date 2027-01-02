@@ -89,7 +89,7 @@ async function writeSections(scene: Scene, outPath: string, format: string, verb
       height: scene.camera?.pixelHeight ?? 0,
       avg_frame_rate: `${fps}/1`,
       duration: dur,
-      nb_frames: sec.endFrame - sec.startFrame,
+      nb_frames: end - first,
       id: sec.id,
     });
   }
