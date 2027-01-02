@@ -8,6 +8,9 @@
 export { startStudio, buildStudioHarness } from "./studio/dev_server.ts";
 export type { StudioOptions, StudioHandle } from "./studio/dev_server.ts";
 
+export { mountSteps } from "./studio/steps.ts";
+export type { StepsOptions, StepsPanel, StepsTarget } from "./studio/steps.ts";
+
 export { schemaToControls } from "./studio/props.ts";
 export type { PropControl } from "./studio/props.ts";
 
@@ -52,6 +55,10 @@ export type {
 } from "./studio/corrections.ts";
 
 // Selection (click, shift-click, rectangle), its highlight boxes, and copy-as-code for a moved mobject.
+export { createEditHistory } from "./studio/history.ts";
+export type { EditHistory, HistoryResult, HistoryStep } from "./studio/history.ts";
+export { cameraAsCode, createEditor, mountEditor } from "./studio/editor.ts";
+export type { Editor, EditorOptions, EditorTarget, MountEditorOptions, MountedEditor } from "./studio/editor.ts";
 export { createSelection, screenRectOf, renderSelectionOverlay } from "./studio/selection.ts";
 export type {
   SelectionOptions, SelectionSession, SelectionHighlight, ScreenRect, CopyAsCodeOptions, SelectionOverlayStyle,

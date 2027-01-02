@@ -177,13 +177,33 @@ const studio = await startStudio({ sceneModule: "scenes/demo.js", host: "0.0.0.0
 console.log(studio.urls); // e.g. ["http://127.0.0.1:PORT/", "http://192.168.1.42:PORT/"]
 ```
 
-**What Studio is today, honestly:** the hot-reload dev server, the interactive
+**What Studio is today, honestly:** the hot-reload dev server, the strip of
+steps, the interactive
 camera controller, `<manim-chart>`, a rendered props panel (`{ props: true }`,
 wired to parameter-only re-render — see below), and a waveform strip
-(`{ waveform: true }`). Still **not implemented**: checkpoint replay (every
-save, and every props-panel edit, re-renders the whole scene from scratch —
-see the render-caching item for why that matters for scrub UX) and an
-in-page eval REPL.
+(`{ waveform: true }`). Still **not implemented**: a line in the page to type
+code into.
+
+### Steps: draw only what changed
+
+Below the player is one button for each `play()` and `wait()` of the scene, such as
+`Write "Hello"  1 s`. After a save, Studio draws from the first step that is different,
+goes there and plays; the steps before it keep their pictures.
+
+- Click a step, or use the left and right arrow keys, to go to its start.
+- "stop after this step" leaves out what comes after the step that is shown, while you work on it. It is
+  drawn when you take the tick away. A click on a step that was left out draws up to that one.
+- `scene.checkpoint("the graph is ready")` puts that name on the next step.
+- When the code fails, the message is shown, with the line in the scene file if the error has one, and the
+  pictures of the last good version stay. A syntax error has no line here; the console of the browser shows it.
+
+Each save runs the code of the whole scene twice: once without drawing, to see what is different, and then to
+draw that. It is found as in the cache of `render()`, so a step with an updater that Studio cannot read is drawn
+again each time. Random numbers from `Math.random()` make a step different each time; with a seed for the scene,
+ecmanim's own random functions do not. `startStudio({ steps: false })` draws everything after each save.
+
+In your own page, `player.reuse = true` does the same for `<manim-player>`, `player.stepList()` gives the
+steps, and `mountSteps({ player, container })` from `@johnhenry/ecmanim/studio` shows the strip.
 
 ### Props panel + parameter-only re-render
 
@@ -470,10 +490,45 @@ mob.moveTo([-3, 2, 0]); // Square, mobjects[0]
 `renderSelectionOverlay(ctx, selection, { color?, lineWidth?, padding?, dash? })` strokes
 the boxes on a 2D context in canvas pixels.
 
-Not built yet: moving the selection (drag, arrow-key nudge) as undoable steps, resize
-handles, the colour palette, copy/paste, delete, group/ungroup and camera-framing copy
-([#158](https://github.com/johnhenry/ecmanim/issues/158)). The selection moves nothing by
-itself: `copyAsCode()` reports moves your own code made.
+## Editing a picture with the pointer (`mountEditor`)
+
+Studio has an **Edit** button below the player (`startStudio({ edit: false })` leaves it out). While it is on,
+you change the picture itself, and Studio shows the code that does the same, for you to paste into
+`construct()`. Your file is never changed.
+
+To edit the picture after an earlier `play()`, go to that step first: the scene then stops there, and the code
+belongs after that `play()`.
+
+| | |
+|---|---|
+| Click, Shift+click | select, add to the selection or take out of it |
+| Drag from an empty place | select what the rectangle touches |
+| Drag something selected | move it. Hold `h` to keep it level, `v` to keep it upright |
+| Drag a yellow corner | resize; the opposite corner stays. Hold `t` and drag anywhere: the center stays |
+| Arrow keys | move by 0.05, with Shift by 0.5 |
+| Ctrl+Z, Ctrl+Shift+Z | undo, redo; also for what the correction panel did |
+| Ctrl+C, Ctrl+V | copy, paste |
+| Ctrl+G, Ctrl+Shift+G | group, ungroup |
+| Delete, Escape | delete, give up a drag or the selection |
+| Ctrl+A | select everything |
+
+On a Mac, Cmd works like Ctrl. **Copy view** gives the code for the place of the camera, which is useful with
+`interactive: true`.
+
+```js
+// mob0: Square, mobjects[0]
+sun.shift([1.5, -0.25, 0]);
+mob0.scale(1.5, { aboutPoint: [-5, -1, 0] });
+```
+
+A mobject is called by the `name` that the scene gave it, as in [copy-as-code](#selection-and-copy-as-code-createselection).
+One without a name is called `mob0`, `mob1` and so on, and a comment says which one it is. After a save, or when
+the scene is drawn again for another reason, the editor starts anew: copy the code first.
+
+To build a page of your own, `createEditor({ mobjects, camera, history?, onChange? })` does all of this without
+a page: `moveBy`, `nudge`, `scaleBy`, `setColor`, `remove`, `copy`, `paste`, `group`, `ungroup`, `grab` / `dragTo` / `drop`,
+`undo`, `redo` and `code()`. `createEditHistory()` makes a list of steps that several parts can share, and
+`cameraAsCode(camera)` is the text of "Copy view".
 
 ## Studio helper reference
 

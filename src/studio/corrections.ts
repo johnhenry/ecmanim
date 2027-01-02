@@ -32,6 +32,7 @@ import type {
   PlacementSolver, Rect,
 } from "../measure/index.ts";
 import { cameraPointToWorld, outlineRect } from "../measure/overlay_util.ts";
+import type { EditHistory } from "./history.ts";
 
 export interface CorrectionOptions {
   /** The scene's top-level mobjects, or a function returning them (read at every refresh). */
@@ -45,6 +46,8 @@ export interface CorrectionOptions {
   safeArea?: Rect;
   /** Passed to every inspection (thresholds, suppressions, intentional overlaps). */
   inspect?: InspectOptions;
+  /** One list of steps for all that changes the picture, so that an undo takes back the last one, whoever made it (#158). */
+  history?: EditHistory;
   /** Override object IDs. */
   ids?: (m: Mobject) => string;
 }
@@ -359,6 +362,7 @@ export function createCorrectionSession(opts: CorrectionOptions): CorrectionSess
     pointsBefore.set(undoStack[undoStack.length - 1], prior.pts);
     pointsAfter.set(undoStack[undoStack.length - 1], new Map([...authoredPts]));
     redoStack.length = 0;
+    opts.history?.record({ label: kind, undo: undoOwn, redo: redoOwn });
   };
   const pointsBefore = new WeakMap<HistoryEntry, Map<Mobject, number[][]>>();
   const pointsAfter = new WeakMap<HistoryEntry, Map<Mobject, number[][]>>();
@@ -373,6 +377,41 @@ export function createCorrectionSession(opts: CorrectionOptions): CorrectionSess
     compute();
     unresolved = report.problems.filter((p) => before.has(p.key) && !dismissed.has(p.key)).map((p) => p.key);
     return unresolved;
+  };
+
+  function undoOwn(): { ok: true; ids: string[] } | Fail {
+    const e = undoStack[undoStack.length - 1];
+    if (!e) return fail("nothing-to-undo");
+    const bad = checkSnapshot(e.afterPoints, "undo");
+    if (bad) return bad;
+    undoStack.pop();
+    // A reset step's snapshot covers the whole authored family; an accept step's covers what it moved.
+    restorePoints(e.beforePoints);
+    authored = Object.fromEntries(Object.entries(e.authoredBefore).map(([k, v]) => [k, v.slice()]));
+    authoredPts = new Map(pointsBefore.get(e) ?? []);
+    redoStack.push(e);
+    finish();
+    return { ok: true, ids: e.ids };
+  }
+  function redoOwn(): { ok: true; ids: string[] } | Fail {
+    const e = redoStack[redoStack.length - 1];
+    if (!e) return fail("nothing-to-redo");
+    const bad = checkSnapshot(e.beforePoints, "redo");
+    if (bad) return bad;
+    redoStack.pop();
+    restorePoints(e.afterPoints);
+    authored = Object.fromEntries(Object.entries(e.authoredAfter).map(([k, v]) => [k, v.slice()]));
+    authoredPts = new Map(pointsAfter.get(e) ?? []);
+    undoStack.push(e);
+    finish();
+    return { ok: true, ids: e.ids };
+  }
+  /** With a shared history, the last step is undone, whoever made it. */
+  const through = (what: "undo" | "redo"): { ok: true; ids: string[] } | Fail => {
+    const r = opts.history![what]();
+    if (!r.ok) return "category" in r ? r as Fail : fail(`nothing-to-${what}`);
+    finish();
+    return r;
   };
 
   const knownTarget = (id: string): ActionResult => byId().has(id) ? { ok: true } : fail("unknown-target", `no object ${id} in the scene`, { id });
@@ -490,35 +529,10 @@ export function createCorrectionSession(opts: CorrectionOptions): CorrectionSess
       finish();
       return { ok: true, ids };
     },
-    undo() {
-      const e = undoStack[undoStack.length - 1];
-      if (!e) return fail("nothing-to-undo");
-      const bad = checkSnapshot(e.afterPoints, "undo");
-      if (bad) return bad;
-      undoStack.pop();
-      // A reset step's snapshot covers the whole authored family; an accept step's covers what it moved.
-      restorePoints(e.beforePoints);
-      authored = Object.fromEntries(Object.entries(e.authoredBefore).map(([k, v]) => [k, v.slice()]));
-      authoredPts = new Map(pointsBefore.get(e) ?? []);
-      redoStack.push(e);
-      finish();
-      return { ok: true, ids: e.ids };
-    },
-    redo() {
-      const e = redoStack[redoStack.length - 1];
-      if (!e) return fail("nothing-to-redo");
-      const bad = checkSnapshot(e.beforePoints, "redo");
-      if (bad) return bad;
-      redoStack.pop();
-      restorePoints(e.afterPoints);
-      authored = Object.fromEntries(Object.entries(e.authoredAfter).map(([k, v]) => [k, v.slice()]));
-      authoredPts = new Map(pointsAfter.get(e) ?? []);
-      undoStack.push(e);
-      finish();
-      return { ok: true, ids: e.ids };
-    },
-    get canUndo() { return undoStack.length > 0; },
-    get canRedo() { return redoStack.length > 0; },
+    undo() { return opts.history ? through("undo") : undoOwn(); },
+    redo() { return opts.history ? through("redo") : redoOwn(); },
+    get canUndo() { return opts.history ? opts.history.canUndo : undoStack.length > 0; },
+    get canRedo() { return opts.history ? opts.history.canRedo : redoStack.length > 0; },
     get authored() { return authored; },
     get unresolved() { return unresolved; },
     overlay(o = {}) {
@@ -733,6 +747,8 @@ export interface MountOptions {
   provider?: PlacementSolver | null;
   safeArea?: Rect;
   inspect?: InspectOptions;
+  /** See `CorrectionOptions.history`. */
+  history?: EditHistory;
 }
 
 export interface MountedCorrections {
@@ -752,7 +768,7 @@ export interface MountedCorrections {
 export function mountCorrectionPanel(o: MountOptions): MountedCorrections {
   const doc = o.doc ?? (globalThis as any).document;
   const session = createCorrectionSession({
-    mobjects: () => o.player.liveMobjects ?? [], camera: o.player.camera, provider: o.provider ?? null, safeArea: o.safeArea, inspect: o.inspect,
+    mobjects: () => o.player.liveMobjects ?? [], camera: o.player.camera, provider: o.provider ?? null, safeArea: o.safeArea, inspect: o.inspect, history: o.history,
   });
   let panel!: CorrectionPanel;
   const redraw = () => { o.player.rerenderCurrentFrame([session.overlay(panel ? panel.overlayOptions : undefined)]); };
