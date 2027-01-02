@@ -171,8 +171,8 @@ What a tip looks like is its `tipShape`, a class:
 | `tipShape` | |
 |---|---|
 | `ArrowTriangleFilledTip`, `ArrowTriangleTip` | A triangle, filled (the default) or as an outline |
-| `ArrowCircleFilledTip`, `ArrowCircleTip` | A circle |
-| `ArrowSquareFilledTip`, `ArrowSquareTip` | A square |
+| `ArrowCircleFilledTip`, `ArrowCircleTip` | A circle, filled or as an outline |
+| `ArrowSquareFilledTip`, `ArrowSquareTip` | A square, filled or as an outline |
 | `StealthTip` | A narrow kite |
 
 Each also works alone: `new StealthTip({ tipLength: 0.5 })` points to the right.
@@ -347,13 +347,32 @@ The radius is in scene units. Under a 3D camera a dot further away is drawn smal
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
 number of `Dot`s.
 
-- Canvas and SVG draw it. In a 3D scene the cloud is drawn over the surfaces, as text and
-  particles are: a surface in front does not hide it.
-- The Three.js renderer does not draw it yet and warns once.
-- A `Transform` between clouds with different numbers of dots does not match the dots up.
+- Canvas and SVG draw it, and the Three.js renderer with one instanced quad. In a 3D scene, Canvas
+  and SVG draw the cloud over the surfaces, as text and particles are: a surface in front does not
+  hide it. The Three.js renderer hides dots behind surfaces. It shades the dots of `make3d()` with
+  ManimGL's own formula, so they look slightly different from those of Canvas.
+- In a 2D scene the Three.js renderer draws by kind: fills, lines, text, images. A cloud is where it belongs: over what
+  was added before it, and under what comes later, by `zIndex` first. Each cloud costs a few draw calls more there, so
+  use one cloud with many dots and not many clouds.
+- In a `Transform` between clouds with different numbers of dots, each dot of the smaller one
+  stands for several, which part or meet on the way. Dots that see through look denser while they
+  lie on each other.
 - `inspectFrame()`, `measureBounds()` and `pickAt()` count the dots with their radii. A glowing
   dot counts up to its rim, where the glow has faded out.
-- CE's `PMobject` family is not built.
+
+CE's point clouds are there too. They are `DotCloud`s whose points have a `strokeWidth` (default 4)
+instead of a radius, and it stays when the cloud is scaled:
+
+```ts
+const disc = new PointCloudDot({ radius: 1, density: 20, color: RED }).thinOut(3);
+disc.setColorsByRadialGradient(ORIGIN, 1, WHITE, BLUE); // center, radius, inside, outside
+const lines = new Mobject1D({ density: 10 }).addLine([-2, 0, 0], [2, 0, 0], YELLOW);
+new PMobject().addPoints([[0, 0, 0], [1, 1, 0]], { colors: [RED, GREEN] });
+const both = new PGroup(disc, lines);
+```
+
+`Mobject2D` is a base for areas of your own. `PMobject` has `sortPoints()`, `filterOut()`, `thinOut()`, `setColorByGradient()`, `matchColors()`
+and `ingestSubmobjects()` as well. The points are round here; CE draws squares.
 
 ## Updaters
 

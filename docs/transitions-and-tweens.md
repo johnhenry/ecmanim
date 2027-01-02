@@ -46,7 +46,8 @@ await zoomInTransition(this, { center: [3, 1, 0], width: 2, height: 1.2 }, detai
 - `zoomInTransition(scene, area, incoming, config)`: the new picture grows out of an area.
 - `finishScene()` does nothing. Scenes from Motion Canvas call it, and can keep the line.
 
-`config` has `runTime`, `rateFunc` and `overlap`. To change two mobjects inside one `play()`, there are
+`config` has `runTime`, `rateFunc` and `overlap`. With `overlap: 1`, the default, the old picture goes while the new one
+comes; with `0`, one goes in the first half of the time and the other comes in the second. To change two mobjects inside one `play()`, there are
 the classes `new Slide(a, b, config)` and `new Wipe(a, b, config)`, the same as the functions `slide()`
 and `wipe()`.
 
@@ -64,7 +65,7 @@ await this.play(tweenTo(circle, { x: 3, fill: RED }, 1).to({ y: 2 }, 0.5).wait(0
 - The properties are `x`, `y`, `position`, `width`, `height`, `rotation`, `scale`, `opacity`, `fill`,
   `stroke`, `fillOpacity`, `strokeWidth`, `start` and `end` (how much of the stroke is drawn, 0 to 1). Another
   name is an error.
-- `rotation` and `scale` are absolute: `{ scale: 1 }` after `{ scale: 2 }` is the first size again. They
+- `rotation` is in radians. It and `scale` are absolute: `{ scale: 1 }` after `{ scale: 2 }` is the first size again. They
   count only what tweens did.
 
 `tweenSignal(signal, value, seconds, ease?)` does the same with a [signal](#signals):

@@ -189,7 +189,7 @@ pass any `VideoFrameProvider` (see [video.md](video.md)) or a drawable image to
   of: `add(id, t)`, `addAll(list)`, `has(id)`, `get(id)`, `list()`, `time(id)` and `resolve(ref)`.
 - `TimelineRecorder` writes the document while a scene runs: `new TimelineRecorder(scene)`, and
   `build()` after the run. `renderTimeline()` does this for you.
-- `assertValidTimeline(doc)` throws with a list of all that is wrong in a document.
+- `assertValidTimeline(doc)` throws with a list of what is wrong in a document: the first 20 faults, and how many more there are.
   `TIMELINE_SCHEMA_VERSION` is the version of the format that this release writes, and
   `timelineVersionSatisfies(version)` says whether it can read another one.
 

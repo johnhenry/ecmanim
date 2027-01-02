@@ -73,6 +73,8 @@ test("transitions-and-tweens", async () => {
 test("building-blocks and the pages that exist", async () => {
   assert.deepEqual(E.parseTexGroups("{{a}} + b"), { tex: "a + b", isolate: ["a"] });
   assert.ok(Math.abs(E.compileExpr("0.5 - 0.5*cos(2*pi*t)", ["t"])({ t: 0.25 }) - 0.5) < 1e-9);
+  for (const text of ["constructor", "toString + 1", "constructor(2)", "__proto__"]) assert.throws(() => E.compileExpr(text), /unknown (name|function)/, text);
+  assert.equal(E.isSceneLike(new E.Scene()), false);
   assert.equal(E.frameIndexAtTime([0, 0.1, 0.2], 0.15), 1);
   assert.equal(E.isSceneLike(E.Scene), true);
   const handle = E.delayRender("font");

@@ -12,7 +12,7 @@ package root.
 
 | Function | |
 |---|---|
-| `isSceneLike(value)` | Whether it is a scene class or a scene, also when it comes from another copy of ecmanim, where `instanceof` says no |
+| `isSceneLike(value)` | Whether it is a scene class (not a scene), also when it comes from another copy of ecmanim, where `instanceof` says no |
 | `makeScene(sceneOrFunction, config)` | A scene: of that class, or a plain one for a bare `construct` function |
 | `runConstruct(sceneOrFunction, scene, props?)` | Runs it, and closes the last section. A bare function gets `props` as its second argument |
 | `resolveSceneMetadata(scene, params, defaults)` | Checks `params` with the scene's `schema`, calls its `calculateMetadata({ params, defaults })`, and returns `{ metadata, params }` |
@@ -55,7 +55,7 @@ the open handles.
 
 | Function | |
 |---|---|
-| `parseXML(text)` | A tree of `{ tag, attrs, children }`. It leaves out comments and text |
+| `parseXML(text)` | A tree of `{ tag, attrs, children, text }`, where `text` is what is directly in that element. Comments are left out |
 | `parseTransform("translate(1 2) rotate(30)")` | One affine matrix for all of it |
 | `subpathsToVMobject(vmobject, subpaths, { scale, translate, flipY })` | Puts lists of cubic points into a mobject |
 
@@ -100,7 +100,7 @@ returns a `DiagramDiff`. See [diagram-as-code](animation-presentation.md#diagram
 ## Expressions
 
 `compileExpr("0.5 - 0.5*cos(2*pi*t)", ["t"])` returns a function that takes `{ t: 0.25 }`. It knows numbers, the
-variables that you name and mathematical functions, and nothing else, so it is safe for text from outside.
+variables that you name and mathematical functions, and nothing else: any other name is an error. The result is always a number.
 `evalExpr(text, scope, names)` does it once.
 
 ## Camera
