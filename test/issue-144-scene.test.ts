@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Camera, Create, FadeIn, parseSrt, Scene, Square } from "../src/index.ts";
+import { Camera, Color, Create, FadeIn, parseSrt, Scene, Square, ThreeDScene, ValueTracker } from "../src/index.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
 import { render } from "../src/node.ts";
 import { loadNapiCanvas } from "./_snapshot_util.ts";
@@ -87,6 +87,42 @@ test("skip(): everything is at its end, nothing is drawn, and the clock has not 
   assert.equal(frames(), before + 6, "draws again after an error");
 });
 
+test("skip(): a wait with a stop condition ends where it ends without skip()", async () => {
+  const run = async (skipped: boolean, hold: (scene: Scene, met: () => boolean) => Promise<unknown>): Promise<number[]> => {
+    const { scene, frames } = make(), t = new ValueTracker(0);
+    let looks = 0;
+    t.addUpdater((m: any, dt: number) => { m.setValue(m.getValue() + dt); });
+    scene.add(t);
+    const go = () => hold(scene, () => { looks++; return t.getValue() > 2.95; });
+    await (skipped ? scene.skip(go) : go());
+    if (skipped) assert.deepEqual([frames(), scene.frameCount, scene.time], [0, 0, 0]);
+    return [Math.round(t.getValue() * 1e6) / 1e6, looks];
+  };
+  for (const hold of [
+    (s: Scene, met: () => boolean) => s.waitUntil(met, 60),
+    (s: Scene, met: () => boolean) => s.wait(60, { stopCondition: met }),
+    (s: Scene, met: () => boolean) => s.wait({ duration: 60, stopCondition: met }),
+    (s: Scene, met: () => boolean) => s.waitUntil(met, 0.5),
+  ]) assert.deepEqual(await run(true, hold), await run(false, hold));
+  assert.deepEqual(await run(true, (s, met) => s.waitUntil(met, 60)), [3, 30]);
+  // A backend that skips every segment (a range, a cached segment) changes nothing about it.
+  assert.deepEqual(await run(true, (s, met) => { s.onSegment = () => ({ skip: true }); return s.waitUntil(met, 60); }), [3, 30]);
+});
+
+test("subcaptionOffset is looked at before the animation plays", async () => {
+  const { scene, frames } = make();
+  await assert.rejects(scene.play(new FadeIn(new Square()), { subcaption: "x", subcaptionOffset: NaN }), /play\(\): subcaptionOffset must be a number, got NaN/);
+  assert.equal(frames(), 0);
+});
+
+test("setBackgroundColor() takes what other colors take, and no text that is none", () => {
+  const { scene } = make(), now = (color: any): string => { scene.setBackgroundColor(color); return scene.camera!.background; };
+  assert.deepEqual([now(Color.parse("#ff8800")), now("navy"), now("RED"), now("#abc"), now("#11223380"), now("rgb(255, 0, 0)"), now([0, 1, 0]), now("transparent")],
+    ["#ff8800", "#000080", Color.parse("RED").toHex(), "#aabbcc", "#11223380", "#ff0000", "#00ff00", "transparent"]);
+  for (const bad of ["navvy", "", "#12345", "#gg0000", undefined, null, 3]) assert.throws(() => now(bad), /is not a color/, String(bad));
+  assert.equal(scene.camera!.background, "transparent");
+});
+
 test("getMobjectCopies() gives copies", () => {
   const { scene } = make(), s = new Square();
   scene.add(s);
@@ -127,6 +163,33 @@ test("a render writes the .srt and draws the new background", { skip: !canvas &&
     const ctx = createCanvas(64, 36).getContext("2d");
     ctx.drawImage(await loadImage(join(dir, "still.png")), 0, 0);
     assert.deepEqual([...ctx.getImageData(1, 1, 1, 1).data], [255, 136, 0, 255]);
+    // In the order of time, without an entry that has no length, and in the time of the video when only a part is drawn.
+    const spoken = async (scene: Scene): Promise<void> => {
+      scene.addSubcaption("late", { offset: 1.5, duration: 0.5 });
+      scene.addSubcaption("empty", { duration: 0 });
+      await scene.wait(1);
+      scene.addSubcaption("middle");
+      await scene.wait(1);
+      await scene.wait(1);
+      scene.addSubcaption("after the end", { offset: 1 });
+    };
+    const lines = async (range: object): Promise<any[]> => {
+      await render(spoken, { output: join(dir, "range.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false, ...range } as any);
+      return parseSrt(readFileSync(join(dir, "range.srt"), "utf8")).map((c) => [c.text, c.startMs, c.endMs]);
+    };
+    assert.deepEqual(await lines({}), [["middle", 1000, 2000], ["late", 1500, 2000], ["after the end", 4000, 5000]]);
+    assert.deepEqual(await lines({ fromAnimationNumber: 1 }), [["middle", 0, 1000], ["late", 500, 1000], ["after the end", 3000, 4000]]);
+    assert.deepEqual(await lines({ fromAnimationNumber: 1, uptoAnimationNumber: 1 }), [["middle", 0, 1000], ["late", 500, 1000]]);
+    class Deep extends ThreeDScene { async construct(): Promise<void> { await this.wait(0.1); this.setBackgroundColor("#ff8800"); await this.wait(0.1); } }
+    await render(Deep, { output: join(dir, "deep.svg"), format: "svg", background: "#102030", pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
+    assert.deepEqual([0, 1].map((n) => /<rect[^>]*fill="([^"]*)"/.exec(readFileSync(join(dir, "deep_svg", `frame_00000${n}.svg`), "utf8"))![1]), ["#102030", "#ff8800"]);
+    // ... and it is drawn from where its camera is, not from above.
+    const seen = async (phi: number): Promise<string> => {
+      class Turned extends ThreeDScene { async construct(): Promise<void> { this.setCameraOrientation({ phi }); this.add(new Square()); await this.wait(0.1); } }
+      await render(Turned, { output: join(dir, "turned.svg"), format: "svg", saveLastFrame: true, pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
+      return readFileSync(join(dir, "turned.svg"), "utf8");
+    };
+    assert.notEqual(await seen(0), await seen(1));
     await render(async (s: Scene) => { await s.wait(0.2); }, { output: join(dir, "none.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
     assert.equal(existsSync(join(dir, "none.srt")), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }

@@ -3,6 +3,9 @@
 // list of top-level mobjects once per frame) and awaits `render()`.
 
 import { numberArg } from "../core/number_arg.ts";
+import { backgroundText } from "../core/background.ts";
+import type { Color } from "../core/color.ts";
+import type { ColorLike } from "../core/types.ts";
 import type { Caption } from "../captions/captions.ts";
 import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
@@ -453,7 +456,8 @@ export class Scene {
   protected _segmentFrames(duration: number, atLeast = 0): number {
     const anchored = this._anchorFrames;
     this._anchorFrames = null;
-    if (this._skipping) return 0;
+    // A wait with a stop condition steps through its frames, as the condition is looked at after each one.
+    if (this._skipping) return atLeast && Math.max(atLeast, Math.round(duration * this.fps));
     if (anchored != null) return anchored;
     if (this.frameRounding !== "grid") return Math.max(1, Math.round(duration * this.fps));
     return Math.max(atLeast, Math.round((this.time + duration) * this.fps) - this.frameCount);
@@ -887,17 +891,19 @@ export class Scene {
     return this;
   }
 
-  /** Another background from the next frame on, as a color or as `#rrggbbaa`. Without a camera there is none to change. */
-  setBackgroundColor(color: string): this {
-    if (this.camera) this.camera.background = color;
+  /** Another background from the next frame on: a color, or `#rrggbbaa` for one with an opacity. Without a camera there is none to change. */
+  setBackgroundColor(color: ColorLike | Color): this {
+    const background = backgroundText(color);
+    if (this.camera) this.camera.background = background;
     return this;
   }
 
   private _skipping = false;
   /**
    * Run what `fn` plays at once: every animation goes to its end, nothing is drawn, and the clock stands afterwards
-   * where it was (ManimGL's `temp_skip`). Sounds and subcaptions that `fn` adds are left out. For the part of a scene
-   * that you have finished and do not want to see each time.
+   * where it was (ManimGL's `temp_skip`). A `wait()` calls the updaters once, with its whole time, and one with a stop
+   * condition step by step until the condition is met. Sounds and subcaptions that `fn` adds are left out. For the part
+   * of a scene that you have finished and do not want to see each time.
    *
    * ```ts
    * await scene.skip(async () => { await scene.play(new Create(square)); await scene.wait(3); });
@@ -1226,7 +1232,10 @@ export class Scene {
   async construct(): Promise<void> {}
 
   async emitFrame(repeatPrevious = false): Promise<void> {
-    if (this._skipping) return;
+    if (this._skipping) {
+      for (const ft of this.functionTracks) ft.apply(ft.target, ft.fn(this.time)); // a stop condition may look at their value
+      return;
+    }
     // Camera motion effects are pure functions of absolute scene time (seek /
     // parallel safe). No-op for a camera without effects.
     this.camera?.setEffectTime?.(this.time);
@@ -1315,6 +1324,7 @@ export class Scene {
     if (lagRatio !== undefined && !Number.isFinite(lagRatio)) throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
     if (runTimeOverride != null) numberArg(runTimeOverride, "play(): runTime");
     if (config.subcaptionDuration != null) numberArg(config.subcaptionDuration, "play(): subcaptionDuration");
+    if (config.subcaptionOffset != null && !Number.isFinite(config.subcaptionOffset)) throw new TypeError(`play(): subcaptionOffset must be a number, got ${String(config.subcaptionOffset)}`);
     if (config.at != null || config.offset != null || config.until != null) {
       const before = this.time;
       runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -1514,7 +1524,7 @@ export class Scene {
         this._updateSelf(dt);
       }
       this.time += dt;
-      if (skip) { this._clockTick(true); this.frameCount++; }
+      if (skip && !this._skipping) { this._clockTick(true); this.frameCount++; }
       else await this._emitSegmentFrame(repeat && f > 0);
       if (stopCondition) {
         this._inStopCondition = true;
