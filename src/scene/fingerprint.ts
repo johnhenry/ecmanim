@@ -73,6 +73,8 @@ export function registerKnownClasses(exports: Record<string, unknown>): void {
     if (proto) originals.set(proto, new Map(Object.getOwnPropertyNames(proto).map((name) => [name, ownMethod(proto, name)])));
   }
 }
+/** @internal Whether the library's classes were named. Until then an edit of a class of the user's is not seen. */
+export const knowsClasses = (): boolean => checkClasses;
 /** Whether `a` is of a class of the user's that does not say, with `_hashExtra()`, what it does. */
 function foreignAnimation(a: any): boolean {
   if (!checkClasses || Object.hasOwn(a, "_hashExtra")) return false;
@@ -306,6 +308,11 @@ export class Fingerprinter {
       const updaters = this.updaters(m);
       return `${m?.constructor?.name ?? "m"}:${own.join("\n")}${updaters.length ? `:${updaters.join(";")}` : ""}`;
     });
+  }
+
+  /** Functions that run in every frame: what their `hashExtra` says. */
+  functions(list: any[], what: string): string {
+    return list.map((f) => (typeof f?.hashExtra === "function" ? this.described(f) : this.cannotRead(`${what} without hashExtra`))).join(";");
   }
 
   // What the updaters that run on `m` do: `hashExtra` says it (see

@@ -8,6 +8,7 @@
 import { VMobject } from "./VMobject.ts";
 import { Dot, Line, Arrow } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
+import { LabeledDot } from "./arcs.ts";
 import { Mobject } from "./Mobject.ts";
 import { wayOut } from "./outermost_point.ts";
 import * as V from "../core/math/vector.ts";
@@ -73,7 +74,11 @@ export interface GraphConfig {
   edge_type?: new (...args: any[]) => any;
   /** Per-edge or global config passed to the edge constructor. */
   edge_config?: Record<string, any>;
-  /** `true` for auto integer labels, or a { id: string|Mobject } dict. */
+  /**
+   * `true` for the names of the vertices, or `{ id: string | Mobject }`. A vertex with a text is a `LabeledDot`, big
+   * enough to hold it, unless there is a `vertex_type` or a `radius` in `vertex_config`. A mobject stays on its dot as it is,
+   * and with `vertex_type: LabeledDot` its dot holds it too.
+   */
   labels?: boolean | Record<string, string | Mobject>;
 }
 
@@ -521,30 +526,21 @@ export class GenericGraph extends VMobject {
 
   _buildVertex(id: VertexId): Mobject {
     const key = String(id);
-    const VertexType = this._config.vertex_type ?? Dot;
     const cfg = this._config.vertex_config ?? {};
     const perVertex = (cfg as any)[key] ?? cfg;
-    const mob = new VertexType({ ...perVertex });
+    const labels = this._config.labels, entry = labels === true ? String(id) : labels ? labels[key] : undefined;
+    const label = entry == null || entry instanceof Mobject ? entry : new Text(String(entry), { fontSize: 0.3, color: "#000000" });
+    // A name or a number is black, so the dot is made big enough to hold it, as in Manim.
+    const Type = this._config.vertex_type, holds = Type === LabeledDot || Type?.prototype instanceof LabeledDot;
+    const around = holds || (label && !Type && !(entry instanceof Mobject));
+    const mob: Mobject = around ? new (holds ? Type! : LabeledDot)(label ?? (perVertex as any).label ?? "", { ...perVertex }) : new (Type ?? Dot)({ ...perVertex });
     mob.moveTo(this._position(id));
     this.vertices.set(key, mob);
     this.add(mob);
-
-    // Labels.
-    const labels = this._config.labels;
-    if (labels) {
-      let labelMob: Mobject | undefined;
-      if (labels === true) {
-        labelMob = new Text(String(id), { fontSize: 0.3, color: "#000000" });
-      } else {
-        const entry = (labels as Record<string, string | Mobject>)[key];
-        if (entry instanceof Mobject) labelMob = entry;
-        else if (entry != null) labelMob = new Text(String(entry), { fontSize: 0.3, color: "#000000" });
-      }
-      if (labelMob) {
-        labelMob.moveTo(this._position(id));
-        this._labelsById.set(key, labelMob);
-        mob.add(labelMob);
-      }
+    if (label) {
+      label.moveTo(this._position(id));
+      this._labelsById.set(key, label);
+      if (!around) mob.add(label);
     }
     return mob;
   }
@@ -613,13 +609,16 @@ export class GenericGraph extends VMobject {
       }
       const [start, end] = this._edgeEnds(uk, vk, this._directed ? this._edgeConfig(key).buff : 0);
       // Most vertices do not move in a frame.
-      if (edge instanceof Arrow && V.distance(edge.getStart(), start) < 1e-9 && V.distance(edge.getEnd(), end) < 1e-9) continue;
+      if (edge instanceof Arrow && edge.tipLength === edge._builtTipLength && V.distance(edge.getStart(), start) < 1e-9 && V.distance(edge.getEnd(), end) < 1e-9) continue;
       if (typeof edge.putStartAndEndOn === "function") {
-        edge.putStartAndEndOn(start, end);
-        // The arrow moves its tip along at the same size. An edge of a directed
-        // graph gets a new one, sized for the edge's new length.
-        if (this._directed && typeof edge.buildTip === "function") edge.buildTip();
-        if (edge instanceof Arrow) edge._fitStroke();
+        const move = (): void => {
+          edge.putStartAndEndOn(start, end);
+          // The arrow moves its tip along at the same size. An edge of a directed
+          // graph gets a new one, sized for the edge's new length.
+          if (this._directed && typeof edge.buildTip === "function") edge.buildTip();
+        };
+        if (edge instanceof Arrow) edge._fitStroke(move);
+        else move();
       }
     }
     return this;
