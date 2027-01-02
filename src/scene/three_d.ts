@@ -367,6 +367,7 @@ export class ThreeDScene extends Scene {
     const frames = this._segmentFrames(runTime);
     const nFrames = Math.max(1, frames);
     const dt = runTime / nFrames;
+    const move = this._onMove?.({ startFrame: this.frameCount, seconds: runTime, key: () => this._moveKey(anims, { target, rateFunc }, runTime, frames) });
     for (let f = 1; f <= nFrames; f++) {
       const a = rateFunc(f / nFrames);
       cam.phi = start.phi + (target.phi - start.phi) * a;
@@ -385,7 +386,8 @@ export class ThreeDScene extends Scene {
       }
       this.updateMobjects(dt);
       this.time += dt;
-      if (frames > 0) await this.emitFrame();
+      if (frames > 0 && move?.skip) { this._clockTick(true); this.frameCount++; }
+      else if (frames > 0) await this.emitFrame();
     }
 
     for (const anim of anims) {
@@ -393,6 +395,7 @@ export class ThreeDScene extends Scene {
       if (anim.suspendMobjectUpdating !== false) anim.mobject?.resumeUpdating?.();
       leaveScene(this, anim);
     }
+    move?.end();
     return this;
   }
 

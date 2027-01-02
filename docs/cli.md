@@ -127,7 +127,7 @@ variable that is not set, is a missing one. Options that a scene reads itself fr
 | `-s` | `--save_last_frame` | — | off | Write only the final frame as a PNG (no video). Renders sequentially: `--workers` is ignored with `-s` |
 | `-t` | `--transparent` | — | off | Transparent background, and keep the alpha (an `mp4` request falls back to `.mov` / ProRes 4444, also when `-o` names another kind of video: give `--format webm` for a webm). A background that you give with `--bg` is kept: `-t --bg black` has an opaque one, as `-t` alone had up to 0.27 |
 | `-a` | `--write_all` | — | off | Render every exported `Scene` in the file |
-| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty; an end of `-1` is the last one). Renders sequentially: `--workers` is ignored with `-n` |
+| `-n` | `--from_upto` | `a,b` | — | Render only `play()` indices in `[a, b]` (either side may be empty; an end of `-1` is the last one). A `moveCamera()` goes with the one before it. Renders sequentially: `--workers` is ignored with `-n` |
 |  | `--disable_caching` | — | off | Bypass the partial-movie-file cache |
 |  | `--flush_cache` | — | off | Delete the `media/partial` cache before rendering. `--clear-cache` is the same |
 |  | `--max_files_cached` | n | no limit | Keep at most `n` files in the partial cache; the least recently used are deleted after the render (`-1` = no limit). See [Caching](#caching-partial-movie-files) |

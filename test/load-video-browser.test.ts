@@ -104,8 +104,8 @@ window.seen = async (clip, fps, late) => {
   const before = v.duration;
   await new Promise((r) => { v.onseeked = r; v.currentTime = 1e9; });
   const known = v.duration, listen = v.requestVideoFrameCallback.bind(v);
-  let old = late ? 1 : 0;
-  v.requestVideoFrameCallback = (f) => old-- > 0 ? (queueMicrotask(() => f(0, { mediaTime: 0 })), 0) : listen(f);
+  let call = 0; // the first waits for the picture of the start, as the last one is shown already
+  v.requestVideoFrameCallback = (f) => late && ++call === 2 ? (queueMicrotask(() => f(0, { mediaTime: 0 })), 0) : listen(f);
   const p = (await loadVideo(v, { fps, mode: "precapture" })).provider;
   return { before: String(before), known, greys: Array.from({ length: p.frameCount }, (_, i) => grey(p.frameAt(i / fps))) };
 };
