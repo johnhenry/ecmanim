@@ -563,8 +563,8 @@ Deeper module map, rendering pipeline, and registry mechanics:
   layout. See [docs/manim-helpers.md](docs/manim-helpers.md#graph-layouts).
 - **`ShaderMobject` needs WebGL.** The Canvas and SVG renderers draw nothing for it and warn
   once. See [docs/renderers.md](docs/renderers.md#shadermobject).
-- **`DotCloud` is not drawn by the Three.js renderer yet** (it warns once), and in a 3D scene the
-  Canvas renderer draws it over surfaces rather than depth-testing it. See
+- **In a 3D scene the Canvas renderer draws a `DotCloud` over surfaces** rather than
+  depth-testing it. The Three.js renderer does test the depth. See
   [docs/manim-helpers.md](docs/manim-helpers.md#dotcloud).
 - **`TexTemplate` reaches MathJax as macro definitions only.** Packages, fonts and the document
   class in it have no effect on `MathTex`. See [docs/manim-helpers.md](docs/manim-helpers.md#textemplate).

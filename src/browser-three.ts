@@ -111,7 +111,9 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); }, { once: true });
 
   try {
+    const firstBackground = camera.background;
     do {
+      camera.background = firstBackground; // a round before may have changed it
       const scene = makeScene(sceneOrConstruct, { fps, camera });
       let start = performance.now();
       // Waiting for a voiceover clip is not scene time (see browser.ts).
