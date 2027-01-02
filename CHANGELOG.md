@@ -38,6 +38,7 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
 - `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A drawing also turns about its anchor. A line that starts to turn with `\t(\frz30)` does not jump any more.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
+- `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame. Tall code does not cover what is above it.
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.

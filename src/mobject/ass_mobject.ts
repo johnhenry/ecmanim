@@ -356,8 +356,8 @@ export class ASSMobject extends Group {
     };
     const placed = lines.map((line) =>
       line.map((word): Piece => {
-        const mob = this._buildRunText(word.text, word.style, [0, 0, 0]), w = mob.getWidth();
-        return { mob, style: word.style, h: mob.getHeight(), baseline: this._pen(mob)?.baseline ?? 0, start: -w / 2, w, gap: spaceWFor(this._worldFontSize(word.style)) * (word.style.scaleX / 100) };
+        const mob = this._buildRunText(word.text, word.style, [0, 0, 0]), pen = this._pen(mob), w = pen?.advance ?? mob.getWidth();
+        return { mob, style: word.style, h: mob.getHeight(), baseline: pen?.baseline ?? 0, start: pen?.start ?? -w / 2, w, gap: spaceWFor(this._worldFontSize(word.style)) * (word.style.scaleX / 100) };
       }),
     );
     return this._placeLines(placed, this._anchor(runs, event, baseStyle), alignment, baseStyle);
