@@ -29,6 +29,10 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `ecmanim inspect --storyboard`: the frames that a 3D camera shows are marked `3D`, as the checks do not know what is in front of what there (#173).
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:

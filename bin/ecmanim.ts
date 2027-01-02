@@ -707,6 +707,9 @@ async function cmdInspect(): Promise<number> {
       sheets.forEach((sheet: any, i: number) => writeFileSync(join(dir, `${stem}-${String(i + 1).padStart(2, "0")}.png`), sheet.png));
     };
     const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+    const note3D = (frames: string[]): void => {
+      if (frames.length) console.error(`  3D: ${frames.join(", ")}: the places in the picture were checked, but not what is in front of what. Look at the picture for that.`);
+    };
     if (comparing) {
       // The earlier version runs second, so it cannot change the ids in the report above.
       const earlier = await load(beforeFile, (flag["before-scene"] as string | undefined) ?? sceneName);
@@ -730,6 +733,7 @@ async function cmdInspect(): Promise<number> {
         if (p.timeShift && Math.abs(p.timeShift) > 1e-6) console.error(`  ${tag(p)}  is ${Math.abs(p.timeShift).toFixed(2)} s ${p.timeShift > 0 ? "later" : "earlier"} than before`);
         if (p.sameCamera === false) console.error(`  ${tag(p)}  the camera shows another view than before`);
       }
+      note3D(drawn.filter((p: any) => [p.before, p.after].some((s: any) => s?.camera?.phi !== undefined)).map(tag));
       return measure.inspectExitCode(report, failOn);
     }
     try { board = await renderStoryboard(target, report, drawing); } catch (e: any) { return fail(`Storyboard failed: ${e?.message ?? e}`); }
@@ -742,6 +746,7 @@ async function cmdInspect(): Promise<number> {
       const on = board.frames.filter((f: any) => f.sheet !== null && f.problems.some((q: any) => q.number === i + 1)).map((f: any) => `#${f.index}`);
       console.error(`  ${i + 1}  ${p.check} ${p.key}  ${on.length ? `on ${on.join(", ")}` : "not on a drawn frame"}`);
     });
+    note3D(board.frames.filter((f: any) => f.sheet !== null && f.threeD).map((f: any) => `#${f.index}`));
   }
   return measure.inspectExitCode(report, failOn);
 }
