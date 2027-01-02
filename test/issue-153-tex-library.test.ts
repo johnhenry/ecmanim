@@ -104,6 +104,12 @@ test("the LaTeX renderer runs the compiler of the template", { skip: process.pla
     const l = await run({ texTemplate: new TexTemplate({ ...base, texCompiler: "lualatex", outputFormat: ".pdf" }) });
     assert.equal(l[0], "lualatex -output-format=pdf " + rest);
     assert.match(l[1], /^dvisvgm --pdf .*eq\.pdf$/);
+    // Several run in turn, and the picture is that of the last one.
+    const both = await run({ texTemplate: new TexTemplate({ ...base, texCompiler: ["latex", "lualatex"] }) });
+    assert.deepEqual(both.slice(0, 2), ["latex -output-format=dvi " + rest, "lualatex -output-format=dvi " + rest]);
+    assert.match(both[2], /^dvisvgm --no-fonts .*eq\.dvi$/);
+    await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: [] }) }), /an empty list/);
+    await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: ["latex", "pdflatex"] }) }), /missing pdflatex/);
     await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "sh" }) }), /texCompiler must be one of/);
     await assert.rejects(texToSVGViaDvisvgm("x", { texTemplate: new TexTemplate({ texCompiler: "xelatex" }) }), /outputFormat cannot be "\.dvi"/);
     // White like MathTex, unless a color is given.
