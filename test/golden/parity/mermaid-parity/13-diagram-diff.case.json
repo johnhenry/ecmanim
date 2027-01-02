@@ -9,5 +9,26 @@
     "height": 480,
     "seekRatio": 0.5,
     "perceptualHash": "ffffffffffffffffffffe007e047e007ffbfffffffffffffffffe00ff00fffff"
+  },
+  "timeline": {
+    "seconds": 7.8,
+    "frames": [
+      {
+        "at": 0.1,
+        "perceptualHash": "ffffffffffffffffffffe03fe007e007ffffffffffffffffffffffffffffffff"
+      },
+      {
+        "at": 0.3,
+        "perceptualHash": "ffffffffffffffffffffe247e007e007fffffffffffffffffffff00ffbcfffff"
+      },
+      {
+        "at": 0.7,
+        "perceptualHash": "ffffffffffffffffff87fe07e1ffe01ffe1fffffffffffffffffe00ff00fffff"
+      },
+      {
+        "at": 0.9,
+        "perceptualHash": "ffffffffffffffffff87fe07e1ffe41ffe1fffffffffffffffffe00ff00fffff"
+      }
+    ]
   }
 }

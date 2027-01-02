@@ -9,5 +9,26 @@
     "height": 480,
     "seekRatio": 0.5,
     "perceptualHash": "ffffc3c3c3c3c3c3e007fddff00ffe7ff00ffc3ff00ff7ffc3e7c3efe3ffffff"
+  },
+  "timeline": {
+    "seconds": 6.333,
+    "frames": [
+      {
+        "at": 0.1,
+        "perceptualHash": "ffffc3c3c183c183c003ffefffefffefffefffefffefffffffffffffffffffff"
+      },
+      {
+        "at": 0.3,
+        "perceptualHash": "ffffc3c3c3c3c3c3c003f99ff00ffe7ff42ffc3fffffffffffffffffffffffff"
+      },
+      {
+        "at": 0.7,
+        "perceptualHash": "ffffc3c7c3c3c3c3e007ffdffe7ffe7ffc3ffc3fffffe3c7c3c3c3c3e3c7ffff"
+      },
+      {
+        "at": 0.9,
+        "perceptualHash": "ffffe3c7c3c3c3c3e007ffdffe7ffe7ffc3ffc3fffffe3c7c3c3c3c3e3c7ffff"
+      }
+    ]
   }
 }
