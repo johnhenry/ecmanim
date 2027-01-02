@@ -1,6 +1,16 @@
-ffmpeg -v error -f lavfi -i testsrc=d=2:s=64x36:r=10 -c:v libvpx-vp9 v.webm; ffmpeg -v error -f lavfi -i sine=d=3 b.wav; ffmpeg -v error -f lavfi -i sine=d=0.5 c.wav
-t(){ echo "== $1"; ffmpeg -v error -i $1 -vn -f null - ; ffprobe -v error -show_entries format=duration -of csv=p=0 $1; }
-ffmpeg -v error -i v.webm -i c.wav -filter_complex "[1:a]adelay=500:all=1[a]" -map 0:v -map "[a]" -c:v copy -c:a libopus o1.webm; t o1.webm
-ffmpeg -v error -i v.webm -i b.wav -filter_complex "[1:a]adelay=500:all=1[a]" -map 0:v -map "[a]" -c:v copy -c:a libopus -t 2 o2.webm; t o2.webm
-ffmpeg -v error -i v.webm -i b.wav -filter_complex "[1:a]adelay=500:all=1,apad,atrim=end=2[a]" -map 0:v -map "[a]" -c:v copy -c:a libopus o3.webm; t o3.webm
-ffmpeg -v error -i v.webm -i b.wav -filter_complex "[1:a]adelay=500:all=1,apad=whole_dur=2[a]" -map 0:v -map "[a]" -c:v copy -c:a libopus -t 2 o4.webm; t o4.webm
+mkdir -p dbg-out; node --test test/graph.test.ts test/graph-edges-below.test.ts test/range-sounds.test.ts 2>&1 | grep -E "^ *✖|ssert|rror|^ *[+-] |is not|^. (pass|fail)" | head -60
+cat > dbg-pic.ts <<'P'
+import { createCanvas } from "@napi-rs/canvas"; import { writeFileSync } from "node:fs";
+import { CanvasRenderer, Camera } from "./src/renderer/CanvasRenderer.ts"; import { loadVectorFont } from "./src/renderer/fonts-node.ts";
+import { Graph, DiGraph, Dot, Text, Circle } from "./src/index.ts";
+await loadVectorFont();
+const W = 480, H = 270, c = createCanvas(W * 4, H), x = c.getContext("2d");
+const ids = ["start", "work", "a longer name", "end"], e: any = [["start", "work"], ["work", "a longer name"], ["a longer name", "end"], ["end", "start"]];
+const base = { layout: "circular", layout_scale: 2.6 };
+[new Graph([1, 2, 3, 40], [[1, 2], [2, 3], [3, 40]] as any, { ...base, labels: true }), new DiGraph(ids, e, { ...base, labels: true }), new DiGraph(ids, e, { ...base, labels: true, vertex_type: Dot }), new Graph([1, 2, 3], [[1, 2], [2, 3]] as any, { ...base, labels: { 1: new Text("mine", { fontSize: 0.5, color: "#ffff00" }) } })].forEach((g, i) => {
+  const t = createCanvas(W, H); new CanvasRenderer(t.getContext("2d") as any, new Camera({ pixelWidth: W, pixelHeight: H })).renderScene([g]); x.drawImage(t, i * W, 0);
+});
+writeFileSync("dbg-out/graph.png", c.toBuffer("image/png"));
+P
+node dbg-pic.ts 2>&1 | tail -5; rm dbg-pic.ts
+npm run build >/dev/null 2>&1; npm test > dbg-all.txt 2>&1; grep -A100000 "failing tests" dbg-all.txt | grep -E "^test at|^✖|rror" | head -60; grep -E "^. (tests|pass|fail)" dbg-all.txt
