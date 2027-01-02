@@ -419,6 +419,23 @@ begins (or a rate function like `thereAndBack`).
   particle presets give the copy its own clock either way. A subclass that overrides
   `copy()` should pass the options on to `super.copy(options)`.
 
+## Parts of a group in a scene
+
+A mobject that is part of a group in the scene is drawn once, also when it comes in again:
+
+| | Where the part is drawn |
+| --- | --- |
+| `FadeIn(part)`, `Create(part)`, `part.animate` | in its place in the group |
+| `scene.add(part)`, `scene.bringToFront(part)`, `FadeIn(a, b)` | on top, out of the group |
+| `scene.replace(old, part)`, `ReplacementTransform(x, part)` | in the new place |
+
+To put a part on top takes a plain group apart, as `scene.remove(part)` does: the scene has the
+other members on their own then, and not the group. **The group's own updaters do not run any
+more**; those of its members do. As in Manim the group keeps its members, so you can still move
+it as a whole. To keep its updaters running, leave the parts where they are (`FadeIn(part)`
+for each), or call `scene.add(group)` after the animation, which brings the group in again. A
+shape with points of its own, such as a box with a label, is not taken apart.
+
 ## Animations and paths
 
 - `GrowArrow(arrow)` grows an arrow, tip included, out of its start point. It is a
