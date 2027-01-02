@@ -438,7 +438,7 @@ export class ThreeRenderer {
         continue;
       }
       if (mob._isShader) {
-        pieces.push({ kind: "object", object: this._shaderQuad(mob, false, 0, mob.points.map(place), proxy._clipPlanes) });
+        pieces.push({ kind: "object", object: this._shaderQuad(mob, false, 0, mob.points.map(place), proxy._clipPlanes ?? []) });
         continue;
       }
       const buf = collectBuffers([proxy], undefined, inPlace ? this._solid : null);
