@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { play, Scene } from "../src/browser.ts";
+import { Camera, MovingCameraScene, play, Scene } from "../src/browser.ts";
 
 const ctx = new Proxy({} as any, {
   get: (t, k) => (k in t ? t[k] : () => ({ width: 0, addColorStop() {} })),
@@ -61,4 +61,19 @@ test("an already-aborted signal never starts the scene", () => withRaf(true, asy
   let ran = false;
   await assert.rejects(play(() => { ran = true; }, { canvas: canvas(), signal: AbortSignal.abort() }), { name: "AbortError" });
   assert.equal(ran, false);
+}));
+
+test("a looping play() starts every round with the camera as it was given", () => withRaf(true, async () => {
+  const ac = new AbortController(), seen: unknown[] = [], camera = new Camera({ frameHeight: 4, frameWidth: 8, frameCenter: [1, 0, 0] } as any);
+  await assert.rejects(play(class extends MovingCameraScene {
+    async construct() {
+      const { frame } = this.camera as any;
+      seen.push([Math.round(frame.getWidth()), Math.round(frame.getCenter()[0])]);
+      if (seen.length === 3) ac.abort();
+      await this.wait(0.03);
+      frame.scale(0.5).shift([2, 0, 0]);
+      await this.wait(0.03);
+    }
+  }, { canvas: canvas(), fps: 60, loop: true, signal: ac.signal, camera } as any), { name: "AbortError" });
+  assert.deepEqual(seen, [seen[0], seen[0], seen[0]]);
 }));

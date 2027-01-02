@@ -5,6 +5,7 @@
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { adoptSceneCamera, cameraFor, makeScene, runConstruct } from "./scene/orchestrate.ts";
+import { cameraRounds } from "./scene/seek.ts";
 import { qualityOrMedium } from "./core/quality.ts";
 import { nextFrame as abortableFrame } from "./abortable_frame.ts";
 import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.ts";
@@ -103,9 +104,10 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const audio: HTMLAudioElement[] = [];
   signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); }, { once: true });
 
-  const firstBackground = camera.background;
+  const again = cameraRounds(camera); // a round before may have moved it
   do {
-    camera.background = firstBackground; // a round before may have changed it
+    again();
+    renderer.camera = camera;
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
     let start = performance.now();

@@ -56,7 +56,10 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
 - `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
-- `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
+- `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others. A tip class of your own that extends `ArrowTip` needs `fillOpacity: 1` now to be filled: with `strokeWidth: 0` it can't be seen without it.
+- `DoubleArrow` takes `tipShape`, as `Arrow` does. It was ignored.
+- `play()` with `loop: true`: each round begins with the camera as it was at the start, also one that you gave. From the second round on it was where the round before had left it.
+- WebGL says that it cannot draw a `ZoomedScene`, and what to use. The error was "mob.getSubpaths is not a function".
 - `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
 - `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
 - `MANIM_JS_VERSION`, and with it the provenance in `toVideoObject()` and `toIIIFManifest()`, named version 1.6.0. Now it is that of the package.
