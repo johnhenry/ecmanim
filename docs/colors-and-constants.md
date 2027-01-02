@@ -44,7 +44,7 @@ without a letter is the `_C` shade.
 | `PURPLE` | `PURPLE_A` `#CAA3E8` | `PURPLE_B` `#B189C6` | `PURPLE_C` `#9A72AC` | `PURPLE_D` `#715582` | `PURPLE_E` `#644172` |
 | `GRAY` | `GRAY_A` `#DDDDDD` | `GRAY_B` `#BBBBBB` | `GRAY_C` `#888888` | `GRAY_D` `#444444` | `GRAY_E` `#222222` |
 
-`GREY` and `GREY_A` to `GREY_E` are the same values as `GRAY` and its shades.
+`GREY`, `GREY_A`, `GREY_B`, `GREY_C`, `GREY_D` and `GREY_E` are the same values as `GRAY` and its shades.
 
 ### Single colours
 

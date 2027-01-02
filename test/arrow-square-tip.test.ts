@@ -1,9 +1,9 @@
 // #258: a square tip sits on the end of its arrow, whichever way the arrow points.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Arrow } from "../src/mobject/geometry.ts";
+import { Arrow, Line } from "../src/mobject/geometry.ts";
 import { CurvedArrow } from "../src/mobject/arcs.ts";
-import { ArrowSquareFilledTip, ArrowSquareTip } from "../src/mobject/tips.ts";
+import { ArrowCircleFilledTip, ArrowCircleTip, ArrowSquareFilledTip, ArrowSquareTip, ArrowTriangleFilledTip, ArrowTriangleTip, StealthTip } from "../src/mobject/tips.ts";
 import * as V from "../src/core/math/vector.ts";
 
 const near = (a: number[], b: number[], msg = "") =>
@@ -41,4 +41,13 @@ for (const TipClass of [ArrowSquareTip, ArrowSquareFilledTip]) {
 test("CurvedArrow with a square tip: the tip is on the end", () => {
   const arrow = new CurvedArrow([0, 0, 0], [0, 3, 0], { tipShape: ArrowSquareTip });
   near((arrow.tip as ArrowSquareTip).getTipPoint(), arrow.pointFromProportion(1));
+});
+
+test("a tip on an arrow is filled or an outline, as alone (CE)", () => {
+  for (const [Tip, fill] of [[ArrowTriangleTip, 0], [ArrowCircleTip, 0], [ArrowSquareTip, 0], [ArrowTriangleFilledTip, 1], [ArrowCircleFilledTip, 1], [ArrowSquareFilledTip, 1], [StealthTip, 1]] as const) {
+    const arrow = new Arrow([0, 0, 0], [3, 0, 0], { tipShape: Tip, color: "#ff0000" }), line = new Line([0, 0, 0], [3, 0, 0]).addBothTips({ tipShape: Tip });
+    const bent = new CurvedArrow([0, 0, 0], [0, 3, 0], { tipShape: Tip });
+    assert.deepEqual([arrow.tip!, ...line.getTips().submobjects, bent.tip].map((t: any) => t.fillOpacity), [fill, fill, fill, fill], Tip.name);
+    assert.equal(arrow.tip!.strokeColor.toHex(), arrow.strokeColor.toHex());
+  }
 });
