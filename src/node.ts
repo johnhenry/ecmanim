@@ -82,8 +82,8 @@ export type { ProbeResult } from "./renderer/ffmpeg.ts";
 export { applyWatermark } from "./core/watermark.ts";
 export type { WatermarkConfig, WatermarkPosition } from "./core/watermark.ts";
 // Voiceover / TTS-synced narration (Phase 3).
-export { voiceover, parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
-export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { voiceover, say, parseBookmarks, parseSpans, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark, NarrationSpan } from "./voiceover/voiceover.ts";
 export {
   registerTTSProvider, getTTSProvider, listTTSProviders, resolveTTSProvider,
   audioDurationSeconds, silentProvider, systemProvider, openaiProvider, elevenLabsProvider,

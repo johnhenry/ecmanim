@@ -31,8 +31,14 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Added
 
+- `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
+- `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
+
+### Fixed
+
+- `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
 
 ## 0.31.0 — 2027-01-01
 
