@@ -101,19 +101,29 @@ export class ThreeRenderer {
     this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
 
     this.scene = new THREE.Scene();
-    if (see < 1) {
-      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
-      const [r, g, b] = backgroundRgb(this.background);
-      const color = new THREE.Color(r / 255, g / 255, b / 255);
-      this.scene.background = this._clear ? null : color;
-      if (this._clear) this.renderer.setClearColor(color, see);
-    } else {
-      this.scene.background = new THREE.Color(this.background);
-    }
+    this._setBackground(this.background);
+    this._firstBackground = this._shownBackground = this.camera?.background;
     this.group = new THREE.Group();
     this.scene.add(this.group);
     if (this.lit) this._addLights();
     this.threeCamera = this._makeCamera();
+  }
+
+  // What the camera had at first, and what is shown now: a scene can give it another one.
+  private _firstBackground: unknown;
+  private _shownBackground: unknown;
+
+  private _setBackground(background: string): void {
+    const { THREE } = this, see = backgroundAlpha(background);
+    if (see < 1) {
+      // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
+      const [r, g, b] = backgroundRgb(background);
+      const color = new THREE.Color(r / 255, g / 255, b / 255);
+      this.scene.background = this._clear ? null : color;
+      if (this._clear) this.renderer.setClearColor(color, see);
+    } else {
+      this.scene.background = new THREE.Color(background);
+    }
   }
 
   // Add a directional + ambient light matching the CPU shading light direction,
@@ -270,6 +280,10 @@ export class ThreeRenderer {
 
   private _render(mobjects: any[], dt: number): void {
     this._warnUnsupported(mobjects);
+    if (this.camera.background !== this._shownBackground) {
+      this._shownBackground = this.camera.background;
+      this._setBackground((this._shownBackground === this._firstBackground ? this.background : this._shownBackground) as string);
+    }
     this._syncLights(mobjects);
     // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
     // are left out of the scene geometry and drawn by _addFixed() below.

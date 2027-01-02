@@ -53,7 +53,7 @@ export class SceneState {
   /** @internal */ readonly _children: Map<Mobject, Mobject[]>;
   /** @internal */ readonly _camera: Record<string, any> | null;
   /** @internal */ readonly _cameraRef: any;
-  /** @internal */ readonly _lengths: { playRecords: number; timeEventRecords: number; sounds: number };
+  /** @internal */ readonly _lengths: { playRecords: number; timeEventRecords: number; sounds: number; subcaptions: number };
 
   /** @internal Use `scene.saveState()`. `others` are mobjects to save although they are not in the scene. */
   constructor(scene: any, foreground: Mobject[], others: Mobject[] = []) {
@@ -69,6 +69,7 @@ export class SceneState {
       playRecords: scene.playRecords.length,
       timeEventRecords: scene.timeEventRecords.length,
       sounds: scene.sounds.length,
+      subcaptions: scene.subcaptions.length,
     };
 
     // The camera's frame mobject (MovingCameraScene) is state too.
