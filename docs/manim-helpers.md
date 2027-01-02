@@ -712,6 +712,19 @@ moves. A text that is found inside the name of a command (the `t` of `\theta`) i
 a range that cuts through a command is an error. Each place has the formula typeset once
 more, so keep the result of `selectParts()` when you need it in every frame.
 
+`makeNumberChangeable()` (ManimGL's `make_number_changeable`) puts a `DecimalNumber` in the place of a
+number, which looks the same and can count:
+
+```js
+const speed = new MathTex("v = 12.5\\,\\text{m/s}");
+const number = speed.makeNumberChangeable(12.5); // null when it is not there
+await scene.play(new ChangeDecimalToValue(number, 80));
+```
+
+Its left edge stays, and what is to the right of it does not move, so a number that gets more digits
+can reach its neighbor. With `{ index: 1 }` it takes the second such number, and with
+`{ replaceAll: true }` every one, as a `VGroup`. Other options go to the `DecimalNumber`.
+
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
 
 ## Lines, fonts and lists in a Tex

@@ -34,10 +34,13 @@ compatibility rules" section of `AGENTS.md`.
 - `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
 - `TexTemplate.texCompiler` takes a list of compilers, which run one after the other (#153).
 - `MathTex.selectParts()`, `selectPart()`, `setPartsColor()` and `setPartsColorByDict()`: a part of a formula by its place in the source, without isolating it first (#136).
+- `MathTex.makeNumberChangeable()`: a number of a formula becomes a `DecimalNumber`, which looks the same and can count (#136).
+- `DecimalNumber` and `Integer` take complex values, `includeBackgroundRectangle`, and `mobClass` for the class that sets the characters (#136).
 
 ### Fixed
 
 - `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
+- A negative number that is rounded to zero is shown as `0.00`, as in Manim. It was `-0.00` (#136).
 
 ## 0.31.0 — 2027-01-02
 

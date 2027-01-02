@@ -12,6 +12,9 @@
 //   - Tex                 : text mode (upright prose wrapped in \text{...}).
 
 import { VMobject, VGroup } from "./VMobject.ts";
+import type { Mobject } from "./Mobject.ts";
+import { DecimalNumber } from "./value_tracker.ts";
+import type { DecimalNumberConfig } from "./value_tracker.ts";
 import { TransformMatchingTex } from "../animation/transform_matching.ts";
 import { sceneOf } from "../animation/composition.ts";
 import { Color, WHITE } from "../core/color.ts";
@@ -1028,6 +1031,39 @@ export class MathTex extends VGroup {
     return this;
   }
 
+  /**
+   * Put a {@link DecimalNumber} in the place of a number of the formula (ManimGL's `make_number_changeable`), and give
+   * it back: it looks the same and can change, with `setValue()` or `ChangeDecimalToValue`. `index` is the place to
+   * take when the number is there several times; with `replaceAll` a `VGroup` with one for each place is given back.
+   * The other options are those of `DecimalNumber`. What is beside the number does not move when it gets wider.
+   * `null`, or an empty group, when the formula does not have the number.
+   */
+  makeNumberChangeable(value: number | string, config: DecimalNumberConfig & { replaceAll: true }): VGroup;
+  makeNumberChangeable(value: number | string, config?: DecimalNumberConfig & { index?: number; replaceAll?: false }): DecimalNumber | null;
+  makeNumberChangeable(value: number | string, { index = 0, replaceAll = false, ...config }: DecimalNumberConfig & { index?: number; replaceAll?: boolean } = {}): VGroup | DecimalNumber | null {
+    const text = String(value).trim(), number = Number(text);
+    if (!text || !Number.isFinite(number)) throw new TypeError(`MathTex.makeNumberChangeable(): ${JSON.stringify(value)} is not a number`);
+    const all = this.selectParts(text).submobjects as VGroup[], parts = replaceAll ? all : all.slice(index).slice(0, 1);
+    const made = parts.map((part) => {
+      const glyphs = part.submobjects as VMobject[], first = glyphs[0];
+      if (first instanceof DecimalNumber) return first;
+      const decimal = new DecimalNumber(number, {
+        numDecimalPlaces: text.split(".")[1]?.length ?? 0, groupWithCommas: false, mobClass: MathTex, color: first.fillColor as any,
+        fillOpacity: first.fillOpacity, strokeWidth: first.strokeWidth, strokeOpacity: first.strokeOpacity, ...config,
+      });
+      const width = (m: Mobject): number => m.getRight()[0] - m.getLeft()[0], digits = decimal.submobjects.filter((m) => m !== decimal.backgroundRectangle);
+      if (config.fontSize == null) decimal.fontSize *= Math.hypot(width(first), first.getHeight()) / Math.hypot(width(digits[0]), digits[0].getHeight());
+      decimal.shift([0, 1, 2].map((k) => [first.getLeft()[0], first.getBottom()[1], first.getCenter()[2]][k] - [digits[0].getLeft()[0], digits[0].getBottom()[1], digits[0].getCenter()[2]][k]));
+      for (const list of new Set([this, ...this.parts])) {
+        const at = list.submobjects.indexOf(first);
+        if (at >= 0) list.submobjects = list.submobjects.flatMap((m) => (m === first ? [decimal] : glyphs.includes(m as VMobject) ? [] : [m]));
+      }
+      (this._numbers ??= new Map()).set(decimal, glyphs.length);
+      return decimal;
+    });
+    return replaceAll ? new VGroup(...made) : made[0] ?? null;
+  }
+
   /** The places in the source that a selector names, and whether each was given as a range. */
   private _spans(selector: TexPartSelector): Array<[number, number, boolean]> {
     const { tex } = this;
@@ -1066,17 +1102,20 @@ export class MathTex extends VGroup {
         const wrapped = wrapEnvironment(this.preprocessTex(tex.slice(0, start) + piece + tex.slice(end)), this.texEnvironment);
         const marks: boolean[] = [];
         recordsToGlyphs(texToRecords(String(wrapped), tex, this.texTemplate), {}, marks);
-        if (marks.length === all.length) return all.filter((_, i) => marks[i]);
+        if (marks.length === all.length) return [...new Set(all.filter((_, i) => marks[i]))];
       } catch { /* not a piece of its own, in this way */ }
     }
     return null;
   }
 
-  /** The glyphs in the order of the source, also after `sortAlphabetically()`. */
+  /** For each number that can change, how many glyphs it took the place of. */
+  declare private _numbers?: Map<Mobject, number>;
+
+  /** The glyphs in the order of the source, one for each that TeX set, also after `sortAlphabetically()`. */
   private _inSource(): VMobject[] {
     const order = this._partOrder;
     const parts = order ? this.parts.map((p, i) => ({ p, at: order[i] })).sort((a, b) => a.at - b.at).map((x) => x.p) : this.parts;
-    return parts.flatMap((p) => p.submobjects as VMobject[]);
+    return parts.flatMap((p) => p.submobjects.flatMap((m) => Array<VMobject>(this._numbers?.get(m) ?? 1).fill(m as VMobject)));
   }
 
   setOpacityByTex(tex: TexSelector, opacity = 0.5): this {
