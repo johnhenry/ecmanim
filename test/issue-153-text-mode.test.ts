@@ -86,7 +86,7 @@ test("itemize and enumerate: a sign for each item, lists in lists further in, li
 });
 
 test("signs: escapes, dashes, quotes and accents", () => {
-  for (const [tex, out] of [["5\\% \\& \\#1 \\_", "\\text{5}\\%\\text{ & #1 _}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf\u00e9 \u00fc \u00f1}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
+  for (const [tex, out] of [["5\\% \\& \\#1 \\_", "\\text{5}\\%\\text{ & #1 _}"], ["a -- b --- c", "\\text{a \u2013 b \u2014 c}"], ["``a'' it's", "\\text{\u201ca\u201d it\u2019s}"], ["caf\\'e \\\"{u} \\~n", "\\text{caf}\\acute{\\text{e}}\\text{ }\\ddot{\\text{u}}\\text{ }\\tilde{\\text{n}}"], ["a~b", "\\text{a\u00a0b}"]]) assert.equal(texTextMode(tex)!.tex, out);
   assert.equal(new Tex("5\\% \\$3").glyphs().length, 4);
 });
 
@@ -98,6 +98,31 @@ test("colors, underline and other commands still work, and mistakes are named", 
   assert.throws(() => new Tex("\\item a"), /outside a list/);
   assert.throws(() => new Tex("\\begin{itemize} a \\item b\\end{itemize}"), /before the first \\item/);
   assert.throws(() => new Tex("a \\\\[3] b"), /is not a length/);
+});
+
+test("letters with an accent are drawn, also when they are written as such", () => {
+  const shapes = (t: string): number[] => new Tex(t).glyphs().map((g: any) => g.points.length);
+  assert.equal(shapes("caf\\'e").length, 5);
+  for (const [a, b] of [["caf\u00e9", "caf\\'e"], ["\u00dcber", '\\"Uber'], ["ma\u00f1ana", "ma\\~nana"]]) assert.deepEqual(shapes(a), shapes(b));
+  // The accent is above its letter.
+  const gs = new Tex("h\u00e9h").glyphs() as any[], [e, mark] = gs.slice(1, 3).sort((a, b) => a.getCenter()[1] - b.getCenter()[1]);
+  near(e.getCenter()[0], mark.getCenter()[0], 0.1);
+  assert.ok(mark.getBottom()[1] > e.getTop()[1]);
+  assert.equal(new Tex("\\textbf{\u00e9} \\textit{\u00e9} \\textbf{\\textit{\u00e9}} \\texttt{\u00e9} \\textsc{\u00e9} \u00ed \\'\\i").glyphs().length, 14);
+});
+
+test("\\color and \\textcolor color their part, and nothing else", () => {
+  const colors = (m: any): string[] => m.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase());
+  assert.deepEqual(colors(new MathTex("a\\textcolor{red}{b}c", { color: "#00ff00" })), ["#00ff00", "#ff0000", "#00ff00"]);
+  assert.deepEqual(colors(new Tex("\\textbf{a} \\textcolor{yellow}{b}")), ["#ffffff", "#ffff00"]);
+  assert.deepEqual(colors(new MathTex("{\\color{#0000ff}\\frac{1}{2}}")), ["#0000ff", "#0000ff", "#0000ff"]);
+});
+
+test("a sign that MathJax's font does not have is named", () => {
+  const warn = console.warn, seen: string[] = [];
+  console.warn = (...a: any[]) => { seen.push(a.join(" ")); };
+  try { new Tex("a \u6f22"); } finally { console.warn = warn; }
+  assert.ok(seen.some((s) => /no shape for "\u6f22"/.test(s)), seen.join());
 });
 
 test("the parts of a Tex are still found", () => {

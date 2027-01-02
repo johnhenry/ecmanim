@@ -10,7 +10,7 @@ class Brackets extends Scene { async construct() {
 } }
 class Braces extends Scene { async construct() {
   const r = new Rectangle({ width: 3, height: 2 }); this.add(r);
-  for (const d of [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0.8, 0.6, 0]].slice(0, 4)) { const b = new Brace(r, d); this.add(b, b.getText("a long label")); }
+  for (const d of [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0.8, 0.6, 0]].slice(0, 4)) { const b = new Brace(r, { direction: d }); this.add(b, b.getText("label")); }
   await this.wait(0.1);
 } }
 for (const [n, s] of [["brackets", Brackets], ["braces", Braces]] as any) await render(s, { output: `${where}-${n}.png`, pixelWidth: 960, pixelHeight: 540, stillFrame: 0, verbose: false } as any);

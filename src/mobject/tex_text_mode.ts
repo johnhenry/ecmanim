@@ -25,11 +25,14 @@ const SIGNS: Record<string, string> = {
   textbackslash: "\\backslash ", textbar: "|", textasciitilde: "\\sim ", textbullet: "\\bullet ", dots: "\\ldots ", ldots: "\\ldots ", LaTeX: "\\LaTeX ", TeX: "\\TeX ",
 };
 const ACCENTS: Record<string, string> = { "'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "~": "\u0303", "=": "\u0304", ".": "\u0307" };
+/** MathJax's font has no letters with an accent: each is a letter and the accent on it. */
+const MARKS: Record<string, string> = { "\u0301": "acute", "\u0300": "grave", "\u0302": "hat", "\u0308": "ddot", "\u0303": "tilde", "\u0304": "bar", "\u0307": "dot", "\u0306": "breve", "\u030c": "check", "\u030a": "mathring" };
+const ACCENTED = /([\u00c0-\u017f\u1e00-\u1eff])/;
 const BULLETS = ["\\bullet ", "\\text{\u2013}", "\\ast ", "\\cdot "];
 
 /** What needs this file. Without any of it the text is set as it always was. */
 const NEEDED = new RegExp(
-  `\\\\\\\\|\\\\[%&#_$ '"\`^~=.]|\\n\\s*\\n|--|~|\`\`|''|\\\\(?:${
+  `[\u00c0-\u017f\u1e00-\u1eff]|\\\\\\\\|\\\\[%&#_$ '"\`^~=.]|\\n\\s*\\n|--|~|\`\`|''|\\\\(?:${
     [...Object.keys(SIZES), ...Object.keys(FONTS).filter((f) => !["text", "textrm", "mbox"].includes(f)), ...Object.keys(SWITCHES), ...Object.keys(ALIGNS), "emph", "em", "underline", "textcolor", "class", "begin", "item", "par", "newline"].join("|")
   })(?![a-zA-Z])`,
 );
@@ -46,6 +49,17 @@ function run(text: string, look: Look): string {
     const small = { ...look, caps: false };
     return text.split(/(\p{Ll}+)/u).filter(Boolean).map((t) => (/\p{Ll}/u.test(t) ? `{\\small ${run(t.toUpperCase(), small)}}` : run(t, small))).join("");
   }
+  if (ACCENTED.test(text)) {
+    return text.split(ACCENTED).filter(Boolean).map((t) => {
+      const [letter, mark, more] = t.length === 1 ? t.normalize("NFD") : "";
+      return mark && !more && MARKS[mark] ? `\\${MARKS[mark]}{${run(({ i: "\u0131", j: "\u0237" } as Record<string, string>)[letter] ?? letter, look)}}` : ACCENTED.test(t) ? fontOf(t, look) : run(t, look);
+    }).join("");
+  }
+  return fontOf(text, look);
+}
+
+/** The same without letters with an accent. */
+function fontOf(text: string, look: Look): string {
   // Spaces at the ends stay, which \mmlToken would cut off.
   const font = (t: string): string => {
     if (!look.family && look.bold && look.italic) {
