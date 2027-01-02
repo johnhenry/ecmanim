@@ -39,6 +39,7 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- The label of a brace is next to its tip, as in Manim. It lay on top of a brace to the left or right of something, because only the height of the label was counted, and too close to a slanted one (#136).
 - `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
 - A negative number that is rounded to zero is shown as `0.00`, as in Manim. It was `-0.00` (#136).
 

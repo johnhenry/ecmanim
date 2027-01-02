@@ -216,11 +216,12 @@ export class Brace extends VMobject {
     return V.normalize(this.direction);
   }
 
-  // Move a mobject so it sits just beyond the brace tip.
+  /**
+   * Put a mobject next to the tip of the brace, as in Manim: on the side that the brace points to, or for a slanted
+   * brace on the nearest of the eight directions.
+   */
   putAtTip(mob: Mobject, buff = 0.25): this {
-    const tip = this.getTip();
-    const dir = this.getBraceDirection();
-    mob.moveTo(V.add(tip, V.scale(dir, buff + mob.getHeight() / 2)));
+    mob.nextTo(this.getTip(), this.getBraceDirection().map(Math.round), buff);
     return this;
   }
 
