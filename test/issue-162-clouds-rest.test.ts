@@ -50,7 +50,7 @@ test("PMobject: points with colors", () => {
   assert.deepEqual(m.points.map((p) => p[0]), [0, 2, 3]);
   m.setColorByGradient("#000000", "#ffffff");
   assert.deepEqual(m.getColors().map((c) => c.r), [0, 0.5, 1]);
-  m.setColorsByRadialGradient({ center: [0, 0, 0], radius: 4, innerColor: "#ffffff", outerColor: "#000000" });
+  m.setColorsByRadialGradient([0, 0, 0], 4, "#ffffff", "#000000");
   assert.deepEqual(m.getColors().map((c) => c.r), [1, 0.5, 0.25]);
   m.fadeTo("#ffffff", 1);
   assert.ok(m.getColors().every((c) => c.toHex() === "#ffffff"));

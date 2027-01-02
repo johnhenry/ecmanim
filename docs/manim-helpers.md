@@ -330,7 +330,7 @@ instead of a radius, and it stays when the cloud is scaled:
 
 ```ts
 const disc = new PointCloudDot({ radius: 1, density: 20, color: RED }).thinOut(3);
-disc.setColorsByRadialGradient({ innerColor: WHITE, outerColor: BLUE, radius: 1 });
+disc.setColorsByRadialGradient(ORIGIN, 1, WHITE, BLUE); // center, radius, inside, outside
 const lines = new Mobject1D({ density: 10 }).addLine([-2, 0, 0], [2, 0, 0], YELLOW);
 new PMobject().addPoints([[0, 0, 0], [1, 1, 0]], { colors: [RED, GREEN] });
 const both = new PGroup(disc, lines);

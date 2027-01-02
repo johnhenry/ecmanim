@@ -70,9 +70,10 @@ export class PMobject extends DotCloud {
   }
 
   /** From `innerColor` in `center` (default: the middle) to `outerColor` at `radius` and beyond. */
-  setColorsByRadialGradient({ center = this.getCenter(), radius = 1, innerColor = WHITE, outerColor = BLACK }: { center?: number[]; radius?: number; innerColor?: ColorLike; outerColor?: ColorLike } = {}): this {
+  override setColorsByRadialGradient(center: number[] | null = null, radius = 1, innerColor: ColorLike = WHITE, outerColor: ColorLike = BLACK): this {
+    const middle = center ?? this.getCenter();
     const from = Color.parse(innerColor), to = Color.parse(outerColor);
-    return this._each((m) => { m.dotColors = m.points.map((p) => Color.lerp(from, to, Math.min(1, V.norm(V.sub(p, center)) / radius))); });
+    return this._each((m) => { m.dotColors = m.points.map((p) => Color.lerp(from, to, Math.min(1, V.length(V.sub(p, middle)) / radius))); });
   }
 
   /** The colors of another cloud, point by point. */
@@ -160,7 +161,7 @@ export class Mobject1D extends PMobject {
 
   /** Points from `start` towards `end`, `1 / density` apart. */
   addLine(start: number[], end: number[], color?: ColorLike): this {
-    const length = V.norm(V.sub(end, start)), step = 1 / this.density;
+    const length = V.length(V.sub(end, start)), step = 1 / this.density;
     const count = Math.max(1, Math.ceil(length / step - 1e-9));
     return this.addPoints(Array.from({ length: count }, (_, i) => V.lerp(start, end, length ? (i * step) / length : 0)), { color });
   }
