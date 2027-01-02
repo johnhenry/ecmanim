@@ -22,6 +22,7 @@ interface CollectedBuffers {
   texts: any[];
   images: any[];
   meshes: any[];
+  clouds: any[];
 }
 
 // Flatten a VMobject's subpaths into world-space polygon loops.
@@ -64,6 +65,7 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
   const texts: any[] = [];
   const images: any[] = [];
   const meshes: any[] = [];
+  const clouds: any[] = [];
 
   const pushTri = (target: VertexBuffer, a: number[], b: number[], c: number[], ca: number[], cb: number[], cc: number[]): void => {
     target.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -81,9 +83,8 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
       // box as if it were the actual mesh.
       meshes.push(m);
     } else if (m._isDotCloud) {
-      // A DotCloud's points are dot centres, not a path. The Three backend
-      // does not draw it yet (ThreeRenderer warns); skip it here so the
-      // centres are not triangulated as if they were an outline.
+      // A DotCloud's points are dot centres, not a path.
+      clouds.push(m);
     } else if (m._isShader) {
       // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
       // rectangle's corners, not a path. Its quad is not built yet (#161), so
@@ -140,5 +141,5 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
   };
 
   for (const m of mobjects) walk(m);
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes };
+  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, clouds };
 }

@@ -29,6 +29,15 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
+- The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
+
+### Fixed
+
+- `Transform` between `DotCloud`s with different numbers of dots ends with all the dots of the target (#162). Before, it kept the number of the first one.
+
 ## 0.31.0 — 2027-01-01
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
