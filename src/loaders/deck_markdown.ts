@@ -51,6 +51,8 @@ export interface DeckSlide {
   body: string;
   /** Parsed `-`/`*`/`1.` list items (incremental-fragment candidates). */
   bullets: string[];
+  /** How deep each item of `bullets` is nested, from 0. Only there when one of them is. */
+  bulletLevels?: number[];
   /** The slide's first fenced code block, if any. */
   code?: DeckCodeBlock;
   /** The slide's first `$$...$$` block (LaTeX, without the delimiters). */
@@ -66,6 +68,12 @@ export interface DeckSlide {
 // of content length. See the wrap-width note in buildAndReveal() below for
 // the bug this fixes (bullets could otherwise render off the left edge).
 const SAFE_WIDTH = 12;
+/** How far below the middle of the frame a slide may reach. The frame is 8 high. */
+const SAFE_BOTTOM = 3.6;
+/** How far to each side. Code does not wrap. */
+const SAFE_SIDE = 6.6;
+/** How far the items of a list in a list are further in. */
+const INDENT = 0.5;
 
 const CODE_FENCE_RE = /^```(\S*)(?:\s*\{([^}]*)\})?\s*\n([\s\S]*?)\n```$/m;
 const MATH_RE = /\$\$([\s\S]*?)\$\$/;
@@ -154,15 +162,20 @@ export function parseDeckMarkdown(md: string): DeckSlide[] {
     }
 
     // Bullets (- / * / 1. list items), each on its own line.
-    const bullets: string[] = [];
+    const bullets: string[] = [], levels: number[] = [];
+    let indents: number[] = []; // of the items that the current one is in, and its own
     const bodyLines: string[] = [];
     for (const line of text.split("\n")) {
-      const bulletMatch = /^\s*(?:[-*]|\d+\.)\s+(.+)$/.exec(line);
-      if (bulletMatch) bullets.push(bulletMatch[1].trim());
-      else if (line.trim()) bodyLines.push(line.trim());
+      const bulletMatch = /^(\s*)(?:[-*]|\d+\.)\s+(.+)$/.exec(line);
+      if (bulletMatch) {
+        const indent = bulletMatch[1].replace(/\t/g, "    ").length;
+        indents = [...indents.filter((i) => i < indent), indent];
+        bullets.push(bulletMatch[2].trim());
+        levels.push(indents.length - 1);
+      } else if (line.trim()) bodyLines.push(line.trim());
     }
 
-    return { heading, body: bodyLines.join("\n"), bullets, code, math, notes };
+    return { heading, body: bodyLines.join("\n"), bullets, ...(levels.some((l) => l > 0) ? { bulletLevels: levels } : {}), code, math, notes };
   });
 }
 
@@ -226,6 +239,7 @@ export function deckFromMarkdown(md: string, config: DeckConfig = {}): (scene: S
       // consistent), never wrap-and-animate-the-wrapper.
       const buildAndReveal = async (): Promise<Mobject[]> => {
         const built: Mobject[] = [];
+        const reveal: Array<() => Promise<unknown>> = [];
         let y = 3;
         /** Put `t` in the next row. A text that wraps takes more room: what comes after it goes down by that. */
         const put = (t: Text, step: number): void => {
@@ -233,19 +247,25 @@ export function deckFromMarkdown(md: string, config: DeckConfig = {}): (scene: S
           t.moveTo([0, y - more / 2, 0]);
           y -= step + more;
         };
+        /** Put a formula or code in the middle of the next `step`, or lower when it is too tall for that. */
+        const putBlock = (m: Mobject, step: number): void => {
+          const half = Math.max(step, m.getHeight() / 2 - 0.2);
+          m.moveTo([0, y - half, 0]);
+          y -= half + Math.max(half, m.getHeight() / 2 + 0.3);
+        };
 
         if (slide.heading) {
           const h = new Text(slide.heading, { fontSize: 0.7, color: headingColor, width: SAFE_WIDTH });
           put(h, 1.1);
           built.push(h);
-          await scene.play(new FadeIn(h));
+          reveal.push(() => scene.play(new FadeIn(h)));
         }
 
         if (slide.body) {
           const b = new Text(slide.body, { fontSize: 0.4, color: bodyColor, width: SAFE_WIDTH });
           put(b, 0.8);
           built.push(b);
-          await scene.play(new FadeIn(b), { runTime: fragmentRunTime });
+          reveal.push(() => scene.play(new FadeIn(b), { runTime: fragmentRunTime }));
         }
 
         // Bullets: one play() per item -- each a natural step boundary.
@@ -257,32 +277,48 @@ export function deckFromMarkdown(md: string, config: DeckConfig = {}): (scene: S
         // bullet's rendered width bounded) and centering on x=0 (matching
         // heading/body) rather than guessing a fixed left offset that only
         // happened to work for short strings.
-        for (const bullet of slide.bullets) {
-          const t = new Text(`•  ${bullet}`, { fontSize: 0.4, color: bodyColor, width: SAFE_WIDTH });
+        // A list with items in items has its items one below the other at the
+        // left, each level further in, and is centered as a whole.
+        const levels = slide.bulletLevels;
+        const items = slide.bullets.map((bullet, k) => {
+          const t = new Text(`•  ${bullet}`, { fontSize: 0.4, color: bodyColor, width: SAFE_WIDTH - (levels?.[k] ?? 0) * INDENT, ...(levels ? { align: "left" as const } : {}) });
           put(t, 0.6);
-          built.push(t);
-          await scene.play(new FadeIn(t, { shift: DOWN.map((v) => v * 0.3) }), { runTime: fragmentRunTime });
+          reveal.push(() => scene.play(new FadeIn(t, { shift: DOWN.map((v) => v * 0.3) }), { runTime: fragmentRunTime }));
+          return t;
+        });
+        if (levels) {
+          const left = -Math.max(...items.map((t, k) => levels[k] * INDENT + t.getWidth())) / 2;
+          items.forEach((t, k) => t.shift([left + levels[k] * INDENT + t.getWidth() / 2, 0, 0]));
         }
+        built.push(...items);
 
         if (slide.math) {
           const m = new MathTex(slide.math, { color: headingColor });
-          m.moveTo([0, y - 0.5, 0]);
+          putBlock(m, 0.5);
           built.push(m);
-          await scene.play(new FadeIn(m), { runTime: fragmentRunTime });
+          reveal.push(() => scene.play(new FadeIn(m), { runTime: fragmentRunTime }));
         }
 
         if (slide.code) {
           const c = new Code(slide.code.source, { language: slide.code.language, fontSize: 0.28 });
-          c.moveTo([0, y - 1.5, 0]);
+          putBlock(c, 1.5);
           built.push(c);
-          await scene.play(new FadeIn(c), { runTime: fragmentRunTime });
+          reveal.push(() => scene.play(new FadeIn(c), { runTime: fragmentRunTime }));
           // One step per highlight-annotation entry -- each play() is a
           // natural fragment/step boundary via scene.playRecords.
           for (const ranges of slide.code.highlightSteps) {
             const targets = ranges.length ? ranges.map(([a, b]) => lines(a, b)) : null;
-            await scene.play(c.selection(targets, 0.25), { runTime: fragmentRunTime });
+            reveal.push(() => scene.play(c.selection(targets, 0.25), { runTime: fragmentRunTime }));
           }
         }
+
+        // What does not fit in the frame is made smaller as a whole. The top stays where it is.
+        const boxes = built.map((m) => m.getBoundingBox());
+        const top = Math.max(0, ...boxes.map((b) => b.max[1])), bottom = Math.min(0, ...boxes.map((b) => b.min[1]));
+        const side = Math.max(...boxes.flatMap((b) => [b.max[0], -b.min[0]]));
+        const fit = Math.min(1, (top + SAFE_BOTTOM) / (top - bottom), SAFE_SIDE / side);
+        if (fit < 1) for (const m of built) m.scale(fit, { aboutPoint: [0, top, 0] });
+        for (const step of reveal) await step();
 
         return built;
       };
