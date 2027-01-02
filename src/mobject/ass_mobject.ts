@@ -12,14 +12,14 @@
 //
 // Supported (v1): \pos, \move, \an (+legacy \a) + margins, \fad, \fade,
 // \c/\1c-\4c, \alpha/\1a-\4a, \fscx, \fscy, \fs, \fn (with fallback+warn),
-// \b, \i, \u, \s, \frz/\fr (pivoted at run-bbox-center when no \org is
+// \b, \i, \u, \s, \frz/\fr (about the anchor of the line when no \org is
 // given), \bord, \shad, \k (instant karaoke), Layer z-order, \N (+\n under
 // WrapStyle 2) hard line breaks, greedy word-wrap within PlayRes margins.
 // Supported (v1.5): \t(t1,t2,accel,tags) animating numeric/color fields
 // (see applyTransformTag in the loader), rectangular \clip/\iclip via
 // CompositeGroup + destination-in/out (verbatim reuse of LottieMobject's
 // own mask mechanism -- see _clipMask below), \org (explicit rotate/shear
-// pivot, applied post-placement -- see _applyOrgTransform), \fax/\fay
+// pivot, applied post-placement -- see _turn), \fax/\fay
 // (shear, via Mobject.applyMatrix), \be/\blur (via Mobject.blur()), \kf/\K
 // (continuous sweep-fill karaoke -- secondary-color base + primary-color
 // overlay clipped to the sampled per-frame fraction via the same
@@ -222,7 +222,7 @@ export class ASSMobject extends Group {
     let mobs = runs.some((r) => r.style.drawScale > 0)
       ? this._renderDrawing(runs, event, style)
       : cue.karaoke
-      ? this._renderKaraoke(cue, tMs, runs[0]?.style ?? styleDefaults(style))
+      ? this._renderKaraoke(cue, runs, tMs)
       : this._renderRuns(runs, event, style);
 
     for (const m of mobs) m.opacity = (m.opacity ?? 1) * opacity;
@@ -317,7 +317,6 @@ export class ASSMobject extends Group {
   private _renderRuns(runs: ResolvedRun[], event: ASSEvent, baseStyle: ASSStyle): Mobject[] {
     if (runs.length === 0) return [];
     const alignment = runs[0].style.alignment;
-    const posOverride = runs.find((r) => r.style.posOverride)?.style.posOverride ?? null;
 
     // Expand into hard-broken lines of {text, style} words: \N always breaks;
     // \n breaks only under WrapStyle 2 (otherwise treated as a plain space).
@@ -343,7 +342,6 @@ export class ASSMobject extends Group {
     // every word's mobject at the origin first, measure its REAL
     // getWidth()/getHeight(), compute layout from those real numbers, then
     // moveTo() each into its final position.
-    interface Placed { word: Word; mob: Mobject; w: number; h: number; baseline: number; spaceAfter: number }
     // Per-word-size space width, not one shared style-default width: a
     // mid-line \fs/\fscx override changes THAT word's own rendered size, and
     // reusing the line's base style size for the gap after it silently
@@ -355,55 +353,49 @@ export class ASSMobject extends Group {
       if (w == null) { w = new Text(" ", { fontSize: worldFs }).getWidth(); spaceWCache.set(key, w); }
       return w;
     };
-    const placedLines: Placed[][] = lines.map((line) =>
-      line.map((word) => {
-        const mob = this._buildRunText(word.text, word.style, [0, 0, 0]);
-        return { word, mob, w: mob.getWidth(), h: mob.getHeight(), baseline: this._pen(mob, word.style)?.baseline ?? 0, spaceAfter: spaceWFor(this._worldFontSize(word.style)) };
+    const placed = lines.map((line) =>
+      line.map((word): Piece => {
+        const mob = this._buildRunText(word.text, word.style, [0, 0, 0]), w = mob.getWidth();
+        return { mob, style: word.style, h: mob.getHeight(), baseline: this._pen(mob)?.baseline ?? 0, start: -w / 2, w, gap: spaceWFor(this._worldFontSize(word.style)) * (word.style.scaleX / 100) };
       }),
     );
+    return this._placeLines(placed, this._anchor(runs, event, baseStyle), alignment, baseStyle);
+  }
+
+  /** The point of a line: its \pos or \move, or the one that its alignment and the margins give. */
+  private _anchor(runs: ResolvedRun[], event: ASSEvent, baseStyle: ASSStyle): [number, number] {
+    const pos = runs.find((r) => r.style.posOverride)?.style.posOverride;
+    return pos ? [this._worldX(pos[0]), this._worldY(pos[1])] : this._marginAnchor(event, baseStyle, runs[0].style.alignment);
+  }
+
+  /** Put pieces that were built at the origin in their rows, and the block at its anchor. Then turn what is turned. */
+  private _placeLines(lines: Piece[][], anchor: [number, number], alignment: number, baseStyle: ASSStyle): Mobject[] {
     const baseFs = this._worldFontSize({ fontSize: baseStyle.fontSize });
-    const inks = placedLines.map(inkOfLine), lineHeights = inks.map(({ top, bottom }) => (top - bottom) * 1.2 || baseFs * 1.2);
-    const blockH = lineHeights.reduce((a, b) => a + b, 0) || baseFs * 1.2;
-
+    const inks = lines.map(inkOfLine), heights = inks.map(({ top, bottom }) => (top - bottom) * 1.2 || baseFs * 1.2);
     const [ax, ay] = alignmentAnchorFraction(alignment);
-    let anchorX: number, anchorY: number;
-    if (posOverride) {
-      [anchorX, anchorY] = [this._worldX(posOverride[0]), this._worldY(posOverride[1])];
-    } else {
-      [anchorX, anchorY] = this._marginAnchor(event, baseStyle, alignment);
-    }
-
-    // topEdge: world Y of the top of the whole block, derived from which
-    // edge/center the alignment anchor actually pins (ay=1 top-anchored: the
-    // block starts exactly at the anchor; ay=0 bottom-anchored: the anchor is
-    // the block's bottom, so the top is blockH above it; ay=0.5: centered).
-    const topEdge = anchorY + blockH * (1 - ay);
+    // The top of the block: the anchor is at its top (ay=1), middle or bottom (ay=0).
+    let rowTop = anchor[1] + heights.reduce((a, b) => a + b, 0) * (1 - ay);
 
     const mobs: Mobject[] = [];
-    let rowTop = topEdge;
-    placedLines.forEach((line, k) => {
-      const lh = lineHeights[k];
+    lines.forEach((line, k) => {
       // The words stand on one line, and the row is in the middle of its place.
-      const baselineY = rowTop - lh / 2 - (inks[k].top + inks[k].bottom) / 2;
-      const totalW = line.reduce((s, p, i) => s + p.w + (i < line.length - 1 ? p.spaceAfter : 0), 0);
-      let x = this._lineLeftX(anchorX, totalW, ax);
+      const baselineY = rowTop - heights[k] / 2 - (inks[k].top + inks[k].bottom) / 2;
+      const totalW = line.reduce((s, p, i) => s + p.w + (i < line.length - 1 ? p.gap : 0), 0);
+      let x = this._lineLeftX(anchor[0], totalW, ax);
       for (const p of line) {
-        p.mob.moveTo([x + p.w / 2, baselineY - p.baseline, 0]);
-        this._applyOrgTransform(p.mob, p.word.style);
+        p.mob.moveTo([x - p.start, baselineY - p.baseline, 0]);
+        this._turn(p.mob, p.style, anchor, baselineY);
         mobs.push(p.mob);
-        x += p.w + p.spaceAfter;
+        x += p.w + p.gap;
       }
-      rowTop -= lh;
+      rowTop -= heights[k];
     });
     return mobs;
   }
 
   // \p<n> drawing-mode dialogue lines (fansub sign/logo redraws): each
-  // drawing run's own (0,0) origin is built at world [0,0,0] first (mirrors
-  // _buildRunText's "rotate about local origin, then shift into place"
-  // two-phase order, so \frz/\fax/\fay with no \org pivot about the
-  // drawing's own origin exactly like a no-org text run pivots about its
-  // own placement point), then shifted to the line's \pos/alignment anchor.
+  // drawing run's own (0,0) origin is built at world [0,0,0] first, then
+  // shifted to the line's \pos/alignment anchor, and turned about it.
   // A plain-text run mixed into a \p line (rare -- most real content is a
   // drawing run alone) is simply skipped, not rendered as text; that
   // mixed-content case isn't supported at this stage.
@@ -425,41 +417,34 @@ export class ASSMobject extends Group {
       // space is Y-down like SVG; ecmanim world space is Y-up).
       subpathsToVMobject(vm, subpaths, { scale: this._k, flipY: true });
 
-      if (!run.style.orgOverride) {
-        if (run.style.angle) vm.rotate((run.style.angle * Math.PI) / 180);
-        if (run.style.shearX || run.style.shearY) vm.applyMatrix([[1, run.style.shearX], [run.style.shearY, 1]]);
-      }
       if (run.style.blurRadius > 0) vm.blur(this._refPx(run.style.blurRadius));
 
       let anchorX: number, anchorY: number;
       if (run.style.posOverride) [anchorX, anchorY] = [this._worldX(run.style.posOverride[0]), this._worldY(run.style.posOverride[1])];
       else [anchorX, anchorY] = this._marginAnchor(event, baseStyle, run.style.alignment);
       vm.shift([anchorX, anchorY, 0]);
-      this._applyOrgTransform(vm, run.style);
+      this._turn(vm, run.style, [anchorX, anchorY], anchorY);
       mobs.push(vm);
     }
     return mobs;
   }
 
   // Where the pen starts in a run that was built at the origin, how far it goes, spaces at the ends included, and the
-  // height of the baseline. Not for a run that is turned or sheared, or drawn without a vector font: that one is
-  // placed by its box.
-  private _pen(mob: Mobject, style: ResolvedRunStyle): { start: number; advance: number; baseline: number } | null {
+  // height of the baseline. Not for one that is drawn without a vector font: that is placed by its box.
+  private _pen(mob: Mobject): { start: number; advance: number; baseline: number } | null {
     const text = mob instanceof Text ? mob : mob.submobjects[0];
-    if (!(text instanceof Text) || !text._layoutRecord || style.angle || style.shearX || style.shearY) return null;
+    if (!(text instanceof Text) || !text._layoutRecord) return null;
     const [line] = measureText(text).lines, [cx, cy] = mob.getCenter();
     if (line?.advance == null || line.baseline == null) return null;
     return { start: text._layoutRecord.origin[0] - cx, advance: line.advance, baseline: line.baseline - cy };
   }
 
-  // \org(x,y)-pivoted rotation/shear: must run AFTER the mobject's final
-  // moveTo(), since \org is an absolute PlayRes point, not relative to the
-  // not-yet-placed mobject _buildRunText() constructs.
-  private _applyOrgTransform(mob: Mobject, style: ResolvedRunStyle): void {
-    if (!style.orgOverride || (!style.angle && !style.shearX && !style.shearY)) return;
-    const aboutPoint = [this._worldX(style.orgOverride[0]), this._worldY(style.orgOverride[1]), 0];
-    if (style.angle) mob.rotate((style.angle * Math.PI) / 180, { aboutPoint });
-    if (style.shearX || style.shearY) mob.applyMatrix([[1, style.shearX], [style.shearY, 1]], { aboutPoint });
+  // \frz, \fax and \fay: after the text is in its place, so that a line turns as one. It turns about \org, or else
+  // about its anchor (\pos, or where its alignment puts it), and leans on its own baseline.
+  private _turn(mob: Mobject, style: ResolvedRunStyle, anchor: [number, number], baselineY: number): void {
+    const org = style.orgOverride && [this._worldX(style.orgOverride[0]), this._worldY(style.orgOverride[1]), 0];
+    if (style.shearX || style.shearY) mob.applyMatrix([[1, style.shearX], [style.shearY, 1]], { aboutPoint: org ?? [anchor[0], baselineY, 0] });
+    if (style.angle) mob.rotate((style.angle * Math.PI) / 180, { aboutPoint: org ?? [...anchor, 0] });
   }
 
   private _buildRunText(text: string, style: ResolvedRunStyle, at: number[]): Mobject {
@@ -488,20 +473,12 @@ export class ASSMobject extends Group {
       align: "center",
       point: at,
     });
+    if (style.scaleX !== 100) t.stretch(style.scaleX / 100, 0);
+    if (style.scaleY !== 100) t.stretch(style.scaleY / 100, 1);
     if (style.shadowDepth > 0) {
       t.dropShadow({ color: style.back, offsetX: this._refPx(style.shadowDepth), offsetY: -this._refPx(style.shadowDepth) });
     }
     if (style.blurRadius > 0) t.blur(this._refPx(style.blurRadius));
-    // Rotation/shear about the run's own bbox center (the default, no-\org
-    // case) can be applied right here at construction time -- it commutes
-    // correctly with the later moveTo() either way. \org-pivoted rotation
-    // needs the run's FINAL on-screen position (org is an absolute PlayRes
-    // point, not relative to this not-yet-placed mobject), so that case is
-    // deferred to _applyOrgTransform(), called by the caller after moveTo().
-    if (!style.orgOverride) {
-      if (style.angle) t.rotate((style.angle * Math.PI) / 180);
-      if (style.shearX || style.shearY) t.applyMatrix([[1, style.shearX], [style.shearY, 1]]);
-    }
     if (!style.underline && !style.strikeOut) return t;
 
     const w = t.getWidth();
@@ -532,84 +509,58 @@ export class ASSMobject extends Group {
   // -- NOT eased like WordCaptionTrack's TikTok-style pop, which this
   // deliberately doesn't reuse for that reason even though the underlying
   // coloring pattern is the same shape).
-  private _renderKaraoke(cue: CueState, tMs: number, style: ResolvedRunStyle): Mobject[] {
+  //
+  // The text runs of the line, each with the syllable it belongs to. Text before the first \k belongs to none, and has
+  // its color from the start. Real karaoke syllables carry their own spaces ("{\k30}one {\k40}two"), and a word that
+  // is split ("{\k50}ka{\k50}ra") has none on purpose, so the pieces follow each other without a gap.
+  //
+  // \k and \ko change the color when the syllable begins (for \ko, which is rare, the outline alone is not swept).
+  // \kf and \K sweep: the text in the secondary color, and over it the text in the primary one, cut by a mask.
+  private _renderKaraoke(cue: CueState, runs: ResolvedRun[], tMs: number): Mobject[] {
     const syllables = extractKaraokeSyllables(cue.tokens);
-    if (syllables.length === 0) return [];
     const { index: activeIndex, fraction } = evalKaraoke(syllables, tMs, cue.event.startMs);
+    const breaks = this._script.info.wrapStyle === 2 ? /\\[Nn]/ : /\\N/;
 
-    const [anchorX, anchorY] = this._marginAnchor(cue.event, cue.style, style.alignment);
-    const [ax] = alignmentAnchorFraction(style.alignment);
-
-    // The spaces at the ends of the line do not count.
-    const ends = (i: number, text: string): string => {
-      if (i === 0) text = text.trimStart() || text;
-      return i === syllables.length - 1 ? text.trimEnd() || text : text;
-    };
-    const texts = syllables.map((syl, i) => ends(i, syl.text));
-
-    // Same measure-then-position discipline as _renderRuns: build each
-    // syllable's mobject at the origin, measure how far its pen goes, then
-    // place them one after the other on one baseline -- NO extra injected gap. Real ASS
-    // karaoke syllables carry their own spacing in the syllable text itself
-    // when a word boundary needs one (e.g. "{\k30}one {\k40}two"); a
-    // word-internal syllable split (e.g. "{\k50}ka{\k50}ra") has none on
-    // purpose. Adding a spaceW unconditionally between every syllable (as
-    // _renderRuns does between WRAPPED WORDS, a different situation) would
-    // double-space every syllable that already ends in a space.
-    //
-    // \k/\ko: instant color swap the moment a syllable becomes active (\ko
-    // is approximated as an instant swap too, not a true outline-only sweep
-    // -- real-world \ko usage is rare enough that a full second sweep
-    // pipeline for outline-vs-fill isn't worth it at this stage; \kf/\K get
-    // the real continuous sweep, being the overwhelmingly common case).
-    // \kf/\K (normalized to "kf" by the loader): the ACTIVE syllable gets a
-    // continuous sweep -- a SECONDARY-colored base plus a PRIMARY-colored
-    // overlay clipped to `fraction` of the syllable's own width via the same
-    // CompositeGroup+Rectangle destination-in mechanism _clipMask uses for
-    // \clip, composing the existing clip primitive with the already-computed
-    // per-frame `fraction` (no separate KeyframeTrack/tween instance needed
-    // -- this whole class already evaluates everything as a pure function of
-    // tMs, so `fraction` IS that sampled value).
-    const built = syllables.map((syl, i) => {
-      if (i === activeIndex && syl.kind === "kf") {
-        const base = this._buildRunText(texts[i], { ...style, primary: style.secondary }, [0, 0, 0]);
-        const w = base.getWidth();
-        if (fraction <= 0) return { mob: base, text: base, w };
-        const overlay = this._buildRunText(texts[i], { ...style, primary: style.primary }, [0, 0, 0]);
-        if (fraction >= 1) return { mob: overlay, text: overlay, w };
-        const h = overlay.getHeight();
-        const sweepW = w * fraction;
-        const mask = new Rectangle({
-          width: sweepW, height: h * 1.5,
-          point: [-w / 2 + sweepW / 2, 0, 0], // left-aligned within the syllable's own (origin-centered) bbox
-          fillColor: "#FFFFFF", fillOpacity: 1, strokeWidth: 0,
-        });
-        mask.compositeOperation = "destination-in";
-        const clippedOverlay = new CompositeGroup(overlay, mask);
-        return { mob: new Group(base, clippedOverlay), text: base, w };
-      }
-      const active = i <= activeIndex;
-      const color = active ? style.primary : style.secondary;
-      const mob = this._buildRunText(texts[i], { ...style, primary: color }, [0, 0, 0]);
-      return { mob, text: mob, w: mob.getWidth() };
-    }).map((b) => {
-      const h = b.text.getHeight(), pen = this._pen(b.text, style);
-      return { ...b, h, baseline: pen?.baseline ?? 0, start: pen?.start ?? -b.w / 2, w: pen?.advance ?? b.w };
-    });
-    const ink = inkOfLine(built), baselineY = anchorY - (ink.top + ink.bottom) / 2;
-    const totalW = built.reduce((s, b) => s + b.w, 0);
-    let x = this._lineLeftX(anchorX, totalW, ax);
-
-    const mobs: Mobject[] = [];
-    for (const b of built) {
-      b.mob.moveTo([x - b.start, baselineY - b.baseline, 0]);
-      this._applyOrgTransform(b.mob, style);
-      mobs.push(b.mob);
-      x += b.w;
+    const lines: Array<Array<{ text: string; style: ResolvedRunStyle; syllable: number }>> = [[]];
+    let syllable = -1, next = 0;
+    for (const tok of cue.tokens) {
+      if (tok.type === "tag") { if (isKaraokeTag(tok.name)) syllable++; continue; }
+      if (!tok.text) continue;
+      const { style } = runs[next++];
+      tok.text.split(breaks).forEach((text, i) => {
+        if (i > 0) lines.push([]);
+        if (text) lines[lines.length - 1].push({ text: text.replace(/\\n/g, " "), style, syllable });
+      });
     }
-    return mobs;
+    // The spaces at the ends of a line do not count.
+    for (const line of lines) {
+      while (line.length && !line[0].text.trim()) line.shift();
+      while (line.length && !line[line.length - 1].text.trim()) line.pop();
+      if (line.length) { line[0].text = line[0].text.trimStart(); line[line.length - 1].text = line[line.length - 1].text.trimEnd(); }
+    }
+
+    // A syllable can have several pieces: the sweep goes over them in turn.
+    let sweep = fraction >= 1 ? Infinity : lines.flat().filter((p) => p.syllable === activeIndex).reduce((w, p) => w + this._buildRunText(p.text, p.style, [0, 0, 0]).getWidth(), 0) * fraction;
+    const placed = lines.map((line) => line.map(({ text, style, syllable: i }): Piece => {
+      const sung = this._buildRunText(text, i <= activeIndex ? style : { ...style, primary: style.secondary }, [0, 0, 0]);
+      const pen = this._pen(sung), w = sung.getWidth(), h = sung.getHeight();
+      const at = { style, h, baseline: pen?.baseline ?? 0, start: pen?.start ?? -w / 2, w: pen?.advance ?? w, gap: 0 };
+      if (i < 0 || i !== activeIndex || syllables[i].kind !== "kf") return { ...at, mob: sung };
+      const done = Math.max(0, Math.min(w, sweep));
+      sweep -= w;
+      if (done >= w) return { ...at, mob: sung };
+      const base = this._buildRunText(text, { ...style, primary: style.secondary }, [0, 0, 0]);
+      if (done <= 0) return { ...at, mob: base };
+      const mask = new Rectangle({ width: done, height: h * 1.5, point: [-w / 2 + done / 2, 0, 0], fillColor: "#FFFFFF", fillOpacity: 1, strokeWidth: 0 });
+      mask.compositeOperation = "destination-in";
+      return { ...at, mob: new Group(base, new CompositeGroup(sung, mask)) };
+    }));
+    return this._placeLines(placed, this._anchor(runs, cue.event, cue.style), runs[0].style.alignment, cue.style);
   }
 }
+
+/** A word or syllable that was built at the origin. `start` is where its pen starts, from its middle; `gap` the space after it. */
+interface Piece { mob: Mobject; style: ResolvedRunStyle; h: number; baseline: number; start: number; w: number; gap: number }
 
 /** How far the pieces of a line go above and below its baseline. `baseline` counts from the middle of a piece, `h` is its height. */
 function inkOfLine(line: Array<{ h: number; baseline: number }>): { top: number; bottom: number } {
@@ -625,16 +576,4 @@ function fmtMs(ms: number): string {
   const m = totalM % 60;
   const h = Math.floor(totalM / 60);
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
-}
-
-function styleDefaults(style: ASSStyle): ResolvedRunStyle {
-  return {
-    fontName: style.fontName, fontSize: style.fontSize, bold: style.bold, italic: style.italic,
-    underline: style.underline, strikeOut: style.strikeOut,
-    primary: style.primaryColor, secondary: style.secondaryColor, outline: style.outlineColor, back: style.backColor,
-    scaleX: style.scaleX, scaleY: style.scaleY, angle: style.angle,
-    borderWidth: style.outline, shadowDepth: style.shadow,
-    posOverride: null, orgOverride: null, shearX: 0, shearY: 0, blurRadius: 0, alignment: style.alignment,
-    drawScale: 0,
-  };
 }

@@ -29,6 +29,34 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+## Unreleased
+
+### Added
+
+- `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+
+### Fixed
+
+- `loadASS()`, karaoke: `\pos` and `\move` place the line, `\N` starts a new one, and the text before the first `\k` is there. A line stands where the same line without karaoke stands. Before, half of it was over the edge of the frame at a margin of 0.
+- `loadASS()`: a turned or sheared line turns as one, about its anchor, and not each word on its own. A line that starts to turn with `\t(\frz30)` does not jump any more.
+- `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
+- `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame. Tall code does not cover what is above it.
+- `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
+- `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
+
+## 0.31.0 — 2027-01-02
+
+**Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
+
+| | Before | Now | Way back |
+|---|---|---|---|
+| A part of a group that comes in again with `FadeIn(part)`, `scene.add(part)` and the like (#540) | drawn twice | drawn once | none; for a second one on top, add `part.copy()` |
+| A plain group of which a part comes in with `scene.add(part)` or `FadeIn(a, b)` (#540) | stays one mobject of the scene | taken apart, and its own updaters stop | `scene.add(group)` afterwards, or put the updater on the members |
+| Lines of `Graph`, `DiGraph` (#141) | above the vertices and labels | below them | `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(1))` |
+| Arrows of `DiGraph` (#141) | end 0.25 from the middle of a vertex | end at its outline, or at that of a larger label | none; `edge_config: { buff: 0.1 }` leaves a gap |
+| A `layout` of a graph that is not known (#141) | the spring layout | an error | `layout: "spring"` |
+| Options of the commands that are not known, have no value, or have a number that cannot be used (#543, #546) | ignored | an error | correct or remove them; options for your scene go after `--` |
+
 ### Added
 
 - `-p` and `--preview` are `--open`, as in Manim, so `-pql` opens the video when it is done (#543). The `p` did nothing before.
@@ -41,7 +69,7 @@ compatibility rules" section of `AGENTS.md`.
 - A part of a group that is in the scene and comes in again is drawn once (#540). Before, it was drawn twice, so that the edges of a text looked too heavy, and a part that faded in was seen from the first frame.
   - `FadeIn(part)`, `Create(part)` and the like leave it in its place in the group.
   - `scene.add(part)`, `bringToFront(part)` and several in one `FadeIn(a, b)` put it on top. This takes a plain group apart, as `scene.remove(part)` does: its members are in the scene on their own then, and **the group's own updaters do not run any more**. `scene.add(group)` brings the group in again.
-  - `scene.replace()` and the transforms that put something in the place of something else take it away from where it was. `scene.replace(a, b)` with both in one group leaves `b` there once.
+  - `scene.replace()` and the transforms that put something in the place of something else take it away from where it was.
 - `render`, `plan`, `submit` and `serve` end with an error when a number cannot be used, before the scene is loaded (#546). These were ignored before: `-r 1920` gave the default size, `-n a,b` rendered the whole scene, and `--workers` without a number rendered without workers. `render()` and the other functions throw a `RangeError` that names the option. `-n 2,-1` renders to the end.
 - An option that a command does not have, or one without its value, is an error with exit code 1, or 2 for `inspect`, and the message names the closest option (#543). It was ignored before. An empty value is an error too, as in `--scene ""` from a shell variable that is not set. A scene that reads options of its own needs them after `--`: `ecmanim render scene.ts Intro -- --myopt`.
 - The edges of `Graph` and `DiGraph` are drawn below the vertices and their labels, as in Manim, and come first in `graph.submobjects` (#141). To have them on top: `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(1))`.
@@ -51,12 +79,16 @@ compatibility rules" section of `AGENTS.md`.
 ### Changed
 
 - A `Text` with the same words as one before is made about five times as fast, also in another color or size (#171).
+- A `wait()` in which nothing moves looks for updaters once, not in every frame, when a video is rendered (#170).
+- Taking many parts out of a shape is much faster (#540): for 4000 of them about 1 ms, before 140. Many `ReplacementTransform`s in one `play()` take longer to start and end than before: 375 ms for 2000 of them, before 160.
 
 ### Fixed
 
 - `loadASS()`: the words of a line stand on one baseline, and karaoke keeps the spaces between its words. Each word was centered by its own box, and "one two three" came out as "onetwothree".
 - `scene.replace(a, b)` with both in one group or shape leaves `b` there once. It was there twice, so it was drawn twice and moved twice as far.
 - `deckFromMarkdown()`: a heading, text or bullet that wraps does not overlap what comes after it.
+- Windows: a render does not fail when another program, such as a virus scanner, has the finished video open for a moment (#177).
+- The examples in the skills run as they are written; two of them had examples that could not (#176).
 - `submit --webhook-secret` is sent to the server (#543). Only `--webhook_secret` was. Without `--webhook` it is an error.
 - The render service makes its queue database, which holds the webhook secrets, readable by its owner only, also one that is there already (#543). A data folder that it makes is for the owner only, too.
 
