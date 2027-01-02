@@ -35,7 +35,7 @@ function tempSuffix(): string {
   return `${processMark}-t${threadId}-${_tempFileCounter++}`;
 }
 
-// The temp path a caller should write to before renameSync()-ing into
+// The temp path a caller should write to before giveName()-ing it into
 // `outPath` (see encodeFrames() below for why: atomic rename is what makes
 // concurrent readers only ever see "doesn't exist yet" or "fully written").
 // Shared so every writer of a `outPath`-shaped file -- not just
@@ -56,6 +56,20 @@ export function tempPathFor(outPath: string): string {
 export async function discard(path: string, remove: (path: string) => void = (p) => rmSync(p, { force: true })): Promise<void> {
   for (let left = 40; left > 0; left--) {
     try { return remove(path); } catch { await new Promise<void>((r) => setTimeout(r, 50)); }
+  }
+}
+
+/**
+ * Give a finished file its name. Windows refuses that while another program has one of the two files open, such as a
+ * virus scanner that looks at the new one. So there it is tried for about a second before the error counts.
+ * @internal
+ */
+export async function giveName(tempPath: string, path: string, rename: (from: string, to: string) => void = renameSync, platform: string = process.platform): Promise<void> {
+  for (let left = platform === "win32" ? 20 : 0; ; left--) {
+    try { return rename(tempPath, path); } catch (e: any) {
+      if (left <= 0 || !["EPERM", "EBUSY", "EACCES"].includes(e?.code)) throw e;
+    }
+    await new Promise<void>((r) => setTimeout(r, 50));
   }
 }
 
@@ -217,7 +231,7 @@ export function createFfmpegEncoder(opts: any) {
       ff.stdin.end();
       const failure = await closed;
       if (failure) throw failure;
-      renameSync(tempPath, outPath);
+      await giveName(tempPath, outPath);
       finished = true;
     },
     async abort() {
@@ -234,7 +248,7 @@ export function createFfmpegEncoder(opts: any) {
 // Encode an array of PNG buffers (or RGBA with inputFormat: "rgba") to a file.
 // Streaming renderers use createFfmpegEncoder directly to bound memory use.
 //
-// Writes to a TEMP path in the same directory and renameSync()s it to the
+// Writes to a TEMP path in the same directory and giveName() renames it to the
 // real `outPath` only after ffmpeg exits 0 -- never straight to `outPath`.
 // `partial/{hash}.{ext}` is a SHARED cache directory: node-parallel.ts's
 // workers write into it concurrently for one render, and separate Node
