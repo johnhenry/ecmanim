@@ -211,3 +211,25 @@ test("texToColorMap reaches a word inside a command", () => {
   assert.deepEqual(t.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase()), [..."rrrwwwrrr"].map((c) => (c === "r" ? "#ff0000" : W)));
   assert.equal(t.getPartsByTex("one").length ?? t.getPartsByTex("one").submobjects.length, 2);
 });
+
+test("colors in macros: with an argument, in the text, in a template, and as the argument", () => {
+  const R = "#ff0000", A = "#ff8800", { raw } = String;
+  const own = { texTemplate: new TexTemplate({ preamble: raw`\definecolor{acme}{HTML}{FF8800}\newcommand{\ta}[1]{\textcolor{acme}{#1}}\newcommand{\cc}[2]{\textcolor{#1}{#2}}\def\td#1{{\color{acme}#1}}` }) };
+  const table: Array<[any, string, string[], object?]> = [
+    [MathTex, raw`\newcommand{\hla}[1]{\textcolor{red}{#1}} \hla{x} + y`, [R, W, W]], [MathTex, raw`\def\hlb#1{\textcolor{red}{#1}} \hlb{x} + y`, [R, W, W]],
+    [MathTex, raw`\newcommand{\hlc}[1]{{\color{blue}#1}} \hlc{x} + y`, ["#0000ff", W, W]], [MathTex, raw`\hla{x} + y`, [R, W, W]],
+    [MathTex, raw`\ta{x} + y`, [A, W, W], own], [MathTex, raw`\td{x} + y`, [A, W, W], own], [MathTex, raw`\cc{acme}{x} + y`, [A, W, W], own], [MathTex, raw`\cc{acme!50!black}{x} + y`, ["#804400", W, W], own],
+    [Tex, raw`a \hla{b} c`, [W, R, W]], [Tex, raw`\newcommand{\hld}[1]{\textcolor{red}{#1}}a \hld{b} c`, [W, R, W]], [Tex, raw`a \ta{b} c`, [W, A, W], own], [Tex, raw`\cc{acme}{x} y`, [A, W], own],
+    [MathTex, raw`\newcommand{\hle}[2]{\textcolor{#1}{#2}} \hle{red}{x}`, [R]], [MathTex, raw`\definecolor{red}{rgb}{0,0,1}\hle{red}{x}\textcolor{red}{y}`, ["#0000ff", "#0000ff"]], [MathTex, raw`\hle{red}{x}`, [R]],
+  ];
+  for (const [Kind, tex, colors, config] of table) {
+    let m: any;
+    assert.equal(told(() => { m = new Kind(tex, config ?? {}); }), "", tex);
+    assert.deepEqual(m.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase()), colors, tex);
+  }
+});
+
+test("a key that is also the name of a color does not match the name in \\textcolor", () => {
+  const t = new Tex("\\textcolor{red}{one} red", { texToColorMap: { red: "#00ff00" } }) as any;
+  assert.deepEqual(t.glyphs().map((g: any) => g.fillColor.toHex().toLowerCase()), [..."rrrggg"].map((c) => (c === "r" ? "#ff0000" : "#00ff00")));
+});

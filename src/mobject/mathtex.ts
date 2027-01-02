@@ -20,7 +20,7 @@ import { sceneOf } from "../animation/composition.ts";
 import { Color, WHITE } from "../core/color.ts";
 import { parsePathToSubpaths } from "./svg_path.ts";
 import { texTextMode } from "./tex_text_mode.ts";
-import { colorOfFill, withTexColors } from "./tex_colors.ts";
+import { colorCommandAt, colorOfFill, withTexColors, withoutColors } from "./tex_colors.ts";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.ts";
 import type { ColorLike } from "../core/types.ts";
 import type { TexTemplate } from "./tex_template.ts";
@@ -616,6 +616,12 @@ function typesetDefinitions(definitions: string, template: TexTemplate): void {
 }
 
 function texToRecords(wrapped: string, texString: string, template?: TexTemplate): any[] {
+  const colored = withTexColors(wrapped, template ? template.getMathJaxDefinitions() : "");
+  const records = typeset(colored.tex, colored.definitions.trim(), texString, template);
+  return records.some((r) => r.fill) ? records.map((r) => (r.fill ? { ...r, fill: colored.fill(r.fill) } : r)) : records;
+}
+
+function typeset(wrapped: string, definitions: string, texString: string, template?: TexTemplate): any[] {
   if (!_mj && !_cdnMathJax) {
     throw new Error("MathTex requires MathJax; call `await initMathTex()` once before constructing.");
   }
@@ -627,8 +633,6 @@ function texToRecords(wrapped: string, texString: string, template?: TexTemplate
     _memoVersion = _definitionsVersion;
   }
   const stateful = STATEFUL_TEX.test(wrapped);
-  const colored = withTexColors(wrapped, template ? template.getMathJaxDefinitions() : ""), definitions = colored.definitions.trim();
-  wrapped = colored.tex;
 
   if (!definitions) {
     if (!_memoEnabled || stateful) {
@@ -985,7 +989,8 @@ export class MathTex extends VGroup {
       selector.lastIndex = 0; // a /g or /y regex would otherwise remember the previous part
       return selector.test(this._partTex[i]);
     }
-    return this._partTex[i].includes(String(selector));
+    const key = String(selector), part = this._partTex[i];
+    return (key.includes("\\") ? part : withoutColors(part)).includes(key); // "red" is not in \textcolor{red}{x}
   }
 
   getPartsByTex(tex: TexSelector): VGroup[] {
@@ -1204,8 +1209,10 @@ function breakBySubstrings(texString: string, substrings: string[]): string[] {
       pieces.push(matched);
       i += matched.length;
     } else {
-      buffer += texString[i];
-      i++;
+      // A key that is also the name of a color: not in \\textcolor{red}.
+      const n = texString[i] === "\\" ? colorCommandAt(texString, i) || 1 : 1;
+      buffer += texString.slice(i, i + n);
+      i += n;
     }
   }
   if (buffer) pieces.push(buffer);
@@ -1228,7 +1235,13 @@ export class Tex extends MathTex {
   // Wrap prose in \text{...} so it renders upright. Runs already inside math
   // delimiters ($...$) or already \text{...} are left as-is.
   protected preprocessTex(tex: string): string {
-    return toTextMode(tex);
+    return toTextMode(tex, this.macros());
+  }
+
+  /** The commands that the template or an earlier text defined. */
+  private macros(): (name: string) => boolean {
+    const template = this.texTemplate?.getMathJaxDefinitions() ?? "", earlier = definitionMaps()?.[0];
+    return (name) => !!earlier?.has(name) || new RegExp(`^\\\\[a-zA-Z]+\\*?\\s*\\{?\\s*\\\\${name}(?![a-zA-Z])`, "m").test(template);
   }
 
   /** Gives each place of a key a color of its own, and reads from the glyphs where it is. */
@@ -1236,7 +1249,7 @@ export class Tex extends MathTex {
     const found: string[] = [], mark = (n: number): string => `#${(0x123000 + n).toString(16)}`;
     const any = [...keys].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     if (!any.length) return null;
-    const tex = this.tex.replace(new RegExp(`(${any.join("|")})|\\\\(?:[a-zA-Z]+|[^])`, "g"), (all, key) => (key ? `\\textcolor{${mark(found.push(key))}}{${key}}` : all));
+    const tex = this.tex.replace(new RegExp(`(${any.join("|")})|\\\\(?:(?:text)?color\\s*(?:\\[[^\\]]*\\])?\\s*\\{[^{}]*\\}|definecolor(?:\\s*\\{[^{}]*\\}){3}|[a-zA-Z]+|[^])`, "g"), (all, key) => (key ? `\\textcolor{${mark(found.push(key))}}{${key}}` : all));
     let all: VMobject[];
     try { all = recordsToGlyphs(texToRecords(String(wrapEnvironment(this.preprocessTex(tex), config.texEnvironment)), tex, config.texTemplate), config); } catch { return null; }
     if (!found.length || all.length !== glyphs) return null;
@@ -1251,9 +1264,13 @@ export class Tex extends MathTex {
 
   // `fontSize` is the height of the highest line, so that a second line does not make the letters smaller.
   protected linesHigh(natural: number, config: MathTexConfig): number {
-    const lines = texTextMode(this.tex)?.lines ?? [];
+    const lines = texTextMode(this.tex, this.macros())?.lines ?? [];
     if (lines.length < 2) return 1;
-    const highest = Math.max(...lines.map((line) => new VGroup(...texToGlyphList(line, config)).getHeight()));
+    // Without colors: a line on its own does not know those that another line defines.
+    const highest = Math.max(...lines.map((line) => {
+      const records = texToRecords(String(wrapEnvironment(withoutColors(line), config.texEnvironment)), line, config.texTemplate);
+      return new VGroup(...recordsToGlyphs(records.map((r) => ({ ...r, fill: null })), config)).getHeight();
+    }));
     return highest > 1e-9 ? natural / highest : 1;
   }
 }
@@ -1294,9 +1311,9 @@ function wrapProse(run: string): string {
 // no math delimiters and isn't already a \text/\mathrm command, wrap the whole
 // thing in \text{...}. If it contains $...$ segments, wrap only the non-math
 // runs.
-function toTextMode(tex: string): string {
+function toTextMode(tex: string, macros: (name: string) => boolean): string {
   if (tex.length === 0) return tex;
-  const text = texTextMode(tex);
+  const text = texTextMode(tex, macros);
   if (text) return text.tex;
   if (/^\s*\\(text|mathrm|mbox|textrm)\s*\{/.test(tex)) return tex;
 

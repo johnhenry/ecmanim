@@ -1,6 +1,7 @@
 // LaTeX's text mode for `Tex` (#153). MathJax only has math mode, so a text with line breaks, fonts, sizes, or
 // lists is turned into the math that draws it: each line a row of an array, each run a \text{...}, \textbf{...}.
 
+import { extractTexDefinitions } from "./tex_template.ts";
 import { hasUnicodeScripts, normalizeUnicodeScripts } from "../core/unicode_scripts.ts";
 
 const SIZES: Record<string, string> = {
@@ -89,6 +90,9 @@ function gapOf(gap: string): number {
 const stack = (rows: Row[], align: string): string => rows.length === 1 ? rows[0].tex
   : `\\begin{array}{${align}}${rows.map((r, i) => strut(r) + (i < rows.length - 1 ? `\\\\[${gapOf(r.gap)}em]` : "")).join("")}\\end{array}`;
 
+/** Whether a command is a macro of the user's. What it is given is text. */
+type Macros = (name: string) => boolean;
+
 class TextMode {
   src: string;
   i = 0;
@@ -96,7 +100,9 @@ class TextMode {
   /** Every line on its own, for its height. */
   lines: string[] = [];
 
-  constructor(src: string) { this.src = src; }
+  macros: Macros;
+
+  constructor(src: string, macros: Macros) { this.src = src; this.macros = macros; }
 
   fail(why: string): never {
     throw new Error(`Tex: ${why} in ${JSON.stringify(this.src)}`);
@@ -158,7 +164,7 @@ class TextMode {
 
   /** A part of the text in the same look: its rows. */
   inner(src: string, look: Look, inline = false): Row[] {
-    const t = new TextMode(src), rows = t.rows({ ...look }, 0, 0, inline);
+    const t = new TextMode(src, this.macros), rows = t.rows({ ...look }, 0, 0, inline);
     this.lines.push(...t.lines);
     return rows;
   }
@@ -177,7 +183,7 @@ class TextMode {
       const label = item.label != null ? this.one(item.label, { ...look, bold: look.bold || name === "description" })
         : name === "enumerate" ? run([`${++n}.`, `(${String.fromCharCode(96 + n)})`, `${ROMAN[n] ?? n}.`, `${String.fromCharCode(64 + n)}.`][Math.min(level, 3)], { ...look, bold: false, italic: false })
         : BULLETS[Math.min(level, 3)];
-      const t = new TextMode(item.text);
+      const t = new TextMode(item.text, this.macros);
       const own = t.rows({ ...look }, depth + 1, name === "enumerate" ? numbered + 1 : numbered);
       own.forEach((row, k) => {
         const first = k > 0 ? "" : name === "description" ? `${sized(label, look)}\\hspace{.5em}` : `\\llap{${sized(label, look)}\\hspace{.5em}}`;
@@ -277,8 +283,9 @@ class TextMode {
         else if (SIGNS[name]) put(SIGNS[name]);
         else {
           // Any other command goes to MathJax as it is, with what it is given.
+          const own = this.macros(name);
           let given = "";
-          for (let m; (m = /^\s*[[{]/.exec(src.slice(this.i))); ) given += m[0].trim() === "[" ? `[${this.option()}]` : `{${this.group()}}`;
+          for (let m; (m = /^\s*[[{]/.exec(src.slice(this.i))); ) given += m[0].trim() === "[" ? `[${this.option()}]` : `{${own ? this.one(this.group(), look) : this.group()}}`;
           put(`\\${name}${given || " "}`);
         }
       } else if (c === "$") {
@@ -330,12 +337,21 @@ function splitItems(body: string): Array<{ label?: string; text: string }> {
 
 /**
  * @internal The math for a text in LaTeX's text mode, and for each of its lines. `null` when it has no line
- * breaks, fonts, sizes, lists or signs of LaTeX's text.
+ * breaks, fonts, sizes, lists or signs of LaTeX's text. `macros` tells the commands that the user defined elsewhere.
  */
-export function texTextMode(src: string): { tex: string; lines: string[] } | null {
+export function texTextMode(src: string, macros: Macros = () => false): { tex: string; lines: string[] } | null {
+  // A macro is defined in front of the text.
+  const defined = /\\(?:def|let|(?:re|provide)?(?:new)?command|(?:re)?newenvironment|Declare[a-zA-Z]+)(?![a-zA-Z])/.test(src) ? extractTexDefinitions(src, false).filter((d) => !d.startsWith("\\definecolor")) : [];
+  if (defined.length) {
+    for (const d of defined) src = src.replace(d, () => "");
+    const names = new Set(defined.map((d) => /^\\[a-zA-Z]+\*?\s*\{?\s*\\([a-zA-Z]+)/.exec(d)?.[1])), before = defined.join("");
+    const text = new TextMode(src, (name) => names.has(name) || macros(name)), rows = text.rows({ ...PLAIN });
+    return { tex: before + stack(rows, text.align), lines: text.lines.map((line) => before + line) };
+  }
   // A sign that TeX keeps for itself is set as it is, outside of formulas.
   const bare = !/^\s*\\(text|mathrm|mbox|textrm)\s*\{/.test(src) && /[&_^%#]/.test(src.replace(/\$[^$]*\$|\\\([^]*?\\\)/g, ""));
-  if (!bare && !NEEDED.test(src)) return null;
-  const text = new TextMode(src), rows = text.rows({ ...PLAIN });
+  const given = [...src.matchAll(/\\([a-zA-Z]+)\s*[[{]/g)].some((m) => macros(m[1]));
+  if (!bare && !given && !NEEDED.test(src)) return null;
+  const text = new TextMode(src, macros), rows = text.rows({ ...PLAIN });
   return { tex: stack(rows, text.align), lines: text.lines };
 }
