@@ -1,15 +1,4 @@
-mkdir -p dbg-out
-node --test test/issue-144*.test.ts test/browser-play-abort.test.ts 2>&1 | tail -80
-cat > deep.ts <<'X'
-import { ThreeDScene, Cube, Sphere, Text, ThreeDAxes } from "./src/index.ts";
-import { render } from "./src/node.ts";
-class D extends ThreeDScene { async construct(){ this.setCameraOrientation({ phi: 1.1, theta: -0.8 }); this.add(new ThreeDAxes(), new Cube({ sideLength: 2 })); await this.wait(0.1);} }
-await render(D, { output: process.argv[2], format: "svg", saveLastFrame: true, pixelWidth: 640, pixelHeight: 360, fps: 10 } as any);
-X
-node deep.ts dbg-out/deep-new.svg
-cp src/node.ts /tmp/n.ts; sed -i 's/new SVGRenderer(renderer.camera, {/new SVGRenderer(camera, {/' src/node.ts; node deep.ts dbg-out/deep-old.svg; cp /tmp/n.ts src/node.ts
-cmp dbg-out/deep-old.svg dbg-out/deep-new.svg
-npx playwright install --with-deps chromium >/dev/null 2>&1
-ECMANIM_REQUIRE_BROWSER=1 node --test test/webgl-alpha-browser.test.ts 2>&1 | tail -60
-UPDATE_API=1 node --test test/api-surface.test.ts | tail -5; cp test/api-surface.snapshot.json dbg-out/
-npm test 2>&1 | grep -E "^(ℹ|✖|not ok|# )|Error" | tail -60
+mkdir -p dbg-out; npm run build >/dev/null 2>&1
+PICTURES=$PWD/dbg-out node --test test/issue-144-scene.test.ts 2>&1 | grep -E "^ *(✖|✔)|ssert|rror|is not|^. (pass|fail)" | cut -c1-300 | head -60
+node -e 'import("@napi-rs/canvas").then(async({loadImage,createCanvas})=>{const c=createCanvas(970,270),x=c.getContext("2d");x.fillStyle="#888";x.fillRect(0,0,970,270);for(const[i,f]of["png","svg"].entries())x.drawImage(await loadImage("dbg-out/fixed."+f),i*490,0,480,270);require("fs").writeFileSync("dbg-out/both.png",c.toBuffer("image/png"))})'
+npm test > dbg-all.txt 2>&1; grep -A100000 "failing tests" dbg-all.txt | grep -E "^test at|^✖|rror" | head -60; grep -E "^. (tests|pass|fail)" dbg-all.txt

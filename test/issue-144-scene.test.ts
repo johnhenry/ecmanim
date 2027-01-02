@@ -183,6 +183,13 @@ test("a render writes the .srt and draws the new background", { skip: !canvas &&
     class Deep extends ThreeDScene { async construct(): Promise<void> { await this.wait(0.1); this.setBackgroundColor("#ff8800"); await this.wait(0.1); } }
     await render(Deep, { output: join(dir, "deep.svg"), format: "svg", background: "#102030", pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
     assert.deepEqual([0, 1].map((n) => /<rect[^>]*fill="([^"]*)"/.exec(readFileSync(join(dir, "deep_svg", `frame_00000${n}.svg`), "utf8"))![1]), ["#102030", "#ff8800"]);
+    // ... and it is drawn from where its camera is, not from above.
+    const seen = async (phi: number): Promise<string> => {
+      class Turned extends ThreeDScene { async construct(): Promise<void> { this.setCameraOrientation({ phi }); this.add(new Square()); await this.wait(0.1); } }
+      await render(Turned, { output: join(dir, "turned.svg"), format: "svg", saveLastFrame: true, pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
+      return readFileSync(join(dir, "turned.svg"), "utf8");
+    };
+    assert.notEqual(await seen(0), await seen(1));
     await render(async (s: Scene) => { await s.wait(0.2); }, { output: join(dir, "none.mp4"), pixelWidth: 64, pixelHeight: 36, fps: 10, verbose: false } as any);
     assert.equal(existsSync(join(dir, "none.srt")), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
