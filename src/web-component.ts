@@ -58,6 +58,8 @@ function buildElementClass(): any {
     _playBtn: any = null;
     _scrubber: any = null;
     _ready = false;
+    // The props of the last recording, for a rerender() without any.
+    _props: any = undefined;
     // schema.org JSON-LD metadata the user opted into (undefined = off).
     _metadata: VideoMetaInput | null = null;
     // Reference to the injected <script type="application/ld+json"> child, so we
@@ -323,18 +325,21 @@ function buildElementClass(): any {
      * Re-run the current scene with new props (Studio props-panel edits),
      * WITHOUT re-`import()`ing the module -- unlike a file-save reload,
      * this does not touch `this._scene` or reset the panel to defaults.
+     * Without `props` it takes those of the last time.
      */
-    rerender(props: any): void {
+    rerender(props: any = this._props): void {
       this._record(props);
     }
 
     _record(props?: any): void {
       if (!this._player || this._scene == null) return;
       this._ready = false;
+      this._props = props;
       const scene = this._scene;
       const rec = this._player
         .record(scene, { props })
         .then(() => {
+          if (rec !== this._recording) return; // another recording has taken its place
           this._ready = true;
           this._syncScrubber();
           const p = this._player;
@@ -354,6 +359,7 @@ function buildElementClass(): any {
           }
         })
         .catch((err: any) => {
+          if (rec !== this._recording) return;
           this._dispatch("error", { error: err });
         });
       this._recording = rec;

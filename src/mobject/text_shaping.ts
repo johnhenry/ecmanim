@@ -148,6 +148,7 @@ export function clearTextMemo(): void {
 }
 
 function remember(font: object, key: string, record: LineRecord): void {
+  if (!font || typeof font !== "object") return; // an empty text needs no font, and can be given anything
   const points = record.clusters.reduce((sum, c) => c.subpaths.reduce((n, subpath) => n + subpath.length, sum), 0);
   if (points > MEMO_POINTS / 4) return;
   if (_lineCount >= MEMO_LINES || _pointCount + points > MEMO_POINTS) clearTextMemo();
