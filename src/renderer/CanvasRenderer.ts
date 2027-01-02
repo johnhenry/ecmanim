@@ -8,7 +8,7 @@ import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
 import { clipSegment, hasSolidLook, isCutAway, prepareNormals, solidTriangles, solidView, visiblePart } from "./solid_look.ts";
 import type { SolidView } from "./solid_look.ts";
-import { highlightPlaces } from "./fixed_with.ts";
+import { drawFlat, highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.ts";
@@ -602,46 +602,16 @@ export class CanvasRenderer {
   // un-rotated around that screen anchor. It is the centre of the whole label
   // that the mobject is a part of, so that the label keeps its shape (#482).
   _drawFixed(mob: any, fixedInFrame: boolean, center?: number[]): void {
-    const { ctx, camera } = this;
-    // Base 2D frame->pixel mapping (no 3D rotation / perspective).
-    const flat = (p: number[]): [number, number] => {
-      const cx = p[0] - camera.frameCenter[0];
-      const cy = p[1] - camera.frameCenter[1];
-      return [
-        (cx / camera.frameWidth + 0.5) * camera.pixelWidth,
-        (0.5 - cy / camera.frameHeight) * camera.pixelHeight,
-      ];
-    };
-
-    // Compute the screen anchor + a translation offset so a temporary override
-    // of camera.toPixel draws the mobject in the right place.
-    let offX = 0, offY = 0;
-    if (!fixedInFrame) {
-      // Fixed-orientation: anchor at the 3D-projected center, but draw the shape
-      // flat (un-rotated) around it.
-      center ??= mob.getCenter() as number[];
-      const [sx, sy] = camera.toPixel(center);
-      const [fx, fy] = flat(center);
-      offX = sx - fx;
-      offY = sy - fy;
-    }
-
-    const savedToPixel = Object.getOwnPropertyDescriptor(camera, "toPixel");
-    (camera as any).toPixel = (p: number[]): [number, number] => {
-      const [x, y] = flat(p);
-      return [x + offX, y + offY];
-    };
-    try {
-      if (fixedInFrame && mob._clipPlanes?.length && !this._clipTo(mob._clipPlanes)) return;
+    drawFlat(this.camera, fixedInFrame ? null : center ?? mob.getCenter(), () => {
+      const clip = fixedInFrame && mob._clipPlanes?.length;
+      if (clip && !this._clipTo(mob._clipPlanes)) { this.ctx.restore(); return; }
       if (mob._isText) this.drawText(mob);
       else if (mob._isImage) this.drawImage(mob);
       else if (mob._isParticles) this.drawParticles(mob);
       else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
-    } finally {
-      if (fixedInFrame && mob._clipPlanes?.length) this.ctx.restore();
-      restoreToPixel(camera, savedToPixel);
-    }
+      if (clip) this.ctx.restore();
+    });
   }
 
   _projectVertex(p: number[]): { x: number; y: number; z: number; r?: number; g?: number; b?: number } {
