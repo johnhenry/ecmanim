@@ -224,6 +224,11 @@ export class ThreeRenderer {
 
   // Position the Three camera to reproduce ThreeDCamera's phi/theta/focal view.
   syncCamera(): void {
+    // The scene can have put a 3D camera in the place of the first one.
+    if (this.is3D() !== !!this.threeCamera.isPerspectiveCamera) {
+      this.threeCamera = this._makeCamera();
+      for (const pass of this._post?.composer.passes ?? []) if (pass.camera) pass.camera = this.threeCamera;
+    }
     const { camera, threeCamera } = this;
     // Sync frameCenter/Width/Height/rotation from a MovingCameraScene frame
     // mobject (no-op when `camera.frame` is unset), as Canvas/SVG renderers do.
