@@ -33,6 +33,8 @@ compatibility rules" section of `AGENTS.md`.
 
 - `-p` and `--preview` are `--open`, as in Manim, so `-pql` opens the video when it is done (#543). The `p` did nothing before.
 - `ECMANIM_WEBHOOK_SECRET` in the environment gives `submit --webhook` its secret (#543).
+- `BarChart`: `barWidth`, `includeBarNames`, `labelConstructor`, `getBarValueLabels()` and `updateColors()`. `SampleSpace`: `completePList()` and the braces and labels of Manim (#141).
+- `Graph` and `DiGraph`: the layouts `tree`, `partite`, `spiral`, `spectral` and `kamada_kawai`, a function as layout, `changeLayout()` and `Graph.from()` (#141).
 
 ### Changed (breaking)
 
@@ -42,6 +44,9 @@ compatibility rules" section of `AGENTS.md`.
   - `scene.replace()` and the transforms that put something in the place of something else take it away from where it was. `scene.replace(a, b)` with both in one group leaves `b` there once.
 - `render`, `plan`, `submit` and `serve` end with an error when a number cannot be used, before the scene is loaded (#546). These were ignored before: `-r 1920` gave the default size, `-n a,b` rendered the whole scene, and `--workers` without a number rendered without workers. `render()` and the other functions throw a `RangeError` that names the option. `-n 2,-1` renders to the end.
 - An option that a command does not have, or one without its value, is an error with exit code 1, or 2 for `inspect`, and the message names the closest option (#543). It was ignored before. An empty value is an error too, as in `--scene ""` from a shell variable that is not set. A scene that reads options of its own needs them after `--`: `ecmanim render scene.ts Intro -- --myopt`.
+- The edges of `Graph` and `DiGraph` are drawn below the vertices and their labels, as in Manim, and come first in `graph.submobjects` (#141). To have them on top: `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(1))`.
+- The arrows of a `DiGraph` go from the outline of one vertex to the outline of the other, on the line between their middles, also after `updateEdges()` and for large vertices (#141). Before, they ended 0.25 from the middle. A label that is larger than its vertex counts as part of it. For a gap: `edge_config: { buff: 0.1 }`.
+- A `layout` name that `Graph` does not know is an error. Before, it gave the spring layout (#141).
 
 ### Fixed
 
