@@ -26,6 +26,7 @@ async function loadMp4Muxer(): Promise<any> {
 }
 
 export * from "./index.ts";
+export { registerLibrary } from "./scene/register_library.ts";
 
 // The <manim-player> Web Component wraps the Player. It references HTMLElement,
 // so it lives on the browser entry only (never index.ts). Import is Node-safe:
@@ -48,12 +49,12 @@ export type {
 // Voiceover in the browser: live speech through the Web Speech API (spoken, not
 // recorded: never part of record()/recordMp4()/... output), and OpenAI or
 // ElevenLabs clips as Blob URLs, which `audio: true` puts into a recording.
-export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
+export { browserSay as say, browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.ts";
 export type { WebSpeechOptions, WebSpeechResult, WebSpeechMeasurement } from "./voiceover/web-speech.ts";
 export { openaiBlobProvider, elevenLabsBlobProvider } from "./voiceover/blob-tts.ts";
 export type { BlobTTSProvider, BlobTTSProviderOptions, BlobTTSResult } from "./voiceover/blob-tts.ts";
-export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.ts";
-export type { VoiceoverOptions, Bookmark } from "./voiceover/voiceover.ts";
+export { parseBookmarks, parseSpans, VoiceoverTracker } from "./voiceover/voiceover.ts";
+export type { VoiceoverOptions, Bookmark, NarrationSpan } from "./voiceover/voiceover.ts";
 export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.ts";
 export type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./voiceover/providers.ts";
 

@@ -32,10 +32,14 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
+- `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
+- `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - Mouse and keyboard in the browser (#166). `play(Scene, { canvas, input: true })`, `<manim-player input>`, `new Player({ canvas, input: true })` and Studio call the listeners of `scene.on()`, which nothing did before. `attachSceneInput()` does it for a page of your own.
 - `mobject.on("click" | "pointerenter" | "pointerleave" | "drag", handler)` and `mobject.off()` (#166).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
+- Studio shows the steps of a scene below the player, draws only what changed after a save, and goes there. "stop after this step" leaves out the rest, and an error in the code is shown in the page (#159). `startStudio({ steps: false })` draws everything each time, as before.
+- `Player`: `reuse`, `stopAfterStep`, `firstChange`, `resumed` and `stepList()`; `registerLibrary()` in `./browser`; `scene.checkpointSteps()` (#159).
 - `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
 - The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
 
@@ -54,10 +58,12 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
+- `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
+- A render of some animations (`-n`) leaves out the `moveCamera()` of a `ThreeDScene` outside the range. It was in every excerpt, in full. A `moveCamera()` belongs to the `play()` or `wait()` before it.
 - `Transform` between `DotCloud`s with different numbers of dots ends with all the dots of the target (#162). Before, it kept the number of the first one.
 - `Graph` and `DiGraph`: `vertex_type: LabeledDot` puts the label into the dot, as in Manim. It was an error.
 - A render of some animations (`-n 3,5`, `fromAnimationNumber`, `uptoAnimationNumber`) has its sounds at the right pictures. They were as late as in the whole video, so most excerpts were silent or much too long. A sound that began earlier goes on in the middle, and the sound ends with the picture. With `saveSections`, each section has its own pictures, and sections outside the range are left out.
