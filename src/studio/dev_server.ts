@@ -54,7 +54,7 @@ export interface StudioOptions {
 export function buildStudioHarness(opts: { sceneModuleUrl: string; sceneExport: string; browserUrl: string; studioUrl: string; quality: string; background: string; interactive: boolean; waveform?: boolean; props?: boolean; steps?: boolean; skeletalUrl?: string; corrections?: boolean; correctionProviderUrl?: string; correctionProviderExport?: string }): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ecmanim Studio</title>
 <style>body{margin:0;background:#0b0d12;color:#cdd6f4;font:14px system-ui;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}manim-player{max-width:96vw;box-shadow:0 4px 30px #0008}#bar{opacity:.7}</style>
-<script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"${opts.skeletalUrl ? `,"@johnhenry/ecmanim/skeletal":"${opts.skeletalUrl}","ecmanim/skeletal":"${opts.skeletalUrl}"` : ""}}}</script></head>
+<script type="importmap">{"imports":{"@johnhenry/ecmanim/browser":"${opts.browserUrl}","@johnhenry/ecmanim/studio":"${opts.studioUrl}","ecmanim/browser":"${opts.browserUrl}","ecmanim/studio":"${opts.studioUrl}"${opts.skeletalUrl ? `,"@johnhenry/ecmanim/skeletal":"${opts.skeletalUrl}","ecmanim/skeletal":"${opts.skeletalUrl}","fflate":"/node_modules/fflate/esm/browser.js"` : ""}}}</script></head>
 <body>
 <div id="bar">ecmanim Studio — editing <code>${opts.sceneExport}</code> · saves hot-reload${opts.interactive ? " · drag to pan/orbit, scroll to zoom" : ""}</div>
 <pre id="error" role="alert" hidden style="margin:0;max-width:96vw;white-space:pre-wrap;color:#ff8f8f"></pre>
@@ -84,7 +84,7 @@ ${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px
   const { mountSteps } = await import("@johnhenry/ecmanim/studio");
   // So that an edit of a class in the scene file is seen.
   const library = await import("@johnhenry/ecmanim/browser");
-  library.registerLibrary(library${opts.skeletalUrl ? `, await import("@johnhenry/ecmanim/skeletal")` : ""});
+  library.registerLibrary(library${opts.skeletalUrl ? `, await import("@johnhenry/ecmanim/skeletal").catch(() => ({}))` : ""});
   mountSteps({ player: el, container: document.getElementById("steps") });` : ""}
   ${opts.interactive ? `
   let detachInteractive = null;
