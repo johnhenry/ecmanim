@@ -54,6 +54,9 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Fixed
 
+- `loadASS()`: the words of a line stand on one baseline, and karaoke keeps the spaces between its words. Each word was centered by its own box, and "one two three" came out as "onetwothree".
+- `scene.replace(a, b)` with both in one group or shape leaves `b` there once. It was there twice, so it was drawn twice and moved twice as far.
+- `deckFromMarkdown()`: a heading, text or bullet that wraps does not overlap what comes after it.
 - `submit --webhook-secret` is sent to the server (#543). Only `--webhook_secret` was. Without `--webhook` it is an error.
 - The render service makes its queue database, which holds the webhook secrets, readable by its owner only, also one that is there already (#543). A data folder that it makes is for the owner only, too.
 
