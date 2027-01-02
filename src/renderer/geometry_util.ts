@@ -163,6 +163,5 @@ function buffersOf(mobjects: any[], skip: { has(m: any): boolean } | undefined, 
   };
 
   for (const m of mobjects) walk(m);
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, shaders };
-  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, materials: [...materials.values()] };
+  return { opaque, transparent: [...tBuckets.values()], lines, texts, images, meshes, shaders, materials: [...materials.values()] };
 }
