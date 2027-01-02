@@ -23,10 +23,15 @@ export function runnableBlocks(markdownPath: string): string[] {
   return [...text.matchAll(/<!-- runnable -->\n```(?:ts|js)\n([\s\S]*?)```/g)].map((m) => m[1]);
 }
 
+/** The published specifiers in `code`, as paths of the sources. */
+export function mapSpecifiers(code: string): string {
+  for (const [spec, rel] of Object.entries(SPECIFIERS)) code = code.replaceAll(JSON.stringify(spec), JSON.stringify(src(rel)));
+  return code;
+}
+
 /** Maps published specifiers to the sources and runs the program with the vector font loaded. */
 export function runProgram(code: string): { status: number | null; stdout: string; stderr: string } {
-  let mapped = code;
-  for (const [spec, rel] of Object.entries(SPECIFIERS)) mapped = mapped.replaceAll(JSON.stringify(spec), JSON.stringify(src(rel)));
+  const mapped = mapSpecifiers(code);
   const dir = mkdtempSync(join(tmpdir(), "ecmanim-docs-"));
   try {
     const file = join(dir, "example.ts");
