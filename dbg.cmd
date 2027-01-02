@@ -1,5 +1,5 @@
 mkdir -p dbg-out; node --test test/graph.test.ts test/graph-edges-below.test.ts test/range-sounds.test.ts 2>&1 | grep -E "^ *✖|ssert|rror|^ *[+-] |is not|^. (pass|fail)" | head -60
-cat > dbg-pic.ts <<'P'
+cat > /dev/null <<'P'
 import { createCanvas } from "@napi-rs/canvas"; import { writeFileSync } from "node:fs";
 import { CanvasRenderer, Camera } from "./src/renderer/CanvasRenderer.ts"; import { loadVectorFont } from "./src/renderer/fonts-node.ts";
 import { Graph, DiGraph, Dot, Text, Circle } from "./src/index.ts";
@@ -12,5 +12,5 @@ const base = { layout: "circular", layout_scale: 2.6 };
 });
 writeFileSync("dbg-out/graph.png", c.toBuffer("image/png"));
 P
-node dbg-pic.ts 2>&1 | tail -5; rm dbg-pic.ts
+
 npm run build >/dev/null 2>&1; npm test > dbg-all.txt 2>&1; grep -A100000 "failing tests" dbg-all.txt | grep -E "^test at|^✖|rror" | head -60; grep -E "^. (tests|pass|fail)" dbg-all.txt

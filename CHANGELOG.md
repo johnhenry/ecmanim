@@ -31,10 +31,11 @@ compatibility rules" section of `AGENTS.md`.
 
 ### Changed (breaking)
 
-- `Graph` and `DiGraph`: a vertex whose label is a text, or its name with `labels: true`, is big enough to hold it, as in Manim. Before, the black text was on a small dot and could not be read on a dark background. `vertex_type: Dot` gives the small dots back. A label that is a mobject stays on its dot as it was.
+- `Graph` and `DiGraph`: a vertex whose label is a text, or its name with `labels: true`, is big enough to hold it, as in Manim. Before, the black text was on a small dot and could not be read on a dark background. Long words need more room: give a larger `layout_scale`. `vertex_type: Dot` gives the small dots back. A label that is a mobject stays on its dot as it was.
 
 ### Fixed
 
+- `Graph` and `DiGraph`: `vertex_type: LabeledDot` puts the label into the dot, as in Manim. It was an error.
 - A render of some animations (`-n 3,5`, `fromAnimationNumber`, `uptoAnimationNumber`) has its sounds at the right pictures. They were as late as in the whole video, so most excerpts were silent or much too long. A sound that began earlier goes on in the middle, and the sound ends with the picture. With `saveSections`, each section has its own pictures, and sections outside the range are left out.
 
 ## 0.31.0 — 2027-01-02

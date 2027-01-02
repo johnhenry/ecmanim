@@ -64,6 +64,10 @@ test("the sounds and the sections of an animation range", { skip, timeout: 120_0
       assert.ok(Math.abs(middle.seconds - 2) < 0.15, `it ends with the picture: ${middle.seconds} s`);
       const over = listen(await run(`over.${ext}`, [[beep, 0]], format));
       assert.ok(!over.loud.includes(true) && Math.abs(over.seconds - 2) < 0.15, "a sound that is over before the range");
+      for (const [name, sounds] of [["first", [[beep, 0], [beep, 2.5]]], ["last", [[beep, 2.5], [beep, 0]]], ["both", [[beep, 0], [beep, 0.3], [beep, 2.5]]]] as const) {
+        const mixed = listen(await run(`mixed-${name}.${ext}`, sounds as any, format));
+        assert.deepEqual(mixed.loud.slice(0, 4), [false, false, false, true], `${ext}: one that is over and one that is not, ${name}`);
+      }
     }
     const late = await run("late.mp4", [[beep, 3]]);
     assert.equal(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", late], { encoding: "utf8" }).trim(), "", "a sound after the range");
