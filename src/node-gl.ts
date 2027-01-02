@@ -28,6 +28,8 @@
 /// <reference types="node" />
 
 import { createServer } from "node:http";
+import path from "node:path";
+import { requestPath, servedFile } from "./core/local_server.ts";
 import { readFile } from "node:fs/promises";
 import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs";
 import { resolve, join, dirname, extname } from "node:path";
@@ -363,15 +365,16 @@ export async function renderGL(options: RenderGLOptions): Promise<RenderGLResult
   // 2. Start the ephemeral static server on 127.0.0.1 : ephemeral port.
   const server = createServer(async (req, res) => {
     try {
-      const urlPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
+      const urlPath = requestPath(req.url);
+      if (req.headers.host !== `127.0.0.1:${req.socket.localPort}`) { res.writeHead(403); res.end("forbidden"); return; } // only the Chrome that renders
+      if (urlPath === null) { res.writeHead(400); res.end("bad request"); return; }
       if (urlPath === HARNESS_PATH) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(harnessHtml);
         return;
       }
-      // Prevent path traversal; resolve within root.
-      const safe = resolve(root, "." + urlPath);
-      if (!safe.startsWith(root)) {
+      const safe = servedFile(path, root, urlPath, [resolve(root, "." + (requestPath(normalizeServedUrl(options.sceneModule)) ?? ""))]);
+      if (!safe) {
         res.writeHead(403); res.end("forbidden"); return;
       }
       const data = await readFile(safe);

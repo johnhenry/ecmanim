@@ -146,6 +146,9 @@ const coordinator = await startCoordinator({ projectDir, storage });
   renderer.
 * `parallelism.mode: "segments"` (one job split across machines) is reserved
   and rejected; `"workers"` splits a job across processes on one worker.
+* Without a token, the service refuses requests from the pages of other sites and programs (by `Origin`), a body that is
+  not `application/json`, and, when it listens on this computer only, every name but `localhost`, `127.0.0.1`, `[::1]`
+  and the one given as `host`. Behind a proxy, or with `--host 0.0.0.0`, set the tokens.
 * Without `ECMANIM_API_TOKEN` or `ECMANIM_WORKER_TOKEN` (or the matching
   options) that side of the API is unauthenticated. Set both before the
   coordinator listens on anything but loopback.

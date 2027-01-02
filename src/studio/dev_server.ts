@@ -5,6 +5,7 @@
 // eval REPL, a schema-driven props panel) build on this foundation.
 
 import { makeCodeServer } from "./code_server.ts";
+import { asksLocal, onlyLocal, requestPath, servedFile } from "../core/local_server.ts";
 
 export interface StudioOptions {
   /** Browser-importable ES module exporting the scene (relative to `root`). */
@@ -20,7 +21,8 @@ export interface StudioOptions {
    *  this dev server has no auth). Pass "0.0.0.0" to expose it on the LAN
    *  (e.g. to view from another device, or over a remote/SSH-tunneled
    *  session where "127.0.0.1" only means the *server's own* loopback, not
-   *  yours). Understand the exposure before doing this on an untrusted network. */
+   *  yours). Understand the exposure before doing this on an untrusted network.
+   *  On 127.0.0.1 or localhost, requests under another name are refused. */
   host?: string;
   quality?: string;
   background?: string;
@@ -284,8 +286,13 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
   const codeNote = !wantsCode ? undefined : codeServer ? "No line to type code into here: open this address in a tab of its own, as localhost."
     : "No line to type code into: with this host, Studio can be reached from other computers.";
 
-  const server = http.createServer((req: any, res: any) => {
-    const url = decodeURIComponent((req.url || "/").split("?")[0]);
+  let local = true;
+  const own = [path.resolve(root, options.sceneModule), providerModule ? path.resolve(root, providerModule) : undefined];
+  const answer = (req: any, res: any): void => {
+    const refuse = (status: number, why: string): void => { res.writeHead(status, { "content-type": "text/plain" }); res.end(why); };
+    if (local && !asksLocal(req, host)) return refuse(403, `Studio answers only to localhost, 127.0.0.1 and [::1]. Start it with host: "0.0.0.0" to open it under another name.`);
+    const url = requestPath(req.url);
+    if (url === null) return refuse(400, "This address cannot be read.");
     if (url === "/" || url === "/index.html") {
       const codeKey = codeServer?.newPage(req);
       const html = buildStudioHarness({ sceneModuleUrl: sceneUrl, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, steps, skeletalUrl: "/dist/skeletal.js", corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined, codeKey, codeNote });
@@ -300,7 +307,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
       req.on("close", () => { const i = clients.indexOf(res); if (i >= 0) clients.splice(i, 1); });
       return;
     }
-    if (url === "/__studio_code" && codeServer) { void codeServer.handle(req, res); return; }
+    if (url === "/__studio_code" && codeServer) { codeServer.handle(req, res).catch(() => res.destroy()); return; }
     const copy = url === sceneUrlPath ? codeServer?.takeCopy(req) : undefined;
     if (copy !== undefined) {
       res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
@@ -308,19 +315,21 @@ export async function startStudio(options: StudioOptions): Promise<StudioHandle>
       return;
     }
     // static
-    const p = path.normalize(path.join(root, url));
-    // Plain startsWith(root) is a string-prefix check with no separator
-    // boundary: a sibling directory whose name merely extends root's
-    // basename (e.g. root="/tmp/proj", p="/tmp/proj-other/x") would pass
-    // despite being outside root (CWE-22). Require an exact match or a
-    // path.sep boundary right after root.
-    if ((p !== root && !p.startsWith(root + path.sep)) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
+    const p = servedFile(path, root, url, own);
+    if (!p || !fs.existsSync(p) || !fs.statSync(p).isFile()) return refuse(404, "not found");
+    const data = fs.readFileSync(p);
     res.writeHead(200, { "content-type": MIME[path.extname(p)] ?? "application/octet-stream" });
-    res.end(fs.readFileSync(p));
+    res.end(data);
+  };
+  const server = http.createServer((req: any, res: any) => {
+    try { answer(req, res); } catch { // as a file that may not be read: no request ends Studio
+      if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain" });
+      res.end("Studio could not read this.");
+    }
   });
 
   const port = await new Promise<number>((resolve) => {
-    server.listen(options.port ?? 0, host, () => resolve((server.address() as any).port));
+    server.listen(options.port ?? 0, host, () => { local = onlyLocal(server); resolve((server.address() as any).port); });
   });
 
   // "0.0.0.0"/"::" (wildcard bind) isn't reliably browsable as a literal URL

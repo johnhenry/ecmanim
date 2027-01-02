@@ -22,6 +22,7 @@ import type { StorageDriver } from "./storage.ts";
 import { WebhookScheduler } from "./webhooks.ts";
 import type { WebhookTransport } from "./webhooks.ts";
 import { logMessage } from "../core/log.ts";
+import { asksLocal, fromElsewhere, onlyLocal } from "../core/local_server.ts";
 
 export interface CoordinatorOptions {
   /** Root directory of the deployed project; jobs may only reference scene
@@ -162,20 +163,26 @@ export async function startCoordinator(options: CoordinatorOptions): Promise<Coo
   };
 
   // --- request handling -------------------------------------------------------
+  const host = options.host ?? "127.0.0.1";
+  let local = true;
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    let url: URL;
+    try { url = new URL(req.url ?? "/", "http://localhost"); } catch { return sendJson(res, 400, { error: "bad request" }); } // as "//"
     const path = url.pathname;
     const auth = req.headers.authorization;
+    // Without a token: nothing for the pages of other sites and programs, nor for a name of theirs that points here.
+    const foreign = (local && !asksLocal(req, host)) || fromElsewhere(req);
     try {
       if (path === "/healthz") return sendJson(res, 200, { ok: true });
 
       // ---- worker API ----
       if (path.startsWith("/api/v1/worker/")) {
+        if (!workerToken && foreign) return sendJson(res, 403, { error: "forbidden: without ECMANIM_WORKER_TOKEN, only from this service itself, or as application/json from a program" });
         if (!tokenMatches(workerToken, auth)) return sendJson(res, 401, { error: "unauthorized" });
 
         if (path === "/api/v1/worker/claim" && req.method === "POST") {
           const workerId = String(url.searchParams.get("workerId") ?? "anonymous");
-          const waitSec = Math.min(60, Math.max(0, Number(url.searchParams.get("wait") ?? 0)));
+          const waitSec = Math.min(60, Math.max(0, Number(url.searchParams.get("wait")) || 0));
           const deadline = Date.now() + waitSec * 1000;
           for (;;) {
             const job = store.claimJob(workerId, leaseMs);
@@ -227,6 +234,7 @@ export async function startCoordinator(options: CoordinatorOptions): Promise<Coo
 
       // ---- client API ----
       if (path.startsWith("/api/v1/")) {
+        if (!apiToken && foreign) return sendJson(res, 403, { error: "forbidden: without ECMANIM_API_TOKEN, only from this service itself, or as application/json from a program" });
         if (!tokenMatches(apiToken, auth)) return sendJson(res, 401, { error: "unauthorized" });
 
         if (path === "/api/v1/jobs" && req.method === "POST") {
@@ -279,7 +287,7 @@ export async function startCoordinator(options: CoordinatorOptions): Promise<Coo
             const ext = artifactExtension(job.spec);
             const type = ext === "png" ? "image/png" : ext === "apng" ? "image/apng" : ext === "zip" ? "application/zip" : ext === "gif" ? "image/gif" : ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4";
             res.writeHead(200, { "content-type": type, "content-length": storage.size(job.artifactKey) });
-            storage.getStream(job.artifactKey).pipe(res);
+            storage.getStream(job.artifactKey).on("error", () => res.destroy()).pipe(res);
             return;
           }
           if (req.method === "DELETE") {
@@ -304,9 +312,8 @@ export async function startCoordinator(options: CoordinatorOptions): Promise<Coo
   }, options.sweepIntervalMs ?? 10_000);
   sweep.unref?.();
 
-  const host = options.host ?? "127.0.0.1";
   const port = await new Promise<number>((resolvePort) => {
-    server.listen(options.port ?? 5990, host, () => resolvePort((server.address() as any).port));
+    server.listen(options.port ?? 5990, host, () => { local = onlyLocal(server); resolvePort((server.address() as any).port); });
   });
 
   logMessage("INFO", `[coordinator] listening on http://${host}:${port} (project: ${projectDir})`, verbose);
