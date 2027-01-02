@@ -7,6 +7,8 @@ import type { VMobject } from "./VMobject.ts";
 import { RasterText, estimateTextSize } from "./text/Text.ts";
 import { VectorDecimalNumber } from "./vector_value_tracker.ts";
 import { copyMemberwiseStyle } from "./copy_style.ts";
+import { isComplex, toReIm } from "../core/math/complex.ts";
+import type { ComplexLike } from "../core/math/complex.ts";
 import type { Vec3 } from "../core/types.ts";
 
 /** Config accepted by DecimalNumber/Integer (extends Text's config loosely). */
@@ -19,6 +21,10 @@ export interface DecimalNumberConfig {
   edgeToFix?: number[];
   point?: number[];
   at?: number[];
+  /** CE `include_background_rectangle`: a rectangle behind the number, which follows its width. `DecimalNumber` only. */
+  includeBackgroundRectangle?: boolean;
+  /** CE `mob_class`: the class that sets the characters, such as `MathTex` for the digits of a formula. `DecimalNumber` only. */
+  mobClass?: new (text: string, config?: any) => Mobject;
   [key: string]: any;
 }
 
@@ -95,8 +101,8 @@ export class RasterDecimalNumber extends RasterText {
   }
 
   _format(value: number): string {
-    const neg = value < 0;
     let s = Math.abs(value).toFixed(this.numDecimalPlaces);
+    const neg = value < 0 && Number(s) !== 0; // no "-0.00", as in Manim
     if (this.groupWithCommas) {
       const parts = s.split(".");
       parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -159,6 +165,8 @@ function outlineBox(glyphs: Mobject[]): { min: number[]; max: number[] } | null 
  * as `Text` is. Use {@link RasterDecimalNumber} to ask for canvas text.
  */
 export class DecimalNumber extends VectorDecimalNumber {
+  /** The imaginary part, while the value is complex. `value` is the real part then. */
+  declare imag?: number;
   /** The number as displayed. */
   declare text: string;
   /** Set while there is no vector font: the renderers draw `text` themselves. */
@@ -174,8 +182,12 @@ export class DecimalNumber extends VectorDecimalNumber {
   /** Counts layouts, so that an animation can tell whether it made one itself. */
   declare _layouts: number;
 
-  constructor(value = 0, config: DecimalNumberConfig = {}) {
-    super(value, { ...config, point: undefined });
+  constructor(value: number | ComplexLike = 0, config: DecimalNumberConfig = {}) {
+    super(isComplex(value) ? 0 : value, { ...config, point: undefined });
+    if (isComplex(value)) {
+      this._take(value);
+      this._layout(this._format(this.value));
+    }
     if (config.name != null) this.name = config.name;
     if (config.opacity != null) {
       this.opacity = config.opacity;
@@ -185,6 +197,47 @@ export class DecimalNumber extends VectorDecimalNumber {
     const at = config.point ?? config.at;
     if (at) this.moveTo(at);
     else this.center();
+    if (config.includeBackgroundRectangle) this.addBackgroundRectangle();
+  }
+
+  private _take(value: number | ComplexLike): void {
+    if (isComplex(value)) [this.value, this.imag] = toReIm(value);
+    else {
+      this.value = value;
+      if (this.imag !== undefined) delete this.imag;
+    }
+  }
+
+  /** The number, or `{ re, im }` while the value is complex. */
+  getValue(): any {
+    return this.imag === undefined ? this.value : { re: this.value, im: this.imag };
+  }
+
+  /** The text of a number. A complex value has both parts, as in `1.50-2.00i`. */
+  _format(value: number): string {
+    if (this.imag === undefined) return super._format(value);
+    const { includeSign, showEllipsis, unit, imag } = this;
+    this.showEllipsis = false;
+    this.unit = "";
+    const re = super._format(value);
+    this.includeSign = true;
+    const im = super._format(imag);
+    Object.assign(this, { includeSign, showEllipsis, unit });
+    return `${re}${im}i${showEllipsis ? "…" : ""}${unit}`;
+  }
+
+  /** @internal With `mobClass`: the text set by that class, in the size that the digits of the font have. */
+  protected _ownGlyphs(text: string): VMobject[] | null {
+    const Class = (this._cfg as DecimalNumberConfig).mobClass;
+    if (!Class) return null;
+    const tex = typeof (new Class("0") as any).tex === "string";
+    // A zero in front shows the size and where the baseline is. In braces, so that it does not change the space of a sign.
+    const source = tex ? `{0}{${text.slice(0, text.length - this.unit.length).replace(/,/g, "{,}").replace("…", "\\dots ")}${this.unit}}` : `0${text}`;
+    const [zero, ...glyphs] = new Class(source).familyMembersWithPoints() as VMobject[];
+    const box = outlineBox([zero])!, size = (this.fontSize * this._emPerFontSize * 0.74) / (box.max[1] - box.min[1]);
+    const left = Math.min(...glyphs.flatMap((g) => g.points.map((p) => p[0]))), base = box.min[1] + (box.max[1] - box.min[1]) * 0.03;
+    for (const g of glyphs) g.points = g.points.map((p) => [(p[0] - left) * size, (p[1] - base) * size, 0]);
+    return glyphs;
   }
 
   /** @internal */
@@ -199,7 +252,7 @@ export class DecimalNumber extends VectorDecimalNumber {
   protected _layout(text: string): void {
     this.text = text;
     this._layouts = (this._layouts ?? 0) + 1;
-    if (!this._font) {
+    if (!this._font && !(this._cfg as DecimalNumberConfig).mobClass) {
       this._layoutRaster();
       return;
     }
@@ -246,14 +299,34 @@ export class DecimalNumber extends VectorDecimalNumber {
     return this.getHeight() / 1.2;
   }
 
-  setValue(value: number): this {
-    this.value = value;
-    this._show(this._format(value), false);
+  setValue(value: number | ComplexLike): this {
+    this._take(value);
+    this._show(this._format(this.value), false);
     return this;
   }
 
-  /** @internal Lay out `text` where the number is: `edgeToFix` pinned across, the baseline kept. */
+  /** Adds `delta`, which can be complex too. */
+  incrementValue(delta: number | ComplexLike = 1): this {
+    if (this.imag === undefined && !isComplex(delta)) return this.setValue(this.value + delta);
+    const [re, im] = isComplex(delta) ? toReIm(delta) : [delta, 0];
+    return this.setValue({ re: this.value + re, im: (this.imag ?? 0) + im });
+  }
+
+  /** @internal Lay out `text` where the number is: `edgeToFix` pinned across, the baseline kept. The rectangle of `includeBackgroundRectangle` follows. */
   _show(text: string, keepScale: boolean): void {
+    const rect = (this._cfg as DecimalNumberConfig).includeBackgroundRectangle ? this.backgroundRectangle : undefined, at = rect ? this.submobjects.indexOf(rect) : -1;
+    if (!rect || at < 0) return this._place(text, keepScale);
+    this.submobjects.splice(at, 1);
+    const was = this.getBoundingBox(), around = rect.getBoundingBox();
+    this._place(text, keepScale);
+    const now = this.getBoundingBox();
+    this.submobjects.splice(at, 0, rect);
+    const from = [0, 1].map((k) => now.min[k] + around.min[k] - was.min[k]), to = [0, 1].map((k) => now.max[k] + around.max[k] - was.max[k]);
+    const size = [0, 1].map((k) => around.max[k] - around.min[k]);
+    for (const m of rect.getFamily()) m.points = m.points.map((p) => [...[0, 1].map((k) => (size[k] > 0 ? from[k] + ((p[k] - around.min[k]) / size[k]) * (to[k] - from[k]) : p[k])), p[2]]);
+  }
+
+  private _place(text: string, keepScale: boolean): void {
     if (this._isText) {
       const anchor = this.getBoundaryPoint(this.edgeToFix);
       this._layout(text);
@@ -307,14 +380,20 @@ export class RasterInteger extends RasterDecimalNumber {
 
 /** {@link DecimalNumber} without decimals: values are rounded. */
 export class Integer extends DecimalNumber {
-  constructor(value = 0, config: DecimalNumberConfig = {}) {
-    super(Math.round(value), { ...config, numDecimalPlaces: 0 });
+  constructor(value: number | ComplexLike = 0, config: DecimalNumberConfig = {}) {
+    super(rounded(value), { ...config, numDecimalPlaces: 0 });
   }
 
-  setValue(value: number): this {
-    return super.setValue(Math.round(value));
+  setValue(value: number | ComplexLike): this {
+    return super.setValue(rounded(value));
   }
 }
+
+const rounded = (value: number | ComplexLike): number | ComplexLike => {
+  if (!isComplex(value)) return Math.round(value);
+  const [re, im] = toReIm(value);
+  return { re: Math.round(re), im: Math.round(im) };
+};
 
 // A mobject whose geometry is rebuilt every frame by `fn` (manim's
 // always_redraw). Returns a wrapper mobject carrying an updater.

@@ -201,6 +201,11 @@ take `at`, `opacity` and `zIndex`, and on `setValue()` keep each digit's colour
 and opacity and the baseline. `setValue()` drops an earlier `scale()` or
 `rotate()`: assign `fontSize` instead.
 
+Two options as in Manim: `includeBackgroundRectangle: true` puts a rectangle behind the number that
+stays as wide as it (one from `addBackgroundRectangle()` keeps its size), and `mobClass: MathTex` sets the characters as a formula does (`unit` is TeX
+then). A complex value is `{ re, im }` or `[re, im]`: `new DecimalNumber({ re: 1, im: -2 })` shows
+`1.00-2.00i`.
+
 `RasterDecimalNumber` and `RasterInteger` draw canvas text: one mobject per
 number, with no outline per digit. Use them
 

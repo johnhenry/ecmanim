@@ -34,10 +34,11 @@ compatibility rules" section of `AGENTS.md`.
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
-
-### Changed (breaking)
-
-- `Graph` and `DiGraph`: a vertex whose label is a text, or its name with `labels: true`, is big enough to hold it, as in Manim. Before, the black text was on a small dot and could not be read on a dark background. Long words need more room: give a larger `layout_scale`. `vertex_type: Dot` gives the small dots back. A label that is a mobject stays on its dot as it was.
+- `Tex` takes LaTeX's text mode: lines (`\\`, `\par`, an empty line), `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, sizes from `\tiny` to `\Huge`, `\centering` and `\raggedright`, `itemize`, `enumerate` and `description`, and LaTeX's signs such as `\%`, `--` and `\'e` (#153). Before, `\\` did nothing, a list was an error, and `--` was two hyphens.
+- `TexTemplate.texCompiler` takes a list of compilers, which run one after the other (#153).
+- `MathTex.selectParts()`, `selectPart()`, `setPartsColor()` and `setPartsColorByDict()`: a part of a formula by its place in the source, without isolating it first (#136).
+- `MathTex.makeNumberChangeable()`: a number of a formula becomes a `DecimalNumber`, which looks the same and can count (#136).
+- `DecimalNumber` and `Integer` take complex values, `includeBackgroundRectangle`, and `mobClass` for the class that sets the characters (#136).
 
 ### Fixed
 
@@ -50,8 +51,9 @@ compatibility rules" section of `AGENTS.md`.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.
 - `format: "svg"` with a `ThreeDScene`: it is drawn from where the camera of the scene is. Before it was drawn flat, as if seen from above. What is fixed in the frame or in its orientation is upright and on top, as in the other renderers (#144).
-- `Graph` and `DiGraph`: `vertex_type: LabeledDot` puts the label into the dot, as in Manim. It was an error.
-- A render of some animations (`-n 3,5`, `fromAnimationNumber`, `uptoAnimationNumber`) has its sounds at the right pictures. They were as late as in the whole video, so most excerpts were silent or much too long. A sound that began earlier goes on in the middle, and the sound ends with the picture. With `saveSections`, each section has its own pictures, and sections outside the range are left out.
+- The label of a brace is next to its tip, as in Manim. It lay on top of a brace to the left or right of something, because only the height of the label was counted, and too close to a slanted one (#136).
+- `MathTex` and `Tex`: the middle of a stretched sign is in its place and has its length. The pieces of a tall bracket had gaps, and the line of `\underline` was longer than the text (#153).
+- A negative number that is rounded to zero is shown as `0.00`, as in Manim. It was `-0.00` (#136).
 
 ## 0.31.0 — 2027-01-02
 
