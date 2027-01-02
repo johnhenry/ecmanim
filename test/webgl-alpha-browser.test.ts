@@ -37,6 +37,22 @@ window.draw = async (options, post, over) => {
   r.dispose();
   return [...ctx.getImageData(0, 0, W, H).data];
 };
+/** The corner of the picture, with each background that a scene gives the camera. */
+window.change = (options, backgrounds) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const camera = new Camera({ pixelWidth: W, pixelHeight: H });
+  const r = new ThreeRenderer(THREE, { canvas, camera, ...options });
+  const first = camera.background;
+  const corners = [null, ...backgrounds, null].map((color) => {
+    camera.background = color ?? first;
+    r.render(things());
+    const ctx = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d");
+    ctx.drawImage(canvas, 0, 0);
+    return [...ctx.getImageData(2, 2, 1, 1).data];
+  });
+  r.dispose();
+  return corners;
+};
 window.drawCanvas = () => {
   const ctx = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d");
   new CanvasRenderer(ctx, new Camera({ pixelWidth: W, pixelHeight: H, background: "#000000" })).renderScene(things());
@@ -128,6 +144,12 @@ test("a transparent background in the WebGL renderer", { timeout: 180_000 }, asy
       // A surface that faces the light has about its own colour.
       const lit = at(await draw({ background: "#000000", lit: true }), 45, 45);
       assert.ok(lit[2] > 0.6 * 0xdd && lit[2] <= 0xdd + 2, `lit: ${lit}`);
+    });
+
+    await t.test("a scene changes the background, and back (#144)", async () => {
+      const change = (options: any, ...to: string[]) => page.evaluate(([o, b]: any) => (window as any).change(o, b), [options, to]);
+      assert.deepEqual(await change({ background: "#336699" }, "#ff8800"), [[0x33, 0x66, 0x99, 255], [255, 136, 0, 255], [0x33, 0x66, 0x99, 255]]);
+      assert.deepEqual(await change({ background: "transparent" }, "#ff8800", "#00000000"), [[0, 0, 0, 0], [255, 136, 0, 255], [0, 0, 0, 0], [0, 0, 0, 0]]);
     });
 
     await t.test("the ways to write a colour, and half of one", async () => {
