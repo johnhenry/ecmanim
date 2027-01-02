@@ -29,6 +29,21 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- `-p` and `--preview` are `--open`, as in Manim, so `-pql` opens the video when it is done (#543). The `p` did nothing before.
+- `ECMANIM_WEBHOOK_SECRET` in the environment gives `submit --webhook` its secret (#543).
+
+### Changed (breaking)
+
+- `render`, `plan`, `submit` and `serve` end with an error when a number cannot be used, before the scene is loaded (#546). These were ignored before: `-r 1920` gave the default size, `-n a,b` rendered the whole scene, and `--workers` without a number rendered without workers. `render()` and the other functions throw a `RangeError` that names the option. `-n 2,-1` renders to the end.
+- An option that a command does not have, or one without its value, is an error with exit code 1, or 2 for `inspect`, and the message names the closest option (#543). It was ignored before. An empty value is an error too, as in `--scene ""` from a shell variable that is not set. A scene that reads options of its own needs them after `--`: `ecmanim render scene.ts Intro -- --myopt`.
+
+### Fixed
+
+- `submit --webhook-secret` is sent to the server (#543). Only `--webhook_secret` was. Without `--webhook` it is an error.
+- The render service makes its queue database, which holds the webhook secrets, readable by its owner only, also one that is there already (#543). A data folder that it makes is for the owner only, too.
+
 ## 0.30.0 — 2027-01-01
 
 ### Changed (breaking)

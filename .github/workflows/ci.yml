@@ -11,7 +11,7 @@ jobs:
         with: { node-version: "26", cache: npm }
       - run: npm ci
       - run: if [ "$RUNNER_OS" = Windows ]; then choco install ffmpeg --no-progress -y; else sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg fonts-dejavu-core; fi
-      - run: true
+      - run: npx tsc --noEmit
       - run: bash dbg.cmd
       - uses: actions/upload-artifact@v4
         if: always()

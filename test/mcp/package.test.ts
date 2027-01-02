@@ -30,18 +30,18 @@ test("only src/mcp/server.ts imports the optional peers; nothing else under src/
   walk(join(REPO, "bin"));
   const offenders = files
     .filter((f) => /["'](?:@modelcontextprotocol\/|zod["'/])/.test(readFileSync(f, "utf8").split("\n").filter((l) => /\b(?:from|import)\b/.test(l)).join("\n")))
-    .map((f) => relative(REPO, f))
+    .map((f) => relative(REPO, f).replaceAll("\\", "/"))
     .filter((f) => f !== "src/mcp/server.ts");
   assert.deepEqual(offenders, []);
   // and nothing reaches server.ts statically except its own index (the ./mcp entry)
-  const importers = files.filter((f) => /from\s+["'][^"']*mcp\/server(?:\.ts|\.js)?["']/.test(readFileSync(f, "utf8"))).map((f) => relative(REPO, f));
+  const importers = files.filter((f) => /from\s+["'][^"']*mcp\/server(?:\.ts|\.js)?["']/.test(readFileSync(f, "utf8"))).map((f) => relative(REPO, f).replaceAll("\\", "/"));
   assert.deepEqual(importers, []);
   const indexImports = readFileSync(join(REPO, "src/index.ts"), "utf8") + readFileSync(join(REPO, "src/node.ts"), "utf8") + readFileSync(join(REPO, "src/browser.ts"), "utf8");
   assert.ok(!/mcp/.test(indexImports), "no library entry point mentions the mcp module");
 });
 
 test("npm pack --dry-run includes the skills (all 14) and the mcp entry", { skip: SKIP }, () => {
-  const out = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: REPO, encoding: "utf8" });
+  const out = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: REPO, encoding: "utf8", shell: process.platform === "win32" });
   const files: string[] = JSON.parse(out)[0].files.map((f: { path: string }) => f.path);
   for (const must of ["dist/mcp/index.js", "dist/mcp/index.d.ts", "dist/mcp/server.js", "dist/mcp/cli.js", "dist/bin/ecmanim.js", "skills/ecmanim-mcp/SKILL.md", "skills/README.md"]) assert.ok(files.includes(must), `tarball has ${must}`);
   const skills = new Set(files.filter((f) => /^skills\/[^/]+\/SKILL\.md$/.test(f)).map((f) => f.split("/")[1]));

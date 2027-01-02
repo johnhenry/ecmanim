@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 test("a note when the written name is not the one given with -o", { timeout: 200_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ecm-355-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "s.ts"), `import { Scene, Square } from ${JSON.stringify(join(root, "src/node.ts"))};
+  writeFileSync(join(dir, "s.ts"), `import { Scene, Square } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
 export class A extends Scene { async construct() { this.add(new Square()); await this.wait(0.2); await this.wait(0.3); } }
 `);
   const cases: Array<[string[], string, string]> = [
@@ -30,7 +30,7 @@ export class A extends Scene { async construct() { this.add(new Square()); await
       const res = spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), "render", "s.ts", "A", "-r", "64x36", "--fps", "10", ...flags], { cwd: dir, encoding: "utf8" });
       assert.equal(res.status, 0, res.stderr);
       assert.ok(existsSync(join(dir, file)), file);
-      const notes = res.stderr.split("\n").filter((l) => l.startsWith("note:")).map((l) => `${l.replaceAll(/[^ ]*\//g, "")}\n`).join("");
+      const notes = res.stderr.split("\n").filter((l) => l.startsWith("note:")).map((l) => `${l.replaceAll(/[^ ]*[\\/]/g, "")}\n`).join("");
       assert.equal(notes, note);
     });
   }

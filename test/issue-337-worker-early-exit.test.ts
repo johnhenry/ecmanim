@@ -7,16 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderParallel } from "../src/node-parallel.ts";
+import { ownFfmpegs } from "./_processes.ts";
 
 // A worker that waits is given up after this time, instead of 30 seconds (#346).
 process.env.ECMANIM_WAIT_NOTE_SECONDS = "1";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const scenes = join(root, "test/fixtures/workers-exit-scene.ts");
 const cli = (...args: string[]) => spawnSync(process.execPath, [join(root, "bin/ecmanim.ts"), ...args], { encoding: "utf8", timeout: 60_000 });
-
-/** How many ffmpeg processes of this one are running. Windows has no `ps`; there an unfinished file that is gone shows it. */
-const encoders = () => process.platform === "win32" ? 0 : spawnSync("ps", ["-A", "-o", "ppid=,stat=,args="], { encoding: "utf8" }).stdout.split("\n")
-  .filter((line) => { const [ppid, stat, command] = line.trim().split(/\s+/); return Number(ppid) === process.pid && !stat.startsWith("Z") && /ffmpeg$/.test(command); }).length;
 
 for (const name of ["Exits", "Waits"]) {
   test(`a worker that ends early with exit code 0 (${name})`, { timeout: 120_000 }, async () => {
@@ -29,8 +26,9 @@ for (const name of ["Exits", "Waits"]) {
         );
         // The encoder it had open is stopped, and only finished segments are left.
         const deadline = Date.now() + 10_000;
-        while (encoders() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-        assert.equal(encoders(), 0);
+        let running: number;
+        while ((running = ownFfmpegs()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+        assert.equal(running, 0);
         for (const f of readdirSync(join(dir, "partial"))) assert.doesNotMatch(f, /tmp/);
       }
       const res = cli("render", scenes, name, "-r", "160x90", "--fps", "10", "--workers", "2", "-o", join(dir, "v.mp4"));

@@ -22,7 +22,7 @@ import { warnOnce } from "../core/warn_once.ts";
 import { logMessage } from "../core/log.ts";
 import type { LogLevel } from "../core/log.ts";
 import { familyWithPoints } from "../animation/Animation.ts";
-import { addAnimated, bringTo, comeIn, comeInAll, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
+import { addAnimated, bringTo, comeIn, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.ts";
 import { SceneState, mobjectsOf } from "./scene_state.ts";
 import { dropHidden } from "../core/drawn_parts.ts";
 import { config as manimConfig } from "../_config.ts";
@@ -855,7 +855,9 @@ export class Scene {
   }
 
   add(...mobs: (Mobject | Mobject[])[]): this {
-    comeInAll(this, mobs.flat().filter(Boolean));
+    for (const m of mobs.flat()) {
+      if (m) comeIn(this, m);
+    }
     this._restackForeground();
     return this;
   }
@@ -957,7 +959,8 @@ export class Scene {
    */
   replace(oldMobject: Mobject, newMobject: Mobject): this {
     if (!putInPlace(this, oldMobject, newMobject)) throw new Error("replace(): the mobject to replace is not in the scene");
-    this._foreground = [...new Set(this._foreground.map((m) => (m === oldMobject ? newMobject : m)))];
+    const fg = this._foreground.indexOf(oldMobject);
+    if (fg >= 0) this._foreground[fg] = newMobject;
     return this;
   }
 

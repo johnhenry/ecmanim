@@ -17,6 +17,8 @@
 // Without the pinned font the golden cases skip with the reason printed; in
 // CI (CI set) or with ECMANIM_REQUIRE_PINNED_FONT=1 that is a failure.
 
+import { Text } from "../src/mobject/text/Text.ts";
+import { measureText } from "../src/measure/text_metrics.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -156,4 +158,34 @@ test("ass-mobject: 17-clip-vector warns and renders unclipped", { skip: !canvasA
     subs.warnings.some((w) => w.includes("vector-drawing shape is not yet implemented")),
     `expected a vector-clip warning, got: ${JSON.stringify(subs.warnings)}`,
   );
+});
+
+/** The words of a file with one dialogue line at `tMs`, with where their baseline is and how far their letters go. */
+function wordsOf(text: string, tMs: number): Array<{ text: string; x0: number; x1: number; baseline: number }> {
+  const head = fixtureText("10-karaoke-k.ass").split("\n").filter((l) => !l.startsWith("Dialogue:")).join("\n").trimEnd();
+  const subs = loadASS(`${head}\nDialogue: 0,0:00:00.00,0:00:09.00,Default,,0,0,0,,${text}\n`, { width: 13 });
+  subs.setTime(tMs);
+  return (subs.getFamily() as any[]).filter((m) => m instanceof Text).map((t) => {
+    const { min, max } = t.getBoundingBox();
+    return { text: t.text, x0: min[0], x1: max[0], baseline: measureText(t).lines[0].baseline };
+  });
+}
+
+for (const [name, line, tMs] of [
+  ["karaoke", "{\\k40}Round {\\k40}trip {\\k50}through {\\k60}ASS", 500],
+  ["karaoke with a sweep", "{\\kf40}Round {\\kf40}trip {\\kf50}through {\\kf60}ASS", 500],
+  ["plain words", "Round trip through ASS", 500],
+] as const) test(`ass-mobject: the words stand on one line, with a space between them: ${name}`, { skip: !canvasAvailable && "@napi-rs/canvas not available" }, () => {
+  const words = wordsOf(line, tMs).filter((w, i, all) => all.findIndex((o) => o.text === w.text) === i);
+  assert.deepEqual(words.map((w) => w.text.trim()), ["Round", "trip", "through", "ASS"]);
+  const size = words[3].x1 - words[3].x0;
+  for (const [i, w] of words.entries()) {
+    assert.ok(Math.abs(w.baseline - words[0].baseline) < 1e-6, `${w.text} is ${w.baseline - words[0].baseline} off the line`);
+    if (i) assert.ok(w.x0 - words[i - 1].x1 > size * 0.08, `${w.x0 - words[i - 1].x1} between ${words[i - 1].text} and ${w.text}`);
+  }
+});
+
+test("ass-mobject: syllables of one word have no space between them", { skip: !canvasAvailable && "@napi-rs/canvas not available" }, () => {
+  const [ka, ra] = wordsOf("{\\k50}ka{\\k50}ra", 100), [word] = wordsOf("kara", 100);
+  assert.ok(Math.abs(ra.x1 - ka.x0 - (word.x1 - word.x0)) < 0.02, `${ra.x1 - ka.x0} instead of ${word.x1 - word.x0}`);
 });
