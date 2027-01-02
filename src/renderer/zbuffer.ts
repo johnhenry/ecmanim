@@ -41,6 +41,18 @@ export class ZBuffer {
   color!: Uint8ClampedArray;
   depth!: Float32Array;
 
+  /** Draw without looking at the depth: each `pass()` paints a pixel once, over whatever is there. */
+  over = false;
+  private _drawn?: Uint32Array;
+  private _pass = 0;
+  pass(): void { this._pass++; }
+  private _first(idx: number): boolean {
+    if (this._drawn?.length !== this.depth.length) this._drawn = new Uint32Array(this.depth.length);
+    if (this._drawn[idx] === this._pass) return false;
+    this._drawn[idx] = this._pass;
+    return true;
+  }
+
   constructor(width: number, height: number, superSample = 1) {
     this.superSample = Math.max(1, Math.round(superSample));
     this.resize(width, height);
@@ -125,7 +137,7 @@ export class ZBuffer {
         if (w0 < 0 || w1 < 0 || w2 < 0) continue;
         const z = w0 * v0.z + w1 * v1.z + w2 * v2.z;
         const idx = y * width + x;
-        if (z > depth[idx]) {
+        if (this.over ? this._first(idx) : z > depth[idx]) {
           this._blend(idx, r, g, b, alpha);
           depth[idx] = z;
         }
@@ -160,7 +172,7 @@ export class ZBuffer {
         if (w0 < 0 || w1 < 0 || w2 < 0) continue;
         const z = w0 * v0.z + w1 * v1.z + w2 * v2.z;
         const idx = y * width + x;
-        if (z > depth[idx]) {
+        if (this.over ? this._first(idx) : z > depth[idx]) {
           const r = w0 * (v0.r ?? 0) + w1 * (v1.r ?? 0) + w2 * (v2.r ?? 0);
           const g = w0 * (v0.g ?? 0) + w1 * (v1.g ?? 0) + w2 * (v2.g ?? 0);
           const b = w0 * (v0.b ?? 0) + w1 * (v1.b ?? 0) + w2 * (v2.b ?? 0);
@@ -195,7 +207,7 @@ export class ZBuffer {
           const x = cx + ox;
           if (x < 0 || x >= width) continue;
           const idx = y * width + x;
-          if (cz > depth[idx]) {
+          if (this.over ? this._first(idx) : cz > depth[idx]) {
             this._blend(idx, r, g, b, alpha);
             depth[idx] = cz;
           }

@@ -5,6 +5,7 @@
 
 import { VMobject, VGroup } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
+import { copyLook } from "./three_d_look.ts";
 import { Color } from "../core/color.ts";
 import * as V from "../core/math/vector.ts";
 import type { ColorLike, SurfaceFunc } from "../core/types.ts";
@@ -204,6 +205,7 @@ export class Surface extends VGroup {
         else color = this.baseFill;
         const face = new Face(corners, color, this._faceConfig);
         face._uv = [[ua, va], [ub, va], [ub, vb], [ua, vb]]; // corner params
+        copyLook(this as any, face as any);
         this.add(face);
       }
     }

@@ -396,6 +396,32 @@ Before this was added to `ThreeRenderer`, it drew such mobjects as ordinary
 scene geometry, so a title orbited with the camera under `renderGL` and the
 browser Three backend. With a 2D camera the flags do nothing on either renderer.
 
+## Light, clip planes and the depth test
+
+These methods act on a mobject and everything in it, and can be animated with `.animate`. The names are
+ManimGL's, except `setMaterial()`.
+
+```js
+ball.setShading(0.3, 0.6, 0.4);          // reflectiveness, gloss, shadow
+ball.setClipPlane([0, 0, 1], 0);         // keep what is above z = 0
+graph.clipToBox(panel);                  // keep what is inside the edges of `panel`, also in 2D
+axis.deactivateDepthTest();              // visible through what is in front of it
+ball.setMaterial({ roughness: 0.2, metalness: 0.5 }); // with `lit: true` only
+```
+
+| | CanvasRenderer | ThreeRenderer | SVGRenderer |
+|---|---|---|---|
+| `setShading()`, 3D camera | fills, one color for each corner | the same colors, and `Mesh3D`. With `lit: true` the lights shade instead, and only `gloss` counts: it makes the surface less rough | not used |
+| `setMaterial()` | not used | fills and `Mesh3D` with `lit: true`; otherwise a warning | not used |
+| Clip planes, 2D camera | everything | everything | everything |
+| Clip planes, 3D camera | fills and lines are cut. Text, images, particles and dots are kept or left out as a whole, by their center | fills, lines, images and `Mesh3D` are cut. Text is kept or left out as a whole | each shape is kept or left out as a whole, by its center |
+| `deactivateDepthTest()`, 3D camera | drawn after everything with a depth | the same | not used |
+
+- A surface without `setShading()` keeps the light of its own options (`lightDirection`, `shade`), as before.
+- Shading is worked out at the corners of the faces. For a small bright spot, give the surface a higher `resolution`.
+- Nothing has a closed end where it is cut: a cut ball is an open bowl.
+- A plane belongs to the scene. It stays where it is when the mobject moves.
+
 ## Visual effects support matrix
 
 Per-mobject effects (`mob.blur(4)`, `.glow()`, `.dropShadow()`,
@@ -455,42 +481,64 @@ an SVG or WebGL export never drops particles with no signal. See
 
 ### ShaderMobject
 
-`ShaderMobject` (`src/mobject/shader_mobject.ts`) is a rectangle meant to be filled by
-your own fragment shader:
+`ShaderMobject` is a rectangle that your own fragment shader fills. It needs a GPU, so only the
+WebGL renderer draws it: `play()`, `record()` and `recordMp4()` of `browser-three`, and `renderGL()`.
 
 ```js
-import { ShaderMobject } from "@johnhenry/ecmanim";
+import { play, Scene, ShaderMobject, ValueTracker } from "@johnhenry/ecmanim/browser-three";
 
-const quad = new ShaderMobject({
-  fragmentShader: "uniform float uZoom; void main() { gl_FragColor = vec4(uZoom, 0.0, 0.0, 1.0); }",
-  uniforms: { uZoom: 1 },
-  width: 6,
-  height: 4,
-});
-quad.setUniform("uZoom", 2).shift([1, 0, 0]);
+await play(async (scene) => {
+  const zoom = new ValueTracker(1);
+  scene.add(new ShaderMobject({
+    width: 14.2, height: 8,
+    uniforms: { zoom, center: [-0.745, 0.113] },
+    fragmentShader: `
+      uniform float zoom; uniform vec2 center;
+      varying vec3 vPoint;
+      void main() {
+        vec2 c = center + vPoint.xy / (3.0 * zoom), z = vec2(0.0);
+        float n = 0.0;
+        for (int i = 0; i < 300; i++) {
+          z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+          if (dot(z, z) > 16.0) break;
+          n += 1.0;
+        }
+        gl_FragColor = vec4(n == 300.0 ? vec3(0.0) : 0.5 + 0.5 * cos(0.1 * n + vec3(3.0, 3.6, 4.2)), 1.0);
+      }`,
+  }));
+  await scene.play(zoom.animate.setValue(200), { runTime: 5 });
+}, { canvas });
 ```
 
-**No renderer draws it yet.** This is the data model only: the shader source
-(`fragmentShader`, optional `vertexShader`), the uniforms (`setUniform`,
-`setUniforms`, `getUniform`; a value is a finite number, a boolean or a flat array
-of numbers) and a `width` x `height` rectangle that moves, scales and is measured
-like any mobject.
+The source can declare and use these, which are filled in:
+
+| | |
+|---|---|
+| `uniform float uTime` | the time of the scene in seconds |
+| `uniform vec2 uResolution` | the size of the picture in pixels |
+| `varying vec2 vUv` | the place in the rectangle, 0 to 1 from the lower left |
+| `varying vec3 vPoint` | the point of the scene |
+| `uniform float uOpacity` | the opacity of the mobject. Without it, the opacity acts on `gl_FragColor` by itself, so `FadeIn` works. |
+
+- A uniform is a number, a boolean, a flat array of numbers (2 to 4 for a vector, 9 or 16 for a
+  matrix), a `ValueTracker`, or a function of the time. `quad.animate.setUniform("zoom", 5)` moves
+  from number to number.
+- With a `vertexShader` of your own, `vUv` and `vPoint` are yours to set.
+- In a 2D scene a shader that comes before everything else is drawn below it, and any other one on
+  top of everything. In a 3D scene the depth decides.
+- Clip planes and `deactivateDepthTest()` work on it too. A `vertexShader` of your own gets the
+  rectangle as it is after the cut.
+- A mistake in the GLSL stops the scene with an error that names the line of your source.
 
 | Renderer | What happens |
 |---|---|
+| ThreeRenderer | draws it |
 | CanvasRenderer (2D and 3D) | draws nothing, warns once per mobject type |
 | SVGRenderer | writes nothing, warns once per mobject type |
-| ThreeRenderer | draws nothing yet, warns once per mobject type |
-
-The Canvas and SVG renderers will stay that way: a fragment shader needs a GPU, and,
-like `Mesh3D`, there is no CPU fallback and no placeholder box. The Three backend is
-where it will be drawn; the quad, the built-in time and resolution uniforms, animated
-uniforms and GLSL error reporting are tracked in
-[#161](https://github.com/johnhenry/ecmanim/issues/161).
 
 ### Light mobjects
 
-`AmbientLight`, `SunLight`, `PointLight` and `SpotLight`
+`AmbientLight`, `SunLight`, `PointLight`, `SpotLight` and `EnvironmentLight`
 (`src/mobject/lights.ts`) light a scene on the Three.js backend when it is
 created with `lit: true` (an option of `browser-three`'s `play()` / `record()`,
 of `renderGL()` and of `ThreeRenderer`):
@@ -509,7 +557,7 @@ await play(async (scene) => {
   pair (a directional light of intensity 1 and an ambient one of 0.35). With no
   light mobject the default pair is used, as before. `lit` itself is off by
   default: fills are unlit.
-- A light is a mobject with no geometry (all four extend `LightMobject`). `position` (and `lookAt` for
+- A light is a mobject with no geometry (all extend `LightMobject`). `position` (and `lookAt` for
   `SunLight` and `SpotLight`) place it; `shift`, `moveTo`, `rotate`, `.animate`
   and updaters move it. Its `opacity` scales its intensity, so `FadeIn` and
   `FadeOut` work.
@@ -518,6 +566,44 @@ await play(async (scene) => {
 - `PointLight` and `SpotLight` take `distance` and `decay`; `SpotLight` also
   takes `angle` (the half-angle, radians) and `penumbra`. The values are passed
   to the Three.js light of the same kind.
+
+#### Shadows
+
+```js
+const sun = new SunLight({ direction: [1, 0.5, -2], intensity: 3, castShadow: true });
+```
+
+- `castShadow: true` on a `SunLight`, `PointLight` or `SpotLight`: every filled shape and `Mesh3D` throws a
+  shadow in this light and gets those of others. It is off by default.
+- `shadowStrength`, 0 to 1, is how dark a shadow is; the default 1 keeps all of this light away. It can be
+  animated. An `AmbientLight` beside it lights the shadows up.
+- A shape that is half transparent throws half a shadow, so `FadeIn` works.
+- `shadowMapSize` (2048) is the number of pixels the shadows of a light are made from. They are spread over
+  the whole scene, so a very large floor makes the edges coarse. A `PointLight` draws the scene six more
+  times for each frame, the others once.
+- Lines, text, images and `ShaderMobject` throw no shadow, and nothing that is fixed in the frame does.
+
+#### EnvironmentLight
+
+A picture of everything around the scene. Metal and glossy surfaces mirror it, others get its light.
+
+```js
+import { EnvironmentLight, Sphere } from "@johnhenry/ecmanim/browser-three";
+
+const image = await createImageBitmap(await (await fetch("room.jpg")).blob());
+scene.add(new EnvironmentLight({ image, intensity: 1 }));
+scene.add(new Sphere({ radius: 1, resolution: [48, 48] }).setMaterial({ metalness: 1, roughness: 0.1 }));
+```
+
+- The picture is twice as wide as high (equirectangular). `image` takes a loaded image, a canvas, an
+  `ImageBitmap`, or a texture of Three.js. For an `.hdr` file, load it with the `HDRLoader` of Three.js
+  and give its texture. No picture comes with ecmanim.
+- The middle of the picture is where +x points, and its top is up. `rotation` (radians) turns it about the
+  vertical axis. `rotation`, `intensity` and the opacity can be animated.
+- It counts as a light: the default pair is not used beside it. The picture itself is not drawn, and it
+  throws no shadows. A scene has one at a time.
+- A surface mirrors by the directions of its faces. A flat face of a coarse ball mirrors one spot, so
+  take a high `resolution`.
 
 | Renderer | What a light does |
 |---|---|

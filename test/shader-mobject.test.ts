@@ -1,15 +1,16 @@
-// #161 (slice 1): ShaderMobject is a data-only mobject. No renderer draws it
-// yet; the Canvas and SVG renderers (which never will: it needs a GPU) and the
-// Three backend each warn once per mobject type instead of dropping it silently.
+// #161: the data of a ShaderMobject, its uniforms and the messages of the compiler. The Canvas and SVG
+// renderers draw nothing for it and warn once per mobject type; the WebGL one is in issue-161-shader-browser.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import * as root from "../src/index.ts";
 import { ShaderMobject } from "../src/mobject/shader_mobject.ts";
+import { ValueTracker } from "../src/mobject/value_tracker.ts";
+import { ComplexValueTracker } from "../src/mobject/complex_value_tracker.ts";
+import { shaderErrorText } from "../src/renderer/shader_quad.ts";
 import { Camera, CanvasRenderer } from "../src/renderer/CanvasRenderer.ts";
 import { SVGRenderer } from "../src/renderer/SVGRenderer.ts";
-import { ThreeRenderer } from "../src/renderer/ThreeRenderer.ts";
 import { collectBuffers } from "../src/renderer/geometry_util.ts";
 import { ThreeDCamera } from "../src/scene/three_d.ts";
 import { Square } from "../src/mobject/geometry.ts";
@@ -76,7 +77,7 @@ test("setUniform / setUniforms / getUniform validate and copy values", () => {
   assert.deepEqual(s.getUniform("uColor"), [1, 0, 0, 1], "getUniform returns a copy");
   assert.equal(s.getUniform("missing"), undefined);
   assert.throws(() => s.setUniform("uTime", NaN), /must be finite/);
-  assert.throws(() => s.setUniform("uTime", "1" as any), /finite number, a boolean or a non-empty array/);
+  assert.throws(() => s.setUniform("uTime", "1" as any), /finite number, a boolean, a non-empty array/);
   assert.throws(() => s.setUniform("uV", [] as any), /non-empty array/);
   assert.throws(() => s.setUniform("uV", [1, "2"] as any), /non-empty array/);
   assert.throws(() => s.setUniform("", 1), /non-empty string/);
@@ -164,18 +165,31 @@ test("SVGRenderer writes nothing for it and warns once per mobject type", () => 
   assert.equal(withShader, without, "identical SVG");
 });
 
-test("the Three backend collects nothing for it and says it is not drawn yet", () => {
-  const buf = collectBuffers([new ShaderMobject({ fragmentShader: FRAG })]);
-  assert.equal(buf.opaque.positions.length, 0);
-  assert.equal(buf.transparent.length, 0);
-  assert.equal(buf.lines.positions.length, 0);
-  assert.equal(buf.meshes.length, 0);
-  // _warnUnsupported needs no GL context: call it on a bare instance.
-  const bare = Object.create(ThreeRenderer.prototype);
-  bare._warnedUnsupported = new WeakSet();
-  bare._warnedShaderTypes = new Set();
-  const mobs = [new ShaderMobject({ fragmentShader: FRAG }), new ShaderMobject({ fragmentShader: FRAG })];
-  const warned = warnings(() => { bare._warnUnsupported(mobs); bare._warnUnsupported(mobs); });
-  assert.equal(warned.length, 1, warned.join("\n"));
-  assert.match(warned[0], /ThreeRenderer \(WebGL\): ShaderMobject is not drawn yet and will not render/);
+test("the Three backend collects it, and knows what is drawn before it", () => {
+  const a = new ShaderMobject({ fragmentShader: FRAG }), b = a.copy(), c = a.copy();
+  const buf = collectBuffers([a, b, new Square(), c]);
+  assert.deepEqual(buf.shaders.map((s) => [s.mob === a || s.mob === b, s.below]), [[true, true], [true, true], [false, false]]);
+});
+
+test("uniforms from a tracker and from the time, and between two states", () => {
+  const t = new ValueTracker(2), z = new ComplexValueTracker({ re: 1, im: -1 });
+  const s = new ShaderMobject({ fragmentShader: FRAG, uniforms: { a: t, b: (time) => time * 2, c: z, d: [1, 2], e: true } });
+  assert.deepEqual(s.uniformValues(3), { a: 2, b: 6, c: [1, -1], d: [1, 2], e: true });
+  t.setValue(5);
+  assert.equal(s.uniformValues().a, 5);
+  assert.equal(s.copy().getUniform("a"), t);
+  s.setUniform("b", () => NaN);
+  assert.throws(() => s.uniformValues(), /"b" must be finite/);
+  const from = new ShaderMobject({ fragmentShader: FRAG, uniforms: { x: 0, y: [0, 10], on: false } }), to = from.copy().setUniforms({ x: 4, y: [2, 20], on: true }), m = from.copy();
+  m.interpolate(from, to, 0.5);
+  assert.deepEqual(m.uniforms, { x: 2, y: [1, 15], on: false });
+  m.interpolate(from, to, 1);
+  assert.deepEqual(m.uniforms, to.uniforms);
+});
+
+test("an error of the GLSL compiler is given with the line of the user's source", () => {
+  const log = "ERROR: 0:13: 'oops' : undeclared identifier\nERROR: 0:12: 'x' : ecmMain is odd\n\0";
+  const source = [...Array(9).fill("// three's"), "// ecmanim: source of Mandelbrot.fragmentShader", "one", "two", "  three;"].join("\n");
+  assert.equal(shaderErrorText(source, log), "Mandelbrot.fragmentShader does not compile:\nline 3: 'oops' : undeclared identifier\n    three;\nline 2: 'x' : main is odd\n    two");
+  assert.equal(shaderErrorText("void main() {}", log), null);
 });

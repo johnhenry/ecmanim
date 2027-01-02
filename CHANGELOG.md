@@ -29,6 +29,16 @@ order, omitting empty ones -- **Added**, **Changed** (mark API-visible breaks
 `Changed (breaking)`), **Deprecated**, **Removed**, **Fixed**. See the "API
 compatibility rules" section of `AGENTS.md`.
 
+### Added
+
+- Shadows in the WebGL renderer: `castShadow: true` on a `SunLight`, `PointLight` or `SpotLight`, with `shadowStrength` and `shadowMapSize` (#180).
+- `EnvironmentLight`: a picture around the scene that metal and glossy surfaces mirror, in the WebGL renderer (#180).
+- `ShaderMobject` is drawn by the WebGL renderer (`browser-three`, `renderGL()`). The source can use `uTime`, `uResolution`, `uOpacity`, `vUv` and `vPoint`; a uniform can be a `ValueTracker` or a function of the time, and `.animate.setUniform()` moves it. A mistake in the GLSL stops the scene and names the line (#161).
+- `setShading(reflectiveness, gloss, shadow)`, with a setter and a getter for each: how light changes one mobject in a 3D scene, as in ManimGL. The Canvas and the WebGL renderer draw the same colors (#160).
+- `setMaterial({ roughness, metalness })` for the lights of a WebGL scene with `lit: true` (#160).
+- `setClipPlane()`, `setClipPlanes()`, `clipToBox()` and `deactivateClipPlane()`: show only a part of a mobject, in 2D and 3D (#160).
+- `deactivateDepthTest()` and `applyDepthTest()`: draw a mobject over what is in front of it in a 3D scene (#160).
+
 ## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
