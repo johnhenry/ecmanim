@@ -87,3 +87,13 @@ test("replace() by a member of the same group: it is there once", () => {
   assert.deepEqual(group.submobjects, [c, b]);
   assert.deepEqual(drawn(s).filter((m) => m !== group), [c, b]);
 });
+
+test("replace() by another part of the same shape: it is there once, and moves once", () => {
+  const [a, b, c] = many(3), box = shape(a, b, c), s = scene(box);
+  s.replace(a, b);
+  assert.deepEqual(box.submobjects, [b, c]);
+  assert.deepEqual(drawn(s), [box, b, c]);
+  const x = b.getCenter()[0];
+  box.shift([1, 0, 0]);
+  assert.ok(Math.abs(b.getCenter()[0] - x - 1) < 1e-9);
+});
