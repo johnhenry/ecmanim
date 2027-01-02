@@ -39,6 +39,10 @@ compatibility rules" section of `AGENTS.md`.
 - `render`, `plan`, `submit` and `serve` end with an error when a number cannot be used, before the scene is loaded (#546). These were ignored before: `-r 1920` gave the default size, `-n a,b` rendered the whole scene, and `--workers` without a number rendered without workers. `render()` and the other functions throw a `RangeError` that names the option. `-n 2,-1` renders to the end.
 - An option that a command does not have, or one without its value, is an error with exit code 1, or 2 for `inspect`, and the message names the closest option (#543). It was ignored before. An empty value is an error too, as in `--scene ""` from a shell variable that is not set. A scene that reads options of its own needs them after `--`: `ecmanim render scene.ts Intro -- --myopt`.
 
+### Changed
+
+- A `Text` with the same words as one before is made about six times as fast, also in another color or size (#171).
+
 ### Fixed
 
 - `submit --webhook-secret` is sent to the server (#543). Only `--webhook_secret` was. Without `--webhook` it is an error.
