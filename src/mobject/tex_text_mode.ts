@@ -187,7 +187,7 @@ class TextMode {
           if (next === "\\") {
             if (src[this.i] === "*") this.i++;
             end(this.option());
-          } else if ("%&#_".includes(next) && next) { text += next; began = true; } else if (next === "$" || next === "{" || next === "}") put(`\\${next}`);
+          } else if ("&#_".includes(next) && next) { text += next; began = true; } else if (next === "%" || next === "$" || next === "{" || next === "}") put(`\\${next}`);
           else if (/\s/.test(next)) text += "\u00a0";
           else if (next === "(") {
             const to = src.indexOf("\\)", this.i);

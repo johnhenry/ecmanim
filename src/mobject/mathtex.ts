@@ -284,7 +284,7 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
 
   const records: any[] = [];
 
-  function walk(node: any, transform: Affine) {
+  function walk(node: any, transform: Affine, clip: number[] | null) {
     const kind = adaptor.kind(node);
     if (kind.startsWith("#")) return; // text/comment nodes: no attrs, no children
     // Accumulate this node's own transform (present on <g> and sometimes <use>).
@@ -292,7 +292,18 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
     const tAttr = adaptor.getAttribute(node, "transform");
     if (tAttr) m = compose(m, parseTransform(tAttr));
 
-    if (kind === "use") {
+    if (kind === "svg" && node !== svgNode) {
+      // The middle of a stretched sign (a tall bracket, a long underline): a glyph drawn too long, in an <svg> of its
+      // own that is put in place by x and y and shows only its viewBox.
+      const num = (name: string): number => Number(adaptor.getAttribute(node, name) || 0);
+      const box = String(adaptor.getAttribute(node, "viewBox") ?? "").split(/[\s,]+/).map(Number);
+      const w = num("width"), h = num("height");
+      if (box.length === 4 && box.every(Number.isFinite) && w > 0 && h > 0 && box[2] > 0 && box[3] > 0) {
+        m = compose(m, [w / box[2], 0, 0, h / box[3], num("x") - box[0] * w / box[2], num("y") - box[1] * h / box[3]]);
+        const [x0, y0] = applyAffine(m, box[0], box[1]), [x1, y1] = applyAffine(m, box[0] + box[2], box[1] + box[3]);
+        clip = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+      }
+    } else if (kind === "use") {
       // <use> may carry x/y offsets in addition to (or instead of) transform.
       const x = Number(adaptor.getAttribute(node, "x") || 0);
       const y = Number(adaptor.getAttribute(node, "y") || 0);
@@ -301,7 +312,7 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
       if (href) {
         const id = href.replace(/^#/, "");
         const d = defs[id];
-        if (d) records.push({ type: "path", d, m });
+        if (d) records.push({ type: "path", d, m, ...(clip ? { clip } : {}) });
       }
     } else if (kind === "rect") {
       const x = Number(adaptor.getAttribute(node, "x") || 0);
@@ -311,9 +322,9 @@ function collectGlyphs(adaptor: any, svgNode: any): any[] {
       records.push({ type: "rect", x, y, w, h, m });
     }
 
-    for (const child of kids(node)) walk(child, m);
+    for (const child of kids(node)) walk(child, m, clip);
   }
-  walk(svgNode, IDENTITY);
+  walk(svgNode, IDENTITY, null);
   return records;
 }
 
@@ -401,7 +412,9 @@ function recordsToGlyphs(records: any[], config: MathTexConfig): VMobject[] {
         if (sp.length < 1) continue;
         mob.subpathStarts.push(mob.points.length);
         for (const p of sp) {
-          const [x, y] = applyAffine(rec.m, p[0], p[1]);
+          let [x, y] = applyAffine(rec.m, p[0], p[1]);
+          // Such a middle is a straight bar: what is past its box is taken to the edge of it.
+          if (rec.clip) { x = Math.min(Math.max(x, rec.clip[0]), rec.clip[2]); y = Math.min(Math.max(y, rec.clip[1]), rec.clip[3]); }
           mob.points.push([x * UNIT, -y * UNIT, 0]);
         }
       }

@@ -698,6 +698,28 @@ parts. Selecting a span inside one string is not supported.
 
 `TexText` is ManimGL's name for the text-mode class and is the same class as `Tex`.
 
+## Lines, fonts and lists in a Tex
+
+`Tex` takes LaTeX's text mode:
+
+```js
+new Tex(String.raw`{\Large \textbf{A title}} \\ and a line with \textit{italic} and $x^2$`);
+new Tex(String.raw`\begin{itemize}\item first \item second\end{itemize}`);
+```
+
+- **Lines:** `\\`, also with a gap as in `\\[1em]`, `\newline`, `\par` and an empty line. They are in the
+  middle, as in Manim; `\raggedright`, `\raggedleft` and the environments `flushleft`, `flushright` and
+  `center` change that. Lines do not break by themselves.
+- **Fonts:** `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc`, `\underline` and `\textcolor`,
+  and `\bfseries`, `\itshape` and the like for the rest of a group.
+- **Sizes:** `\tiny` to `\Huge`. `\footnotesize` is as large as `\small`.
+- **Lists:** `itemize`, `enumerate` and `description`, also in each other. The lines of a list begin at the left.
+- **Signs:** `\%`, `\&`, `\#`, `\_`, `\$`, `~`, `--`, `---`, quotes as ` ``a'' ` and accents as `\'e`. A `%` alone is
+  a percent sign, not a comment.
+
+`fontSize` is the height of the highest line, so a second line does not make the letters smaller.
+MathJax sets it in its own font. For a real LaTeX see `mathTex()` below.
+
 ## TexTemplate
 
 `TexTemplate` is CE's LaTeX document with a placeholder: `preamble`, `documentclass`,
@@ -745,7 +767,8 @@ and with PDF output they draw fraction bars black and thin whatever the `color`.
 compiler is the template's `texCompiler` (`latex`, `pdflatex`, `xelatex`, `lualatex` or `luatex`)
 with its `outputFormat`. Without `latex`, the default, `pdflatex` is taken. `luatex` is plain TeX,
 which knows neither `\documentclass` nor `\[`, so it needs a template with a `body` that does
-without the one and defines the other. CE's list of several compilers is not built.
+without the one and defines the other. With a list, `["lualatex", "lualatex"]`, they run one after the
+other in the same folder, for a document that needs more than one run.
 
 `MathTex.getTex()` (ManimGL) and `getTexString()` (Manim CE) return the TeX source, the
 same string as the `tex` field. `Text.getText()` returns the `text` field.
