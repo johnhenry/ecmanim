@@ -610,6 +610,8 @@ export class GenericGraph extends VMobject {
         continue;
       }
       const [start, end] = this._edgeEnds(uk, vk, this._directed ? this._edgeConfig(key).buff : 0);
+      // Most vertices do not move in a frame.
+      if (edge instanceof Arrow && V.distance(edge.getStart(), start) < 1e-9 && V.distance(edge.getEnd(), end) < 1e-9) continue;
       if (typeof edge.putStartAndEndOn === "function") {
         edge.putStartAndEndOn(start, end);
         // The arrow moves its tip along at the same size. An edge of a directed

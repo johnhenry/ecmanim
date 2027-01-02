@@ -211,13 +211,15 @@ function sideShift(pieces: Piece[], start: XY): XY | undefined {
  */
 export function wayOut(mobject: Mobject, middle: number[], direction: number[]): number {
   const boxOf = (m: Mobject): Box => { const { min, max } = m.getBoundingBox(); return { min, max }; };
-  if (mobject instanceof VMobject && mobject.points.length >= 4) {
+  // The points of a text without a vector font are the corners of its box.
+  const hasOutline = (m: Mobject): m is VMobject => m instanceof VMobject && m.points.length >= 4 && !(m as any)._isText;
+  if (hasOutline(mobject)) {
     const own = outlineOut(mobject, middle, direction) ?? boxOut({ min: least(mobject.points, Math.min), max: least(mobject.points, Math.max) }, middle, direction);
     return mobject.submobjects.reduce((far, m) => Math.max(far, wayOut(m, middle, direction)), own);
   }
   const box = boxOf(mobject);
   for (const m of mobject.submobjects) {
-    if (!(m instanceof VMobject) || m.points.length < 4) continue;
+    if (!hasOutline(m)) continue;
     const own = boxOf(m), around = [0, 1].every((i) => own.min[i] <= box.min[i] + 1e-9 && own.max[i] >= box.max[i] - 1e-9);
     const far = around ? outlineOut(m, middle, direction) : undefined;
     if (far !== undefined) return far;

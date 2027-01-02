@@ -1,6 +1,7 @@
 // The edges of a graph are drawn below its vertices and their labels, as in Manim.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { loadVectorFont } from "../src/renderer/fonts-node.ts";
 import { Arrow, Circle, DiGraph, Ellipse, Graph, Rectangle, Square, Text, VGroup } from "../src/index.ts";
 
 for (const Kind of [Graph, DiGraph] as any[]) test(`${Kind.name}: edges below vertices, also those that come later`, () => {
@@ -66,6 +67,15 @@ test("an edge that comes after another was taken out with remove() is below all 
   assert.deepEqual(g.submobjects, [g.getEdge(2, 3), g.getEdge(1, 3), ...g.getVertexMobjects()]);
 });
 
+for (const font of [false, true]) test(`a word below a word: the arrow goes straight down, from just below the one to just above the other, ${font ? "with" : "without"} a vector font`, async (t) => {
+  if (font && !(await loadVectorFont().catch(() => null))) return t.skip("no font");
+  const g: any = new DiGraph(["A", "B"], [["A", "B"]], { layout: { A: [0, 1.5, 0], B: [0, 0, 0] }, layout_scale: 1, labels: { A: "Check input", B: "Run" } });
+  const edge = g.getEdge("A", "B"), [a, b] = ["A", "B"].map((v) => g.getVertex(v).getBoundingBox());
+  assert.ok(Math.abs(edge.getStart()[0] - edge.getEnd()[0]) < 1e-6);
+  assert.ok(Math.abs(edge.getStart()[1] - a.min[1]) < 1e-3, `${edge.getStart()[1]} instead of ${a.min[1]}`);
+  assert.ok(Math.abs(edge.getEnd()[1] - b.max[1]) < 1e-3, `${edge.getEnd()[1]} instead of ${b.max[1]}`);
+});
+
 test("an arrow lies on the line between the middles, for round, wide, turned and text vertices", () => {
   class Turned extends Square { constructor() { super({ sideLength: 0.5 }); this.rotate(0.5); } }
   class Wide extends Rectangle { constructor() { super({ width: 1.1, height: 0.3 }); } }
@@ -102,14 +112,6 @@ test("an arrow lies on the line between the middles, for round, wide, turned and
       }
     }
   }
-});
-
-test("a word below a word: the arrow goes straight down, from just below the one to just above the other", () => {
-  const g: any = new DiGraph(["A", "B"], [["A", "B"]], { layout: { A: [0, 1.5, 0], B: [0, 0, 0] }, layout_scale: 1, labels: { A: "Check input", B: "Run" } });
-  const edge = g.getEdge("A", "B"), [a, b] = ["A", "B"].map((v) => g.getVertex(v).getBoundingBox());
-  assert.ok(Math.abs(edge.getStart()[0] - edge.getEnd()[0]) < 1e-6);
-  assert.ok(Math.abs(edge.getStart()[1] - a.min[1]) < 1e-3, `${edge.getStart()[1]} instead of ${a.min[1]}`);
-  assert.ok(Math.abs(edge.getEnd()[1] - b.max[1]) < 1e-3, `${edge.getEnd()[1]} instead of ${b.max[1]}`);
 });
 
 test("updateEdges() gives what a new graph has: the width of the shaft, and a buff without room", () => {
