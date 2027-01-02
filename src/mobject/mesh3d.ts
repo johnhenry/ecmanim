@@ -1,5 +1,4 @@
-// Mesh3D: the GPU tier for imported meshes (Tier B of the mesh-import { interpolateLook } from "./three_d_look.ts";
-import plan,
+// Mesh3D: the GPU tier for imported meshes (Tier B of the mesh-import plan,
 // see the mesh-import plan). Unlike Polyhedron
 // (Tier A -- one VMobject per face, transforms mutate real per-point data,
 // fine for hundreds of faces), Mesh3D stores raw {vertexCoords, facesList}
@@ -12,6 +11,7 @@ import plan,
 // applying `transform` as the THREE.Mesh's own matrix -- CanvasRenderer has
 // no CPU path for this tier (see its renderScene3D()'s explicit skip).
 
+import { interpolateLook } from "./three_d_look.ts";
 import { isNamed } from "../core/number_arg.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
