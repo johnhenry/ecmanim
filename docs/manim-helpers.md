@@ -319,6 +319,9 @@ number of `Dot`s.
   and SVG draw the cloud over the surfaces, as text and particles are: a surface in front does not
   hide it. The Three.js renderer hides dots behind surfaces. It shades the dots of `make3d()` with
   ManimGL's own formula, so they look slightly different from those of Canvas.
+- In a 2D scene the Three.js renderer draws by kind: fills, lines, text, images. A cloud is where it belongs: over what
+  was added before it, and under what comes later, by `zIndex` first. Each cloud costs a few draw calls more there, so
+  use one cloud with many dots and not many clouds.
 - In a `Transform` between clouds with different numbers of dots, each dot of the smaller one
   stands for several, which part or meet on the way. Dots that see through look denser while they
   lie on each other.

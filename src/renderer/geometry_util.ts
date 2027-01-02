@@ -15,7 +15,7 @@ interface TransparentBuffer extends VertexBuffer {
   alpha: number;
 }
 
-interface CollectedBuffers {
+export interface CollectedBuffers {
   opaque: VertexBuffer;
   transparent: TransparentBuffer[];
   lines: VertexBuffer;
@@ -58,7 +58,29 @@ export function collectBuffers(mobjects: any[], skip?: { has(m: any): boolean })
   return drawing(mobjects, () => buffersOf(mobjects, skip));
 }
 
-function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedBuffers {
+/**
+ * What to draw in 2D around the DotClouds of a scene, in the order of Canvas (`zIndex`, then the order in the scene):
+ * all that comes before a cloud, the cloud, all that comes after it, and so on.
+ */
+export function layersAroundClouds(mobjects: any[]): CollectedBuffers[] {
+  const parts: Array<{ mob: any; z: number }> = [];
+  const walk = (mob: any, inherited: number): void => {
+    const z = mob.zIndex ?? inherited;
+    parts.push({ mob, z });
+    for (const s of partsDrawn(mob)) walk(s, z);
+  };
+  for (const m of mobjects) walk(m, 0);
+  parts.sort((a, b) => a.z - b.z);
+  const layers: any[][] = [[]];
+  for (const { mob } of parts) {
+    if (mob._isDotCloud) layers.push([mob], []);
+    else layers[layers.length - 1].push(mob);
+  }
+  return layers.filter((l) => l.length).map((l) => buffersOf(l, undefined, false));
+}
+
+/** `deep`: with the submobjects. */
+function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }, deep = true): CollectedBuffers {
   const opaque: VertexBuffer = { positions: [], colors: [] };
   const tBuckets = new Map<number, TransparentBuffer>(); // alpha(rounded) -> {alpha, positions, colors}
   const lines: VertexBuffer = { positions: [], colors: [] };
@@ -137,7 +159,7 @@ function buffersOf(mobjects: any[], skip?: { has(m: any): boolean }): CollectedB
         }
       }
     }
-    for (const s of partsDrawn(m)) walk(s);
+    if (deep) for (const s of partsDrawn(m)) walk(s);
   };
 
   for (const m of mobjects) walk(m);

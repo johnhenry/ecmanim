@@ -11,7 +11,7 @@ import { drawing, familyDrawn, partsDrawn } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { dotMesh } from "./dot_shader.ts";
-import { collectBuffers } from "./geometry_util.ts";
+import { collectBuffers, layersAroundClouds, type CollectedBuffers } from "./geometry_util.ts";
 import { highlightPlaces } from "./fixed_with.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
@@ -277,6 +277,24 @@ export class ThreeRenderer {
     const buf = fixed ? collectBuffers(mobjects, fixed.skip) : collectBuffers(mobjects);
     this._clearGroup();
 
+    if (buf.clouds.length && !this.is3D()) this._addLayers(layersAroundClouds(mobjects));
+    else this._addBuffers(buf);
+
+    this.syncCamera();
+    if (fixed) this._addFixed(fixed.entries);
+    if (this._post) {
+      // scene/threeCamera identities are stable across frames (only `group`
+      // is rebuilt above; syncCamera mutates threeCamera in place), so the
+      // RenderPass's captured references stay valid.
+      this._post.update(dt);
+      this._post.composer.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.threeCamera);
+    }
+  }
+
+  /** Everything in `buf`: fills, lines, text, images, meshes, dots. */
+  private _addBuffers(buf: CollectedBuffers): void {
     if (buf.opaque.positions.length) this.group.add(this._mesh(buf.opaque, false, 1));
     for (const b of buf.transparent) this.group.add(this._mesh(b, true, b.alpha));
     if (buf.lines.positions.length) {
@@ -302,17 +320,30 @@ export class ThreeRenderer {
     for (const mesh of buf.meshes) this.group.add(this._mesh3D(mesh));
     const depth = this.is3D() ? (p: number[]) => this.camera.projectionDepth?.(p) ?? 0 : undefined;
     for (const cloud of buf.clouds) { const d = dotMesh(this.THREE, cloud, { depth }); if (d) this.group.add(d); }
+  }
 
-    this.syncCamera();
-    if (fixed) this._addFixed(fixed.entries);
-    if (this._post) {
-      // scene/threeCamera identities are stable across frames (only `group`
-      // is rebuilt above; syncCamera mutates threeCamera in place), so the
-      // RenderPass's captured references stay valid.
-      this._post.update(dt);
-      this._post.composer.render(dt);
-    } else {
-      this.renderer.render(this.scene, this.threeCamera);
+  /** In 2D: each layer covers the ones before it. Inside a layer it is as in _addBuffers(). */
+  private _addLayers(layers: CollectedBuffers[]): void {
+    let order = 0;
+    for (const layer of layers) {
+      const from = this.group.children.length;
+      this._addBuffers(layer);
+      const added = this.group.children.slice(from), solid = added.filter((o: any) => !o.material.transparent);
+      const objects = [...solid, ...added.filter((o: any) => o.material.transparent)];
+      for (const object of objects) {
+        // Three.js draws what is transparent last, in this order.
+        object.material.transparent = true;
+        object.renderOrder = ++order;
+      }
+      const [first] = objects;
+      if (!first) continue;
+      const before = first.onBeforeRender;
+      first.frustumCulled = false; // it has to run
+      first.onBeforeRender = function (renderer: any, ...rest: any[]): void {
+        renderer.state.buffers.depth.setMask(true); // the one before may not have written depth, and then none is cleared
+        renderer.clearDepth();
+        before?.call(this, renderer, ...rest);
+      };
     }
   }
 

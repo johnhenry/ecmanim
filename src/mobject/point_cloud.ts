@@ -150,6 +150,11 @@ export class PMobject extends DotCloud {
   }
 }
 
+function densityOf(mob: object, density: number): number {
+  if (!(Number.isFinite(density) && density > 0)) throw new RangeError(`${mob.constructor.name}: density must be a number above 0, got ${String(density)}`);
+  return density;
+}
+
 /** Points along lines (CE `Mobject1D`). */
 export class Mobject1D extends PMobject {
   /** Points per scene unit. */
@@ -157,7 +162,7 @@ export class Mobject1D extends PMobject {
 
   constructor(config: PMobjectConfig = {}) {
     super(config);
-    this.density = config.density ?? 10;
+    this.density = densityOf(this, config.density ?? 10);
   }
 
   /** Points from `start` towards `end`, `1 / density` apart. */
@@ -176,7 +181,7 @@ export class Mobject2D extends PMobject {
 
   constructor(config: PMobjectConfig = {}) {
     super(config);
-    this.density = config.density ?? 25;
+    this.density = densityOf(this, config.density ?? 25);
   }
 }
 
@@ -184,6 +189,7 @@ export class Mobject2D extends PMobject {
 export class PointCloudDot extends Mobject1D {
   constructor({ center = [0, 0, 0], radius = 2, ...config }: PointCloudDotConfig = {}) {
     super({ strokeWidth: 2, ...config, color: config.color ?? YELLOW });
+    if (!Number.isFinite(radius)) throw new RangeError(`PointCloudDot: radius must be a number, got ${String(radius)}`);
     const step = 1 / this.density, points: number[][] = [];
     for (let k = 1; k * step < radius - 1e-9; k++) {
       // As CE: the last point of a ring lies on its first one.

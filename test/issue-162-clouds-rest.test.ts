@@ -74,6 +74,8 @@ test("the width of the points does not scale, and is copied and blended", () => 
 test("PointCloudDot has the points of CE, Mobject1D.addLine and PGroup", () => {
   // numpy: [int(2*pi*(r+eps)/eps) for r in arange(eps, 2, eps)], eps = 0.1
   const counts = Array.from({ length: 19 }, (_, k) => Math.floor(2 * Math.PI * (k + 2)));
+  for (const density of [-1, 0, Infinity, NaN]) for (const Cloud of [PointCloudDot, Mobject1D]) assert.throws(() => new Cloud({ density }), /density must be a number above 0/);
+  assert.throws(() => new PointCloudDot({ radius: Infinity }), /radius must be a number/);
   const dot = new PointCloudDot({ center: [1, 2, 0] });
   assert.equal(dot.points.length, counts.reduce((a, b) => a + b, 0));
   assert.equal(dot.colorAt(0).toHex(), "#ffff00");
