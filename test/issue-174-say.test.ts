@@ -20,8 +20,8 @@ function watched(...squares: Square[]): { scene: Scene; seen: Map<Square, number
   const last = new Map<Square, string>();
   scene.frameHandler = async () => {
     for (const s of squares) {
-      const now = scene.mobjects.includes(s) ? `${s.points.length} ${s.points.at(-1)} ${s.fillOpacity} ${s.strokeOpacity}` : "";
-      if (now !== last.get(s)) seen.set(s, [seen.get(s)?.[0] ?? scene.time, scene.time]);
+      const now = scene.mobjects.includes(s) ? JSON.stringify([s.points, s.opacity, s.fillOpacity, s.strokeOpacity, s.strokeStart, s.strokeEnd]) : "";
+      if (now !== (last.get(s) ?? "")) seen.set(s, [seen.get(s)?.[0] ?? scene.time, scene.time]);
       last.set(s, now);
     }
   };
@@ -31,8 +31,8 @@ function watched(...squares: Square[]): { scene: Scene; seen: Map<Square, number
 test("parseSpans: text and spans, without bookmark tags", () => {
   assert.deepEqual(parseSpans("[This side] is a, [this one] b"), { text: "This side is a, this one b", spans: [{ start: 0, end: 9 }, { start: 16, end: 24 }] });
   const tagged = parseSpans("  <bookmark mark='x[1]'/>One ".replace("[1]", "") + "[two <bookmark mark='y'/>three] ");
-  assert.deepEqual(tagged.spans, [{ start: 4, end: 14 }]);
-  assert.equal("One two three".slice(4, 14), "two three");
+  assert.deepEqual(tagged.spans, [{ start: 4, end: 13 }]);
+  assert.equal("One two three".slice(4, 13), "two three");
   assert.deepEqual(parseSpans("a\\[0\\] is [x]"), { text: "a[0] is x", spans: [{ start: 8, end: 9 }] });
   for (const [bad, why] of [["a [b", /a \[ without a \]/], ["a b]", /a \] without a \[/], ["[a [b]]", /inside a bracket/], ["a [ ] b", /empty brackets/]] as const) assert.throws(() => parseSpans(bad), why);
 });

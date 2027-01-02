@@ -41,22 +41,33 @@ const alnums = (s: string): string[] => (s.match(ALNUM) ?? []).map((c) => c.toLo
 /** Above this many table cells the alignment falls back to scaling the position (about 2000 x 2000 characters). */
 const ALIGN_CELL_LIMIT = 4_000_000;
 
+/** For each letter and digit of a text: 1 when a word begins with it, 2 when one ends, 3 for both. */
+function wordEdges(text: string): number[] {
+  const at = [...text.matchAll(ALNUM)].map((m) => [m.index, m.index + m[0].length]);
+  return at.map(([from, to], i) => (i && at[i - 1][1] === from ? 0 : 1) | (i < at.length - 1 && at[i + 1][0] === to ? 0 : 2));
+}
+
+const bits = (n: number): number => (n & 1) + (n >> 1);
+
 /**
  * For each script character, the index of the spoken character it lines up with, or -1. A longest common
  * subsequence, so a word the provider spells differently ("3" spoken as "three") leaves its neighbours aligned.
+ * Of several that are equally long, the one in which most words begin and end together.
  */
-function alignChars(script: string[], spoken: string[]): Int32Array {
+function alignChars(script: string[], spoken: string[], scriptEdges: number[], spokenEdges: number[]): Int32Array {
   const n = script.length, m = spoken.length, w = m + 1;
   const match = new Int32Array(n).fill(-1);
-  const lcs = new Uint32Array((n + 1) * w);
+  const best = new Uint32Array((n + 1) * w);
+  // One letter more always counts for more than the words that begin and end together.
+  const letter = 2 * Math.min(n, m) + 1;
+  const pair = (i: number, j: number): number => (script[i] === spoken[j] ? letter + bits(scriptEdges[i] & spokenEdges[j]) + best[(i + 1) * w + j + 1] : 0);
   for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i * w + j] = script[i] === spoken[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
-    }
+    for (let j = m - 1; j >= 0; j--) best[i * w + j] = Math.max(pair(i, j), best[(i + 1) * w + j], best[i * w + j + 1]);
   }
   for (let i = 0, j = 0; i < n && j < m;) {
-    if (script[i] === spoken[j]) { match[i] = j; i++; j++; }
-    else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) i++;
+    const here = best[i * w + j];
+    if (here && pair(i, j) === here) { match[i] = j; i++; j++; }
+    else if (best[(i + 1) * w + j] === here) i++;
     else j++;
   }
   return match;
@@ -95,7 +106,7 @@ function speechTimeline(cleanText: string, durationSeconds: number, wordBoundari
   const spoken = letters.flat(), script = alnums(cleanText);
   if (spoken.length > 0 && script.length > 0) {
     const same = spoken.length === script.length && spoken.every((c, i) => c === script[i]);
-    const match = !same && script.length * spoken.length <= ALIGN_CELL_LIMIT ? alignChars(script, spoken) : null;
+    const match = !same && script.length * spoken.length <= ALIGN_CELL_LIMIT ? alignChars(script, spoken, wordEdges(cleanText), words.flatMap((wb) => wordEdges(String(wb?.word ?? "")))) : null;
     /** The spoken character for letter `k` of the script, or the next one (`step` 1, -1) that lines up. */
     const target = (k: number, step: 1 | -1): number => {
       if (same) return k;
