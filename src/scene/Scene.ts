@@ -820,7 +820,7 @@ export class Scene {
     // Overrides of the frame loop, and generators that run beside it.
     for (const method of ["updateMobjects", "emitFrame"]) {
       const owner = foreignOwner(this, method);
-      if (owner) print.cannotRead(`${owner}.${method}()`);
+      if (owner) parts.push(print.cannotRead(`${owner}.${method}()`) + fnv1a(String((this as any)[method])));
     }
     if (work) work.bytesHashed += print.read;
     return fnv1a(parts.join("|"));
