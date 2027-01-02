@@ -448,7 +448,8 @@ export class ASSMobject extends Group {
     const text = mob instanceof Text ? mob : mob.submobjects[0];
     if (!(text instanceof Text) || !text._layoutRecord || style.angle || style.shearX || style.shearY) return null;
     const [line] = measureText(text).lines, [cx, cy] = mob.getCenter();
-    return line ? { start: text._layoutRecord.origin[0] - cx, advance: line.advance, baseline: line.baseline - cy } : null;
+    if (line?.advance == null || line.baseline == null) return null;
+    return { start: text._layoutRecord.origin[0] - cx, advance: line.advance, baseline: line.baseline - cy };
   }
 
   // \org(x,y)-pivoted rotation/shear: must run AFTER the mobject's final

@@ -167,7 +167,7 @@ function wordsOf(text: string, tMs: number): Array<{ text: string; x0: number; x
   subs.setTime(tMs);
   return (subs.getFamily() as any[]).filter((m) => m instanceof Text).map((t) => {
     const { min, max } = t.getBoundingBox();
-    return { text: t.text, x0: min[0], x1: max[0], baseline: measureText(t).lines[0].baseline };
+    return { text: t.text, x0: min[0], x1: max[0], baseline: measureText(t).lines[0].baseline! };
   });
 }
 
