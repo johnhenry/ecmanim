@@ -2,6 +2,7 @@
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
 
+import { mobjectDeliveries } from "./mobject_events.ts";
 import { numberArg } from "../core/number_arg.ts";
 import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.ts";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.ts";
@@ -666,7 +667,8 @@ export class Scene {
   }
 
   /**
-   * Deliver an event to the listeners of `type`. Called by whatever turns
+   * Deliver an event to the listeners of `type`. With a `pixel`, pointer
+   * events also reach `mobject.on()`, before the scene. Called by whatever turns
    * real input into scene events (and by tests); `type`, `time` and `scene`
    * are filled in. Returns false, delivering nothing, when there are no
    * listeners or `acceptsEvents` is false. Every listener runs even if one
@@ -674,14 +676,15 @@ export class Scene {
    */
   _emit(type: SceneEventType, data: Record<string, unknown> = {}): boolean {
     if (!this.acceptsEvents) return false;
-    const list = this._listeners.get(type);
-    if (!list || list.length === 0) return false;
+    const list = this._listeners.get(type) ?? [];
     const event: SceneEvent = { ...data, type, time: this.time, scene: this };
+    const calls = [...mobjectDeliveries(this, event), ...list.map((handler) => () => handler(event))];
+    if (!calls.length) return false;
     let failed = false;
     let error: unknown;
-    for (const handler of list.slice()) {
+    for (const call of calls) {
       try {
-        handler(event);
+        call();
       } catch (e) {
         if (!failed) { failed = true; error = e; }
       }

@@ -7,6 +7,7 @@
 // Three.js is loaded lazily (via an import map or bundler) or can be injected as
 // options.three.
 
+import { liveInput } from "./scene_input.ts";
 import { ThreeRenderer } from "./renderer/ThreeRenderer.ts";
 import { Camera } from "./renderer/CanvasRenderer.ts";
 import { ThreeDCamera } from "./scene/three_d.ts";
@@ -65,6 +66,8 @@ export interface ThreeOptions {
   /** record() only: deliver input events to `scene.on()` listeners while
    *  recording. Off by default, so a recording does not depend on live input. */
   liveInput?: boolean;
+  /** play() only: the mouse and the keys on the canvas reach `scene.on()` and `mobject.on()`. Off by default. */
+  input?: boolean;
   // Post-processing pass config (bloom/film/glitch/LUT/custom shaders) --
   // see src/renderer/three_post.ts. Loaded via enablePostProcessing() before
   // the render loop starts.
@@ -108,11 +111,13 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   if (options.postProcessing) await renderer.enablePostProcessing(options.postProcessing);
 
   const playing: HTMLAudioElement[] = [];
-  signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); }, { once: true });
+  const live = options.input ? liveInput(canvas, (mobjects) => renderer.render(mobjects)) : null;
+  signal?.addEventListener("abort", () => { for (const a of playing) a.pause(); live?.input.detach(); }, { once: true });
 
   try {
     do {
       const scene = makeScene(sceneOrConstruct, { fps, camera });
+      live?.begin(scene);
       let start = performance.now();
       // Waiting for a voiceover clip is not scene time (see browser.ts).
       scene.onExternalWait = (ms) => { start += ms; };
@@ -140,10 +145,12 @@ export async function play(sceneOrConstruct: any, options: ThreeOptions = {}) {
   } catch (e) {
     // A rejected caller never receives the renderer, so free it here.
     if (signal?.aborted) renderer.dispose();
+    live?.input.detach();
     throw e;
   }
 
-  return { canvas, renderer };
+  live?.end();
+  return { canvas, renderer, ...(live ? { input: live.input } : {}) };
 }
 
 // Record a scene to a WebM Blob, GPU-rendered.

@@ -1,6 +1,8 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 
+import { listenTo, stopListening } from "../scene/mobject_events.ts";
+import type { MobjectEventHandler, MobjectEventType } from "../scene/mobject_events.ts";
 import { copied, joined, ownParts, savedFrom, showAsSaved, targetFrom } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { Color, colorGradient } from "../core/color.ts";
@@ -805,6 +807,25 @@ export class Mobject {
   set fAlways(value: any) { ownField(this, "fAlways", value); }
 
   // --- updaters (for continuous animation) --------------------------------
+  /**
+   * Listen for the mouse on this mobject: `click`, `pointerenter`, `pointerleave` or `drag`. Returns a function
+   * that removes the listener. Its bounding box counts, and of several at one place the one in front is told. Real
+   * input comes in a browser, with `input: true`; a Node render has none. A copy has no listeners.
+   *
+   * ```ts
+   * dot.on("drag", (event) => dot.shift(event.delta!));
+   * ```
+   */
+  on(type: MobjectEventType, handler: MobjectEventHandler): () => void {
+    return listenTo(this, type, handler);
+  }
+
+  /** Remove a listener added with `on()`, or without `handler` all of `type`. */
+  off(type: MobjectEventType, handler?: MobjectEventHandler): this {
+    stopListening(this, type, handler);
+    return this;
+  }
+
   /**
    * What an updater does is hidden in its function, so while one runs, the
    * segments are drawn on every render and not taken from the partial-movie

@@ -2,6 +2,9 @@
 // it to a WebM Blob via MediaRecorder. This is the "plus the browser" path — it
 // reuses the exact same Scene / mobjects / renderer as the Node backend.
 
+import { liveInput } from "./scene_input.ts";
+export { attachSceneInput } from "./scene_input.ts";
+export type { SceneInput, SceneInputOptions } from "./scene_input.ts";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.ts";
 import { Scene } from "./scene/Scene.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
@@ -76,6 +79,9 @@ export interface BrowserOptions {
   /** Recorders only: deliver input events to `scene.on()` listeners while
    *  recording. Off by default, so a recording does not depend on live input. */
   liveInput?: boolean;
+  /** play() only: the mouse and the keys on the canvas reach the listeners of the scene (`scene.on()`) and of its
+   *  mobjects (`mobject.on()`), also when the scene is at its end. Off by default. */
+  input?: boolean;
   [key: string]: any;
 }
 
@@ -100,10 +106,12 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
   const renderer = new CanvasRenderer(ctx, camera);
 
   const audio: HTMLAudioElement[] = [];
-  signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); }, { once: true });
+  const live = options.input ? liveInput(canvas, (mobjects) => renderer.renderScene(mobjects)) : null;
+  signal?.addEventListener("abort", () => { for (const a of audio) a.pause(); cancelWebSpeech(); live?.input.detach(); }, { once: true });
 
-  do {
+  try { do {
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    live?.begin(scene);
     let start = performance.now();
     // Waiting for a voiceover clip is not scene time: go on from here instead
     // of racing the picture ahead of the clip to catch up.
@@ -129,9 +137,10 @@ export async function play(sceneOrConstruct: any, options: BrowserOptions = {}) 
     await runConstruct(sceneOrConstruct, scene);
     // Also covers a construct() that caught the rejection itself.
     signal?.throwIfAborted();
-  } while (loop);
+  } while (loop); } catch (e) { live?.input.detach(); throw e; }
 
-  return { canvas };
+  live?.end();
+  return { canvas, ...(live ? { input: live.input } : {}) };
 }
 
 // Load an SVG file into an SVGMobject (browser: fetch the URL).
