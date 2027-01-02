@@ -59,7 +59,7 @@ compatibility rules" section of `AGENTS.md`.
 - `ArrowTriangleTip`, `ArrowCircleTip` and `ArrowSquareTip` on an arrow or a line are outlines, as in Manim CE and as they are alone. They were drawn filled, like `ArrowTriangleFilledTip` and the others.
 - `zoomInTransition()` takes `overlap` and `timing`, like the other transitions. It left them out without a word.
 - `compileExpr()`: names such as `constructor` are unknown names. They gave something that is not a number.
-- `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`. They did nothing (#153). For the same reason a command that MathJax does not know is red now.
+- `MathTex` and `Tex`: `\color` and `\textcolor` color their part, with the names, mixes (`red!50!blue`) and models (`[HTML]{FF8800}`) of xcolor, and `\definecolor`, also inside a macro such as `\newcommand{\hl}[1]{\textcolor{red}{#1}}` and in the preamble of a `TexTemplate`. They did nothing (#153). A `\definecolor` counts for its own text. In a `Tex`, a macro of yours gets its argument as text, and only the argument: `a \hl{b} c`. For the same reason a command that MathJax does not know is red now.
 - `MathTex` and `Tex`: TeX that MathJax cannot read gives a warning with its message. Before, a white bar was drawn without a word. `\grave` is as high as `\acute` (#153).
 - `Tex`: `&`, `_`, `^`, `%` and `#` in a text are drawn as they are. They gave a white bar, or cut off the text (#153).
 - `Tex`: letters with an accent, as in `café` or `caf\'e`, are drawn. They were missing. A sign that MathJax's font does not have is named in a warning (#153).

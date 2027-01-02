@@ -48,41 +48,57 @@ function rgbOf(spec: string, defined?: Defined): number[] | null {
   return rgb;
 }
 
-const hex = (rgb: number[]): string => `#${rgb.map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("")}`;
+/**
+ * The name of a color for MathJax, which passes on a name it does not know. Not "#rrggbb": in a macro TeX would
+ * read the # as an argument.
+ */
+const hex = (rgb: number[]): string => `ecm${rgb.map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("")}`;
 
 /** @internal The color that MathJax gave a glyph, or `null` with a warning. */
 export function colorOfFill(fill: string): Color | null {
-  const rgb = rgbOf(fill);
+  const own = /^ecm([0-9a-f]{6})$/.exec(fill), rgb = own ? ofModel("HTML", own[1]) : rgbOf(fill);
   if (!rgb) warnColor(fill);
   return rgb && new Color(rgb[0], rgb[1], rgb[2]);
 }
 
-const DEFINE = /\\definecolor\s*\{([^{}]*)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
-const USE = /\\(color|textcolor)\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}/g;
+const DEFINE = String.raw`\\definecolor\s*\{([^{}]*)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}`, USE = String.raw`\\(color|textcolor)\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}`;
+const BOTH = new RegExp(`${DEFINE}|${USE}`, "g");
+/** @internal How many signs from `i` on are a color command with its color, without the text it colors. */
+export function colorCommandAt(tex: string, i: number): number {
+  const command = new RegExp(`${DEFINE}|${USE}`, "y");
+  command.lastIndex = i;
+  return command.exec(tex)?.[0].length ?? 0;
+}
+/** @internal The TeX without its color commands; what they color stays. */
+export const withoutColors = (tex: string): string => (tex.includes("color") ? tex.replace(BOTH, "") : tex);
+/** In a `Tex` the argument of a macro is a \\text{}. */
+const plainFill = (fill: string): string => /^\\text\{([^{}]*)\}$/.exec(fill.trim())?.[1] ?? fill;
 
 /**
- * @internal The TeX with colors that MathJax can read. `definitions` is the preamble of a template. Its own
- * `\definecolor` are taken out, so that they count for this text only.
+ * @internal The TeX with colors that MathJax can read. `definitions` is the preamble of a template. The
+ * `\definecolor` are taken out, so that they count for this text only. `fill` reads the color of a glyph.
  */
-export function withTexColors(tex: string, definitions = ""): { tex: string; definitions: string } {
-  if (!/\\(?:definecolor|color|textcolor)(?![a-zA-Z])/.test(tex + definitions)) return { tex, definitions };
+export function withTexColors(tex: string, definitions = ""): { tex: string; definitions: string; fill: (name: string) => string } {
+  if (!/\\(?:definecolor|color|textcolor)(?![a-zA-Z])/.test(tex + definitions)) return { tex, definitions, fill: plainFill };
   const defined: Defined = new Map();
   const read = (model: string, spec: string): number[] | null => (model === "named" ? rgbOf(spec, defined) : ofModel(model, spec));
-  const define = (keep: boolean) => (_: string, name: string, model: string, spec: string): string => {
+  const define = (name: string, model: string, spec: string): string => {
     const rgb = read(model.trim(), spec);
-    if (!rgb) { warnColor(`${spec} (${model})`); return ""; }
-    defined.set(name.trim(), rgb);
-    return keep ? `\\definecolor{${name.trim()}}{RGB}{${rgb.map((x) => Math.round(x * 255)).join(",")}}` : "";
+    if (rgb) defined.set(name.trim(), rgb);
+    else warnColor(`${spec} (${model})`);
+    return "";
   };
   const use = (all: string, command: string, model: string | undefined, spec: string): string => {
     if (/^\s*#\d?\s*$/.test(spec)) return all; // of a macro with a color as its argument
     const rgb = model ? read(model.trim(), spec) : rgbOf(spec, defined);
     if (rgb) return `\\${command}{${hex(rgb)}}`;
-    // A plain name can be one of MathJax, or of an earlier \definecolor. What is unknown there too ends in colorOfFill().
+    // A plain name can be one of MathJax. What is unknown there too ends in colorOfFill().
     if (!model && !spec.includes("!")) return all;
     warnColor(model ? `${spec} (${model})` : spec);
     return `\\${command}{currentColor}`;
   };
-  const before = definitions.replace(DEFINE, define(false)).replace(USE, use);
-  return { tex: tex.replace(DEFINE, define(true)).replace(USE, use), definitions: before };
+  const all = (text: string): string => text.replace(BOTH, (found, name, model, spec, command, of, color) => (command ? use(found, command, of, color) : define(name, model, spec)));
+  const before = all(definitions), after = all(tex);
+  // A macro that gets a color as its argument hands over the name.
+  return { tex: after, definitions: before, fill: (name) => { const plain = plainFill(name), rgb = defined.size ? rgbOf(plain, defined) : null; return rgb ? hex(rgb) : plain; } };
 }

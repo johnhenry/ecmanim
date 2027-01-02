@@ -98,10 +98,11 @@ function skipControlSequence(s: string, i: number): number {
  * `\newcommand`, `\renewcommand`, `\providecommand`, `\def`, `\let`,
  * `\DeclareMathOperator`, `\DeclarePairedDelimiter`, `\newenvironment` and
  * `\renewenvironment` statement, each as its own string. Everything else
- * (`\usepackage`, font setup, comments) is left out.
+ * (`\usepackage`, font setup, comments) is left out. With `comments: false`
+ * a `%` is not the start of a comment.
  */
-export function extractTexDefinitions(tex: string): string[] {
-  const s = stripComments(tex);
+export function extractTexDefinitions(tex: string, comments = true): string[] {
+  const s = comments ? stripComments(tex) : tex;
   const out: string[] = [];
   const re = /\\([a-zA-Z]+)(\*?)/g;
   let m: RegExpExecArray | null;
