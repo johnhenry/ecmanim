@@ -8,6 +8,9 @@
 export { startStudio, buildStudioHarness } from "./studio/dev_server.ts";
 export type { StudioOptions, StudioHandle } from "./studio/dev_server.ts";
 
+export { mountSteps } from "./studio/steps.ts";
+export type { StepsOptions, StepsPanel, StepsTarget } from "./studio/steps.ts";
+
 export { schemaToControls } from "./studio/props.ts";
 export type { PropControl } from "./studio/props.ts";
 

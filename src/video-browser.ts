@@ -248,7 +248,7 @@ async function lengthOf(video: any, fps: number): Promise<number> {
     if (!Number.isFinite(video.duration)) return 0;
     return await endsWithStartOfLastFrame(video) ? toEndOfLastFrame(video.duration, fps) : video.duration;
   }
-  const shown = nextShown(video, video.currentTime);
+  const now = video.currentTime, shown = nextShown(video, (at) => at > now);
   await new Promise<void>((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);
@@ -285,11 +285,18 @@ function toEndOfLastFrame(duration: number, fps: number): number {
 async function endsWithStartOfLastFrame(video: any): Promise<boolean> {
   const end = video.duration;
   if (!(end > INTO_FRAME) || !canSeek(video, end) || typeof video.requestVideoFrameCallback !== "function") return false;
-  if (Math.abs(video.currentTime - end) < 1e-4) await seekTo(video, 0); // a frame is only told when it is new
   let start = -1;
-  // The frame it shows now is not the last one, unless there is only one.
-  const shown = nextShown(video, video.currentTime, (at) => { start = at; });
-  if (await seekTo(video, end)) await shown?.();
+  // On a busy computer the frame may not be told in time: once more then.
+  for (let i = 0; i < 2 && start < 0; i++) {
+    if (Math.abs(video.currentTime - end) < 1e-4) {
+      // A frame is only told when it is new. So the last one has to be gone first, and "seeked" comes before that.
+      const other = nextShown(video, (at) => at < end - 2e-3);
+      if (await seekTo(video, 0)) await other?.();
+    }
+    // The frame it shows now is not the last one, unless there is only one.
+    const now = video.currentTime, shown = nextShown(video, (at) => at > now, (at) => { start = at; });
+    if (await seekTo(video, end)) await shown?.();
+  }
   return Math.abs(end - start) < 2e-3;
 }
 
@@ -343,17 +350,17 @@ function canSeek(video: any, t: number): boolean {
 
 /**
  * Listen for the next frame the browser shows, from now on. The result waits for
- * it, and says whether it came. Only one that begins later than `after` counts:
+ * it, and says whether it came. Only one whose start `counts` is taken:
  * the frame of the seek before can come this late, also after "seeked" (#521).
  * `seen` is given the start of the frame that counts, in seconds.
  */
-function nextShown(video: any, after = -Infinity, seen?: (start: number) => void): (() => Promise<boolean>) | null {
+function nextShown(video: any, counts: (start: number) => boolean = () => true, seen?: (start: number) => void): (() => Promise<boolean>) | null {
   if (typeof video.requestVideoFrameCallback !== "function") return null;
   let id = 0;
   const frame = new Promise<boolean>((resolve) => {
     const listen = () => {
       id = video.requestVideoFrameCallback((_now: number, shown: any) => {
-        if (shown?.mediaTime <= after) return listen();
+        if (typeof shown?.mediaTime === "number" && !counts(shown.mediaTime)) return listen();
         seen?.(shown?.mediaTime ?? -1);
         resolve(true);
       });

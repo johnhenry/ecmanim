@@ -315,13 +315,32 @@ The radius is in scene units. Under a 3D camera a dot further away is drawn smal
 far dots are drawn first. `node test/dot-cloud.bench.ts` times a cloud against the same
 number of `Dot`s.
 
-- Canvas and SVG draw it. In a 3D scene the cloud is drawn over the surfaces, as text and
-  particles are: a surface in front does not hide it.
-- The Three.js renderer does not draw it yet and warns once.
-- A `Transform` between clouds with different numbers of dots does not match the dots up.
+- Canvas and SVG draw it, and the Three.js renderer with one instanced quad. In a 3D scene, Canvas
+  and SVG draw the cloud over the surfaces, as text and particles are: a surface in front does not
+  hide it. The Three.js renderer hides dots behind surfaces. It shades the dots of `make3d()` with
+  ManimGL's own formula, so they look slightly different from those of Canvas.
+- In a 2D scene the Three.js renderer draws by kind: fills, lines, text, images. A cloud is where it belongs: over what
+  was added before it, and under what comes later, by `zIndex` first. Each cloud costs a few draw calls more there, so
+  use one cloud with many dots and not many clouds.
+- In a `Transform` between clouds with different numbers of dots, each dot of the smaller one
+  stands for several, which part or meet on the way. Dots that see through look denser while they
+  lie on each other.
 - `inspectFrame()`, `measureBounds()` and `pickAt()` count the dots with their radii. A glowing
   dot counts up to its rim, where the glow has faded out.
-- CE's `PMobject` family is not built.
+
+CE's point clouds are there too. They are `DotCloud`s whose points have a `strokeWidth` (default 4)
+instead of a radius, and it stays when the cloud is scaled:
+
+```ts
+const disc = new PointCloudDot({ radius: 1, density: 20, color: RED }).thinOut(3);
+disc.setColorsByRadialGradient(ORIGIN, 1, WHITE, BLUE); // center, radius, inside, outside
+const lines = new Mobject1D({ density: 10 }).addLine([-2, 0, 0], [2, 0, 0], YELLOW);
+new PMobject().addPoints([[0, 0, 0], [1, 1, 0]], { colors: [RED, GREEN] });
+const both = new PGroup(disc, lines);
+```
+
+`Mobject2D` is a base for areas of your own. `PMobject` has `sortPoints()`, `filterOut()`, `thinOut()`, `setColorByGradient()`, `matchColors()`
+and `ingestSubmobjects()` as well. The points are round here; CE draws squares.
 
 ## Updaters
 
@@ -1080,10 +1099,13 @@ A function of your own gets `(vertices, edges, scale, layout_config)` and return
 or a `Map` with the place of each vertex. `Graph.from({ nodes, links })` reads the data that
 d3 uses and that networkx writes with `node_link_data()`.
 
+A vertex whose label is a text is big enough to hold it (a `LabeledDot`), as in Manim. With
+`vertex_type: Dot` it is a small dot, and a label that is a mobject stays on its dot as it is.
+
 The edges are below the vertices and their labels. An arrow of a `DiGraph` lies on the line
 between the middles of its vertices and goes from outline to outline, less the `buff` in
 `edge_config` (default 0), also after `updateEdges()`. A text counts by its box, and a label
-that is larger than its vertex counts too. With words as labels `edge_config: { buff: 0.1 }`
+that is larger than its vertex counts too. `edge_config: { buff: 0.1 }`
 leaves a gap.
 In a `ThreeDScene` seen from an angle what is nearer is drawn later, so an edge can be above
 a vertex. There `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(-1))` puts the
@@ -1547,6 +1569,32 @@ stays. The label stays in its `submobjects` and moves with it, and is not drawn
 until it is added again. `getMobjectFamilyMembers()` leaves it out. If you draw
 a scene yourself, give the renderer `scene.mobjects` itself, not a copy of the
 list: the list knows which parts are out.
+
+## Subcaptions, updaters and background of a scene, `skip()`
+
+```ts
+scene.addSubcaption("Hello square!", { duration: 2 });   // from now on, for 2 seconds
+await scene.play(new Create(square), { subcaption: "It is drawn." }); // for as long as the play
+```
+
+`render()` writes them beside the video as `<name>.srt`, which players show over it when asked
+to. `subcaptionDuration` and `subcaptionOffset` change the time, and `scene.subcaptions` is the
+list, in the form that `serializeSrt()` takes. They are not drawn into the picture; for that see
+[captions](captions-audio.md). With a range of animations (`-n`) the times are those of the shorter
+video, and what was said outside of it is left out. A render without subcaptions writes no file and
+deletes none, so an `.srt` of an earlier render stays: delete it yourself.
+
+- `scene.addUpdater((dt) => ...)` runs in every frame, after the updaters of the mobjects.
+  `scene.removeUpdater(fn)` takes it out. Such a scene draws every frame of a `wait()` and keeps
+  none for the next render, unless the function has a `hashExtra`.
+- `scene.setBackgroundColor("#123456")` changes the background from the next frame on. It takes what
+  other colors take, and `#rrggbbaa` for an opacity; a text that is no color is an error. Whether the
+  video has transparency is decided before the scene runs, by `background` or `transparent`.
+- `await scene.skip(async () => { ... })` runs the plays in it at once: every animation goes to
+  its end, nothing is drawn, and the clock does not move. Sounds and subcaptions that it adds are
+  left out. A `wait()` in it calls the updaters once, with its whole time as `dt`. One with a stop
+  condition, also `waitUntil(fn)`, goes step by step and ends when the condition is met.
+- `scene.getMobjectCopies()` gives a copy of each mobject of the scene.
 
 ## `wait()` with a stop condition, `waitUntil(fn)`, frozen holds
 
