@@ -436,8 +436,8 @@ export class ASSMobject extends Group {
     const text = mob instanceof Text ? mob : mob.submobjects[0];
     if (!(text instanceof Text) || !text._layoutRecord) return null;
     const [line] = measureText(text).lines, [cx, cy] = mob.getCenter();
-    if (line?.advance == null || line.baseline == null) return null;
-    return { start: text._layoutRecord.origin[0] - cx, advance: line.advance, baseline: line.baseline - cy };
+    if (line?.advance == null || line.baseline == null || !line.layout.ok) return null;
+    return { start: line.layout.rect.x - cx, advance: line.advance, baseline: line.baseline - cy };
   }
 
   // \frz, \fax and \fay: after the text is in its place, so that a line turns as one. It turns about \org, or else

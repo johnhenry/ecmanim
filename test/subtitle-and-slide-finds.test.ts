@@ -68,6 +68,22 @@ test("\\fscx and \\fscy scale the text", () => {
   assert.ok(Math.abs(scaled.getWidth() / plain.getWidth() - 2) < 1e-6 && Math.abs(scaled.getHeight() / plain.getHeight() - 0.5) < 1e-6);
 });
 
+test("scaled text keeps equal gaps between its words", () => {
+  // The space between what is seen of two words, without what the letters themselves leave free: that is the same share of any scale.
+  const gaps = (text: string, tMs = 0, source = script(text)): number[] => {
+    const boxes = texts(loadASS(source, { width: 14 }).setTime(tMs)).map((m) => m.getBoundingBox());
+    return boxes.slice(1).map((b, i) => b.min[0] - boxes[i].max[0]);
+  };
+  const line = "squeezed and stretched", sung = "{\\k50}squeezed {\\k50}and {\\k50}stretched";
+  for (const [name, make] of [["plain", (t: string) => gaps(`${t}${line}`)], ["karaoke", (t: string) => gaps(`${t}${sung}`, 600)], ["sweep", (t: string) => gaps(`${t}${sung.replace(/k50/g, "kf50")}`, 0)]] as const) {
+    const plain = make("");
+    assert.equal(plain.length, 2, name);
+    for (const scale of [50, 200]) assert.ok(near(make(`{\\fscx${scale}}`), plain.map((g) => (g * scale) / 100), 0.01), `${name} at ${scale}: ${make(`{\\fscx${scale}}`)}, at 100: ${plain}`);
+  }
+  const styled = script(line).replace("Alignment, MarginL", "ScaleX, Alignment, MarginL").replace("&H000000FF,2,", "&H000000FF,50,2,");
+  assert.ok(near(gaps("", 0, styled), gaps(line).map((g) => g / 2), 0.01), `style: ${gaps("", 0, styled)}`);
+});
+
 const slide = async (md: string): Promise<any[]> => {
   const scene = new Scene();
   await deckFromMarkdown(md, { holdTime: 0.01, fragmentRunTime: 0.01 })(scene);
@@ -91,6 +107,15 @@ test("slides: a long one fits in the frame, and code does not cover what is abov
       if (i) assert.ok(b.max[1] < boxes[i - 1].min[1], `${i} covers ${i - 1}`);
     }
   }
+});
+
+test("slides: one that is far too long stays at half the size, and says so", async (t) => {
+  const warned = t.mock.method(console, "warn", () => {});
+  const size = async (n: number): Promise<number> => (await slide("# Long\n" + Array.from({ length: n }, () => "- item").join("\n")))[1].getHeight();
+  const whole = await size(3), half = await size(30);
+  assert.ok(Math.abs(half / whole - 0.5) < 1e-6, `${half / whole}`);
+  assert.equal(warned.mock.callCount(), 1);
+  assert.match(String(warned.mock.calls[0].arguments[0]), /"Long" is too long/);
 });
 
 test("the arrows of a graph get their width back after animated layouts", async () => {

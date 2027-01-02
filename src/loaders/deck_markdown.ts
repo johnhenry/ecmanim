@@ -24,6 +24,7 @@
 // hand-adapted onto this dialect (or onto the Scene API directly), not fed
 // through this loader as a literal converter.
 
+import { logMessage } from "../core/log.ts";
 import { measureText } from "../measure/text_metrics.ts";
 import { Scene } from "../scene/Scene.ts";
 import { Text } from "../mobject/text/Text.ts";
@@ -72,6 +73,8 @@ const SAFE_WIDTH = 12;
 const SAFE_BOTTOM = 3.6;
 /** How far to each side. Code does not wrap. */
 const SAFE_SIDE = 6.6;
+/** A slide gets no smaller than this because of its length: nobody could read it. */
+const SMALLEST = 0.5;
 /** How far the items of a list in a list are further in. */
 const INDENT = 0.5;
 
@@ -313,10 +316,13 @@ export function deckFromMarkdown(md: string, config: DeckConfig = {}): (scene: S
         }
 
         // What does not fit in the frame is made smaller as a whole. The top stays where it is.
+        // One that is far too long goes over the bottom instead.
         const boxes = built.map((m) => m.getBoundingBox());
         const top = Math.max(0, ...boxes.map((b) => b.max[1])), bottom = Math.min(0, ...boxes.map((b) => b.min[1]));
         const side = Math.max(...boxes.flatMap((b) => [b.max[0], -b.min[0]]));
-        const fit = Math.min(1, (top + SAFE_BOTTOM) / (top - bottom), SAFE_SIDE / side);
+        const tall = (top + SAFE_BOTTOM) / (top - bottom), wide = SAFE_SIDE / side, fit = Math.min(1, Math.max(tall, SMALLEST), wide);
+        if (tall < SMALLEST && fit > tall) logMessage("WARNING", `deckFromMarkdown(): the slide "${sectionName}" is too long for the frame, even at half the size. Its end is not seen. Make two slides of it, with a line of --- between them.`);
+        else if (fit < SMALLEST) logMessage("WARNING", `deckFromMarkdown(): a line of the slide "${sectionName}" is so wide that the slide is at ${Math.round(fit * 100)}% of its size. Break the line.`);
         if (fit < 1) for (const m of built) m.scale(fit, { aboutPoint: [0, top, 0] });
         for (const step of reveal) await step();
 
