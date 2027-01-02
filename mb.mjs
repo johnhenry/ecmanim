@@ -11,7 +11,7 @@ const server = createServer((req, res) => {
   if (!existsSync(p)) { res.writeHead(404); return res.end(); }
   let body = readFileSync(p);
   if (extname(p) === ".ts" && u.startsWith("/examples")) {
-    body = stripTypeScriptTypes(String(body), { mode: "transform" }).replace(/from "\.\.\/\.\.\/src\/(node|index)\.ts"/g, 'from "/dist/browser.js"').replace(/from "\.\.\/\.\.\/src\/(.*?)\.ts"/g, 'from "/dist/$1.js"').replace(/import .*from "\.\/_run\.ts";?/g, "const demoRender = (s) => { globalThis.__scene = s; };");
+    body = stripTypeScriptTypes(String(body)).replace(/from "\.\.\/\.\.\/src\/(node|index)\.ts"/g, 'from "/dist/browser.js"').replace(/from "\.\.\/\.\.\/src\/(.*?)\.ts"/g, 'from "/dist/$1.js"').replace(/import .*from "\.\/_run\.ts";?/g, "const demoRender = (s) => { globalThis.__scene = s; };");
   }
   res.writeHead(200, { "content-type": "text/javascript" }); res.end(body);
 }).listen(0);
