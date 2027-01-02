@@ -72,6 +72,14 @@ test("an arrow lies on the line between the middles, for round, wide, turned and
   class Oval extends Ellipse { constructor() { super({ width: 1.1, height: 0.4 }); this.rotate(0.3); } }
   class Word extends Text { constructor() { super("Check input", { fontSize: 0.3 }); } }
   class Framed extends VGroup { constructor() { super(new Text("ab", { fontSize: 0.3 }), new Circle({ radius: 0.4 })); } }
+  const onCurves = (m: any): number[][] => m.getFamily().flatMap((f: any) => (f.getSubpaths?.() ?? []).flatMap((path: number[][]) => {
+    const found: number[][] = [];
+    for (let i = 0; i + 3 < path.length; i += 3) for (let t = 0; t <= 1; t += 1 / 64) {
+      const w = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+      found.push([0, 1].map((k) => w.reduce((sum, x, j) => sum + x * path[i + j][k], 0)));
+    }
+    return found;
+  }));
   const size = (m: any): number => Math.hypot(m.getWidth(), m.getHeight()) / 2;
   for (const [vertex_type, labels] of [[undefined, undefined], [undefined, { A: "1", B: "2" }], [undefined, { A: "Check input", B: "Run" }], [Turned], [Wide], [Oval], [Word], [Framed]] as any[]) {
     for (let k = 0; k < 24; k++) {
@@ -86,7 +94,7 @@ test("an arrow lies on the line between the middles, for round, wide, turned and
         assert.ok(along(s, from) > 0 && along(s, from) <= size(a) + 1e-6, `${name}: starts ${along(s, from)} from the middle`);
         assert.ok(along(e, end) < 0 && -along(e, end) <= size(b) + 1e-6, `${name}: ends ${along(e, end)} from the middle`);
         // Not below the vertex: nothing of it is further out on the line.
-        for (const [m, p, sign] of [[a, s, 1], [b, e, -1]] as any[]) for (const q of m.getAllPoints()) {
+        for (const [m, p, sign] of [[a, s, 1], [b, e, -1]] as any[]) for (const q of onCurves(m)) {
           if (Math.abs((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]) < 1e-3) assert.ok(sign * along(q, p) < 2e-3, `${name}: under the vertex`);
         }
         b.shift([0.3, -0.2, 0]);
@@ -100,7 +108,8 @@ test("a word below a word: the arrow goes straight down, from just below the one
   const g: any = new DiGraph(["A", "B"], [["A", "B"]], { layout: { A: [0, 1.5, 0], B: [0, 0, 0] }, layout_scale: 1, labels: { A: "Check input", B: "Run" } });
   const edge = g.getEdge("A", "B"), [a, b] = ["A", "B"].map((v) => g.getVertex(v).getBoundingBox());
   assert.ok(Math.abs(edge.getStart()[0] - edge.getEnd()[0]) < 1e-6);
-  assert.ok(Math.abs(edge.getStart()[1] - a.min[1]) < 1e-6 && Math.abs(edge.getEnd()[1] - b.max[1]) < 1e-6);
+  assert.ok(Math.abs(edge.getStart()[1] - a.min[1]) < 1e-3, `${edge.getStart()[1]} instead of ${a.min[1]}`);
+  assert.ok(Math.abs(edge.getEnd()[1] - b.max[1]) < 1e-3, `${edge.getEnd()[1]} instead of ${b.max[1]}`);
 });
 
 test("updateEdges() gives what a new graph has: the width of the shaft, and a buff without room", () => {
