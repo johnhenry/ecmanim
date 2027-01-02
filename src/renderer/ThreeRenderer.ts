@@ -15,6 +15,7 @@ import { setShaderUniforms, shaderErrorText, shaderGeometry, shaderMaterial } fr
 import { isCutAway, shaded, solidView } from "./solid_look.ts";
 import type { SolidView } from "./solid_look.ts";
 import { highlightPlaces } from "./fixed_with.ts";
+import { ThreeEnvironment, ThreeShadows } from "./three_shadows.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
 import { loadPostModules, buildComposer } from "./three_post.ts";
@@ -81,6 +82,8 @@ export class ThreeRenderer {
   // the Three lights built from light mobjects (_syncLights).
   private _defaultLights: any[] = [];
   private _lightGroup: any = null;
+  private _shadows: ThreeShadows | null = null;
+  private _environment: ThreeEnvironment | null = null;
 
   constructor(THREE: any, opts: ThreeRendererOptions = {}) {
     this.THREE = THREE;
@@ -141,6 +144,7 @@ export class ThreeRenderer {
   // mobject. Without `lit`, fills use an unlit material and lights can do
   // nothing: warn once per light.
   _syncLights(mobjects: any[]): void {
+    this._shadows?.reset();
     let lights: any[] | null = null;
     for (const root of mobjects) {
       if (!root) continue;
@@ -161,6 +165,14 @@ export class ThreeRenderer {
         }
       }
       return;
+    }
+    const surroundings = lights?.filter((l) => l.lightType === "environment") ?? [];
+    if (surroundings.length || this._environment) {
+      (this._environment ??= new ThreeEnvironment()).set(this.THREE, this.scene, surroundings.at(-1) ?? null, this.is3D());
+      if (surroundings.length > 1 && !this._warnedUnsupported.has(surroundings[0])) {
+        this._warnedUnsupported.add(surroundings[0]);
+        logMessage("WARNING", "[ecmanim] ThreeRenderer (WebGL): a scene has one EnvironmentLight at a time; the last one is used.");
+      }
     }
     const useDefault = !lights;
     for (const d of this._defaultLights) d.visible = useDefault;
@@ -197,6 +209,7 @@ export class ThreeRenderer {
         // The target must be in the scene graph for its world matrix to update.
         this._lightGroup.add(light.target);
       }
+      if (l.castShadow && l.lightType !== "ambient") (this._shadows ??= new ThreeShadows(THREE, this.renderer)).add(l, light);
       this._lightGroup.add(light);
     }
   }
@@ -323,6 +336,7 @@ export class ThreeRenderer {
 
     if (fixed) this._addFixed(fixed.entries);
     this._dropShaders();
+    this._shadows?.fit(this.group);
     if (this._post) {
       // scene/threeCamera identities are stable across frames (only `group`
       // is rebuilt above; syncCamera mutates threeCamera in place), so the
@@ -460,6 +474,7 @@ export class ThreeRenderer {
       object.material.depthTest = false;
       object.material.depthWrite = false;
       object.renderOrder = FIXED_RENDER_ORDER + i;
+      object.castShadow = object.receiveShadow = false;
       this.group.add(object);
     });
   }
@@ -539,7 +554,9 @@ export class ThreeRenderer {
         transparent, opacity: transparent ? alpha : 1, depthWrite: !transparent,
       });
     }
-    return new THREE.Mesh(g, m);
+    const mesh = new THREE.Mesh(g, m);
+    if (this._shadows?.on) this._shadows.cast(mesh, transparent ? alpha : 1);
+    return mesh;
   }
 
   // Thick anti-aliased strokes via the screen-space SDF bezier material. Reuses
@@ -744,7 +761,7 @@ export class ThreeRenderer {
     if (mob._depthTest === false) {
       Object.assign(material, { transparent: true, depthTest: false });
       threeMesh.renderOrder = FIXED_RENDER_ORDER - 1;
-    }
+    } else if (this._shadows?.on) this._shadows.cast(threeMesh);
     threeMesh.matrixAutoUpdate = false;
     threeMesh.matrix.set(...(mob.transform as number[]));
     return threeMesh;
@@ -821,6 +838,8 @@ export class ThreeRenderer {
     this._clearGroup();
     this._dropShaders();
     this.disablePostProcessing();
+    this._shadows?.dispose();
+    this._environment?.dispose();
     this.renderer.dispose();
   }
 }

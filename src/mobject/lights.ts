@@ -8,6 +8,9 @@
 // The Canvas renderer cannot use them (it shades 3D surfaces from the camera's
 // single `lightSource`) and warns once per light.
 //
+// With `castShadow: true` the lights that come from somewhere throw shadows. An
+// EnvironmentLight is a picture around the scene.
+//
 // A light is placed with `position` (and `lookAt` for the lights that aim).
 // The usual transforms (shift, moveTo, rotate, scale, .animate) move both when
 // called on the light. A transform called on a Group works on its members'
@@ -17,7 +20,7 @@ import { Mobject } from "./Mobject.ts";
 import type { CopyOptions, MobjectConfig } from "./Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
 
-export type LightType = "ambient" | "sun" | "point" | "spot";
+export type LightType = "ambient" | "sun" | "point" | "spot" | "environment";
 
 export interface LightConfig extends MobjectConfig {
   /** Light colour. Default white. */
@@ -41,6 +44,16 @@ const num = (v: number | undefined, what: string, fallback: number, min = -Infin
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: number[], b: number[], t: number): [number, number, number] => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+/** What a `SunLight`, `PointLight` or `SpotLight` takes for its shadows. */
+export interface ShadowConfig {
+  /** Filled shapes and meshes throw shadows in this light. Default false. */
+  castShadow?: boolean;
+  /** How dark the shadows are, 0 to 1. Default 1: none of this light gets there. */
+  shadowStrength?: number;
+  /** Width and height of the shadow map in pixels. More gives finer edges and takes longer. Default 2048. */
+  shadowMapSize?: number;
+}
+
 /** Base class of the light mobjects. Not drawn; read by the Three.js renderer. */
 export class LightMobject extends Mobject {
   /** Marks a light for the renderers. */
@@ -51,6 +64,9 @@ export class LightMobject extends Mobject {
   position: [number, number, number];
   /** The point a `SunLight` / `SpotLight` shines toward. */
   lookAt: [number, number, number];
+  castShadow: boolean;
+  shadowStrength: number;
+  shadowMapSize: number;
 
   constructor(lightType: LightType, config: LightConfig, defaults: { intensity: number; position: number[] }) {
     super({ ...config, color: config.color ?? "#FFFFFF" });
@@ -58,6 +74,11 @@ export class LightMobject extends Mobject {
     this.intensity = num(config.intensity, `${this.constructor.name}: intensity`, defaults.intensity, 0);
     this.position = vec3((config as any).position, `${this.constructor.name}: position`, defaults.position);
     this.lookAt = vec3((config as any).lookAt, `${this.constructor.name}: lookAt`, [0, 0, 0]);
+    const shadow = config as ShadowConfig, name = this.constructor.name;
+    this.castShadow = shadow.castShadow ?? false;
+    this.shadowStrength = num(shadow.shadowStrength, `${name}: shadowStrength`, 1, 0);
+    if (this.shadowStrength > 1) throw new TypeError(`${name}: shadowStrength must be between 0 and 1 (got ${this.shadowStrength})`);
+    this.shadowMapSize = num(shadow.shadowMapSize, `${name}: shadowMapSize`, 2048, 1);
   }
 
   setIntensity(intensity: number): this {
@@ -108,6 +129,7 @@ export class LightMobject extends Mobject {
       this.intensity = lerp(start.intensity, target.intensity, alpha);
       this.position = lerp3(start.position, target.position, alpha);
       this.lookAt = lerp3(start.lookAt, target.lookAt, alpha);
+      this.shadowStrength = lerp(start.shadowStrength, target.shadowStrength, alpha);
     }
     return this;
   }
@@ -122,7 +144,7 @@ export class AmbientLight extends LightMobject {
   }
 }
 
-export interface SunLightConfig extends LightConfig {
+export interface SunLightConfig extends LightConfig, ShadowConfig {
   /** Where the light comes from; it shines from here toward `lookAt`. Default `[-1, -1, 1]` normalised (the renderer's default light). */
   position?: number[];
   /** The direction the light travels. Sets `position` to the point 10 units back along it from `lookAt`. */
@@ -150,7 +172,7 @@ export class SunLight extends LightMobject {
   }
 }
 
-export interface PointLightConfig extends LightConfig {
+export interface PointLightConfig extends LightConfig, ShadowConfig {
   /** Where the light is. Default `[0, 0, 3]`. */
   position?: number[];
   /** Range of the light; 0 (default) means no limit. */
@@ -205,6 +227,41 @@ export class SpotLight extends LightMobject {
     for (const k of ["distance", "decay", "angle", "penumbra"] as const) {
       if (typeof start?.[k] === "number" && typeof target?.[k] === "number") this[k] = lerp(start[k], target[k], alpha);
     }
+    return this;
+  }
+}
+
+export interface EnvironmentLightConfig extends Omit<LightConfig, "color"> {
+  /**
+   * The picture of everything around the scene, twice as wide as high (equirectangular): something a canvas can draw
+   * (an image, a canvas, an `ImageBitmap`), or a texture of Three.js, such as one from its `HDRLoader`.
+   */
+  image: any;
+  /** Turns the picture about the vertical axis, radians. Default 0. */
+  rotation?: number;
+}
+
+/**
+ * Light from a picture around the scene (Three.js `scene.environment`). Metal and glossy surfaces mirror it
+ * (`setMaterial()`), others get its light. The middle of the picture is where +x points. Default intensity 1.
+ */
+export class EnvironmentLight extends LightMobject {
+  image: any;
+  rotation: number;
+  constructor(config: EnvironmentLightConfig) {
+    const { image, rotation, ...rest } = config ?? ({} as EnvironmentLightConfig);
+    super("environment", rest, { intensity: 1, position: [0, 0, 0] });
+    if (image == null || typeof image !== "object") throw new TypeError("EnvironmentLight: image must be a loaded image, a canvas or a texture of Three.js");
+    this.image = image;
+    this.rotation = num(rotation, "EnvironmentLight: rotation", 0);
+  }
+  setRotation(rotation: number): this {
+    this.rotation = num(rotation, "EnvironmentLight: rotation", 0);
+    return this;
+  }
+  interpolate(start: any, target: any, alpha: number): this {
+    super.interpolate(start, target, alpha);
+    if (typeof start?.rotation === "number" && typeof target?.rotation === "number") this.rotation = lerp(start.rotation, target.rotation, alpha);
     return this;
   }
 }

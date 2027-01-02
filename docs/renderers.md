@@ -538,7 +538,7 @@ The source can declare and use these, which are filled in:
 
 ### Light mobjects
 
-`AmbientLight`, `SunLight`, `PointLight` and `SpotLight`
+`AmbientLight`, `SunLight`, `PointLight`, `SpotLight` and `EnvironmentLight`
 (`src/mobject/lights.ts`) light a scene on the Three.js backend when it is
 created with `lit: true` (an option of `browser-three`'s `play()` / `record()`,
 of `renderGL()` and of `ThreeRenderer`):
@@ -557,7 +557,7 @@ await play(async (scene) => {
   pair (a directional light of intensity 1 and an ambient one of 0.35). With no
   light mobject the default pair is used, as before. `lit` itself is off by
   default: fills are unlit.
-- A light is a mobject with no geometry (all four extend `LightMobject`). `position` (and `lookAt` for
+- A light is a mobject with no geometry (all extend `LightMobject`). `position` (and `lookAt` for
   `SunLight` and `SpotLight`) place it; `shift`, `moveTo`, `rotate`, `.animate`
   and updaters move it. Its `opacity` scales its intensity, so `FadeIn` and
   `FadeOut` work.
@@ -566,6 +566,44 @@ await play(async (scene) => {
 - `PointLight` and `SpotLight` take `distance` and `decay`; `SpotLight` also
   takes `angle` (the half-angle, radians) and `penumbra`. The values are passed
   to the Three.js light of the same kind.
+
+#### Shadows
+
+```js
+const sun = new SunLight({ direction: [1, 0.5, -2], intensity: 3, castShadow: true });
+```
+
+- `castShadow: true` on a `SunLight`, `PointLight` or `SpotLight`: every filled shape and `Mesh3D` throws a
+  shadow in this light and gets those of others. It is off by default.
+- `shadowStrength`, 0 to 1, is how dark a shadow is; the default 1 keeps all of this light away. It can be
+  animated. An `AmbientLight` beside it lights the shadows up.
+- A shape that is half transparent throws half a shadow, so `FadeIn` works.
+- `shadowMapSize` (2048) is the number of pixels the shadows of a light are made from. They are spread over
+  the whole scene, so a very large floor makes the edges coarse. A `PointLight` draws the scene six more
+  times for each frame, the others once.
+- Lines, text, images and `ShaderMobject` throw no shadow, and nothing that is fixed in the frame does.
+
+#### EnvironmentLight
+
+A picture of everything around the scene. Metal and glossy surfaces mirror it, others get its light.
+
+```js
+import { EnvironmentLight, Sphere } from "@johnhenry/ecmanim/browser-three";
+
+const image = await createImageBitmap(await (await fetch("room.jpg")).blob());
+scene.add(new EnvironmentLight({ image, intensity: 1 }));
+scene.add(new Sphere({ radius: 1, resolution: [48, 48] }).setMaterial({ metalness: 1, roughness: 0.1 }));
+```
+
+- The picture is twice as wide as high (equirectangular). `image` takes a loaded image, a canvas, an
+  `ImageBitmap`, or a texture of Three.js. For an `.hdr` file, load it with the `HDRLoader` of Three.js
+  and give its texture. No picture comes with ecmanim.
+- The middle of the picture is where +x points, and its top is up. `rotation` (radians) turns it about the
+  vertical axis. `rotation`, `intensity` and the opacity can be animated.
+- It counts as a light: the default pair is not used beside it. The picture itself is not drawn, and it
+  throws no shadows. A scene has one at a time.
+- A surface mirrors by the directions of its faces. A flat face of a coarse ball mirrors one spot, so
+  take a high `resolution`.
 
 | Renderer | What a light does |
 |---|---|

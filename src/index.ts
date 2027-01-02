@@ -151,9 +151,9 @@ export type { MeshOBJImportOptions } from "./loaders/mesh_obj.ts";
 export { loadMeshSTL } from "./loaders/mesh_stl.ts";
 export type { MeshSTLImportOptions } from "./loaders/mesh_stl.ts";
 export { Mesh3D } from "./mobject/mesh3d.ts";
-export { LightMobject, AmbientLight, SunLight, PointLight, SpotLight } from "./mobject/lights.ts";
+export { LightMobject, AmbientLight, SunLight, PointLight, SpotLight, EnvironmentLight } from "./mobject/lights.ts";
 export type {
-  LightType, LightConfig, AmbientLightConfig, SunLightConfig, PointLightConfig, SpotLightConfig,
+  LightType, LightConfig, AmbientLightConfig, SunLightConfig, PointLightConfig, SpotLightConfig, ShadowConfig, EnvironmentLightConfig,
 } from "./mobject/lights.ts";
 export { ShaderMobject } from "./mobject/shader_mobject.ts";
 export type { ShaderMobjectConfig, ShaderUniformValue } from "./mobject/shader_mobject.ts";
