@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { Circle, Create, FadeOut, Scene, Square, Text, Write } from "../src/index.ts";
+import { execFileSync } from "node:child_process";
+import { Circle, Create, FadeOut, Scene, Square, Text, ThreeDScene, Write } from "../src/index.ts";
+import "../src/scene/known_classes.ts";
 import { Player } from "../src/player.ts";
 import { startStudio } from "../src/studio.ts";
 import { launchBrowser } from "./_browser_util.ts";
@@ -110,6 +112,84 @@ test("two recordings at once: the later one counts", { skip }, async () => {
   assert.deepEqual(pixels(p), pixels(fresh));
 });
 
+test("without the library's classes every step is drawn each time", { skip }, () => {
+  const url = (file: string): string => JSON.stringify(new URL(file, import.meta.url).href);
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", `import { Player } from ${url("../src/player.ts")}; import { Create, Square } from ${url("../src/index.ts")};
+    const p = Object.assign(new Player({ pixelWidth: 64, pixelHeight: 36, fps: 10 }), { reuse: true }), scene = (s) => s.play(new Create(new Square()), { runTime: 0.3 });
+    await p.record(scene); await p.record(scene); console.log(p.stepList()[0].state, p.frames.length);`], { encoding: "utf8" });
+  assert.equal(out.trim(), "drawn 3");
+});
+
+test("moveCamera() is a step: kept, left out, and gone to when it changes", { skip }, async () => {
+  const make = (phi: number): any => class extends ThreeDScene {
+    async construct(): Promise<void> {
+      const a = new Square();
+      await this.play(new Create(a), { runTime: 0.3 });
+      this.checkpoint("before the turn");
+      await this.moveCamera({ phi }, { runTime: 0.5 });
+      await this.play(new FadeOut(a), { runTime: 0.3 });
+    }
+  };
+  const p = player();
+  await p.record(make(1));
+  assert.deepEqual(p.stepList().map((s) => [s.index, s.kind, s.name, s.seconds, s.startFrame, s.endFrame, s.checkpoints.length]), [
+    [0, "play", "Create Square", 0.3, 0, 3, 0], [1, "move", "moveCamera", 0.5, 3, 8, 1], [2, "play", "FadeOut Square", 0.3, 8, 11, 0]]);
+  await p.record(make(1));
+  assert.deepEqual([states(p), p.firstChange], ["kkk", null]);
+  await p.record(make(0.5));
+  assert.deepEqual([states(p), p.firstChange], ["kdd", 3]);
+  const fresh = new Player({ pixelWidth: 64, pixelHeight: 36, fps: 10 });
+  await fresh.record(make(0.5));
+  assert.deepEqual(pixels(p), pixels(fresh));
+  assert.deepEqual([fresh.stepList().map((s) => s.name), fresh.steps().length], [["Create Square", "moveCamera", "FadeOut Square"], 2]);
+  p.seek(0); p.nextStep();
+  assert.equal(p.currentFrame, 3);
+  for (const [stop, frames, want] of [[0, 3, "kll"], [1, 8, "kkl"]] as const) {
+    p.stopAfterStep = stop;
+    await p.record(make(0.5));
+    assert.deepEqual([states(p), p.frames.length], [want, frames]);
+  }
+});
+
+test("stopAfterStep: the live mobjects are those of the picture", { skip }, async () => {
+  const p = player();
+  p.stopAfterStep = 0;
+  const a = new Square();
+  await p.record(async (s: Scene) => {
+    await s.play(new Create(a), { runTime: 0.2 });
+    await s.play(a.animate.shift([2, 0, 0]), { runTime: 0.2 });
+    s.add(new Circle());
+  });
+  assert.ok(p.liveMobjects!.length === 1 && p.liveMobjects![0] === a);
+  assert.ok(Math.abs(a.getCenter()[0]) < 1e-6);
+  assert.equal(states(p), "dl");
+});
+
+test("code that fails while the last version is being drawn: that one is drawn to its end", { skip }, async () => {
+  const p = player();
+  await p.record(scene("#00ff00"));
+  // Its first run, without drawing, is over, and the second one waits before the last step.
+  let runs = 0, go = (): void => {}, waits = (): void => {};
+  const gate = new Promise<void>((done) => { go = done; }), waiting = new Promise<void>((done) => { waits = done; });
+  const drawing = p.record(async (s: Scene) => {
+    await scene("#0000ff")(s);
+    if (++runs === 2) { waits(); await gate; }
+    await s.wait(0.2);
+  });
+  await waiting;
+  const failing = assert.rejects(p.record(async () => { throw new Error("no"); }), /no/);
+  await failing;
+  go();
+  assert.ok(p.resumed);
+  await Promise.all([p.resumed, drawing]);
+  const fresh = new Player({ pixelWidth: 64, pixelHeight: 36, fps: 10 });
+  await fresh.record(scene("#0000ff", true));
+  assert.deepEqual(pixels(p), pixels(fresh));
+  assert.deepEqual([p.stepList().length, p.firstChange], [4, 5]);
+  await p.record(scene("#0000ff", true));
+  assert.deepEqual([states(p), p.resumed], ["kkkk", null]);
+});
+
 test("Studio in a browser: save, go to the change, stop, error", { timeout: 120_000 }, async (t) => {
   const b = await launchBrowser();
   if (!b.ok) {
@@ -169,6 +249,69 @@ export default class S extends Scene {
     save("#ffffff");
     await strip("kdd");
     assert.equal(await page.isHidden("#error"), true);
+  } finally {
+    studio.close();
+    await b.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Studio: an edit in a class or a function of the scene file is seen; only the last load takes an error away", { timeout: 180_000 }, async (t) => {
+  const b = await launchBrowser();
+  if (!b.ok) {
+    if (process.env.ECMANIM_REQUIRE_BROWSER) assert.fail(b.reason);
+    t.skip(b.reason); return;
+  }
+  const root = resolve(import.meta.dirname, ".."), dir = mkdtempSync(join(root, ".tmp-studio-")), file = join(dir, "scene.js");
+  let version = 0;
+  const save = (body: string): void => writeFileSync(file, `import { Scene, Square, Create, Animation } from "@johnhenry/ecmanim/browser";\n${body.replace("extends Scene {", `extends Scene { static version = ${++version};`)}`);
+  const cases: Record<string, (k: number) => string> = {
+    "an animation class": (k) => `class Mine extends Animation { interpolateMobject(a) { this.mobject.moveTo([a * ${k}, 0, 0]); } }
+      export default class extends Scene { async construct() { await this.play(new Mine(new Square(), { runTime: 0.3 })); } }`,
+    "a mobject class": (k) => `class Mine extends Square { update(dt) { this.shift([dt * ${k}, 0, 0]); return this; } }
+      export default class extends Scene { async construct() { this.add(new Mine()); await this.wait(0.3); } }`,
+    "the scene class": (k) => `export default class extends Scene { async construct() { this.a = new Square(); this.add(this.a); await this.wait(0.3); }
+      updateMobjects(dt) { super.updateMobjects(dt); this.a.shift([dt * ${k}, 0, 0]); } }`,
+    "a function and a constant": (k) => `const K = ${k}; const far = (a) => a * K;
+      class Mine extends Animation { interpolateMobject(a) { this.mobject.moveTo([far(a), 0, 0]); } }
+      export default class extends Scene { async construct() { await this.play(new Mine(new Square(), { runTime: 0.3 })); } }`,
+  };
+  save(cases["an animation class"](1));
+  const studio = await startStudio({ sceneModule: relative(root, file), root, quality: "low" });
+  try {
+    const page = await b.browser.newPage();
+    await page.goto(studio.url);
+    const ready = (): Promise<unknown> => page.waitForFunction((v: number) => { const el: any = document.getElementById("p"); return el._ready && el.player.scene.constructor.version === v; }, version, { timeout: 30_000 });
+    const frames = (): Promise<string[]> => page.evaluate(() => {
+      const { player } = document.getElementById("p") as any, canvas = Object.assign(document.createElement("canvas"), { width: player.pixelWidth, height: player.pixelHeight }), ctx: any = canvas.getContext("2d");
+      return player.frames.map((_: unknown, i: number) => { player.drawFrameTo(ctx, i); return canvas.toDataURL(); });
+    });
+    await ready();
+    for (const [name, make] of Object.entries(cases)) {
+      save(make(1)); await ready();
+      const before = await frames();
+      save(make(3)); await ready();
+      const after = await frames();
+      assert.notDeepEqual(after, before, `${name}: the edit shows`);
+      await page.reload(); await ready();
+      assert.deepEqual(after, await frames(), `${name}: as after a reload`);
+    }
+
+    // A player with another size draws the same scene again, and keeps what it was told.
+    await page.evaluate(() => { const el: any = document.getElementById("p"); el.player.stopAfterStep = 0; el.setAttribute("quality", "medium"); });
+    await ready();
+    assert.deepEqual(await page.evaluate(() => { const { player } = document.getElementById("p") as any; return [player.reuse, player.stopAfterStep, player.frames.length > 0]; }), [true, 0, true]);
+
+    // A mistake saved while the version before it waits for something: its end does not take the message away.
+    save(`export default class extends Scene { async construct() { await new Promise((done) => setTimeout(done, 1500)); await this.play(new Create(new Square()), { runTime: 0.2 }); } }`);
+    await new Promise((done) => setTimeout(done, 700));
+    writeFileSync(file, "export default class { nothing here");
+    const shown = (): Promise<boolean> => page.evaluate(() => !(document.getElementById("error") as any).hidden);
+    await page.waitForFunction(() => !(document.getElementById("error") as any).hidden, null, { timeout: 20_000 });
+    await ready();
+    assert.equal(await shown(), true, "the message is still there");
+    save(cases["an animation class"](1)); await ready();
+    assert.equal(await shown(), false);
   } finally {
     studio.close();
     await b.close();

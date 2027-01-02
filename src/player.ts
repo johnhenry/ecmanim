@@ -17,6 +17,8 @@ import { Scene } from "./scene/Scene.ts";
 import { drawing } from "./core/drawn_parts.ts";
 import { makeScene, runConstruct } from "./scene/orchestrate.ts";
 import { qualityOrMedium } from "./core/quality.ts";
+import { knowsClasses } from "./scene/fingerprint.ts";
+import type { SceneState } from "./scene/scene_state.ts";
 
 /** The canvas's size on one axis when the host set it explicitly, else undefined (so the quality preset applies). */
 function explicitCanvasSize(canvas: any, axis: "width" | "height"): number | undefined {
@@ -119,12 +121,12 @@ async function snapshot(canvas: any, ctx: any, width: number, height: number): P
 
 
 
-/** One `play()` or `wait()` of the recorded scene, as {@link Player.stepList} gives it. */
+/** One `play()`, `wait()` or `moveCamera()` of the recorded scene, as {@link Player.stepList} gives it. */
 export interface PlayerStep {
-  /** 0-based, as `scene.playRecords`. */
+  /** 0-based. */
   index: number;
-  kind: "play" | "wait";
-  /** What it does, as `Create Square`, `Write "Hello"` or `wait`. */
+  kind: "play" | "wait" | "move";
+  /** What it does, as `Create Square`, `Write "Hello"`, `wait` or `moveCamera`. */
   name: string;
   seconds: number;
   startFrame: number;
@@ -133,6 +135,17 @@ export interface PlayerStep {
   state: "drawn" | "kept" | "left out";
   /** The names of `scene.checkpoint(name)` that were set just before it. */
   checkpoints: string[];
+}
+
+/** A step while it is recorded. `play`: how many `play()` and `wait()` were before it. */
+interface RecordedStep extends Omit<PlayerStep, "index" | "checkpoints"> { hash: string; uncached: boolean; play: number }
+
+/** Put a step at the end of the list, without the steps that a `restoreState()` of the scene took back. */
+function addStep(steps: RecordedStep[], { kind, play, startFrame }: { kind: string; play: number; startFrame: number }): RecordedStep {
+  for (let last = steps.at(-1); last && (last.endFrame > startFrame || (kind !== "move" && last.kind !== "move" && last.play >= play)); last = steps.at(-1)) steps.pop();
+  const step: RecordedStep = { kind: kind as PlayerStep["kind"], play, startFrame, endFrame: startFrame, name: kind, seconds: 0, hash: "", uncached: false, state: "drawn" };
+  steps.push(step);
+  return step;
 }
 
 /** `Write "Hello"`, `FadeOut Square + 2`. */
@@ -180,9 +193,11 @@ export class Player {
   private _lastMobjects: any[] | null = null;
 
   /**
-   * Keep the pictures of each `play()` and `wait()`, and draw only those again that are different in the next
-   * `record()`. The code of the scene runs twice then, the first time without drawing, and when it fails, the
-   * pictures of the last recording stay. What differs is found as in `render()` with its cache. Default false.
+   * Keep the pictures of each `play()`, `wait()` and `moveCamera()`, and draw only those again that are different in
+   * the next `record()`. The code of the scene runs twice then, the first time without drawing, and when it fails,
+   * the pictures of the last recording stay. What differs is found as in `render()` with its cache, which has to
+   * know which classes are not yours: call `registerLibrary()` once. Without that every step is drawn each time.
+   * Default false.
    */
   reuse = false;
   /** With `reuse`: draw nothing after the step with this index in the next `record()`. null (the default): everything. */
@@ -191,7 +206,16 @@ export class Player {
   firstChange: number | null = null;
 
   private _kept = new Map<string, RecordedFrame[]>();
-  private _steps: Array<{ hash: string; uncached: boolean; name: string; seconds: number; state: PlayerStep["state"] }> = [];
+  private _steps: RecordedStep[] = [];
+  /** The steps of the last recording that came to its end. */
+  private _complete: RecordedStep[] = [];
+  /** What is being recorded, or was when a later `record()` took its place. */
+  private _unfinished: { scene: any; props: any } | null = null;
+  /**
+   * With `reuse`, after a `record()` that failed while the one before was still drawing: that one is drawn to its
+   * end, and this is settled then. null otherwise.
+   */
+  resumed: Promise<void> | null = null;
   private _run = 0;
   private _running: Promise<unknown> = Promise.resolve();
 
@@ -260,6 +284,7 @@ export class Player {
    */
   async record(sceneOrConstruct: any, opts: { props?: any } = {}): Promise<void> {
     const run = ++this._run, before = this._running;
+    this.resumed = null;
     const recording = (async () => {
       if (this.reuse) {
         // The one before has nothing to draw any more and ends soon, unless its code waits for something else.
@@ -267,7 +292,16 @@ export class Player {
         await Promise.race([before, new Promise((done) => { timer = setTimeout(done, 1000); })]);
         clearTimeout(timer);
         if (run !== this._run) return;
-        if (this.frames.length) await this._dropUnused(sceneOrConstruct, opts.props, run);
+        if (this.frames.length || this._unfinished) {
+          try { await this._dropUnused(sceneOrConstruct, opts.props, run); } catch (error) {
+            const last = this._unfinished;
+            if (last && run === this._run) {
+              this.resumed = this._record(last.scene, last.props, run);
+              this._running = this.resumed.catch(() => {});
+            }
+            throw error;
+          }
+        }
         if (run !== this._run) return;
       }
       await this._record(sceneOrConstruct, opts.props, run);
@@ -288,12 +322,19 @@ export class Player {
 
   /** Run the scene without drawing, and let go of the pictures that it does not have any more, before new ones are made. */
   private async _dropUnused(sceneOrConstruct: any, props: any, run: number): Promise<void> {
-    const { scene } = this._newScene(sceneOrConstruct, props), hashes = new Set<string>();
+    const { scene } = this._newScene(sceneOrConstruct, props), hashes = new Set<string>(), steps: RecordedStep[] = [];
     const stop = this.stopAfterStep ?? Infinity;
+    const note = (step: RecordedStep, hash: string, uncached?: boolean): void => { if (!uncached && knowsClasses() && steps.indexOf(step) <= stop) hashes.add(hash); };
     scene.onSegment = (rec) => {
-      if (!rec.uncached && rec.index <= stop) hashes.add(rec.hash);
+      note(addStep(steps, { ...rec, play: rec.index }), rec.hash, rec.uncached);
       return { skip: true };
     };
+    scene._onMove = ({ startFrame, key }) => {
+      const step = addStep(steps, { kind: "move", play: scene.playCount, startFrame }), { hash, uncached } = key();
+      note(step, hash, uncached);
+      return { skip: true, end: () => { step.endFrame = scene.frameCount; } };
+    };
+    scene.observe({ segmentEnd: ({ endFrame }) => { const last = steps.at(-1); if (last) last.endFrame = endFrame; } });
     await runConstruct(sceneOrConstruct, scene, props);
     if (run !== this._run) return;
     const stay = new Set<RecordedFrame>(), all = [this.frames, ...this._kept.values()];
@@ -317,35 +358,51 @@ export class Player {
 
     this.scene = scene;
     const frames: RecordedFrame[] = [], shownBefore = this._current, { reuse } = this;
-    const before = this._steps, steps: typeof before = [];
+    const before = this._complete, steps: RecordedStep[] = [];
     const stop = reuse ? this.stopAfterStep ?? Infinity : Infinity;
     this._steps = steps;
     this.frames = frames;
     this._current = 0;
     this.firstChange = null;
+    const own = this._unfinished = reuse ? { scene: sceneOrConstruct, props } : null;
     const old = new Set(this._kept.keys());
-    let ended = false, keep = false, start = 0;
+    let ended = false, keep = false, start = 0, step: RecordedStep | undefined, atStop: SceneState | null = null;
 
-    const own = (rec: { index: number; hash: string; uncached?: boolean }): { skip: true } | undefined => {
-      if (run !== this._run || rec.index > stop) ended = true;
-      const kept = ended || rec.uncached ? undefined : this._kept.get(rec.hash);
-      steps.length = Math.min(steps.length, rec.index); // restoreState() goes back
-      steps.push({ hash: rec.hash, uncached: !!rec.uncached, name: "", seconds: 0, state: ended ? "left out" : kept && old.has(rec.hash) ? "kept" : "drawn" });
-      keep = !ended && !kept && !rec.uncached;
+    // The start and the end of a step. What was drawn before is taken from there, and its code only runs.
+    const begin = (at: { kind: string; play: number; startFrame: number }, hash: string, uncached: boolean): boolean => {
+      step = addStep(steps, at);
+      if (run !== this._run || steps.length - 1 > stop) ended = true;
+      const sure = !uncached && knowsClasses(), kept = ended || !sure ? undefined : this._kept.get(hash);
+      Object.assign(step, { hash, uncached: !sure, state: ended ? "left out" : kept && old.has(hash) ? "kept" : "drawn" });
+      keep = !ended && !kept && sure;
       if (kept) for (const f of kept) frames.push(f);
       start = frames.length;
-      return ended || kept ? { skip: true } : undefined;
+      return ended || !!kept;
     };
-    if (reuse) scene.onSegment = own;
+    const end = (endFrame: number): void => {
+      if (!step) return;
+      step.endFrame = endFrame;
+      if (reuse && keep && run === this._run) this._kept.set(step.hash, frames.slice(start));
+      // A frame between two steps comes after the last one.
+      if (steps.length - 1 >= stop) ended = true;
+    };
+    // The code after it still runs, and changes what `liveMobjects` shows.
+    const settle = (): void => { if (steps.length - 1 === stop) atStop ??= scene._noteState(); };
+
+    if (reuse) scene.onSegment = (rec) => (begin({ ...rec, play: rec.index }, rec.hash, !!rec.uncached) ? { skip: true } : undefined);
+    scene._onMove = ({ startFrame, seconds, key }) => {
+      const at = { kind: "move", play: scene.playCount, startFrame }, { hash, uncached } = reuse ? key() : { hash: "", uncached: true };
+      const skip = begin(at, hash, !!uncached);
+      Object.assign(step!, { name: "moveCamera", seconds });
+      return { skip, end: () => { end(scene.frameCount); settle(); } };
+    };
     scene.observe({
-      segmentStart: ({ kind, animations, runTime, index }) => {
-        if (!reuse) { steps.length = Math.min(steps.length, index); steps.push({ hash: "", uncached: false, name: "", seconds: 0, state: "drawn" }); }
-        Object.assign(steps[index] ?? {}, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime });
+      segmentStart: ({ kind, animations, runTime, index, startFrame }) => {
+        if (!reuse) begin({ kind, play: index, startFrame }, "", true);
+        Object.assign(step!, { name: kind === "wait" ? "wait" : nameOfPlay(animations), seconds: runTime });
       },
-      segmentEnd: ({ hash, index }) => {
-        if (index === stop && run === this._run) this._keepLive(scene, camera);
-        if (reuse && keep && run === this._run) this._kept.set(hash, frames.slice(start));
-      },
+      segmentEnd: ({ kind, endFrame }) => { end(endFrame); if (kind === "wait") settle(); },
+      settled: settle,
     });
     scene.frameHandler = async (mobjects: any) => {
       if (ended || run !== this._run) return;
@@ -357,42 +414,36 @@ export class Player {
     scene.log("record", "recording started", {
       pixelWidth: this.pixelWidth, pixelHeight: this.pixelHeight, fps: this.fps,
     });
-    await runConstruct(sceneOrConstruct, scene, props);
+    try { await runConstruct(sceneOrConstruct, scene, props); } catch (error) {
+      if (own && this._unfinished === own) this._unfinished = null;
+      throw error;
+    }
     if (run !== this._run) return;
+    this._unfinished = null;
+    this._complete = steps;
     scene.log("record", "recording finished", { frames: frames.length, duration: this.duration });
-    if (reuse) this._lastMobjects ??= scene.mobjects;
+    if (reuse) {
+      if (atStop && steps.length - 1 > stop) scene.restoreState(atStop);
+      this._lastMobjects = scene.mobjects;
+    }
 
     if (reuse && before.length) {
       const last = Math.min(steps.length - 1, stop);
       let at = steps.findIndex((s, i) => i <= last && s.hash !== before[i]?.hash);
       // What an updater does cannot be read, so such a step counts only when there is no other.
       if (at < 0) at = steps.findIndex((s, i) => i <= last && s.uncached);
-      if (at >= 0) this.firstChange = scene.playRecords[at].startFrame;
+      if (at >= 0) this.firstChange = steps[at].startFrame;
       else if (before.length > steps.length) this.firstChange = frames.length - 1;
     }
     // Show the first frame, or what has changed, if we have a display surface.
     if (frames.length) this.seek(reuse && before.length ? this.firstChange ?? shownBefore : 0);
   }
 
-  /** The scene as it is at the end of the step where the recording stops: what comes after it changes the originals. */
-  private _keepLive(scene: Scene, camera: Camera): void {
-    this._lastMobjects = scene.mobjects.map((m) => m.copy());
-    const view: Camera = Object.assign(Object.create(Object.getPrototypeOf(camera)), camera);
-    if (camera.frame) view.frame = camera.frame.copy();
-    this._camera = view;
-    if (this.ctx) this._liveRenderer = new CanvasRenderer(this.ctx, view);
-  }
-
-  /** The `play()`s and `wait()`s of the last recording, with what they do and whether they were drawn in it. */
+  /** The steps of the last recording, with what they do and whether they were drawn in it. */
   stepList(): PlayerStep[] {
-    const records = this.scene?.playRecords ?? [], marks = this.scene?.checkpointSteps() ?? [];
-    return records.map(({ index, kind, startFrame, endFrame }, i) => {
-      const { name, seconds, state } = this._steps[i] ?? { name: kind, seconds: 0, state: "drawn" };
-      return {
-        index, kind: kind as PlayerStep["kind"], name, seconds, startFrame, endFrame, state,
-        checkpoints: marks.filter((m) => m.step === i).map((m) => m.name),
-      };
-    });
+    const steps = this._steps, names = steps.map((): string[] => []);
+    for (const { name, step, frame } of this.scene?.checkpointSteps() ?? []) names[steps.findIndex((s) => s.startFrame >= frame && (s.kind === "move" || s.play >= step))]?.push(name);
+    return steps.map(({ kind, name, seconds, startFrame, endFrame, state }, index) => ({ index, kind, name, seconds, startFrame, endFrame, state, checkpoints: names[index] }));
   }
 
   /** Draw a stored frame to the display canvas and fire onFrame. */
@@ -578,9 +629,9 @@ export class Player {
   // independently of section boundaries. Known, deliberate limitation:
   // PlayRecord has no name/label by design, so step UI can only show
   // "step 3/17," not semantic labels.
-  /** The recorded scene's play()/wait() segments (empty if none). */
+  /** The recorded scene's play()/wait() segments (empty if none). With `reuse` those of `stepList()`, which has every `moveCamera()` too. */
   steps(): any[] {
-    return (this.scene as any)?.playRecords ?? [];
+    return this.reuse ? this.stepList() : (this.scene as any)?.playRecords ?? [];
   }
 
   /** The step containing a frame index, if any. */
