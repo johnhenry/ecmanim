@@ -696,6 +696,7 @@ export class ThreeRenderer {
       for (const m of family) {
         if (!m) continue;
         // Preset children (Aura/Explosion/...) share one warning, keyed on the preset.
+        if (m._isZoomedDisplay) throw new Error("ThreeRenderer (WebGL) cannot draw the display of a ZoomedScene. Draw this scene on a canvas: with the Player, or with play() of ./browser.");
         const owner = m._isParticles ? (m._presetOwner ?? m) : m;
         if (this._warnedUnsupported.has(owner)) continue;
         if (m._isShader) {

@@ -398,6 +398,12 @@ browser Three backend. With a 2D camera the flags do nothing on either renderer.
 
 ## Visual effects support matrix
 
+For a renderer of your own, these turn a mobject's list of effects into what a canvas or an SVG takes:
+`effectsToCanvasFilter(effects, scale)` (the text for `ctx.filter`), `effectPad(effects, scale)` (how many pixels they
+reach outside the shape), `splitEffects(effects)` (`{ filter, shadow, glow, noise }`), `saturateMatrix(s)` and
+`hueRotateMatrix(degrees)` (20 numbers for `feColorMatrix`), `makeNoiseBytes(size, seed, mono)` (a square of noise, as RGBA)
+and `lerpEffects(from, to, alpha)`, which a `Transform` uses.
+
 Per-mobject effects (`mob.blur(4)`, `.glow()`, `.dropShadow()`,
 `.colorAdjust()`, `.noise()` — see `src/core/effects.ts`) and camera-level
 frame grading (`new Camera({ frameEffects: [...] })`, adding `vignette`)

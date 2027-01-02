@@ -10,6 +10,8 @@ export type { StudioOptions, StudioHandle } from "./studio/dev_server.ts";
 
 export { mountSteps } from "./studio/steps.ts";
 export type { StepsOptions, StepsPanel, StepsTarget } from "./studio/steps.ts";
+export { mountCodeField } from "./studio/code_field.ts";
+export type { CodeField, CodeFieldOptions } from "./studio/code_field.ts";
 
 export { schemaToControls } from "./studio/props.ts";
 export type { PropControl } from "./studio/props.ts";

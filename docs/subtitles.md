@@ -69,6 +69,10 @@ hidden state. `ASSMobject` satisfies this by rebuilding every visible cue's
 geometry from scratch on every `setTime` call (never mutating
 incrementally) — scrub-safe and render-cache-safe by construction.
 
+The parser also works alone, for example to read the times: `parseASS(text)` returns the script with its styles and events,
+`tokenizeOverrideText(text)` splits the text of one event into plain pieces and tags,
+`parseAssTime("0:00:01.50")` is 1500 (milliseconds), and `parseAssColor("&H0000FF&")` is red.
+
 ## Tag support
 
 Every tag below is real and rendered end-to-end (not just parsed); a tag

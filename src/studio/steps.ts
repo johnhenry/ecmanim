@@ -19,9 +19,17 @@ export interface StepsOptions {
   container: any;
   /** Default: the global `document`. */
   doc?: any;
+  /** Whether a step comes from a typed line that is not in the file. */
+  isTyped?(step: PlayerStep): boolean;
 }
 
 export interface StepsPanel {
+  /** The step that was clicked last, or null. */
+  readonly selected: PlayerStep | null;
+  /** Select no step, or, after the next recording, the last one for which this is true. */
+  select(step: null | ((step: PlayerStep) => boolean)): void;
+  /** Runs when another step is selected, and after each recording. */
+  onSelect: (() => void) | null;
   /** Show the steps of the last recording. Runs by itself after each one. */
   refresh(): void;
   dispose(): void;
@@ -33,6 +41,8 @@ const STYLE = `
 .ecm-steps button small{display:block;opacity:.75}
 .ecm-steps button[data-state=drawn]{border-color:#e5c07b}
 .ecm-steps button[data-state="left out"]{border-style:dashed;opacity:.6}
+.ecm-steps button[data-typed]{border:1px dashed #e5c07b}
+.ecm-steps button[aria-pressed=true]{outline:2px solid #89b4fa;outline-offset:-2px}
 .ecm-steps button[aria-current]{background:#3b4a7a}
 .ecm-steps-bar{display:flex;gap:12px;align-items:center;font:12px system-ui}
 .ecm-steps-bar button{font:inherit}`;
@@ -44,7 +54,7 @@ const STATE = { drawn: "drawn in the last run", kept: "as before", "left out": "
  * A click on a step goes to its start; on one that was left out, it is drawn. The left and right arrow keys go
  * from step to step.
  */
-export function mountSteps({ player: target, container, doc = (globalThis as any).document }: StepsOptions): StepsPanel {
+export function mountSteps({ player: target, container, isTyped, doc = (globalThis as any).document }: StepsOptions): StepsPanel {
   const make = (tag: string, props: Record<string, any> = {}): any => Object.assign(doc.createElement(tag), props);
   const style = make("style", { textContent: STYLE });
   const strip = make("div", { className: "ecm-steps" });
@@ -59,6 +69,13 @@ export function mountSteps({ player: target, container, doc = (globalThis as any
 
   const buttons: any[] = [];
   let steps: PlayerStep[] = [], first = true, stay: number | null = null, shown = -1;
+  let selected: number | null = null, selectNext: ((step: PlayerStep) => boolean) | null = null;
+
+  const pick = (index: number | null): void => {
+    selected = index;
+    if (isTyped) buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+    panel.onSelect?.();
+  };
 
   const follow = (): void => {
     const p = target.player;
@@ -89,7 +106,9 @@ export function mountSteps({ player: target, container, doc = (globalThis as any
       b.dataset.state = step.state;
       if (step.checkpoints.length) b.append(make("small", { textContent: `\u2691 ${step.checkpoints.join(", ")}` }));
       b.append(step.name, make("small", { textContent: `${+step.seconds.toFixed(2)} s${step.state === "kept" ? "" : `, ${step.state}`}` }));
+      if (isTyped?.(step)) { b.dataset.typed = ""; b.append(make("small", { textContent: "not in the file" })); }
       b.addEventListener("click", () => {
+        pick(step.index);
         if (step.state !== "left out") { p.pause(); p.seek(step.startFrame); return; }
         p.stopAfterStep = step.index;
         again();
@@ -101,6 +120,9 @@ export function mountSteps({ player: target, container, doc = (globalThis as any
     stopText.textContent = p.stopAfterStep == null ? " stop after this step" : ` stop after step ${p.stopAfterStep + 1}`;
     stop.checked = p.stopAfterStep != null;
     follow();
+    const next = selectNext ? [...steps].reverse().find(selectNext)?.index ?? null : selected;
+    selectNext = null;
+    pick(next !== null && next < steps.length ? next : null);
   };
 
   const onReady = (): void => {
@@ -128,15 +150,10 @@ export function mountSteps({ player: target, container, doc = (globalThis as any
     else return;
     e.preventDefault();
   };
-  back.addEventListener("click", () => { target.player?.pause(); target.player?.prevStep(); });
-  on.addEventListener("click", () => { target.player?.pause(); target.player?.nextStep(); });
-  stop.addEventListener("change", onStop);
-  target.addEventListener("ready", onReady);
-  target.addEventListener("frame", follow);
-  doc.addEventListener("keydown", onKey);
-  if (target.player) target.player.reuse = true;
-
-  return {
+  const panel: StepsPanel = {
+    get selected() { return selected === null ? null : steps[selected] ?? null; },
+    select(step) { if (step) selectNext = step; else pick(null); },
+    onSelect: null,
     refresh,
     dispose() {
       target.removeEventListener("ready", onReady);
@@ -146,4 +163,13 @@ export function mountSteps({ player: target, container, doc = (globalThis as any
       for (const el of [style, strip, bar]) el.remove();
     },
   };
+  back.addEventListener("click", () => { target.player?.pause(); target.player?.prevStep(); });
+  on.addEventListener("click", () => { target.player?.pause(); target.player?.nextStep(); });
+  stop.addEventListener("change", onStop);
+  target.addEventListener("ready", onReady);
+  target.addEventListener("frame", follow);
+  doc.addEventListener("keydown", onKey);
+  if (target.player) target.player.reuse = true;
+
+  return panel;
 }
