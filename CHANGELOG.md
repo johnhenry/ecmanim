@@ -38,7 +38,7 @@ compatibility rules" section of `AGENTS.md`.
 
 - `Transform` between `DotCloud`s with different numbers of dots ends with all the dots of the target (#162). Before, it kept the number of the first one.
 
-## 0.31.0 — 2027-01-01
+## 0.31.0 — 2027-01-02
 
 **Some scenes look different, and some wrong options that were ignored are errors now.** Most scenes need no change. In short:
 
