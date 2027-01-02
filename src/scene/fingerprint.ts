@@ -222,6 +222,7 @@ function extraPaint(m: any, print: Fingerprinter): string {
   if (m.compositeOperation) parts.push(`blend:${m.compositeOperation}`);
   if (m._fixedInFrame) parts.push("fixed");
   if (m._fixedOrientation) parts.push("upright");
+  if (m._shading || m._material || m._clipPlanes || m._depthTest === false) parts.push(`look:${print.value([m._shading, m._material, m._clipPlanes, m._depthTest])}`);
   if (m._isText) parts.push(`text:${JSON.stringify([m.text, m.font, m.fontSize, m.weight, m.slant, m.align, m.revealFraction])}${readFont?.(String(m.font ?? "")) ?? ""}`);
   if (m._isImage) parts.push(`image:${imageFingerprint(m.image, print)}:${!!m.pixelated}`);
   // Where every particle is follows from these.

@@ -396,6 +396,32 @@ Before this was added to `ThreeRenderer`, it drew such mobjects as ordinary
 scene geometry, so a title orbited with the camera under `renderGL` and the
 browser Three backend. With a 2D camera the flags do nothing on either renderer.
 
+## Light, clip planes and the depth test
+
+These methods act on a mobject and everything in it, and can be animated with `.animate`. The names are
+ManimGL's, except `setMaterial()`.
+
+```js
+ball.setShading(0.3, 0.6, 0.4);          // reflectiveness, gloss, shadow
+ball.setClipPlane([0, 0, 1], 0);         // keep what is above z = 0
+graph.clipToBox(panel);                  // keep what is inside the edges of `panel`, also in 2D
+axis.deactivateDepthTest();              // visible through what is in front of it
+ball.setMaterial({ roughness: 0.2, metalness: 0.5 }); // with `lit: true` only
+```
+
+| | CanvasRenderer | ThreeRenderer | SVGRenderer |
+|---|---|---|---|
+| `setShading()`, 3D camera | fills, one color for each corner | the same colors, and `Mesh3D`. With `lit: true` the lights shade instead, and only `gloss` counts: it makes the surface less rough | not used |
+| `setMaterial()` | not used | fills and `Mesh3D` with `lit: true`; otherwise a warning | not used |
+| Clip planes, 2D camera | everything | everything | everything |
+| Clip planes, 3D camera | fills and lines are cut. Text, images, particles and dots are kept or left out as a whole, by their center | fills, lines, images and `Mesh3D` are cut. Text is kept or left out as a whole | each shape is kept or left out as a whole, by its center |
+| `deactivateDepthTest()`, 3D camera | drawn after everything with a depth | the same | not used |
+
+- A surface without `setShading()` keeps the light of its own options (`lightDirection`, `shade`), as before.
+- Shading is worked out at the corners of the faces. For a small bright spot, give the surface a higher `resolution`.
+- Nothing has a closed end where it is cut: a cut ball is an open bowl.
+- A plane belongs to the scene. It stays where it is when the mobject moves.
+
 ## Visual effects support matrix
 
 Per-mobject effects (`mob.blur(4)`, `.glow()`, `.dropShadow()`,

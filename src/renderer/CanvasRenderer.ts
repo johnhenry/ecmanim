@@ -6,6 +6,8 @@ import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { backgroundAlpha } from "../core/background.ts";
 import { partialBezier, bezier } from "../core/math/bezier.ts";
 import { ZBuffer } from "./zbuffer.ts";
+import { clipSegment, hasSolidLook, isCutAway, prepareNormals, solidTriangles, solidView, visiblePart } from "./solid_look.ts";
+import type { SolidView } from "./solid_look.ts";
 import { highlightPlaces } from "./fixed_with.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
@@ -507,6 +509,8 @@ export class CanvasRenderer {
     // space, so HUD/titles stay put while the camera orbits.
     const overlay: any[] = [];
     const fixed: any[] = [];
+    const over: any[] = [];
+    this._solid = solidView(camera);
     // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
     const about = highlightPlaces(mobjects);
     const draw = (m: any, fixedInFrame: boolean, label: any) => {
@@ -525,13 +529,21 @@ export class CanvasRenderer {
         // ShaderMobject is GPU-only too: nothing is drawn, and it says so once.
         this._warnShader(m);
       } else if (m.points && m.points.length) {
-        if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, label: fo });
-        else if (m._isText || m._isImage || m._isParticles || m._isDotCloud) overlay.push(m);
+        const flat = m._isText || m._isImage || m._isParticles || m._isDotCloud;
+        if (!fif && m._clipPlanes && (fo || flat) && isCutAway(m._clipPlanes, (fo ?? m).getCenter())) {
+          // what is not drawn in depth is kept or cut as one piece, by its center
+        } else if (fif || fo) fixed.push({ mob: m, fixedInFrame: fif, label: fo });
+        else if (flat) overlay.push(m);
+        else if (m._depthTest === false) over.push(m);
         else this._rasterMobject(m);
       }
+      if (m._shading) prepareNormals(m, this._solid);
       for (const s of partsDrawn(m)) draw(s, fif, fo);
     };
     for (const m of mobjects) draw(m, false, null);
+    this._zb.over = true;
+    for (const m of over) this._rasterMobject(m);
+    this._zb.over = false;
 
     // Per-mobject effects apply only to the 2D-composited layers here
     // (overlay text/images, fixed-in-frame draws) -- the z-buffered solid
@@ -620,12 +632,14 @@ export class CanvasRenderer {
       return [x + offX, y + offY];
     };
     try {
+      if (fixedInFrame && mob._clipPlanes?.length && !this._clipTo(mob._clipPlanes)) return;
       if (mob._isText) this.drawText(mob);
       else if (mob._isImage) this.drawImage(mob);
       else if (mob._isParticles) this.drawParticles(mob);
       else if (mob._isDotCloud) this.drawDotCloud(mob);
       else this.drawVMobject(mob);
     } finally {
+      if (fixedInFrame && mob._clipPlanes?.length) this.ctx.restore();
       restoreToPixel(camera, savedToPixel);
     }
   }
@@ -652,13 +666,31 @@ export class CanvasRenderer {
     return loops;
   }
 
+  private _solid: SolidView | null = null;
+
+  /** Let only the kept side of the planes be drawn on, until `ctx.restore()`. False when that is nothing. */
+  private _clipTo(planes: number[][]): boolean {
+    const { ctx } = this, part = visiblePart(this.camera, planes);
+    ctx.save();
+    if (!part.length) return false;
+    ctx.beginPath();
+    part.forEach((p, i) => { const [x, y] = this.camera.toPixel(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath();
+    ctx.clip();
+    return true;
+  }
+
   _rasterMobject(mob: any): void {
     const zb = this._zb!;
+    zb.pass();
     const opacity = mob.opacity ?? 1;
     const loops = this._flatten(mob);
 
     const fillAlpha = (mob.fillOpacity ?? 0) * opacity;
-    if (fillAlpha > 0 && mob.fillColor) {
+    if (fillAlpha > 0 && mob.fillColor && hasSolidLook(mob)) {
+      const at = (c: number[]) => ({ ...this._projectVertex(c), r: c[3] * 255, g: c[4] * 255, b: c[5] * 255 });
+      for (const [a, b, c] of solidTriangles(mob, loops, this._solid)) zb.triangleGouraud(at(a), at(b), at(c), fillAlpha);
+    } else if (fillAlpha > 0 && mob.fillColor) {
       // Gouraud (smooth) fill when the face carries per-vertex colors.
       const vc = mob._vertexColors;
       const smooth = vc && !this.camera.flatShading && loops.length === 1 && loops[0].length === vc.length;
@@ -693,7 +725,15 @@ export class CanvasRenderer {
       const halfWidth = (strokeWidth * this.camera.strokeScale()) / 2;
       // Bias edges toward the viewer so grid lines sit atop coplanar faces.
       const bias = 0.02 * (this.camera.focalDistance ?? 20) / 20 + 0.01;
+      zb.pass();
       for (const loop of loops) {
+        if (mob._clipPlanes?.length) {
+          for (let i = 0; i < loop.length - 1; i++) {
+            const kept = clipSegment(loop[i], loop[i + 1], mob._clipPlanes);
+            if (kept) zb.line(this._projectVertex(kept[0]), this._projectVertex(kept[1]), halfWidth, rgb, strokeAlpha, bias);
+          }
+          continue;
+        }
         const proj = loop.map((p) => this._projectVertex(p));
         for (let i = 0; i < proj.length - 1; i++) {
           zb.line(proj[i], proj[i + 1], halfWidth, rgb, strokeAlpha, bias);
@@ -756,7 +796,9 @@ export class CanvasRenderer {
       const op = mob.compositeOperation;
       const savedOp = op ? this.ctx.globalCompositeOperation : undefined;
       if (op) this.ctx.globalCompositeOperation = op;
+      const planes: number[][] | undefined = mob._clipPlanes?.length ? mob._clipPlanes : undefined;
       try {
+        if (planes && !(camera3d ? !isCutAway(planes, centroid(mob.points)) : this._clipTo(planes))) continue;
         if (mob._isCompositeGroup) this.drawCompositeGroup(mob);
         else if (effects?.length) this._drawWithEffects(mob, effects);
         else if (mob._isZoomedDisplay) this.drawZoomedDisplay(mob);
@@ -767,6 +809,7 @@ export class CanvasRenderer {
         else if (mob._cacheStatic) this._drawCachedVMobject(mob);
         else this.drawVMobject(mob);
       } finally {
+        if (planes && !camera3d) this.ctx.restore();
         if (op) this.ctx.globalCompositeOperation = savedOp!;
       }
     }

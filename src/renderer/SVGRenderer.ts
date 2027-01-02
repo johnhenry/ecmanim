@@ -12,6 +12,7 @@
 import { drawing, partsDrawn } from "../core/drawn_parts.ts";
 import { partialBezier } from "../core/math/bezier.ts";
 import { logMessage } from "../core/log.ts";
+import { isCutAway, visiblePart } from "./solid_look.ts";
 import { Color } from "../core/color.ts";
 import { radialGradientMatrix } from "../mobject/VMobject.ts";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.ts";
@@ -212,6 +213,7 @@ export class SVGRenderer {
         const ref = this.filterRef(mob.effects, mob);
         if (ref) el = `<g filter="${ref}">${el}</g>`;
       }
+      if (el && mob._clipPlanes?.length) el = this._clipped(el, mob, !!camera3d);
       if (el) body.push(el);
     }
 
@@ -247,6 +249,17 @@ export class SVGRenderer {
       bodyStr +
       `</svg>`
     );
+  }
+
+  /** Only what the clip planes keep. Under a 3D camera a shape is kept or left out as a whole, by its center. */
+  private _clipped(el: string, mob: any, deep: boolean): string | null {
+    if (deep) return isCutAway(mob._clipPlanes, centroid(mob.points)) ? null : el;
+    const part = visiblePart(this.camera, mob._clipPlanes);
+    if (!part.length) return null;
+    const points = part.map((p) => this.camera.toPixel(p).map((v) => this.n(v)).join(",")).join(" ");
+    const id = `clip${this._filterCounter++}`;
+    this._filterDefs.push(`<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${points}"/></clipPath>`);
+    return `<g clip-path="url(#${id})">${el}</g>`;
   }
 
   // Build (and register in <defs>) a native SVG <filter> for an effect list,

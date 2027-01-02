@@ -1,4 +1,5 @@
-// Mesh3D: the GPU tier for imported meshes (Tier B of the mesh-import plan,
+// Mesh3D: the GPU tier for imported meshes (Tier B of the mesh-import { interpolateLook } from "./three_d_look.ts";
+import plan,
 // see the mesh-import plan). Unlike Polyhedron
 // (Tier A -- one VMobject per face, transforms mutate real per-point data,
 // fine for hundreds of faces), Mesh3D stores raw {vertexCoords, facesList}
@@ -161,6 +162,7 @@ export class Mesh3D extends Mobject {
    *  topology, just more visible here since a mesh's geometry never
    *  actually blends, only its transform does. */
   interpolate(start: Mesh3D, target: Mesh3D, alpha: number): this {
+    interpolateLook(this as any, start as any, target as any, alpha);
     this.transform = start.transform.map((v, i) => v + (target.transform[i] - v) * alpha);
     this._syncBoundsPoints();
     this._color = Color.lerp(start.color, target.color, alpha);
