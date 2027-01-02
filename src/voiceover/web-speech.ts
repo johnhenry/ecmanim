@@ -15,7 +15,7 @@
 // `available()` or `synthesize()` runs.
 
 import { registerTTSProvider, getTTSProvider } from "./providers.ts";
-import { _say, voiceover } from "./voiceover.ts";
+import { voiceover } from "./voiceover.ts";
 import type { VoiceoverOptions, VoiceoverTracker } from "./voiceover.ts";
 import type { TTSProvider, TTSResult, TTSSynthesizeOptions, WordBoundary } from "./providers.ts";
 
@@ -210,9 +210,4 @@ export async function browserVoiceover(
   }
   // Available, so resolveTTSProvider() picks it and never reaches its Node-only fallbacks.
   return voiceover(scene, text, callback, { ...options, provider: name });
-}
-
-/** `say()` for the browser entries, on top of their `voiceover()`. */
-export async function browserSay(scene: any, script: string, animations: any = [], options: VoiceoverOptions & WebSpeechOptions = {}): Promise<VoiceoverTracker> {
-  return _say(browserVoiceover, scene, script, animations, options);
 }

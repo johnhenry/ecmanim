@@ -32,9 +32,12 @@ compatibility rules" section of `AGENTS.md`.
 ### Added
 
 - `deckFromMarkdown()`: the items of a list in a list are further in, and `parseDeckMarkdown()` gives their depth in `bulletLevels`. A list without one stays as it was.
-- `say(scene, "[This side] is a, [this one] b.", [animation, animation])`: each animation plays while its part is spoken (#174). In `./node`, `./browser` and `./browser-three`.
-- `voiceover()`: `subcaptions: true` puts the narration in the `.srt` file. The tracker has `text`, `timeOfCharRange()` and `captions()` (#174).
 - `scene.addSubcaption()` and the options `subcaption`, `subcaptionDuration` and `subcaptionOffset` of `play()`: a render writes them beside the video as an `.srt` file, as in Manim (#144).
+- `setShading(reflectiveness, gloss, shadow)`, with a setter and a getter for each: how light changes one mobject in a 3D scene, as in ManimGL. The Canvas and the WebGL renderer draw the same colors (#160).
+- `setMaterial({ roughness, metalness })` for the lights of a WebGL scene with `lit: true` (#160).
+- `ShaderMobject` is drawn by the WebGL renderer (`browser-three`, `renderGL()`). The source can use `uTime`, `uResolution`, `uOpacity`, `vUv` and `vPoint`; a uniform can be a `ValueTracker` or a function of the time, and `.animate.setUniform()` moves it. A mistake in the GLSL stops the scene and names the line (#161).
+- `setClipPlane()`, `setClipPlanes()`, `clipToBox()` and `deactivateClipPlane()`: show only a part of a mobject, in 2D and 3D (#160).
+- `deactivateDepthTest()` and `applyDepthTest()`: draw a mobject over what is in front of it in a 3D scene (#160).
 - `scene.addUpdater()`, `removeUpdater()`, `setBackgroundColor()`, `getMobjectCopies()`, and `skip(fn)`, which runs a part of a scene at once without drawing it (#144).
 - `PMobject`, `Mobject1D`, `Mobject2D`, `PGroup` and `PointCloudDot`, as in Manim CE (#162).
 - The Three.js renderer draws `DotCloud`, with its glow and shading (#162). It left it out before, with a warning.
@@ -50,7 +53,6 @@ compatibility rules" section of `AGENTS.md`.
 - `loadASS()`: `\fscx` and `\fscy`, and `ScaleX` and `ScaleY` of a style, scale the text. They did nothing.
 - `loadASS()`: the words of a line have the whole space of the font between them. It was too narrow, for example before an "l".
 - `deckFromMarkdown()`: a slide that is too long or too wide is made smaller, so that it fits in the frame, down to half the size. One that is longer than that gives a warning, and its end is below the frame. Tall code does not cover what is above it.
-- `voiceover()` with word timings: a bookmark after a word that the voice spells out, as in "3 <bookmark mark='e'/>euros", can no longer fire on the last letters of "three" (#174).
 - `loadVideo()`: the last frame of a video without a length, in an element that was at its end already, was missing now and then on a busy computer.
 - `graph.animate.changeLayout()`: arrows that got thinner in a small layout get their width back in a larger one.
 - `DiGraph`: a new `edge.tipLength` is there after the next `updateEdges()`, not only when an end of the edge moves.

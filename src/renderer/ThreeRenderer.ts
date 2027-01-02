@@ -11,7 +11,10 @@ import { drawing, familyDrawn, partsDrawn } from "../core/drawn_parts.ts";
 import * as V from "../core/math/vector.ts";
 import { backgroundAlpha, backgroundRgb } from "../core/background.ts";
 import { dotMesh } from "./dot_shader.ts";
-import { collectBuffers, layersAroundClouds, type CollectedBuffers } from "./geometry_util.ts";
+import { collectBuffers, layersInOrder, type CollectedBuffers } from "./geometry_util.ts";
+import { setShaderUniforms, shaderErrorText, shaderGeometry, shaderMaterial } from "./shader_quad.ts";
+import { isCutAway, shaded, solidView } from "./solid_look.ts";
+import type { SolidView } from "./solid_look.ts";
 import { highlightPlaces } from "./fixed_with.ts";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.ts";
 import { buildTextAtlas } from "./text_atlas.ts";
@@ -52,6 +55,8 @@ const LIGHT_DIR: [number, number, number] = V.normalize([-1, -1, 1]) as [number,
 // Render order of the first fixed-in-frame / fixed-orientation object; later
 // ones count up from here.
 const FIXED_RENDER_ORDER = 100000;
+/** What is drawn after everything that has a depth. `inPlace`: without a depth test, where it is in the scene. */
+interface FixedEntry { mob: any; fixedInFrame: boolean; label: any; inPlace?: boolean }
 
 export class ThreeRenderer {
   THREE: any;
@@ -77,7 +82,6 @@ export class ThreeRenderer {
   // the Three lights built from light mobjects (_syncLights).
   private _defaultLights: any[] = [];
   private _lightGroup: any = null;
-  private _warnedShaderTypes = new Set<string>();
 
   constructor(THREE: any, opts: ThreeRendererOptions = {}) {
     this.THREE = THREE;
@@ -276,7 +280,16 @@ export class ThreeRenderer {
     threeCamera.updateProjectionMatrix();
   }
 
-  render(mobjects: any[], dt = 1 / 60): void { drawing(mobjects, () => this._render(mobjects, dt)); }
+  /** `time`: the time of the scene in seconds, for `uTime` of a `ShaderMobject`. Without it, the sum of the `dt` so far. */
+  render(mobjects: any[], dt = 1 / 60, time?: number): void {
+    this._time = time ?? this._time;
+    drawing(mobjects, () => this._render(mobjects, dt));
+    if (time === undefined) this._time += dt;
+  }
+  private _time = 0;
+  /** The materials of the ShaderMobjects of the last frame: a new one would be compiled again. */
+  private _shaders = new Map<any, any>();
+  private _shadersUsed = new Set<any>();
 
   private _render(mobjects: any[], dt: number): void {
     this._warnUnsupported(mobjects);
@@ -288,14 +301,16 @@ export class ThreeRenderer {
     // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
     // are left out of the scene geometry and drawn by _addFixed() below.
     const fixed = this.is3D() ? this._collectFixed(mobjects) : null;
-    const buf = fixed ? collectBuffers(mobjects, fixed.skip) : collectBuffers(mobjects);
+    this.syncCamera();
+    this._solid = solidView(this.camera, this.lit);
+    const buf = collectBuffers(mobjects, fixed?.skip, this._solid);
     this._clearGroup();
 
-    if (buf.clouds.length && !this.is3D()) this._addLayers(layersAroundClouds(mobjects));
+    if (buf.clouds.length + buf.shaders.length && !this.is3D()) this._addLayers(layersInOrder(mobjects, this._solid));
     else this._addBuffers(buf);
 
-    this.syncCamera();
     if (fixed) this._addFixed(fixed.entries);
+    this._dropShaders();
     if (this._post) {
       // scene/threeCamera identities are stable across frames (only `group`
       // is rebuilt above; syncCamera mutates threeCamera in place), so the
@@ -311,6 +326,7 @@ export class ThreeRenderer {
   private _addBuffers(buf: CollectedBuffers): void {
     if (buf.opaque.positions.length) this.group.add(this._mesh(buf.opaque, false, 1));
     for (const b of buf.transparent) this.group.add(this._mesh(b, true, b.alpha));
+    for (const b of buf.materials) this.group.add(this._mesh(b, b.alpha < 1, b.alpha, b));
     if (buf.lines.positions.length) {
       this.group.add(this.strokeMode === "sdf" ? this._sdfStrokes(buf.lines) : this._lines(buf.lines));
     }
@@ -323,17 +339,22 @@ export class ThreeRenderer {
       // original per-sprite path. Falls back to per-sprite too if the atlas
       // can't build (headless, no document -- same case _textSprite() itself
       // already skips).
-      const batched = this.is3D() ? null : this._batchedTextMesh(buf.texts);
+      const batched = this.is3D() ? null : this._batchedTextMesh(buf.texts.filter((t) => !t._clipPlanes?.length));
       if (batched) {
         this.group.add(batched);
-      } else {
-        for (const t of buf.texts) { const s = this._textSprite(t); if (s) this.group.add(s); }
+      }
+      for (const t of buf.texts) {
+        if (batched && !t._clipPlanes?.length) continue;
+        if (this.is3D() && isCutAway(t._clipPlanes, t.getCenter())) continue;
+        const s = this._textSprite(t);
+        if (s) this.group.add(this.is3D() ? s : this._cut(s, t));
       }
     }
-    for (const im of buf.images) { const p = this._imageQuad(im); if (p) this.group.add(p); }
+    for (const im of buf.images) { const p = this._imageQuad(im); if (p) this.group.add(this._cut(p, im)); }
     for (const mesh of buf.meshes) this.group.add(this._mesh3D(mesh));
     const depth = this.is3D() ? (p: number[]) => this.camera.projectionDepth?.(p) ?? 0 : undefined;
-    for (const cloud of buf.clouds) { const d = dotMesh(this.THREE, cloud, { depth }); if (d) this.group.add(d); }
+    for (const cloud of buf.clouds) { const d = dotMesh(this.THREE, cloud, { depth }); if (d) this.group.add(this._cut(d, cloud)); }
+    for (const mob of buf.shaders) this.group.add(this._shaderQuad(mob));
   }
 
   /** In 2D: each layer covers the ones before it. Inside a layer it is as in _addBuffers(). */
@@ -366,8 +387,8 @@ export class ThreeRenderer {
   // or an ancestor in the tree carries the flag, and fixed-in-frame wins when
   // both are set. Returns null when nothing is fixed, so the usual path runs
   // exactly as before.
-  _collectFixed(mobjects: any[]): { entries: { mob: any; fixedInFrame: boolean; label: any }[]; skip: Set<any> } | null {
-    const entries: { mob: any; fixedInFrame: boolean; label: any }[] = [];
+  _collectFixed(mobjects: any[]): { entries: FixedEntry[]; skip: Set<any> } | null {
+    const entries: FixedEntry[] = [], over: FixedEntry[] = [];
     const skip = new Set<any>();
     // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
     const about = highlightPlaces(mobjects);
@@ -378,11 +399,15 @@ export class ThreeRenderer {
       if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
         entries.push({ mob: m, fixedInFrame: fif, label: fo });
         skip.add(m);
+      } else if (m._depthTest === false && !m._isMesh3D && m.points?.length) {
+        over.push({ mob: m, fixedInFrame: false, label: null, inPlace: true });
+        skip.add(m);
       }
       for (const s of partsDrawn(m)) walk(s, fif, fo);
     };
     for (const m of mobjects) walk(m, false, null);
-    return entries.length ? { entries, skip } : null;
+    // What only has no depth test comes first: the Canvas renderer draws the fixed ones last, too.
+    return skip.size ? { entries: [...over, ...entries], skip } : null;
   }
 
   // Draw the fixed mobjects on the plane through the look-at point that faces
@@ -392,7 +417,7 @@ export class ThreeRenderer {
   // drawn flat around the spot its centre projects to, with its family (#482). They are drawn after
   // everything else, without depth testing, in tree order, as the Canvas
   // renderer draws them last.
-  _addFixed(entries: { mob: any; fixedInFrame: boolean; label: any }[]): void {
+  _addFixed(entries: FixedEntry[]): void {
     const view = this._view3D;
     if (!view) return;
     const { camera } = this;
@@ -422,10 +447,11 @@ export class ThreeRenderer {
     };
 
     const centers = new Map<any, number[]>();
-    for (const { mob, fixedInFrame, label } of entries) {
+    for (const { mob, fixedInFrame, label, inPlace } of entries) {
+      if (!fixedInFrame && (inPlace ? mob._isText : true) && isCutAway(mob._clipPlanes, (label ?? mob).getCenter())) continue;
       // Where the mobject's own (x, y) origin sits on the plane.
       let ax = 0, ay = 0, ox = frameCenter[0], oy = frameCenter[1];
-      if (!fixedInFrame) {
+      if (!fixedInFrame && !inPlace) {
         if (!centers.has(label)) centers.set(label, label.getCenter());
         const c = centers.get(label)!;
         const [cx, cy, cz] = toCamera(c);
@@ -433,14 +459,14 @@ export class ThreeRenderer {
         const k = camera.focalDistance / (Math.abs(denom) < 1e-3 ? 1e-3 * Math.sign(denom || 1) : denom);
         ax = cx * k; ay = cy * k; ox = c[0]; oy = c[1];
       }
-      const place = (p: number[]): number[] => toWorld(ax + (p[0] - ox) / zoom, ay + (p[1] - oy) / zoom);
+      const place = (p: number[]): number[] => inPlace ? p : toWorld(ax + (p[0] - ox) / zoom, ay + (p[1] - oy) / zoom);
 
       if (mob._isText) {
         const sprite = this._textSprite(mob);
         if (sprite) {
           const at = place(mob.getCenter());
           sprite.position.set(at[0], at[1], at[2]);
-          sprite.scale.set(sprite.scale.x / zoom, sprite.scale.y / zoom, 1);
+          if (!inPlace) sprite.scale.set(sprite.scale.x / zoom, sprite.scale.y / zoom, 1);
           pieces.push({ kind: "object", object: sprite });
         }
         continue;
@@ -453,14 +479,24 @@ export class ThreeRenderer {
       // A stand-in with the placed points; style, subpaths and image are read
       // from the mobject itself.
       const proxy = Object.create(mob);
-      proxy.points = mob.points.map(place);
+      // A fixed one is cut where it is in the frame, and placed then. Its planes do not turn with the camera.
+      const cutFirst = fixedInFrame && mob._clipPlanes?.length && !mob._isImage;
+      if (!cutFirst) proxy.points = mob.points.map(place);
       proxy.submobjects = [];
+      if (!inPlace && !cutFirst) proxy._clipPlanes = undefined;
+      if (!inPlace) proxy._shading = proxy._material = undefined;
       if (mob._isImage) {
         const quad = this._imageQuad(proxy);
-        if (quad) pieces.push({ kind: "object", object: quad });
+        if (quad) pieces.push({ kind: "object", object: inPlace ? this._cut(quad, mob) : quad });
         continue;
       }
-      const buf = collectBuffers([proxy]);
+      if (mob._isShader) {
+        pieces.push({ kind: "object", object: this._shaderQuad(mob, mob.points.map(place), proxy._clipPlanes ?? []) });
+        continue;
+      }
+      const buf = collectBuffers([proxy], undefined, inPlace ? this._solid : null);
+      if (cutFirst) for (const b of [buf.opaque, ...buf.transparent, buf.lines]) for (let i = 0; i < b.positions.length; i += 3) b.positions.splice(i, 3, ...place(b.positions.slice(i, i + 3)));
+      for (const b of buf.materials) pieces.push({ kind: "object", object: this._mesh(b, b.alpha < 1, b.alpha, b) });
       pushBuffer("fill", 1, buf.opaque);
       for (const t of buf.transparent) pushBuffer("fill", t.alpha, t);
       pushBuffer("line", 1, buf.lines);
@@ -507,7 +543,36 @@ export class ThreeRenderer {
     this._post = null;
   }
 
-  _mesh(buf: any, transparent: boolean, alpha: number): any {
+  private _solid: SolidView | null = null;
+  private _warnedMaterial = false;
+
+  /** Cut an object along the clip planes of its mobject, for what is not made of triangles of ours. */
+  private _cut(object: any, mob: any): any {
+    if (!mob._clipPlanes?.length) return object;
+    const { THREE } = this;
+    this.renderer.localClippingEnabled = true;
+    object.material.clippingPlanes = mob._clipPlanes.map((p: number[]) => {
+      const length = Math.hypot(p[0], p[1], p[2]);
+      return new THREE.Plane(new THREE.Vector3(p[0] / length, p[1] / length, p[2] / length), p[3] / length);
+    });
+    return object;
+  }
+
+  /** The colors of a mesh with `setShading()`, one for each corner. */
+  private _meshColors(mob: any, color: number[], shading: number[], view: SolidView): any {
+    const normals = mob._threeGeometryCache.getAttribute("normal");
+    const at = new this.THREE.Matrix4().set(...(mob.transform as number[]));
+    const turn = new this.THREE.Matrix3().getNormalMatrix(at);
+    const n = new this.THREE.Vector3(), p = new this.THREE.Vector3(), colors: number[] = [];
+    mob.vertexCoords.forEach((v: number[], i: number) => {
+      n.fromBufferAttribute(normals, i).applyMatrix3(turn).normalize();
+      p.set(v[0], v[1], v[2]).applyMatrix4(at);
+      colors.push(...shaded(color, [p.x, p.y, p.z], [n.x, n.y, n.z], shading, view));
+    });
+    return new this.THREE.Float32BufferAttribute(colors, 3);
+  }
+
+  _mesh(buf: any, transparent: boolean, alpha: number, look: { roughness: number; metalness: number } = { roughness: 0.6, metalness: 0 }): any {
     const { THREE } = this;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(buf.positions, 3));
@@ -518,7 +583,7 @@ export class ThreeRenderer {
       // a physically-based standard material (vertex colors as albedo).
       g.computeVertexNormals();
       m = new THREE.MeshStandardMaterial({
-        vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.0,
+        vertexColors: true, side: THREE.DoubleSide, roughness: look.roughness, metalness: look.metalness,
         transparent, opacity: transparent ? alpha : 1, depthWrite: !transparent,
       });
     } else {
@@ -630,6 +695,49 @@ export class ThreeRenderer {
     return new THREE.Mesh(g, m);
   }
 
+  _shaderQuad(mob: any, corners: number[][] = mob.points, planes: number[][] | undefined = mob._clipPlanes): any {
+    const { THREE, camera } = this;
+    const source = `${mob.fragmentShader}\0${mob.vertexShader}`;
+    let material = this._shaders.get(mob);
+    if (!material || material.userData.source !== source) {
+      material?.dispose();
+      this._watchShaderErrors();
+      material = shaderMaterial(THREE, mob);
+      material.userData = { keep: true, source };
+      this._shaders.set(mob, material);
+    }
+    this._shadersUsed.add(mob);
+    setShaderUniforms(material, mob, this._time, [camera.pixelWidth, camera.pixelHeight]);
+    material.transparent = true;
+    material.depthTest = true; // a frame of a scene can have switched it off
+    const quad = new THREE.Mesh(shaderGeometry(THREE, corners, mob.points, planes), material);
+    quad.frustumCulled = false; // a vertex shader can move the corners
+    return quad;
+  }
+
+  private _dropShaders(): void {
+    for (const [mob, material] of this._shaders) {
+      if (this._shadersUsed.has(mob)) continue;
+      material.dispose();
+      this._shaders.delete(mob);
+    }
+    this._shadersUsed.clear();
+  }
+
+  /** An error in the shader of a ShaderMobject stops the render and names the line. three itself only writes to the console. */
+  private _watchShaderErrors(): void {
+    const debug = this.renderer.debug;
+    if (!debug || debug.onShaderError) return;
+    debug.onShaderError = (gl: any, program: any, vertex: any, fragment: any) => {
+      for (const shader of [vertex, fragment]) {
+        const log = gl.getShaderInfoLog(shader);
+        const text = log && !gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shaderErrorText(gl.getShaderSource(shader), log) : null;
+        if (text) throw new Error(text);
+      }
+      logMessage("ERROR", `[ecmanim] ThreeRenderer (WebGL): a shader does not compile.\n${[gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join("\n")}`);
+    };
+  }
+
   // Mesh3D (src/mobject/mesh3d.ts) -- the GPU tier for imported meshes. The
   // built BufferGeometry (position/normal/index) is cached ON THE MOBJECT
   // (mob._threeGeometryCache, shared across copy() clones -- read-only-safe,
@@ -668,9 +776,22 @@ export class ThreeRenderer {
     const col = mob.color ?? { r: 0.35, g: 0.77, b: 0.85 };
     const colorHex = new THREE.Color(col.r ?? 0.35, col.g ?? 0.77, col.b ?? 0.85);
     const material = this.lit
-      ? new THREE.MeshStandardMaterial({ color: colorHex, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.0 })
+      ? new THREE.MeshStandardMaterial({ color: colorHex, side: THREE.DoubleSide,
+        roughness: mob._material?.roughness ?? 0.6 * (1 - Math.min(1, Math.max(0, mob._shading?.[1] ?? 0))), metalness: mob._material?.metalness ?? 0 })
       : new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
-    const threeMesh = new THREE.Mesh(mob._threeGeometryCache, material);
+    let geometry = mob._threeGeometryCache;
+    if (mob._shading && this._solid && !this.lit) {
+      // The cached geometry is shared with the copies of the mobject.
+      geometry = geometry.clone();
+      geometry.setAttribute("color", this._meshColors(mob, [colorHex.r, colorHex.g, colorHex.b], mob._shading, this._solid));
+      material.vertexColors = true;
+      material.color.set(0xffffff);
+    }
+    const threeMesh = this._cut(new THREE.Mesh(geometry, material), mob);
+    if (mob._depthTest === false) {
+      Object.assign(material, { transparent: true, depthTest: false });
+      threeMesh.renderOrder = FIXED_RENDER_ORDER - 1;
+    }
     threeMesh.matrixAutoUpdate = false;
     threeMesh.matrix.set(...(mob.transform as number[]));
     return threeMesh;
@@ -693,17 +814,11 @@ export class ThreeRenderer {
         // Preset children (Aura/Explosion/...) share one warning, keyed on the preset.
         const owner = m._isParticles ? (m._presetOwner ?? m) : m;
         if (this._warnedUnsupported.has(owner)) continue;
-        if (m._isShader) {
-          this._warnedUnsupported.add(m);
-          const type = m.constructor?.name ?? "ShaderMobject";
-          if (!this._warnedShaderTypes.has(type)) {
-            this._warnedShaderTypes.add(type);
-            logMessage("WARNING",
-              `[ecmanim] ThreeRenderer (WebGL): ${type} is not drawn yet and will not render ` +
-              "(the shader quad is not implemented; see docs/renderers.md).",
-            );
-          }
-        } else if (m._isParticles) {
+        if (m._material && !this.lit && !this._warnedMaterial) {
+          this._warnedMaterial = true;
+          logMessage("WARNING", "[ecmanim] ThreeRenderer (WebGL): setMaterial() has no effect because the renderer was created without `lit: true` (see docs/renderers.md).");
+        }
+        if (m._isParticles) {
           this._warnedUnsupported.add(owner);
           logMessage("WARNING",
             `[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +
@@ -726,7 +841,7 @@ export class ThreeRenderer {
   _clearGroup(): void {
     for (const child of this.group.children) {
       if (child.geometry) child.geometry.dispose();
-      if (child.material) {
+      if (child.material && !child.material.userData?.keep) {
         if (child.material.map) child.material.map.dispose();
         child.material.dispose();
       }
@@ -745,6 +860,7 @@ export class ThreeRenderer {
 
   dispose(): void {
     this._clearGroup();
+    this._dropShaders();
     this.disablePostProcessing();
     this.renderer.dispose();
   }

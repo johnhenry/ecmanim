@@ -4,6 +4,7 @@
 // thousand dots cost one mobject, not a thousand `Dot`s.
 
 import { isNamed } from "../core/number_arg.ts";
+import { isCutAway } from "../renderer/solid_look.ts";
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig, BoundingBox } from "./Mobject.ts";
 import { Color, GREY, YELLOW } from "../core/color.ts";
@@ -415,7 +416,7 @@ export class DotCloud extends Mobject {
     let order: number[] | null = null;
     if (perspective) {
       const depth = this.points.map((p) => camera.projectionDepth!(p));
-      order = depth.map((_, i) => i).sort((i, j) => depth[i] - depth[j] || i - j);
+      order = depth.map((_, i) => i).filter((i) => !isCutAway((this as any)._clipPlanes, this.points[i])).sort((i, j) => depth[i] - depth[j] || i - j);
     }
     let uniformScale = -1;
     const out: ProjectedDot[] = [];

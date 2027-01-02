@@ -12,6 +12,7 @@ attribute float dotRadius;
 attribute vec4 dotColor;
 varying vec4 vColor;
 varying vec2 vAt;
+#include <clipping_planes_pars_vertex>
 
 void main() {
   vColor = dotColor;
@@ -19,6 +20,8 @@ void main() {
   vec4 at = modelViewMatrix * vec4(dotCenter, 1.0);
   at.xy += position.xy * dotRadius;
   gl_Position = projectionMatrix * at;
+  vec4 mvPosition = at;
+  #include <clipping_planes_vertex>
 }
 `;
 
@@ -29,8 +32,10 @@ uniform bool uShaded;
 uniform vec3 uLight;
 varying vec4 vColor;
 varying vec2 vAt;
+#include <clipping_planes_pars_fragment>
 
 void main() {
+  #include <clipping_planes_fragment>
   float r = length(vAt);
   float edge = fwidth(r);
   float alpha = vColor.a * (1.0 - smoothstep(1.0 - edge, 1.0 + edge, r));
@@ -79,7 +84,7 @@ export function dotMesh(THREE: any, cloud: DotCloud, { points = cloud.points, sc
       uShading: { value: new THREE.Vector3(...(cloud.shading ?? [0, 0, 0])) },
       uLight: { value: new THREE.Vector3(...DOT_LIGHT) },
     },
-    vertexShader: VERT, fragmentShader: FRAG,
+    vertexShader: VERT, fragmentShader: FRAG, clipping: true,
     transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(g, material);
