@@ -182,11 +182,18 @@ export function together(scene: any, fn: () => void): void {
   togethers.set(scene, now);
   try { fn(); } finally { togethers.delete(scene); }
   if (!now.came.length) return;
-  const times = new Map<Mobject, number>();
-  for (const top of scene.mobjects) for (const m of shownFamily(scene, top)) times.set(m, (times.get(m) ?? 0) + 1);
+  const count = (tops: Mobject[]): Map<Mobject, number> => {
+    const times = new Map<Mobject, number>();
+    for (const top of tops) for (const m of shownFamily(scene, top)) times.set(m, (times.get(m) ?? 0) + 1);
+    return times;
+  };
+  const times = count(scene.mobjects);
   if (work) work.mobjectsSearched += times.size;
   // It was in a group already, and stays there. Or it is nowhere, where an animation did not take it out again.
-  const wrong = now.came.filter(({ m, onTop }) => (onTop ? shownFamily(scene, m) : [m]).some((x) => (times.get(x) ?? (now.drawn.claims(x) ? 0 : 1)) !== 1));
+  const wrong = now.came.filter(({ m, onTop }) => {
+    if (!times.has(m)) return now.drawn.claims(m);
+    return onTop ? [...count([m])].some(([x, n]) => times.get(x) !== n) : times.get(m) !== 1;
+  });
   for (const { m, onTop } of wrong) {
     if (onTop) offTop(scene, [m]);
     comeWith(scene, [m]);
@@ -331,6 +338,7 @@ export function comeInAll(scene: any, mobjects: Mobject[]): void {
   const tops = new Set(scene.mobjects), rest = restOf(scene), coming = mobjects.filter((m) => !tops.has(m));
   // When the scene remembers nothing of them, and they have nothing in common, they come in all at once.
   const families = mobjects.flatMap(familyOf);
+  if (work) work.mobjectsSearched += families.length;
   if (new Set(families).size === families.length && mobjects.every((m) => !rest.get("split", m) && !rest.get("back", m)) &&
       !(rest.any && families.some((m) => rest.wasOut(m) || rest.out(m)))) {
     if (rest.any) mobjects.forEach(forgetSaved);

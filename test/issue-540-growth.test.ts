@@ -50,11 +50,22 @@ test("an animation that changes `submobjects` by hand when it begins: what comes
   }
 });
 
+test("what comes in and has the same mobject in two of its members stays as it came", async () => {
+  const [a, b, note] = many(3), s = scene(a);
+  a.add(note);
+  s.remove(note);
+  await s.play(new FadeIn(new VGroup(a, new VGroup(a, b))));
+  const before = drawn(s).length;
+  s.remove(note);
+  await s.play(new FadeIn(new Square()), new FadeIn(b));
+  assert.equal(drawn(s).length, before + 1);
+});
+
 test("what goes in the same play() in which it came in stays away", async () => {
   const [a] = many(1), s = scene();
   await s.play(new FadeIn(a), new FadeOut(a));
   assert.deepEqual(drawn(s), []);
-  await s.play(new AnimationGroup(new FadeIn(a), new FadeOut(a)));
+  await s.play(new AnimationGroup([new FadeIn(a), new FadeOut(a)]));
   assert.deepEqual(drawn(s), []);
 });
 
